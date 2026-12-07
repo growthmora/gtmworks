@@ -111,33 +111,6 @@ test('the page read again for another list (the address Show wrote, or a link) o
  await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
 });
 
-test('a page drawn before a Run was read is read again with the same choices, and the Run waiting on its person says so (#1601)', async () => {
- // The server drew the stockist Conversation's Run as running: its record was not read yet.
- const before = pageOf({});
- const first = { ...before, settling: true, items: before.items.map(item => item.id === 'cv-stock' ? { ...item, status: 'running' as const } : item) };
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={first} conversationListPage={listPage}/></main></div></LanguageProvider>);
- expect(screen.getByText('Waiting on you', { exact: true }).query()).toBeNull();
- await expect.element(screen.getByText('Waiting on you', { exact: true }), { timeout: 5000 }).toBeVisible();
- expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
-});
-
-test('a list extended with Show more keeps its rows when its Runs are read again (#1601)', async () => {
- // The server's first page holds two rows and its Runs are not read yet; every read of the first page holds two rows too.
- const firstTwo = (): ConversationPage => { const whole = pageOf({}); return { ...whole, items: whole.items.slice(0, 2), next: { id: 'cv-stock', at: list[1].at, created: list[1].created, tokens: list[1].tokens, archived: false }, settling: true }; };
- // Read again, the emails Conversation's Run is found waiting on Nour.
- const readAgain = (): ConversationPage => { const page = firstTwo(); return { ...page, items: page.items.map(item => item.id === 'cv-emails' ? { ...item, status: 'waiting' as const } : item) }; };
- // The second page, read again, finds the brewing reel's Run waiting too.
- let laterReads = 0;
- const later = (): ConversationPage => { const rest = pageOf({}).items.slice(2); return { ...pageOf({}), next: null, settling: true, items: laterReads++ ? rest.map(item => item.id === 'cv-reel' ? { ...item, status: 'waiting' as const } : item) : rest }; };
- listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? later() : readAgain());
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
- await screen.getByRole('button', { name: 'Show more' }).click();
- await vi.waitFor(() => expect(titles()).toHaveLength(4));
- // The list is read again a moment later as far as it reached: every row, the ones Show more brought too, takes its status.
- await vi.waitFor(() => expect(screen.getByText('Waiting on you', { exact: true }).all()).toHaveLength(3), { timeout: 5000 });
- expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']);
-});
-
 test('each server page taken in while filters are on asks again, so the newest read lands (#1601)', async () => {
  const screen = await draw();
  await screen.getByRole('button', { name: 'Filter conversations' }).click();

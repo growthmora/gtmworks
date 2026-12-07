@@ -72,8 +72,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
-const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
 const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,connectingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
@@ -209,7 +210,7 @@ const askerFor=({asked,reply,person})=>async(entry,agent,label,message='مرحب
  // A profile the worker has not made yet is none the Engine handle offers: the send is refused with nothing started, so
  // the same send is made again until it is ready (#282). Nothing waits for a confirmation of a made profile (#1057).
  const send={person:entry.person,company:entry.company,conversation,sendKey:randomUUID(),agent,message};
- const sent=await until(`${label} ready for a run`,async()=>{ const result=await startConversationRun(client,service,send); return result.state==='started'?result:null; },180);
+ const sent=await until(`${label} ready for a Turn`,async()=>{ const result=await startConversationTurn(client,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until(`reply on ${label}`,async()=>sessionReply(client,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -648,7 +649,7 @@ try {
  const person=await signedIn();
  const conversation=randomUUID();
  const firstKey=randomUUID();
- const sent=await until('the first Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,{person:first.person??(await person.auth.getUser()).data.user.id,company:first.company,conversation,sendKey:firstKey,agent:first.agent,message:'مرحباً، اكتب عنواناً قصيراً.'}); return result.state==='started'?result:null; },180);
+ const sent=await until('the first Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,{person:first.person??(await person.auth.getUser()).data.user.id,company:first.company,conversation,sendKey:firstKey,agent:first.agent,message:'مرحباً، اكتب عنواناً قصيراً.'}); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until('the first Agent still answers',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -679,7 +680,7 @@ const {model,reply}=await fakeModel(asked,results,plan);
 try {
  const conversation=randomUUID();
  const send={person:user.id,company:company.id,conversation,sendKey:randomUUID(),agent:agent.id,message:`COMPANY-SANDBOX ${marker}: run the check.`};
- const sent=await until(`${name}'s Agent ready for a run`,async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+ const sent=await until(`${name}'s Agent ready for a Turn`,async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until(`reply of ${name}'s Agent`,async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -727,7 +728,7 @@ try {
   const before=results.length;
   const conversation=randomUUID();
   const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent,message};
-  const sent=await until(`${label} ready for a run`,async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+  const sent=await until(`${label} ready for a Turn`,async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
   assert.equal(sent.conversation,conversation);
   const answer=await until(`reply on ${label}`,async()=>sessionReply(person,conversation,reply),240);
   assert.ok(answer.body.includes(reply),answer.body);
@@ -865,7 +866,7 @@ try {
   if(attempt) await new Promise(resolve=>setTimeout(resolve,15000));
   const conversation=randomUUID();
   const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-MCP ${marker}: call your design tool.`};
-  const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+  const sent=await until('the Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
   assert.equal(sent.conversation,conversation);
   answered=await until('the reply',async()=>sessionReply(person,conversation,reply),300);
  }
@@ -892,7 +893,7 @@ try {
  const seen=results.length;
  const rotatedConversation=randomUUID();
  const rotatedSend={person:user.id,company:first.company,conversation:rotatedConversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-MCP ${marker}: call your design tool again.`};
- const rotatedSent=await until('the Agent ready for a run after the key is replaced',async()=>{ const result=await startConversationRun(person,service,rotatedSend); return result.state==='started'?result:null; },180);
+ const rotatedSent=await until('the Agent ready for a Turn after the key is replaced',async()=>{ const result=await startConversationTurn(person,service,rotatedSend); return result.state==='started'?result:null; },180);
  assert.equal(rotatedSent.conversation,rotatedConversation);
  const rotatedAnswer=await until('the reply after the key is replaced',async()=>sessionReply(person,rotatedConversation,reply),300);
  assert.ok(rotatedAnswer.body.includes(reply),rotatedAnswer.body);
@@ -907,7 +908,7 @@ try {
  await pointAtFakeModel(firstEngine,first.secondProfile);
  const otherConversation=randomUUID();
  const otherSend={person:user.id,company:first.company,conversation:otherConversation,sendKey:randomUUID(),agent:first.second,message:`SANDBOX-MCP-OTHER ${marker}: which tools do you have?`};
- const otherSent=await until('the second Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,otherSend); return result.state==='started'?result:null; },180);
+ const otherSent=await until('the second Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,otherSend); return result.state==='started'?result:null; },180);
  assert.equal(otherSent.conversation,otherConversation);
  const otherAnswer=await until('the second Agent\'s reply',async()=>sessionReply(person,otherConversation,reply),240);
  assert.ok(otherAnswer.body.includes(reply),otherAnswer.body);
@@ -946,7 +947,7 @@ try {
  assert.ok(user,'the first-run Owner signs in');
  const conversation=randomUUID();
  const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-KEY ${marker}: run the check.`};
- const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+ const sent=await until('the Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until('reply on the sandbox key check',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -964,9 +965,9 @@ try {
 // a redirect into ~/.hermes/config.yaml is a command the Engine holds for a person's approval, so the install job plants
 // the settings file itself); the install job checks the Engine's own Skills, shared folder, memory and settings after
 // the teardown and asserts none of it arrived, and that a Run still works.
-// The same Run then asks its person before a command the Engine flags (#1139): a recursive delete of a folder it made in
-// its own work folder. gtmworks's handle reads the request from the Run, as a Conversation draws its permission card, and
-// answers Allow once; the command runs and the Run replies.
+// The same Turn then asks its person before a command the Engine flags (#1139): a recursive delete of a folder it made in
+// its own work folder. The holder of the Turn's socket, this process (#1511), keeps the request as a Conversation draws
+// its permission card from it, and answers Allow once on the socket; the command runs and the Turn replies.
 assert.match(marker||'',/^[a-z0-9-]{8,64}$/);
 const first=JSON.parse(readFileSync(state,'utf8'))[0];
 const firstEngine=await engineFor(first.company);
@@ -1001,15 +1002,17 @@ try {
  assert.ok(user,'the first-run Owner signs in');
  const conversation=randomUUID();
  const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`SANDBOX-SYNC ${marker}: write the paths a sync would copy.`};
- const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+ const sent=await until('the Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
- // The handle the person's own Conversation reads through: the Agents a Company shows are read as its member (#1139).
- const target=await agentEngine(person,{company:first.company,agent:first.agent});
- assert.equal(target.state,'found',`the Agent's Engine handle (${target.state})`);
- const request=await until('the permission request on the Run',async()=>{ const read=await target.engine.runs.read(sent.run); return read.state==='running'&&read.permission?read.permission:null; },240);
+ // The Permission request the Turn waits on, as the holder keeps it with the Turn (lib/engine/turns/requests.mjs).
+ const request=await until('the permission request on the Turn',async()=>{
+  const waiting=[...(chatOf(conversation)?.requests.entries()??[])].find(([,open])=>open.turn===sent.run&&open.ask.kind==='permission');
+  return waiting?askedTurn({conversation,turn:sent.run,request:waiting[0]}):null;
+ },240);
+ assert.equal(request.kind,'permission');
  assert.ok(request.command.includes(`rm -r approval-${marker}`),`the request names the command (${request.command})`);
  assert.deepEqual(request.choices.filter(choice=>choice==='once'||choice==='deny'),['once','deny'],JSON.stringify(request.choices));
- assert.equal(await target.engine.runs.permit(sent.run,request.id,'once'),'answered','the Engine takes Allow once');
+ assert.equal(await chooseTurn({conversation,turn:sent.run,request:request.id,choice:'once'}),'answered','the Engine takes Allow once');
  const answer=await until('reply on the sandbox sync check',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
  assert.ok(results.length>=2,JSON.stringify(results));
@@ -1030,7 +1033,7 @@ try {
 // tick, as gtmworks will after a write that makes a Card startable. The second Agent works Card A in the Company's work
 // sandbox: a command that leaves a file there, a command the Engine marks dangerous (after its profile's own write tries
 // to deny it; the managed scope approves it), a question, a person's answer, a review the person returns and then passes.
-// The main Agent, in a Conversation (a Run started through the Run API), makes Card B for the second Agent with the
+// The main Agent, in a Conversation (a Turn on the Engine's socket, #1511), makes Card B for the second Agent with the
 // Engine's own tool, which the second Agent works and the Engine's reviewing Agent passes; the step records whether the
 // main Agent's session is told. A Card in triage is watched for two dispatcher ticks, with the model its decomposer
 // called. The install job reads the host's Docker for where the worker's files landed.
@@ -1157,7 +1160,7 @@ try {
   assert.ok(user,'the first-run Owner signs in');
   const conversation=randomUUID();
   const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`${tag.ask}: give the job to the second Agent.`};
-  const sent=await until('the main Agent ready for a run',async()=>{ const result=await startConversationRun(owner,service,send); return result.state==='started'?result:null; },clock.within(60));
+  const sent=await until('the main Agent ready for a Turn',async()=>{ const result=await startConversationTurn(owner,service,send); return result.state==='started'?result:null; },clock.within(60));
   assert.equal(sent.conversation,conversation);
   const answer=await until('reply on the board Conversation',async()=>sessionReply(owner,conversation,reply),clock.within(90));
   assert.ok(answer.body.includes(reply),answer.body);
@@ -1303,7 +1306,7 @@ try {
  assert.ok(user,'the first-run Owner signs in');
  const conversation=randomUUID();
  const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message:`LIBRARY-RUN ${marker}: save the brief and the shot.`};
- const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+ const sent=await until('the Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until('reply on the library check',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -1374,7 +1377,7 @@ try {
  ],'one Activity log row for each change, with who and the path');
  // A second Run: the Agent reads the Owner's upload with its file tool, in its own folder of the sandbox.
  const second=randomUUID();
- const read=await until('the Agent ready for a second run',async()=>{ const result=await startConversationRun(person,service,{...send,conversation:second,sendKey:randomUUID(),message:`LIBRARY-READ ${marker}: read the Owner's upload.`}); return result.state==='started'?result:null; },180);
+ const read=await until('the Agent ready for a second Turn',async()=>{ const result=await startConversationTurn(person,service,{...send,conversation:second,sendKey:randomUUID(),message:`LIBRARY-READ ${marker}: read the Owner's upload.`}); return result.state==='started'?result:null; },180);
  assert.equal(read.conversation,second);
  const readAnswer=await until('reply on the upload read',async()=>sessionReply(person,second,reply),240);
  assert.ok(readAnswer.body.includes(reply),readAnswer.body);
@@ -1543,7 +1546,7 @@ try {
  const conversation=randomUUID();
  const message=step==='screen-open'?`SCREEN-OPEN ${marker}: open the page on your Screen.`:`SCREEN-WAKE ${marker}: look at your Screen.`;
  const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent:first.agent,message};
- const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },180);
+ const sent=await until('the Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  // A Run that never replies says how far it came: how often it asked the model, with which tools, and what each tool
  // answered, cut short (the tool answers are the Screen's and the sandbox's, never a key).
@@ -1570,3 +1573,5 @@ try {
 } finally { model.close(); model.closeAllConnections(); }
 }
 } else throw new Error('usage: prepare | verify <marker> | capacity <with-skills|no-skills> | sandbox <marker> | sandbox-mcp-add <marker> | sandbox-mcp <marker> | sandbox-key <marker> <refused|runs> | sandbox-sync <marker> | kanban <marker> | library <marker> | screen-open <marker> | screen-sleep <marker> | screen-wake <marker> | screen-live <marker>');
+// The socket this process holds for a step's Turns would keep it alive (#1511).
+process.exit(0);

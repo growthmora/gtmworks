@@ -91,10 +91,10 @@ function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandl
   if(typeof outer==='function') outer(handle); else if(outer) outer.current=handle;
  };
 }
-// `anyFile`: the Company's Conversations run their Turns on the Engine's socket, so the box takes any file and links (#1494).
+// The Conversation's Turns run on the Engine's socket, so the box takes any file and links (#1494, #1511).
 // `turn`: the Conversation's Turns run on the Engine's socket, and a message sent while one runs waits in the queue above
 // the box (#1500): the person's browser keeps it, and hands each message to the Engine once the Turn before it ends.
-export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,anyFile=false,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,anyFile?:boolean,turn?:QueueTurn}) {
+export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
  const {t,language}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
@@ -126,7 +126,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  };
  // The queue above the box (#1500), this person's in this browser, for Turns on the Engine's socket only: a Run each
  // message starts on the Run API waits its turn in the Engine's own queue, one Run per message (#877).
- const queueing=writer&&anyFile&&turn?turn:null;
+ const queueing=writer&&turn?turn:null;
  const [queue,change]=useQueue(queueing?.person??null,conversation.id);
  const own=useRef<MessageBoxHandle|null>(null);
  const boxRef=useMemo(()=>bothRefs(own,box),[box]);
@@ -200,11 +200,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  })}:undefined;
  return <>
   {/* The Agent's work above the queue (#1508): its goal, its to-do list and its background processes, on the socket only. */}
-  {anyFile&&turn&&<ShelfPanel company={company} conversation={conversation.id} agent={conversation.agent_name} agentId={conversation.agent_id} person={turn.person} busy={turn.busy} writer={writer}/>}
+  {turn&&<ShelfPanel company={company} conversation={conversation.id} agent={conversation.agent_name} agentId={conversation.agent_id} person={turn.person} busy={turn.busy} writer={writer}/>}
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
-  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
+  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
+   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={conversation.id} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
    const typed=message.trim();
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words.

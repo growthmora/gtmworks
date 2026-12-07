@@ -7,10 +7,9 @@ import { hydrated } from './hydrated';
 
 // #882 (spec #864): what a person already used in a Conversation behaves as before on one whose messages are the
 // Engine's. The main Agent opens a new Company's first Conversation with its own words and no person's message before
-// them; every Run names no model, and a send whose answer was lost is replayed by Try again (#1095, #980); dictation fills
-// the composer and sends as typing does; and the Agent's face in the sidebar shows it working while its Run works. The
-// fake Engine plays a Run on a chosen session as the pinned release does (tests/fake-hermes.mjs), and keeps no history a
-// Run is given, as the release does not.
+// them, and dictation fills the composer and sends as typing does. Each message is a Turn on the Engine's socket (#1511),
+// which the fake Engine plays as the pinned release does (tests/fake-hermes-socket.mjs). The Agent's face while a Turn
+// works is proved in tests/conversation-socket.spec.ts.
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -39,10 +38,6 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
-test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.refusedModels.clear(); fake.settings.loseStarts=0;
- for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
-});
 
 const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
 const turns=(page:Page)=>page.locator('.msg');
@@ -52,15 +47,9 @@ const send=async(page:Page,text:string)=>{
  await hydrated(field(page));
  await field(page).fill(text); await field(page).press('Enter');
 };
-const runOf=(input:string)=>fake.settings.runs.findLast(run=>run.input===input);
-const chosen=(input:string)=>{ const {provider,model}=JSON.parse(runOf(input)!.body!); return {provider,model}; };
-// A Conversation's row lets go of each Run it holds once the open page sees its end. A test leaves the Conversation only
-// after that: a Run left held is let go by the worker's minute pass alone, and Lead's face reads Working until then (#1238).
 const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;
-const letGo=async(conversation:string)=>{ await expect.poll(async()=>(await laneRowsAsync(`select open_runs from public.conversations where id='${conversation}'`))[0].open_runs,{timeout:15000}).toEqual([]); };
-const sendAnswered=(page:Page)=>page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/conversations');
 
-test('on a new Company the main Agent opens the first Conversation with its own message, and the Owner\'s answer is told it',async({page})=>{
+test('on a new Company the main Agent opens the first Conversation with its own message, and it stays first above the Owner\'s answer',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
@@ -79,55 +68,22 @@ test('on a new Company the main Agent opens the first Conversation with its own 
  await page.goto('/c/rs-learning/chat');
  await expect(page).toHaveURL(`/c/rs-learning/conversations/${conversation}`);
 
- await send(page,'We sell accounting courses');
- await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: We sell accounting courses/,{timeout:30000});
- const run=runOf('We sell accounting courses')!;
- expect(run.history,'the answer\'s Run is given the opening as the Agent\'s own words').toEqual([{role:'assistant',content:expect.stringContaining('What does RS Learning sell?')}]);
- expect(run.instructions).toContain('propose the first two or three agents');
+ await send(page,'We sell accounting courses\nREPLY Noted: accounting courses.');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Noted: accounting courses\./,{timeout:30000});
  // The opening stays first, before the Owner's answer and the reply; the session holds only those two.
  await page.reload();
  await expect(turns(page)).toHaveCount(3,{timeout:20000});
  await expect(turns(page).nth(0)).toContainText('What does RS Learning sell?');
  await expect(turns(page).nth(1)).toHaveText(/We sell accounting courses/);
- await expect(turns(page).nth(2)).toHaveText(/Reply to: We sell accounting courses/);
- // Only the first Run is told the opening.
- await send(page,'And the budget?');
- await expect(page.locator('.msg').filter({hasText:'Reply to: And the budget?'})).toBeVisible({timeout:30000});
- expect(runOf('And the budget?')!.history).toBeUndefined();
- expect(runOf('And the budget?')!.instructions??'').not.toContain('propose the first');
- await letGo(conversation);
+ await expect(turns(page).nth(2)).toHaveText(/Noted: accounting courses\./);
+ await send(page,'And the budget?\nREPLY Noted: the budget.');
+ await expect(page.locator('.msg').filter({hasText:'Noted: the budget.'})).toBeVisible({timeout:30000});
  // Once answered, Lead's chat is an empty chat again.
  await page.goto('/c/rs-learning/chat');
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
 });
 
-test('every Run of a Conversation names no model, and a send whose answer was lost is replayed by Try again',async({page})=>{
- test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await send(page,'Plan the launch');
- await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
- const conversation=conversationOf(page);
- await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:30000});
- expect(chosen('Plan the launch'),'a Run names no model, so it runs on its Agent\'s own').toEqual({provider:undefined,model:undefined});
- // The Engine takes the Run, but every answer to its start is lost: the words stay in the box with Try again.
- fake.settings.loseStarts=1000;
- await send(page,'Draft the agenda');
- await expect(field(page)).toHaveValue('Draft the agenda',{timeout:30000});
- await expect(page.locator('.composer-error')).toBeVisible();
- fake.settings.loseStarts=0;
- // The lost starts already ran the Run to its end, so its reply can show from the session before Try again is answered;
- // the row holds the Run only with that answer, and lets it go once the page follows it.
- const answered=sendAnswered(page);
- await field(page).press('Enter');
- expect((await answered).ok(),'Try again is taken').toBe(true);
- await expect(page.locator('.msg').filter({hasText:'Reply to: Draft the agenda'})).toBeVisible({timeout:30000});
- await letGo(conversation);
- const made=fake.settings.runs.filter(run=>run.input==='Draft the agenda');
- expect(made.length,'Try again replays the Run the lost start made, and starts no other').toBe(1);
- expect(chosen('Draft the agenda')).toEqual({provider:undefined,model:undefined});
-});
-
-test('dictation fills the composer and sends as a typed message does, and the Agent\'s face works while its Run does',async({page})=>{
+test('dictation fills the composer and sends as a typed message does',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
@@ -142,18 +98,9 @@ test('dictation fills the composer and sends as a typed message does, and the Ag
  await page.waitForTimeout(600);
  await page.mouse.up();
  await expect(field(page)).toHaveValue('Draft the launch note');
- fake.settings.liveHold=true;
  await field(page).press('Enter');
  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Draft the launch note/,{timeout:3000});
- await expect.poll(()=>runOf('Draft the launch note')?.sessionId,{timeout:20000}).toBe(session);
- // Away from the Conversation, the sidebar's face reads the Agent's state from the server: it works while the row holds its Run.
- await page.goto('/c/rs-learning/home');
- const tile=page.locator(`.agent-tile[data-agent="${lead}"]`);
- await expect(tile).toHaveAttribute('aria-label',/Working$/,{timeout:20000});
- fake.settings.release(runOf('Draft the launch note')!.id);
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
- await expect(page.locator('.msg').filter({hasText:'Reply to: Draft the launch note'})).toBeVisible({timeout:30000});
- await letGo(conversation);
- await page.goto('/c/rs-learning/home');
- await expect(tile).not.toHaveAttribute('aria-label',/Working$/,{timeout:20000});
+ // A Turn of the Conversation's own session: the fake model answers words with no `REPLY` line with its own.
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/fake reply/,{timeout:30000});
+ expect(([...fake.settings.chat.live.values()] as {stored:string}[]).some(chat=>chat.stored===session)).toBe(true);
 });

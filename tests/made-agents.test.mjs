@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
@@ -8,7 +8,8 @@ import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
-import { startConversationRun } from '../lib/conversation-start.mjs';
+import { startConversationTurn } from '../lib/conversation-start.mjs';
+import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { releaseKeyWaits } from '../lib/company-profiles.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 
@@ -18,6 +19,7 @@ import { hermesEngine } from '../lib/engine/contract.mjs';
 // adds one that was missed, naming no one. Another Agent's Conversation is never marked.
 const company='10000000-0000-0000-0000-000000000885';
 const main=companyProfile(company);
+after(()=>forgetTurns());
 const owner='20000000-0000-0000-0000-000000000001';
 const lead='a8850000-0000-0000-0000-000000000001';
 const faye='a8850000-0000-0000-0000-000000000002';
@@ -92,33 +94,39 @@ test('an unmarked session is refused by the tool and makes nothing, and an Engin
  } finally { await fake.close(); }
 });
 
-test('a send marks only an active Owner\'s Conversation with the main Agent, and only that Run makes the Agent', async () => {
+test('a send marks only an active Owner\'s Conversation with the main Agent, and only that Turn makes the Agent', async () => {
  const fake=await engineServing(company);
  try {
   await withPlugin(fake);
-  const sessions=new Map([['c1',`gtmworks-${crypto.randomUUID()}`],['c2',`gtmworks-${crypto.randomUUID()}`]]);
+  // Each Conversation's session, one the Engine holds already, so its Turn runs on that stored id (#1511).
+  const sessions=new Map(['c1','c2'].map(conversation=>[`${conversation}-${crypto.randomUUID()}`,`gtmworks-${crypto.randomUUID()}`]));
+  for(const session of sessions.values()) fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const [c1,c2]=[...sessions.keys()];
   // The reader's database, as start_engine_conversation answers it: c1 is the Owner's with the main Agent, c2 with Faye.
   const reader=conversation=>({
-   from:()=>{ const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:conversation==='c1'?{id:lead}:{open_runs:[]},error:null}),then:(done)=>done({data:[{id:lead,name:'Lead',is_default:true},{id:faye,name:'Faye',is_default:false}],error:null})}; return chain; },
+   from:()=>{ const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:conversation===c1?{id:lead}:{},error:null}),then:(done)=>done({data:[{id:lead,name:'Lead',is_default:true},{id:faye,name:'Faye',is_default:false}],error:null})}; return chain; },
    rpc:async(/** @type {string} */ name)=>{
-    if(name==='start_engine_conversation') return {data:{state:'engine',agent:conversation==='c1'?lead:faye,session:sessions.get(conversation),note:null,owner:conversation==='c1'},error:null};
+    if(name==='start_engine_conversation') return {data:{state:'engine',agent:conversation===c1?lead:faye,session:sessions.get(conversation),note:null,owner:conversation===c1},error:null};
     if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:main,main:true},{agent:faye,name:'Faye',profile:main,main:false}],error:null};
     return {data:null,error:null};
    }});
   const service={rpc:async()=>({error:null})};
-  /** @type {Record<string,string>} */ const runs={};
-  for(const conversation of ['c1','c2']) {
-   const started=await startConversationRun(reader(conversation),service,{company,person:owner,conversation,agent:conversation==='c1'?lead:faye,message:'Make me an SEO agent',sendKey:`k-${conversation}`});
+  /** @type {Record<string,string>} */ const states={};
+  for(const conversation of [c1,c2]) {
+   const started=await startConversationTurn(reader(conversation),service,{company,person:owner,conversation,agent:conversation===c1?lead:faye,
+    message:`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,sendKey:`k-${conversation}`});
    assert.equal(started.state,'started',conversation);
-   runs[conversation]=String(started.state==='started'&&started.run);
+   const turn=started.state==='started'?started.run:'';
+   const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
+   for(const ends=Date.now()+5000;!of().some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
+   states[conversation]=String(of().filter(event=>event.kind==='step').at(-1)?.step.state);
   }
   const marked=fake.settings.ownerSessions.get(main);
-  assert.deepEqual([...(marked?.keys()??[])],[sessions.get('c1')],'only the Owner\'s Conversation with the main Agent is marked');
-  assert.equal(marked?.get(String(sessions.get('c1')))?.person,owner);
-  // Both Runs ask the tool (Faye runs on the same profile here): the marked one makes the Agent in its own turn, which
+  assert.deepEqual([...(marked?.keys()??[])],[sessions.get(c1)],'only the Owner\'s Conversation with the main Agent is marked');
+  assert.equal(marked?.get(String(sessions.get(c1)))?.person,owner);
+  // Both Turns call the tool (Faye runs on the same profile here): the marked one makes the Agent in its own turn, which
   // the mark was there for, and the other is refused.
-  assert.deepEqual((await played(fake,runs.c1)).filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'done'}]);
-  assert.deepEqual((await played(fake,runs.c2)).filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'failed'}]);
+  assert.deepEqual(states,{[c1]:'done',[c2]:'failed'});
   assert.equal(fake.settings.agentsMade.length,1);
  } finally { await fake.close(); }
 });

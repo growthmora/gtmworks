@@ -28,7 +28,6 @@ test.beforeAll(async({},testInfo)=>{
  for(const one of [main,profile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Social',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

@@ -15,7 +15,7 @@ import { useView } from '@/app/conversation/chat-view';
 // The composer, told the record when it is there and given the send made before it as the transcript asks for its reply
 // once loaded (#297). Over it, while the Conversation is archived, the line that says so (design-reference-card:
 // renderChat's arc-line); a message sent then has brought it back (restore_written_conversation), which a toast says.
-export function ChatComposer({company,conversation,writer,person,box,archived,restored,anyFile}:{company:string,conversation:ThreadConversation,writer:boolean,person:string,box:Ref<MessageBoxHandle>,archived:boolean,restored:()=>void,anyFile:boolean}) {
+export function ChatComposer({company,conversation,writer,person,box,archived,restored}:{company:string,conversation:ThreadConversation,writer:boolean,person:string,box:Ref<MessageBoxHandle>,archived:boolean,restored:()=>void}) {
  const {live:store}=useView(); const {t}=useI18n(); const router=useRouter();
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const sent=()=>{ if(!archived) return; restored(); router.refresh(); toast(t('conversationBack'),{icon:'restore'}); };
@@ -27,7 +27,7 @@ export function ChatComposer({company,conversation,writer,person,box,archived,re
  const className=`composer-area${held?' is-live':''}`;
  const inside=<>{archived&&<p className="arc-line"><ShellIcon name="archive"/><span>{t(writer?'conversationArchivedLine':'conversationArchivedLineRead')}</span></p>}
   <ReadAloudBar/>
-  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer} anyFile={anyFile} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
+  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
   <ReadAloudNotSetUp/></>;
  return writer&&person?<FloatingBox person={person} className={className}>{inside}</FloatingBox>:<div className={className}>{inside}</div>;
 }

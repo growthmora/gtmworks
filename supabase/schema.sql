@@ -390,7 +390,7 @@ ALTER FUNCTION public.agent_face_states(c uuid) OWNER TO postgres;
 -- Name: FUNCTION agent_face_states(c uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.agent_face_states(c uuid) IS 'An Agent''s one state for the reader, from what exists today: waiting on its keys, working on a Conversation''s Run, stuck, asleep or idle (#1092).';
+COMMENT ON FUNCTION public.agent_face_states(c uuid) IS 'An Agent''s one state for the reader, from what exists today: waiting on its keys, stuck, asleep or idle (#1092); working is the server''s to add from the Turns and Routines it holds (#1511).';
 
 --
 -- Name: agent_fields_valid(text, text, text[], text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -560,8 +560,7 @@ CREATE FUNCTION public.agent_move_blocked(agent uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select exists(select 1 from public.conversations cv where cv.agent_id=agent
-   and (cardinality(cv.open_runs)>0 or cv.last_message_at>now()-interval '5 minutes'))
+ select exists(select 1 from public.conversations cv where cv.agent_id=agent and cv.last_message_at>now()-interval '5 minutes')
   or exists(select 1 from public.channel_runs r where r.agent_id=agent and r.outcome is null)
   or exists(select 1 from public.note_runs r where r.agent_id=agent and r.outcome is null)
   or exists(select 1 from public.agent_handovers h where h.state not in ('done','failed')
@@ -589,23 +588,6 @@ CREATE FUNCTION public.agent_move_work() RETURNS TABLE(agent_id uuid, company_id
 $$;
 
 ALTER FUNCTION public.agent_move_work() OWNER TO postgres;
-
---
--- Name: agent_open_run(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.agent_open_run(c uuid, agent uuid) RETURNS TABLE(started_at timestamp with time zone, my_conversation uuid)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- -- A row whose last message is not stamped (its default, -infinity) began when the row was made.
- select case when isfinite(cv.last_message_at) then cv.last_message_at else cv.created_at end,case when cv.person_id=auth.uid() then cv.id end
- from public.conversations cv
- where cv.company_id=c and cv.agent_id=agent and cardinality(cv.open_runs)>0 and public.can_see_agent(c,agent)
- order by cv.last_message_at desc,cv.id desc limit 1;
-$$;
-
-ALTER FUNCTION public.agent_open_run(c uuid, agent uuid) OWNER TO postgres;
 
 --
 -- Name: agent_own_profile(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -978,21 +960,12 @@ declare reader uuid := auth.uid();
 begin
  if reader is null or not public.is_member(c) then return; end if;
  return query
- with seen_agents as (
-  select h.id, h.created_at from public.hermes_agents h where h.company_id=c and public.can_see_agent(c, h.id)
- ),
- -- A Conversation's row holds the Run it works on until that Run's end is seen, and its last message is when that work
- -- began (#882). It is the only work gtmworks keeps, and it keeps no end.
- work as (
-  select cv.agent_id, max(case when isfinite(cv.last_message_at) then cv.last_message_at end) began
-  from public.conversations cv join seen_agents a on a.id=cv.agent_id
-  where cv.company_id=c and cardinality(cv.open_runs)>0
-  group by cv.agent_id
- )
- select a.id, w.agent_id is not null, null::timestamptz, null::uuid, null::uuid, null::bigint, w.began, a.created_at, k.woken_at
- from seen_agents a
- left join work w on w.agent_id=a.id
- left join public.agent_reader_marks k on k.person_id=reader and k.agent_id=a.id;
+ -- A Conversation's Turn is held by gtmworks's server (lib/agent-face-states.ts adds it), never on its row, so no work
+ -- is read here: no Agent is working and none began work, as for every Agent with no open Run before.
+ select h.id, false, null::timestamptz, null::uuid, null::uuid, null::bigint, null::timestamptz, h.created_at, k.woken_at
+ from public.hermes_agents h
+ left join public.agent_reader_marks k on k.person_id=reader and k.agent_id=h.id
+ where h.company_id=c and public.can_see_agent(c, h.id);
 end $$;
 
 ALTER FUNCTION public.agent_work(c uuid) OWNER TO postgres;
@@ -1001,7 +974,7 @@ ALTER FUNCTION public.agent_work(c uuid) OWNER TO postgres;
 -- Name: FUNCTION agent_work(c uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.agent_work(c uuid) IS 'An Agent''s work for the reader: the Run a Conversation''s row holds, when it began, and the reader''s own mark. gtmworks keeps no end of a Run, so no failure is named since #1092.';
+COMMENT ON FUNCTION public.agent_work(c uuid) IS 'An Agent''s work for the reader: when it was made and the reader''s own mark. A Conversation''s Turn is the server''s to add (#1511); gtmworks keeps no end of a Run, so no failure is named since #1092.';
 
 --
 -- Name: hermes_agents; Type: TABLE; Schema: public; Owner: postgres
@@ -1848,7 +1821,6 @@ declare o public.conversations;
 begin
  if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer')
   then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- if not exists(select 1 from public.companies k where k.id=c and k.conversation_socket) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationNotFound' using errcode='22023'; end if;
  select * into o from public.conversations where id=original;
  if not found or o.person_id<>person or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
@@ -3934,22 +3906,6 @@ $$;
 ALTER FUNCTION public.conversation_agent_access(conversation uuid) OWNER TO postgres;
 
 --
--- Name: conversation_archive_stops(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.conversation_archive_stops(c uuid, chats uuid[]) RETURNS TABLE(conversation uuid, kind text, agent text, agent_id uuid)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select v.id, s.kind, s.agent_name, s.agent_id
- from public.own_conversations(c) v cross join lateral public.conversation_work_stops(v.id) s
- where v.id=any(chats)
- order by v.id, array_position(array['run','question','permission','hand'],s.kind);
-$$;
-
-ALTER FUNCTION public.conversation_archive_stops(c uuid, chats uuid[]) OWNER TO postgres;
-
---
 -- Name: conversation_busy(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4292,20 +4248,6 @@ CREATE FUNCTION public.conversation_title(conversation uuid, agent_name text) RE
 $$;
 
 ALTER FUNCTION public.conversation_title(conversation uuid, agent_name text) OWNER TO postgres;
-
---
--- Name: conversation_work_stops(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.conversation_work_stops(conversation uuid) RETURNS TABLE(kind text, agent_id uuid, agent_name text)
-    LANGUAGE sql STABLE
-    SET search_path TO ''
-    AS $$
- select 'run'::text, v.agent_id, v.agent_name from public.conversations v
- where v.id=conversation and cardinality(v.open_runs)>0;
-$$;
-
-ALTER FUNCTION public.conversation_work_stops(conversation uuid) OWNER TO postgres;
 
 --
 -- Name: conversation_working_for(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4722,24 +4664,6 @@ CREATE FUNCTION public.drop_morning_lease(c uuid, holder uuid) RETURNS void
 $$;
 
 ALTER FUNCTION public.drop_morning_lease(c uuid, holder uuid) OWNER TO postgres;
-
---
--- Name: end_conversation_run(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.end_conversation_run(conversation uuid, run text) RETURNS boolean
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- with ended as (
-  update public.conversations v set open_runs=array_remove(v.open_runs,run),
-   unseen_run=null
-  where v.id=conversation and v.person_id=auth.uid() and (run=any(v.open_runs) or v.unseen_run=run) and public.is_member(v.company_id)
-  returning 1)
- select exists(select 1 from ended);
-$$;
-
-ALTER FUNCTION public.end_conversation_run(conversation uuid, run text) OWNER TO postgres;
 
 --
 -- Name: end_handovers_stopped(bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5612,22 +5536,6 @@ $$;
 ALTER FUNCTION public.handovers_due(just_conversation uuid, after bigint, just_channel uuid) OWNER TO postgres;
 
 --
--- Name: held_conversation_runs(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.held_conversation_runs() RETURNS TABLE(company_id uuid, conversation uuid, profile text, runs text[])
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select v.company_id, v.id, a.profile, v.open_runs
- from public.conversations v join public.hermes_agents a on a.id=v.agent_id and a.company_id=v.company_id
- where cardinality(v.open_runs)>0 and a.profile is not null
- order by v.company_id, v.id;
-$$;
-
-ALTER FUNCTION public.held_conversation_runs() OWNER TO postgres;
-
---
 -- Name: hermes_profile_address(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5685,24 +5593,6 @@ end $_$;
 ALTER FUNCTION public.hold_agent_change(c uuid, agent uuid, act text, skill text, note text, body text) OWNER TO postgres;
 
 --
--- Name: hold_conversation_run(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) RETURNS boolean
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
- with held as (
-  update public.conversations v set open_runs=case when run=any(v.open_runs) then v.open_runs else v.open_runs||run end
-  where v.id=conversation and v.person_id=person and run ~ '^[A-Za-z0-9_.:-]{1,200}$' and (run=any(v.open_runs) or cardinality(v.open_runs)<32)
-   and exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=person and m.removed_at is null and m.role<>'viewer')
-  returning 1)
- select exists(select 1 from held);
-$_$;
-
-ALTER FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) OWNER TO postgres;
-
---
 -- Name: hold_conversation_session(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5733,7 +5623,6 @@ begin
  if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer') then
   raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationFailed' using errcode='22023'; end if;
- if not coalesce((select o.conversation_socket from public.companies o where o.id=c),false) then raise exception 'conversationImportOff' using errcode='55000'; end if;
  select * into chosen from public.hermes_agents where id=agent and company_id=c;
  if not found or not public.agent_visible_to(c,person,agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  perform pg_advisory_xact_lock(hashtextextended('conversation_import:'||c::text||':'||session,0));
@@ -5743,8 +5632,6 @@ begin
   if held.agent_id is distinct from agent then raise exception 'conversationImportElsewhere' using errcode='23505'; end if;
   return held.id;
  end if;
- -- A Conversation id already taken, by a row of any session, is not this import's: the lock is the session's, so the id
- -- is settled by the insert itself.
  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
   values(conversation,c,person,agent,chosen.name,session,now())
   on conflict (id) do nothing;
@@ -6389,22 +6276,6 @@ CREATE FUNCTION public.lead_tools_spec_89() RETURNS text
 $$;
 
 ALTER FUNCTION public.lead_tools_spec_89() OWNER TO postgres;
-
---
--- Name: let_go_conversation_run(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.let_go_conversation_run(conversation uuid, run text, unfinished boolean) RETURNS boolean
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- with ended as (update public.conversations v set open_runs=array_remove(v.open_runs,run),
-   unseen_run=case when unfinished then run end
-  where v.id=conversation and run=any(v.open_runs) returning 1)
- select exists(select 1 from ended);
-$$;
-
-ALTER FUNCTION public.let_go_conversation_run(conversation uuid, run text, unfinished boolean) OWNER TO postgres;
 
 --
 -- Name: link_channel_files(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7686,8 +7557,7 @@ begin
  select m.person_id into first_owner from public.members m where m.company_id=c and m.role='owner' and m.removed_at is null order by m.person_id limit 1;
  if first_owner is null then return 0; end if;
  movers:=array(select a.id from public.hermes_agents a where a.company_id=c and a.profile<>public.company_engine_profile(c) and a.profile !~ '^ag-[0-9a-f]{32}$');
- if exists(select 1 from public.conversations cv where cv.company_id=c and cv.agent_id=any(movers)
-   and (cardinality(cv.open_runs)>0 or cv.last_message_at>now()-interval '5 minutes'))
+ if exists(select 1 from public.conversations cv where cv.company_id=c and cv.agent_id=any(movers) and cv.last_message_at>now()-interval '5 minutes')
   or exists(select 1 from public.channel_runs r where r.agent_id=any(movers) and r.outcome is null)
   or exists(select 1 from public.note_runs r where r.agent_id=any(movers) and r.outcome is null)
   or exists(select 1 from public.agent_handovers h where h.state not in ('done','failed')
@@ -7929,16 +7799,12 @@ CREATE TABLE public.conversations (
     session_missing_since timestamp with time zone,
     session_mark_after timestamp with time zone,
     kept_agent_id uuid,
-    open_runs text[] DEFAULT '{}'::text[] NOT NULL,
     lead_opening boolean DEFAULT false NOT NULL,
-    unseen_run text,
     pinned_at timestamp with time zone,
     read_at timestamp with time zone DEFAULT now(),
     CONSTRAINT conversations_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
     CONSTRAINT conversations_good_morning_day CHECK (((good_morning IS NULL) OR (good_morning_day IS NOT NULL))),
-    CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before))),
-    CONSTRAINT conversations_open_runs CHECK (((cardinality(open_runs) <= 32) AND (array_to_string(open_runs, ','::text) ~ '^([A-Za-z0-9_.:-]{1,200}(,|$))*$'::text))),
-    CONSTRAINT conversations_unseen_run CHECK ((unseen_run ~ '^[A-Za-z0-9_.:-]{1,200}$'::text))
+    CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before)))
 );
 
 ALTER TABLE public.conversations OWNER TO postgres;
@@ -12859,17 +12725,10 @@ CREATE TABLE public.companies (
     name text NOT NULL,
     work_mode text DEFAULT 'team'::text,
     engine_id uuid,
-    conversation_socket boolean DEFAULT false NOT NULL,
     CONSTRAINT companies_work_mode_check CHECK ((work_mode = ANY (ARRAY['alone'::text, 'team'::text])))
 );
 
 ALTER TABLE public.companies OWNER TO postgres;
-
---
--- Name: COLUMN companies.conversation_socket; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.companies.conversation_socket IS 'Whether its private Conversations'' Turns run on the Engine''s socket (#1473, ADR 0046): the test Company first.';
 
 --
 -- Name: company_addons; Type: TABLE; Schema: public; Owner: postgres
@@ -18400,13 +18259,6 @@ REVOKE ALL ON FUNCTION public.agent_move_work() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_move_work() TO service_role;
 
 --
--- Name: FUNCTION agent_open_run(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.agent_open_run(c uuid, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.agent_open_run(c uuid, agent uuid) TO authenticated;
-
---
 -- Name: FUNCTION agent_own_profile(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -19371,13 +19223,6 @@ REVOKE ALL ON FUNCTION public.conversation_agent_access(conversation uuid) FROM 
 GRANT ALL ON FUNCTION public.conversation_agent_access(conversation uuid) TO authenticated;
 
 --
--- Name: FUNCTION conversation_archive_stops(c uuid, chats uuid[]); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.conversation_archive_stops(c uuid, chats uuid[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.conversation_archive_stops(c uuid, chats uuid[]) TO authenticated;
-
---
 -- Name: FUNCTION conversation_busy(conversation uuid, except_key uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -19500,12 +19345,6 @@ GRANT ALL ON FUNCTION public.conversation_stop_target(conversation uuid, c uuid)
 REVOKE ALL ON FUNCTION public.conversation_title(conversation uuid, agent_name text) FROM PUBLIC;
 
 --
--- Name: FUNCTION conversation_work_stops(conversation uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.conversation_work_stops(conversation uuid) FROM PUBLIC;
-
---
 -- Name: FUNCTION conversation_working_for(conversation uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -19609,13 +19448,6 @@ GRANT ALL ON FUNCTION public.drop_agent_change(change uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) TO authenticated;
-
---
--- Name: FUNCTION end_conversation_run(conversation uuid, run text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.end_conversation_run(conversation uuid, run text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.end_conversation_run(conversation uuid, run text) TO authenticated;
 
 --
 -- Name: FUNCTION end_handovers_stopped(ids bigint[]); Type: ACL; Schema: public; Owner: postgres
@@ -19992,13 +19824,6 @@ REVOKE ALL ON FUNCTION public.handovers_due(just_conversation uuid, after bigint
 GRANT ALL ON FUNCTION public.handovers_due(just_conversation uuid, after bigint, just_channel uuid) TO service_role;
 
 --
--- Name: FUNCTION held_conversation_runs(); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.held_conversation_runs() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.held_conversation_runs() TO service_role;
-
---
 -- Name: FUNCTION hermes_profile_address(address text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20010,13 +19835,6 @@ REVOKE ALL ON FUNCTION public.hermes_profile_address(address text) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.hold_agent_change(c uuid, agent uuid, act text, skill text, note text, body text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.hold_agent_change(c uuid, agent uuid, act text, skill text, note text, body text) TO authenticated;
-
---
--- Name: FUNCTION hold_conversation_run(conversation uuid, person uuid, run text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) TO service_role;
 
 --
 -- Name: FUNCTION hold_conversation_session(conversation uuid, person uuid, held text, session text); Type: ACL; Schema: public; Owner: postgres
@@ -20264,13 +20082,6 @@ GRANT ALL ON FUNCTION public.lead_soul_work() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.lead_tools_spec_89() FROM PUBLIC;
-
---
--- Name: FUNCTION let_go_conversation_run(conversation uuid, run text, unfinished boolean); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.let_go_conversation_run(conversation uuid, run text, unfinished boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.let_go_conversation_run(conversation uuid, run text, unfinished boolean) TO service_role;
 
 --
 -- Name: FUNCTION link_channel_files(); Type: ACL; Schema: public; Owner: postgres

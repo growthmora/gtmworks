@@ -16,7 +16,7 @@ async function until(/** @type {()=>unknown} */ check,/** @type {string} */ what
  for(const ends=Date.now()+5000;!check();) { if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
 }
 
-// The server's own database as the sweep reads it: the Companies switched onto the socket, and the Conversations on
+// The server's own database as the sweep reads it: every Company, and the Conversations on
 // the sessions the Engine names, each with its Agent's profile.
 const database=(/** @type {{id:string,hermes_session_id:string}[]} */ conversations,company=rs)=>{
  const asked=/** @type {string[][]} */([]);
@@ -27,7 +27,7 @@ const database=(/** @type {{id:string,hermes_session_id:string}[]} */ conversati
    eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ filters[column]=value; return query; },
    in:(/** @type {string} */ column,/** @type {string[]} */ values)=>{ asked.push(values); filters[column]=values; return query; },
    then:(/** @type {(value:unknown)=>unknown} */ resolve)=>resolve(table==='companies'
-    ?{data:filters.conversation_socket===true?[{id:company}]:[],error:null}
+    ?{data:[{id:company}],error:null}
     :{data:conversations.filter(row=>/** @type {string[]} */(filters.hermes_session_id).includes(row.hermes_session_id)).map(row=>({...row,agent_id:agent,hermes_agents:{profile}})),error:null}),
   };
   return query;

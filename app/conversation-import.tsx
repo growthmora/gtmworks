@@ -19,8 +19,8 @@ const said=new Set(['conversationImportNotSession','conversationImportTooLarge',
 // says which app it came from (a Codex log is named rollout-…, so choosing one picks Codex). The Engine imports it
 // (app/api/conversation-import) and the page moves to the Conversation, whose history is the session's. A file the
 // Engine finds no conversation in is refused with that reason, under the field, and the dialog stays open. The dialog is
-// the rename dialog's (app/conversation-rename.tsx). Shown only where the Company's Conversations run on the Engine's
-// socket (`importable` on the page).
+// the rename dialog's (app/conversation-rename.tsx). Shown outside a project only
+// (`importable` on the page).
 export function ImportFromApp({slug,company,agent}:{slug:string,company:string,agent:{id:string,name:string}}) {
  const {t}=useI18n();
  const [open,setOpen]=useState(false);

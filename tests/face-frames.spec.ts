@@ -2,15 +2,21 @@ import { test, expect, freshSeed } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
+import { laneHermes } from './lane-hermes';
 
 // #697 (spec #694): the faces' cost, measured as the spec says, with the machine to itself (project `alone`): sixteen
 // Agents in the sidebar, each a 56px face moving, two of them working, on a CPU slowed four times, for ten seconds, the
-// pointer resting near them (a working Agent's Conversation holds its open Engine Run, #883). The page keeps 50 frames a second or more, and the faces add no long task: the same ten
-// seconds with the faces taken off the page have as many long tasks or more.
+// pointer resting near them (a working Agent's Conversation has a Turn the server holds open on the Engine's socket,
+// #1511). The page keeps 50 frames a second or more, and the faces add no long task: the same ten seconds with the faces
+// taken off the page have as many long tasks or more.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const seconds=10;
+let fake:Awaited<ReturnType<typeof laneHermes>>|undefined;
+// The live sessions the fake Engine holds on its socket.
+const liveChats=()=>[...fake!.settings.chat.live.values()] as {live:string,running:boolean}[];
+test.afterAll(async()=>{ if(fake) for(const chat of liveChats()) fake.settings.chat.release(chat.live); await fake?.close(); });
 
 test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CPU slowed four times, and add no long task',async({page},testInfo)=>{
  test.setTimeout(120000);
@@ -23,11 +29,22 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}','Marketing',${index===0},'${index===0?'co-'+company.replaceAll('-',''):'frames-'+index}')`).join(',\n   ')};
-  ${working.map(({agent,conversation})=>`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,open_runs,last_message_at) values
-   ('${conversation}','${company}','${omar}','${agent.id}','${agent.name}','gtmworks-${conversation}',array['run-frames-${agent.id}'],now());`).join('\n  ')}
+  ${working.map(({agent,conversation})=>`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
+   ('${conversation}','${company}','${omar}','${agent.id}','${agent.name}',null);`).join('\n  ')}
  end $$;`);
+ // The two work: each Conversation's Turn is held at its first model call (`DELAY`) until the file ends.
+ fake=await laneHermes();
+ for(const index of [1,2]) fake.settings.profiles.set(`frames-${index}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await page.setViewportSize({width:1440,height:1500});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ for(const {conversation} of working) {
+  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  const box=page.getByLabel('Message',{exact:true});
+  await expect(box).toBeVisible({timeout:20000});
+  await box.fill('DELAY 30\nREPLY Done.'); await box.press('Enter');
+ }
+ await expect.poll(()=>liveChats().filter(chat=>chat.running).length,{timeout:20000}).toBe(2);
+ await page.goto('/c/rs-learning/home');
  const faces=page.locator('.sidebar .agent-tile .face--live');
  await expect(faces).toHaveCount(16);
  await expect(page.locator('.sidebar .agent-tile .face[data-state="working"]')).toHaveCount(2);

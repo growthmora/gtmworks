@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -84,20 +85,19 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await expect(page.getByText('No archived conversations')).toBeVisible();
 });
 
-// #1495: the Engine's own token counts on its session list, the Run a Conversation's row holds, and that Run's record
-// waiting on a question. Three current Conversations of the Owner's with Lead and one archived.
+// #1495: the Engine's own token counts on its session list, a Turn the server holds open on the Engine's socket, and a
+// Turn that waits on the person's approval (#1511). Three current Conversations of the Owner's with Lead and one archived.
 test('A person filters their Conversations by status and archived, and orders them by tokens used, kept in their browser',async({page})=>{
  test.setTimeout(90000);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const now=Math.floor(Date.now()/1000);
  const id=(g:number)=>`c1495000-0000-0000-0000-${String(g).padStart(12,'0')}`;
- const chats=[['Launch-week emails',48000,200,'run-busy'],['Stockist outreach list',1000,200,'run-ask'],['Shelf photos',8900,100,null],['Old spring plan',90000,0,null]] as const;
+ const chats=[['Launch-week emails',48000,200],['Stockist outreach list',1000,200],['Shelf photos',8900,100],['Old spring plan',90000,0]] as const;
  chats.forEach(([words,input,output],index)=>fake.settings.sessions.set(`session-${id(index+1)}`,{profile,input_tokens:input,output_tokens:output,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
  fake.settings.archivedSessions.add(`${profile}:session-${id(4)}`);
- // Lead works on the first (a Run the Engine reads as running) and waits on the person's answer in the second.
- fake.settings.heldElsewhere=run=>run==='run-busy';
- fake.settings.runs.push({id:'run-ask',profile,input:'Stockist outreach list',reads:0,approvals:[],asked:[{prompt_id:'ask-1',question:'Which shops first?',choices:[],multi_select:false,settled:null}]});
+ // A tool whose call asks the Engine's approval first, as a plugin's hook does: the second Conversation's Turn waits there.
+ fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
  // The file's first test leaves Lead and its sixty Conversations: this one starts from Lead alone.
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}')
@@ -106,18 +106,34 @@ test('A person filters their Conversations by status and archived, and orders th
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   delete from public.conversations where company_id='${company}' and person_id='${owner}';
  end $$;`);
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,open_runs) values
-  ${chats.map(([,,,run],index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}','{${run??''}}')`).join(',')}`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
+  ${chats.map((chat,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}')`).join(',')}`);
+ // Lead works on the first: its Turn is held at its first model call (`DELAY`) until the fake is closed. In the second
+ // it waits on the person's approval of a tool call.
+ type LiveChat={stored:string,running:boolean,pending:Map<string,unknown>};
+ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored);
+ const sendIn=async(conversation:string,text:string)=>{
+  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  const box=page.getByLabel('Message',{exact:true});
+  await expect(box).toBeVisible({timeout:20000});
+  await box.fill(text); await box.press('Enter');
+ };
  await ownerSignIn(page,'/c/rs-learning/conversations');
+ await sendIn(id(1),'DELAY 30\nREPLY Drafted.');
+ await expect.poll(()=>liveOf(`session-${id(1)}`)?.running??false,{timeout:20000}).toBe(true);
+ await sendIn(id(2),'CALL web_search {"query":"stockists"}\nREPLY Listed.');
+ await expect.poll(()=>liveOf(`session-${id(2)}`)?.pending.size??0,{timeout:20000}).toBe(1);
+ await page.goto('/c/rs-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
- // The list never waits on the Engine (ADR 0030): its sessions' archived marks, and whether a held Run waits, are read
- // behind it, and a later draw shows them once those reads are in.
+ const row=(words:string)=>rows.filter({hasText:words});
+ // The list never waits on the Engine (ADR 0030): its sessions' archived marks are read behind it, and a later draw
+ // shows them once that read is in.
  await expect(async()=>{
   await page.reload();
   await expect(rows).toHaveCount(3,{timeout:2000});
-  await expect(rows.nth(1)).toContainText('Waiting on you',{timeout:2000});
+  await expect(row('Stockist outreach list')).toContainText('Waiting on you',{timeout:2000});
  }).toPass({timeout:30000});
- await expect(rows.nth(0)).toContainText('Running');
+ await expect(row('Launch-week emails')).toContainText('Running');
  await page.getByRole('button',{name:'Filter conversations'}).click();
  await page.getByRole('dialog',{name:'Filter conversations'}).getByRole('checkbox',{name:/Waiting on you/}).click();
  await expect(rows).toHaveCount(1);

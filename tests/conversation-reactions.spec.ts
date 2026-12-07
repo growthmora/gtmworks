@@ -9,8 +9,7 @@ import { signIn } from './sign-in';
 // their Agent's reply with one of the six, replaces it, takes it off, and finds it again after a reload: the Engine keeps
 // it on the reply's own row (docs/engine-probes/message-reactions.md), which the fake Engine here keeps as the probe
 // recorded. The Agent's own reaction, which the Engine keeps on the person's message, shows with its face and cannot
-// be pressed. Another Member cannot react in someone else's Conversation, and a Company whose Turns are not on the socket
-// shows what the Engine keeps and offers no React. No step waits a fixed time.
+// be pressed. Another Member cannot react in someone else's Conversation. No step waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
 const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
@@ -28,7 +27,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -169,22 +167,4 @@ test('another Member cannot react in someone else\'s Conversation',async({page,b
  expect(refused).toBe(404);
  expect(held(replyRow(conversation))).toEqual([]);
  await other.close();
-});
-
-test('where a Company\'s Turns are not on the socket, what the Engine keeps shows and no React is offered',async({page})=>{
- test.setTimeout(120000);
- const {conversation,reply}=await answered(page);
- const answer=replyRow(conversation);
- answer.display_metadata={...answer.display_metadata,reactions:[{emoji:'✅',author:'user'}]};
- const person=rowsOf(conversation).find(row=>row.role==='user')!;
- person.display_metadata={...person.display_metadata,reactions:[{emoji:'👍',author:'agent'}]};
- query(`update public.companies set conversation_socket=false where id='${company}'`);
- try {
-  await page.reload();
-  await expect(page.locator('.msg[data-author=person]').getByRole('img',{name:'Ads reacted: Good'})).toBeVisible({timeout:20000});
-  // The person's own is drawn as it is kept, and cannot be pressed.
-  await expect(reply.getByRole('img',{name:'Your reaction: Done'})).toBeVisible();
-  await expect(reply.locator('[data-mine]')).toHaveCount(0);
-  await expect(reply.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
- } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
 });

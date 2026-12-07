@@ -51,55 +51,6 @@ test.afterEach(()=>{
 
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 
-test('a first message makes the Conversation\'s row on a session gtmworks chose, then its Run; the reply and its Step arrive live and stay on a reload',async({page})=>{
- test.setTimeout(180000);
- const before=counted();
- // The browser reaches gtmworks alone: no request goes to the Engine, and no answer holds its key.
- const engineHosts=[fake.address,fake.managementAddress].map(address=>new URL(address).host);
- const reached:string[]=[]; const keyed:string[]=[];
- page.on('request',request=>{ if(engineHosts.includes(new URL(request.url()).host)) reached.push(request.url()); });
- page.on('response',async response=>{ if(!response.url().includes('/api/conversation')) return; const body=await response.text().catch(()=>''); if(body.includes(fake.settings.key)) keyed.push(response.url()); });
- fake.settings.liveHold=true; fake.settings.livePace=1200;
- fake.settings.liveSteps=input=>input.includes('launch')?[{tool:'web_search',preview:'accounting courses Cairo'}]:[];
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await send(page,'Plan the launch');
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
- const conversation=page.url().split('/').at(-1)!;
- // The message is drawn at once, while the Run has not begun.
- await expect(page.locator('.msg[data-author=person]')).toHaveText(/Plan the launch/);
- const row=list(`select hermes_session_id,open_runs,person_id from public.conversations where id='${conversation}'`)[0];
- const run=fake.settings.runs.at(-1)!;
- expect(row.hermes_session_id).toMatch(/^gtmworks-[0-9a-f-]{36}$/);
- expect(run.sessionId,'the Run is on the session the row names').toBe(row.hermes_session_id);
- expect(row.person_id).toBe(omar);
- expect(row.open_runs,'the row holds the open Run').toEqual([run.id]);
- expect(run.instructions).toContain('Omar likes short tables.');
- expect(run.instructions,'another Member\'s note never goes').not.toContain('Arabic');
- fake.settings.release(run.id);
- // Each Step as it starts, then as it ends; then the reply as it is written, a word at a time.
- const now=page.locator('[data-live] .activity__t');
- await expect(now).toHaveText('web_search · accounting courses Cairo…',{timeout:20000});
- const live=page.locator('li[data-live]');
- await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
- const writing=live.locator('[data-writing]');
- await expect(writing).toHaveText('Reply to:',{timeout:20000});
- await expect(writing).toHaveText('Reply to: Plan',{timeout:20000});
- // Once the Run ends the reply is the session's, drawn once, with its Step.
- const reply=page.locator('.msg[data-author=agent]');
- await expect(reply).toHaveText(/Reply to: Plan the launch/,{timeout:30000});
- await expect(live).toHaveCount(0);
- await expect(reply).toHaveCount(1);
- await expect(reply.locator('.steps__toggle')).toContainText('Used 1 tool');
- await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:10000}).toEqual([]);
- await page.reload();
- await expect(page.locator('.msg[data-author=person]')).toHaveText(/Plan the launch/,{timeout:20000});
- await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Plan the launch/);
- await expect(page.locator('.msg[data-author=agent] .steps__toggle')).toContainText('Used 1 tool');
- expect(reached,'no browser request reached the Engine').toEqual([]);
- expect(keyed,'no answer held the Engine\'s key').toEqual([]);
- expect(counted(),'nothing of the message, the reply or the Step was written to the database').toEqual(before);
-});
-
 test('in an open Conversation each message is drawn the moment it is sent, and each reply arrives live, one after the other',async({page})=>{
  test.setTimeout(180000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
@@ -126,39 +77,6 @@ test('in an open Conversation each message is drawn the moment it is sent, and e
  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the dates\?/);
  fake.settings.release(second);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the dates\?/,{timeout:30000});
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
- expect(counted()).toEqual(before);
-});
-
-test('three quick sends: each Run is followed live in the order it was started, the middle one included',async({page})=>{
- test.setTimeout(180000);
- const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
- fake.settings.sessions.set(session,{profile,messages:[]});
- const before=counted();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- fake.settings.liveHold=true; fake.settings.livePace=600;
- const starts=fake.settings.counts().runStart??0;
- for(const [at,words] of [[1,'One'],[2,'Two'],[3,'Three']] as const) {
-  await send(page,words);
-  await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+at);
- }
- const runs=fake.settings.runs.slice(-3).map(run=>run.id);
- // The row takes a Run's id once the Engine started it, so the third may not be held the moment its start is counted (#1253).
- await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{message:'held in the order they were started',timeout:10000}).toEqual(runs);
- const writing=page.locator('li[data-live] [data-writing]');
- fake.settings.release(runs[0]);
- // The transcript's own reply, not the live turn writing its last word: the first Run has ended once it is drawn (#1253).
- await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').first()).toHaveText(/Reply to: One/,{timeout:30000});
- // The middle Run's reply is written live, before the last one starts. It is released only once the page follows it:
- // released earlier, it can write its words and end before the page's next read reaches it, which then only reads its end (#1253).
- await expect.poll(()=>fake.settings.following(runs[1]),{timeout:20000}).toBe(true);
- fake.settings.release(runs[1]);
- await expect(writing).toHaveText(/^Reply to:/,{timeout:20000});
- await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').nth(1)).toHaveText(/Reply to: Two/,{timeout:30000});
- fake.settings.release(runs[2]);
- await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').nth(2)).toHaveText(/Reply to: Three/,{timeout:30000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
  expect(counted()).toEqual(before);
 });

@@ -82,7 +82,6 @@ function fixedWaitExceptions() {
     ['tests/conversation-as-today.spec.ts', 'page.waitForTimeout(600)', 1],
     ['tests/conversation-list.spec.ts', 'page.waitForTimeout(16000)', 1],
     ['tests/conversation-read.spec.ts', 'page.waitForTimeout(1100)', 2],
-    ['tests/conversation-return.spec.ts', 'again.waitForTimeout(300)', 1],
     ['tests/conversation-send.spec.ts', 'page.waitForTimeout(1500)', 1],
     ['tests/conversation-send.spec.ts', 'page.waitForTimeout(2500)', 1],
     ['tests/conversations.spec.ts', 'setTimeout(resolve,1000)', 2],
