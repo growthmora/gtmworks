@@ -67,7 +67,9 @@ const saveRefusal=(c:Say,error?:string)=>error==='cardChanged'?c('cwChanged'):er
 
 /** A moment in this page's order of events: each Card read asked, and each save refused as changed, takes the next one. */
 let moments=0;
-export const moment=()=>++moments;
+export const nextMoment=()=>++moments;
+/** A title or description field open: the text it started from, the person's words, the moment it opened, and `behind`. */
+type Editing={from:string,value:string,since:number,behind:number|null};
 
 /**
  * A title or description saved over text someone else changed meanwhile (#1743, as Company knowledge does, #1359): the
@@ -76,11 +78,14 @@ export const moment=()=>++moments;
  * over it. Until then nothing is shown as the Card's text now, and a read again that fails keeps the field as it is.
  * `behind`: the moment the last refusal as changed came back; `readAt`: the moment the read the window shows was asked.
  */
-function caughtUp<T extends {from:string,behind:number|null}>(editing:T|null,now:string,readAt:number,set:(next:T)=>void) {
+function caughtUp(editing:Editing|null,now:string,readAt:number,set:(next:Editing)=>void) {
  const caught=!!editing&&editing.behind!==null&&readAt>editing.behind;
  if(caught&&editing.from!==now) set({...editing,from:now});
  return caught;
 }
+
+/** Marks the field a save was sent from as refused as changed, now: not a field opened again since, nor another Card's. */
+const refusedFrom=(sent:Editing)=>{ const behind=nextMoment(); return <T extends Editing>(now:T|null)=>now&&now.since===sent.since?{...now,behind}:now; };
 
 /**
  * The title: for a Member who may write, a button that becomes a field with Save and Cancel (Enter saves, Escape
@@ -88,14 +93,15 @@ function caughtUp<T extends {from:string,behind:number|null}>(editing:T|null,now
  * shows, so another Card opened in it starts on its own title with no field open.
  */
 export function TitleEdit({company,card,title,readAt,editable,c,onSaved}:{company:string,card:string,title:string,readAt:number,editable:boolean,c:Say,onSaved:Done}) {
- type Editing={from:string,value:string,behind:number|null};
  const [open,setOpen]=useState<Editing&{card:string}|null>(null);
  const editing=open?.card===card&&editable?open:null;
  const setEditing=(next:Editing|null)=>setOpen(next&&{...next,card});
  const caught=caughtUp(editing,title,readAt,setEditing);
  const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
- useEffect(()=>{ if(editing&&document.activeElement!==field.current) { field.current?.focus(); field.current?.select(); } },[editing]);
+ // On opening only: a refusal keeps the keyboard where it is and the person's words unselected.
+ const opened=!!editing;
+ useEffect(()=>{ if(opened) { field.current?.focus(); field.current?.select(); } },[opened]);
  const leave=()=>{ setEditing(null); setSaid(''); requestAnimationFrame(()=>opener.current?.focus()); };
  async function save() {
   if(!editing||saving) return;
@@ -106,11 +112,11 @@ export function TitleEdit({company,card,title,readAt,editable,c,onSaved}:{compan
   setSaving(false);
   if(answer.ok) { onSaved(answer); leave(); return; }
   // Taken now, before the read again it asks below, not when React runs the update.
-  if(answer.error==='cardChanged') { const behind=moment(); setOpen(now=>now&&{...now,behind}); }
+  if(answer.error==='cardChanged') setOpen(refusedFrom(editing));
   setSaid(saveRefusal(c,answer.error)); onSaved({});
  }
  if(!editing) return <h2 className="cw-title" id="cw-title" tabIndex={-1} dir="auto">{!editable?title:
-  <button ref={opener} type="button" className="cw-title-btn" title={c('cwRename')} onClick={()=>setEditing({from:title,value:title,behind:null})}>{title}</button>}</h2>;
+  <button ref={opener} type="button" className="cw-title-btn" title={c('cwRename')} onClick={()=>setEditing({from:title,value:title,since:nextMoment(),behind:null})}>{title}</button>}</h2>;
  return <div className="cw-title-edit">
   <h2 className="sr-only" id="cw-title" tabIndex={-1}>{title}</h2>
   <label className="sr-only" htmlFor="cw-title-in">{c('cwTitleLabel')}</label>
@@ -129,14 +135,15 @@ export function TitleEdit({company,card,title,readAt,editable,c,onSaved}:{compan
  * and in edit, its Markdown in a field with Cancel and Done. A tick shows at once and is sent as that line alone.
  */
 export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company:string,card:string,body:string,readAt:number,ui:'rtl'|'ltr',c:Say,onSaved:Done}) {
- const [editing,setEditing]=useState<{from:string,value:string,behind:number|null}|null>(null);
+ const [editing,setEditing]=useState<Editing|null>(null);
  const caught=caughtUp(editing,body,readAt,setEditing);
  const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  // A tick shows at once, over the description it was made on, until the Card's own read says something new.
  const [ticked,setTicked]=useState<{on:string,body:string}|null>(null);
  if(ticked&&ticked.on!==body) setTicked(null);
  const field=useRef<HTMLTextAreaElement>(null); const pen=useRef<HTMLButtonElement>(null);
- useEffect(()=>{ if(editing&&document.activeElement!==field.current) field.current?.focus(); },[editing]);
+ const opened=!!editing;
+ useEffect(()=>{ if(opened) field.current?.focus(); },[opened]);
  const leave=()=>{ setEditing(null); setSaid(''); requestAnimationFrame(()=>pen.current?.focus()); };
  async function save() {
   if(!editing||saving) return;
@@ -145,7 +152,7 @@ export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company
   const answer=await changeCard(company,card,{description:editing.value,was:editing.from});
   setSaving(false);
   if(answer.ok) { onSaved(answer); leave(); return; }
-  if(answer.error==='cardChanged') { const behind=moment(); setEditing(now=>now&&{...now,behind}); }
+  if(answer.error==='cardChanged') setEditing(refusedFrom(editing));
   setSaid(saveRefusal(c,answer.error)); onSaved({});
  }
  async function tick(index:number,text:string,done:boolean) {
@@ -168,7 +175,7 @@ export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company
   {caught&&<div className="cw-now" data-now="description">{body.trim()?<CardDescription body={body} ui={ui} c={c}/>:<p className="cw-said">{c('cwNoDescription')}</p>}</div>}
  </section>;
  const shown=ticked?.body??body;
- const start=()=>{ setSaid(''); setEditing({from:body,value:body,behind:null}); };
+ const start=()=>{ setSaid(''); setEditing({from:body,value:body,since:nextMoment(),behind:null}); };
  return <section className={`cw-sec cw-desc-sec${shown.trim()?'':' is-empty'}`} aria-labelledby="cw-h-desc">{h}
   {shown.trim()?<div className="cw-desc-row"><div className="de-host"><CardDescription body={shown} ui={ui} c={c} onTick={(index,text,done)=>void tick(index,text,done)}/></div>
    <button ref={pen} type="button" className="ib ib--sm cw-pen" aria-label={c('cwEditDescription')} title={c('cwEdit')} onClick={start}><ShellIcon name="pencil"/></button></div>

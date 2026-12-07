@@ -12,7 +12,7 @@ import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { OwnWords, ownDirection } from '@/lib/bidi';
-import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, moment } from './card-window-edit';
+import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
 import type { BoardLine } from './board-read';
@@ -38,7 +38,7 @@ import { counted } from '@/lib/i18n.mjs';
 // are controls; a Viewer reads the line. Closing lets it leave first;
 // then the board's own address comes back and the keyboard is on the Card.
 
-// `at`: the moment the read of the Card shown was asked (app/card-window-edit.tsx moment(), 0 before any); a save refused as changed takes the
+// `at`: the moment the read of the Card shown was asked (app/card-window-edit.tsx nextMoment(), 0 before any); a save refused as changed takes the
 // Card's text only from a read asked after its refusal (#1743, app/card-window-edit.tsx).
 type Read={card:CompanyCard|null,at:number,state:'reading'|'read'|'failed'|'missing'};
 export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
@@ -68,7 +68,7 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
   function ask() {
    if(stopped) return;
    if(asking) { stale=true; return; }
-   asking=true; stale=false; const askedAt=moment();
+   asking=true; stale=false; const askedAt=nextMoment();
    void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}`,{cache:'no-store',signal:controller.signal})
     .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard}|null}),()=>({status:0,body:null}))
     .then(({status,body})=>{
