@@ -65,7 +65,7 @@ afterEach(async () => { vi.unstubAllGlobals(); vi.useRealTimers(); Object.assign
 // As the app draws them: inside the shell's frame, with the page's language and direction (app/layout.tsx).
 const show = (view: 'list' | 'calendar', { writer = true, language = 'en' as Language } = {}) => {
  Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}><PageFrame title="Work"><main className="content">
+ return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}><PageFrame title="Marketing board"><main className="content">
   <BoardViews company={company} slug="rs-learning" view={view} writer={writer}/></main></PageFrame></Frame></LooksProvider></LanguageProvider>);
 };
 const rows = () => [...document.querySelectorAll('.table tbody tr')].map(row => row.querySelector('td')!.textContent!.trim());
@@ -216,7 +216,7 @@ test('both views draw their frame before the board answers, and keep the last go
  let answerNow = () => {};
  state.hold = new Promise(done => { answerNow = done; });
  const screen = await show('calendar');
- await expect.element(screen.getByRole('heading', { name: 'Marketing board', level: 1 })).toBeInTheDocument();
+ await expect.element(screen.getByRole('heading', { name: 'Marketing board', level: 1 })).toBeVisible();
  await expect.element(screen.getByRole('status')).toHaveTextContent('Reading the board…');
  expect(document.querySelectorAll('.calendar .day__n')).toHaveLength(31);
  answerNow();

@@ -39,6 +39,10 @@
 .gw .board-view .od-rail > * { flex: none; scroll-snap-align: start; }
 .gw .board-view .gw-icon { width: var(--b-icon, 18px); height: var(--b-icon, 18px); }
 
+/* The board's own heading (#1780), for a screen reader only, where the top bar that names it on a phone is not drawn. */
+.gw .board-view .board-h1 { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 767px) { .gw .board-view .board-h1 { display: none; } }
+
 /* ---------- the views: Board, Calendar, List, at the start of the board's one row of tools (#1780) ---------- */
 .gw .board-view .work-toolbar { margin: 0; display: flex; align-items: center; gap: var(--s2); flex: none; }
 .gw .board-view .work-toolbar .tabs { display: flex; gap: 2px; margin: 0; padding: 2px; border-radius: var(--gw-r-full); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; overflow: visible; }
@@ -235,10 +239,9 @@
   /* One row of tools on a phone (#1780; design-reference-card: .bt-desk, .bt-filter, .bt-new__t when narrow): the filters,
      Archived and "Select several cards" are one Filter menu, a finger swipes the columns so the pager goes, and New card
      shows its plus. */
-  .gw .board-view .board-tools { padding-block: var(--s3); gap: var(--s2); flex-wrap: nowrap; }
-  .gw .board-view .board-tools .bt-desk, .gw .board-view .board-tools .board-nav { display: none !important; }
+  .gw .board-view .board-tools { position: relative; padding-block: var(--s3); gap: var(--s2); flex-wrap: nowrap; }
+  .gw .board-view .board-tools .bt-desk, .gw .board-view .board-tools .board-nav { display: none; }
   /* The Filter menu opens under the whole row, across the phone's width. */
-  .gw .board-view .board-tools { position: relative; }
   .gw .board-view .board-tools .bf-pick.bt-filter { display: inline-flex; position: static; }
   .gw .board-view .bt-filter .bf-menu { inset-inline: var(--s4); top: calc(100% - var(--s2)); bottom: auto; width: auto; }
   .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s4); }

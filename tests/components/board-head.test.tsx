@@ -15,8 +15,9 @@ import '@/app/shell.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
-// The board's head (#1780; design-reference-card: renderBoard's one .board-tools row): the top bar already names the
-// board, so the page says it only to a screen reader, has no subtitle, and puts the Board / Calendar / List switch at the
+// The board's head (#1780; design-reference-card: renderBoard's one .board-tools row): the board names itself once, in
+// the top bar's heading on a phone and in its own heading for a screen reader wider (where the top bar is not drawn); it
+// has no subtitle, and puts the Board / Calendar / List switch at the
 // start of its one row of tools. On a phone that row stays one row ("New card" shows only its plus there) and the first
 // Card starts near the top. The Calendar and List views have the same head.
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
@@ -44,6 +45,7 @@ const frame = (language: Language, body: React.ReactNode) => {
 };
 const showBoard = (language: Language, writer = true) => frame(language, <Board company={company} slug="rs-learning" writer={writer} reviewer me="p-1"/>);
 const showView = (language: Language, view: 'list' | 'calendar') => frame(language, <BoardViews company={company} slug="rs-learning" view={view} writer/>);
+// As the app titles them (lib/navigation.ts sections), the board, its Calendar and its List are all "Marketing board".
 
 // Every tool the row draws sits on one line, inside the window: their vertical middles agree.
 const oneRow = () => {
@@ -55,11 +57,13 @@ const oneRow = () => {
 };
 const head = (language: Language) => {
  const { t } = i18n(language);
- const headings = [...document.querySelectorAll('.board-view h1')];
+ // One h1 a screen reader reads, with the board's name: the top bar's on a phone, the board's own wider, drawn in no
+ // space of its own.
+ const headings = [...document.querySelectorAll('h1')].filter(heading => heading.checkVisibility());
  expect(headings).toHaveLength(1);
  expect(headings[0].textContent).toBe(t('marketingBoard'));
- // For a screen reader only: drawn in no space of its own.
- expect(headings[0].getBoundingClientRect().height).toBeLessThanOrEqual(1);
+ if (window.innerWidth < 768) expect(headings[0].closest('.topbar')).not.toBeNull();
+ else { expect(headings[0].closest('.board-view')).not.toBeNull(); expect(headings[0].getBoundingClientRect().height).toBeLessThanOrEqual(1); }
  expect(document.querySelector('.page-sub')).toBeNull();
  const views = document.querySelector('.board-tools')!.querySelector(`nav[aria-label="${t('boardViews')}"]`);
  expect(views).not.toBeNull();
@@ -128,10 +132,15 @@ test('at 1440 the views switch is in the board\'s one row of tools, and "New car
  await expect.element(screen.getByRole('button', { name: 'New card' })).toHaveTextContent('New card');
 });
 
-for (const view of ['calendar', 'list'] as const) for (const width of [390, 1440]) test(`the ${view} view at ${width} has the board's head: no visible heading or subtitle, the switch at the start of its tools`, async () => {
+// On a phone the Calendar's and the List's own filters take the line under the switch and New card.
+for (const language of ['en', 'ar'] as const) for (const view of ['calendar', 'list'] as const) for (const width of [390, 1440]) test(`in ${language} the ${view} view at ${width} has the board's head: no heading or subtitle of its own, the switch at the start of its tools`, async () => {
  await page.viewport(width, 844);
- const screen = await showView('en', view);
+ const screen = await showView(language, view);
  await expect.element(screen.getByRole('link', { name: 'December ad copy' }).first()).toBeInTheDocument();
- head('en');
+ head(language);
  if (width === 1440) expect(oneRow()).toBeLessThanOrEqual(2);
+ const views = document.querySelector('.board-tools > .work-toolbar')!.getBoundingClientRect();
+ const make = document.querySelector('.board-tools > .bt-new')!.getBoundingClientRect();
+ expect(Math.abs((make.top + make.height / 2) - (views.top + views.height / 2))).toBeLessThanOrEqual(2);
+ expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 });

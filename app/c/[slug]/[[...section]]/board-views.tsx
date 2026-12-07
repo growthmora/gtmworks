@@ -136,9 +136,9 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  </>;
 
  return <div className="work-root"><div className="board-view board-view--page">
-  {/* The board's head (#1780): the top bar names the board, so its heading is for a screen reader only; the views open
-      the one row of tools, then this view's filters, then New card at its end. */}
-  <h1 className="sr-only">{t('marketingBoard')}</h1>
+  {/* The board's head (#1780): its name once, as the board's own heading says it (./board.tsx); the views open the one
+      row of tools, then this view's filters, then New card at its end. */}
+  <h1 className="board-h1">{t('marketingBoard')}</h1>
   <div className="board-tools">{views}{view==='list'?listFilters:calendarFilters}
    {writer&&<Link className="btn btn--primary btn--sm bt-new" data-slot="button" data-toolbar-primary href={`${base}/new`} aria-label={t('newCard')} title={t('newCard')}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></Link>}</div>
   <div className="board-body">{view==='list'?list:calendar}</div>
