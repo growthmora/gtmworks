@@ -179,12 +179,12 @@ function TodosRow({todos,open,toggle}:{todos:Todo[],open:boolean,toggle:()=>void
  const left=todos.filter(todo=>todo.state!=='dropped'); const done=left.filter(todo=>todo.state==='done').length;
  const now=todos.find(todo=>todo.state==='now')??todos.find(todo=>todo.state==='next');
  const title=now?c('shelfTodosNow',now.text):c('shelfTodosAllDone');
- const mark={done:'check',now:'arrow',next:'note',dropped:'x'} as const;
+ const mark={done:'passed',now:'todoNow',next:'todo',dropped:'x'} as const;
  const word={done:'shelfTodoDone',now:'shelfTodoNow',next:'shelfTodoNext',dropped:'shelfTodoDropped'} as const;
  // Nested to-dos sit under their parent, as the Engine names it.
  const depth=(todo:Todo,seen=0):number=>{ const parent=todo.parent&&todos.find(each=>each.id===todo.parent); return parent&&seen<4?1+depth(parent,seen+1):0; };
  return <li data-shelf-todos>
-  <Head icon={<ShellIcon name="note" className="srow__ic"/>} title={title} open={open} toggle={toggle} label={c(open?'shelfClose':'shelfOpen',c('shelfTodos'))}
+  <Head icon={<ShellIcon name="checklist" className="srow__ic"/>} title={title} open={open} toggle={toggle} label={c(open?'shelfClose':'shelfOpen',c('shelfTodos'))}
    line={<span className="srow__m"><span data-todo-count>{c('shelfTodosCount',done,left.length)}</span>
     <span className="sprog" aria-hidden="true"><span className="sprog__fill" style={{'--p':left.length?done/left.length:0} as CSSProperties}/></span></span>}/>
   {open&&<div className="sbody"><ul className="schecks">{todos.map(todo=><li key={todo.id} className={`is-${todo.state}`} data-todo={todo.state} style={{paddingInlineStart:`${depth(todo)*16}px`}}>
