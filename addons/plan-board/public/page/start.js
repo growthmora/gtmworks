@@ -1,3 +1,5 @@
+import { areas } from './areas.js';
+
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
 // write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
 // its keyboard shortcut. Each area of the page is a module of its own here (#1701); ../../README.md says which area lives
@@ -20,12 +22,9 @@
 // first and stay in view while the board scrolls), collapse it to a strip, give it a colour and set a card limit, past
 // which the list warns.
 //
-// A board's page (#1701, #1829): its areas, each a module of this folder that says when it starts (`starts`), which
-// pages.mjs writes into the page in that order (../../areas.mjs pageAreas). Each is read in that order, so the ones that
-// add their board-menu panel as they are read add it in that order, then each one's listeners and first drawing are set
-// going in the same order; the live socket last, which reads the board once it says hello. A new area is its own module
-// and no line here.
-const areas = JSON.parse(document.getElementById('areas').textContent);
-const read = [];
-for (const name of areas) read.push(await import(`./${name}.js`));
-for (const area of read) area.start?.();
+// A board's page (#1701, #1829): its areas, each a module of this folder that says when it starts (`starts`), read in
+// that order by ./areas.js, which the Add-on writes (../../areas.mjs pageAreasModule), so the ones that add their
+// board-menu panel as they are read add it in that order; then each one's listeners and first drawing are set going in
+// the same order, the live socket last, which reads the board once it says hello. A new area is its own module and no
+// line here.
+for (const area of areas) area.start?.();

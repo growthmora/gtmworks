@@ -722,10 +722,9 @@ test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whateve
 test('a visitor of a public board is served every file its page links and every module those read, and nothing outside the page\'s own files (#1829)',async()=>{
  const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
  const html=await (await ask(`/b/${open.id}`,visitor)).text();
- const areas=JSON.parse(/<script type="application\/json" id="areas">(.*?)<\/script>/.exec(html)?.[1]??'[]');
- assert.ok(areas.includes('board-menu')&&areas.includes('live'),areas.join(' '));
- // What the page links (its stylesheets and scripts), the modules its areas are, and every module those import in turn, by its path under the Add-on.
- const waiting=[...[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]),...areas.map(name=>`page/${name}.js`)];
+ // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
+ // page/areas.js), by its path under the Add-on.
+ const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
  const served=new Set();
  while(waiting.length) {
   const path=new URL(/** @type {string} */(waiting.pop()),'http://plan-board/').pathname;
@@ -741,7 +740,7 @@ test('a visitor of a public board is served every file its page links and every 
    for(const found of code.matchAll(/import\(new URL\('([^']+)', document\.baseURI\)/g)) waiting.push(`/${found[1]}`);
   } else await answer.arrayBuffer();
  }
- for(const path of ['/app.js','/page/start.js','/page/board-menu.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(path),path);
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(path),path);
  // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
  for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
  for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);

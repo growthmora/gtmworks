@@ -34,9 +34,10 @@ export const areaRoutes=root=>areaExports('routes','Routes',/** @returns {value 
 export const areaStores=root=>areaExports('store','Store',/** @returns {value is (frame:any)=>Record<string,unknown>} */ value=>typeof value==='function',root);
 
 // A board's page areas (#1829): each module of public/page/ that says when it starts, `export const starts = { when,
-// after }` on one line, is an area of a board's page. pages.mjs writes them into the board's page in the order they start,
-// and page/start.js reads each in that order, then sets each one's `start` going in that order; so a new area is its own
-// module and no line in a shared file. An area that adds its board-menu panel while it is read (templates, collections,
+// after }` on one line, is an area of a board's page. The Add-on serves page/areas.js, written here, which imports them
+// in the order they start, and page/start.js imports it and sets each one's `start` going in that order; so a new area is
+// its own module and no line in a shared file, and the page reads and starts its areas as it did when start.js imported
+// each by name, before the page's later scripts (page/split.js, app.js) run. An area that adds its board-menu panel while it is read (templates, collections,
 // the calendar link) does so in that same order, before any area starts.
 /**
  * When an area starts, in order: the board's own parts (its cards, keys, comments, dragging, sharing); an area that adds
@@ -75,4 +76,15 @@ export function pageAreas(root=here) {
   placed.push(...waiting.splice(next,1));
  }
  return placed;
+}
+
+/**
+ * page/areas.js, as the Add-on serves it: a module that imports every page area in the order they start, and exports
+ * them in that order (`areas`). @param {string} [root] the Add-on's folder
+ */
+export function pageAreasModule(root=here) {
+ const names=pageAreas(root).map(area=>area.name);
+ return '// The board\'s page areas in the order they are read and start, written by ../../areas.mjs (pageAreasModule, #1829).\n'
+  +names.map((name,index)=>`import * as area${index} from './${name}.js';\n`).join('')
+  +`export const areas = [${names.map((_,index)=>`area${index}`).join(', ')}];\n`;
 }

@@ -24,9 +24,9 @@ an area is found by its name in every folder and this file gains no line for it.
 - **Its page:** `public/page/<area>.js`, served as it is added. A board's page area says when it starts, on a line of
   its own: `export const starts = { when: '<moment>', after: ['<area>'] };`, the moment one of `areas.mjs`'s
   `startMoments` (the board's own parts, a board-menu panel before the menu is first drawn, the menu, what comes once
-  the menu is there, last), `after` only when it must follow another area of its moment. `pages.mjs` writes the areas
-  into the board's page in that order, and `page/start.js` reads each, then starts each (`start`), in it
-  (`tests/plan-board-areas.test.mjs`). Its look, when it has its own, is `public/<area>.css`, linked on every page after
+  the menu is there, last), `after` only when it must follow another area of its moment. The Add-on serves
+  `page/areas.js`, which imports the areas in that order (`areas.mjs` `pageAreasModule`), and `page/start.js` starts
+  each (`start`) in it (`tests/plan-board-areas.test.mjs`). Its look, when it has its own, is `public/<area>.css`, linked on every page after
   `tokens.css` and `app.css` (`pages.mjs`). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
   of `public/` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
 - **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
@@ -37,8 +37,8 @@ an area is found by its name in every folder and this file gains no line for it.
 
 An area's files are named for it (above): `store/<area>.mjs`, `routes/<area>.mjs`, `public/page/<area>.js`,
 `messages/<area>.*.json`, `public/<area>.css`, so `find . -name '<area>*'` finds them, and each file's head says what
-it does. The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise;
-a new area named by the rule adds no row.
+it does. The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise; a
+new area named by the rule adds no row.
 
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
 | --- | --- | --- | --- |
@@ -46,26 +46,34 @@ a new area named by the rule adds no row.
 | A board drawn: its lists, their heads and each Plan card's front (its labels, complete box, badges and faces) | | | `lists.js`, `../fronts.css` |
 | Separator and link cards, by their name | `rows.mjs` (`linked`, a linked board's name) | | `../card-role.mjs` (read by the store too), `lists.js` |
 | The quick editor over a card's front | | | `quick-editor.js` |
+| Plan cards selected and changed together | `bulk.mjs` | `bulk.mjs` | `bulk.js` |
 | The board's filter: which cards a board shows, kept in its address (`../card-filter.mjs`, text folded by `../folded.mjs`) | | | `filter.js` (its look `../filter.css`); `lists.js`, `card-keys.js` and `drag.js` ask `shown` |
 | Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js` |
 | A board's lists and their menu | `lists.mjs` | `lists.mjs` | `list-menu.js` |
 | A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js` |
 | The open card's actions: copy, mirror, merge, votes, delete, export, share | `card-actions.mjs` | `card-actions.mjs` | `card-popovers.js` |
+| Labels | `labels.mjs` | `labels.mjs` | `labels.js` |
 | A card's description and its images | `description-files.mjs` | `description-files.mjs` | `description.js` |
 | Attachments and covers | `attachments.mjs` | `attachments.mjs` | `attachments.js` |
 | Stickers | `stickers.mjs` | `stickers.mjs` | `attachments.js` |
+| Checklists and their items | `checklists.mjs` | `checklists.mjs` | `checklists.js` |
 | Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
+| Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
 | An Agent mentioned on a Plan card, and its three tools (#1384) | `agent.mjs` | `agent.mjs` | `comments.js` |
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |
 | Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
+| A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`) | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js` |
 | A board's print, JSON and CSV export, and its link's QR code | (the board's read; `../export.mjs`) | `board-export.mjs` | `board-export.js` |
 | Board templates and the gallery (the boards page lists them, `../pages.mjs`) | `templates.mjs` | `templates.mjs` | `templates.js` |
 | Board collections (the boards page's filter and list, `../pages.mjs`) | `collections.mjs` | `collections.mjs` | `collections.js` |
+| A person's calendar link to a board, and the feed it opens | `calendar.mjs` | `calendar.mjs` | `calendar.js` |
 | A board's features: Custom Fields, Voting, Card aging, Calendar sync and the Map, each on or off (an area that is off asks `featureOn`) | `features.mjs` | `features.mjs` | `features.js` |
 | Custom Fields: a board's fields and a dropdown's options, a card's value of each, and its badge on the card's front (`../fields.css`) | `custom-fields.mjs` | `custom-fields.mjs` | `custom-fields.js` |
+| A person's Drawer: their own Plan cards with no board yet, moved to a board from it | `drawer.mjs` | `drawer.mjs` | `drawer.js` |
+| A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
 | The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
 | Search across the boards a person reads: what was typed read into terms (`../search-query.mjs`), the box at the top of a person's pages and the search page with its operators' help | `search.mjs` | `search.mjs` | `search.js` (its look `../search.css`); the page is `../pages.mjs` |
@@ -84,7 +92,7 @@ a new area named by the rule adds no row.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
   `pages.mjs` the HTML pages; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
 - **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
-  every area the page lists and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
+  every area through `page/areas.js` and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
