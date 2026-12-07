@@ -258,9 +258,9 @@ type SuggestionList={token:{type:string,q:string,start:number,end:number},items:
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
 const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'attachTypeRefused':problem==='count'?'attachCountRefused':problem==='size'?'attachSizeRefused':'attachRequestRefused';
-// The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
-// with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
-const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
+// The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once,
+// with its session's queue full, or holding an image it could not let go (#1761). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
+const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull','conversationImageStray']);
 const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:

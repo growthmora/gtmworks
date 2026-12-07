@@ -541,6 +541,11 @@ test('18. attachments answer as the pinned Engine did', async()=>{
  line('18.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
  line('18.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ // #1761: a path the session does not hold staged lets nothing go and answers the count still staged.
+ const kept=await socket.must('image.attach_bytes',{session_id:live,content_base64:png.toString('base64'),filename:'kept.png'});
+ const none=await socket.must('image.detach',{session_id:live,path:`${kept.path}.none`});
+ await socket.must('image.detach',{session_id:live,path:kept.path});
+ line('18.20','image.detach {session_id, path} of a path not staged, with one image staged',`${keys(none)}; detached ${none.detached}, count ${none.count}`);
  await socket.close();
 });
 
