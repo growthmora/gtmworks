@@ -202,7 +202,6 @@ test('a message sent while a retry waits lets the retry go: the new message is t
 
 // Regenerate and its typed /retry (#1504, #1509) while a retry waits for its reset (#1931): the retry is held while the
 // Regenerate reads the session and sends its cut, let go only once the Engine has taken the cut.
-const failedRow='assistant(failed_turn) Your request was not processed. Send it again if you still want me to carry it out.';
 const userRowOf=(session,text)=>fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content===text).row_id;
 const endsOf=(conversation,turn)=>turnEvents(conversation,0).filter(event=>event.kind==='end'&&event.turn===turn);
 
