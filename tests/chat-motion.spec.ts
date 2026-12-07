@@ -99,6 +99,7 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await expect(page.locator('.msg')).toHaveText([new RegExp(text),new RegExp(`Reply to: ${text}`),/Thanks/,/Reply to: Thanks/]);
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
+  console.log('DIAG running '+JSON.stringify(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running'&&!(a instanceof CSSAnimation)).map(a=>{ const t=(a.effect as KeyframeEffect|null)?.target as Element|null; return {prop:(a as CSSTransition).transitionProperty,cls:t?String(t.className).slice(0,80):null,tag:t?.tagName,text:(t?.textContent??'').slice(0,40),parent:t?.parentElement?String(t.parentElement.className).slice(0,60):null,time:a.currentTime}; }))));
   expect(await running(page)).toEqual([]);
  } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
 });
