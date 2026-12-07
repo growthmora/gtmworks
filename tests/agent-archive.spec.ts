@@ -118,6 +118,31 @@ test('a Conversation idle past the limit reads as archived with the Engine\'s ow
  await expect(page.locator('.cv-list')).toContainText('Idle launch plan',{timeout:20000});
 });
 
+// #1949 (#1636): the list is drawn from the server's last read of the Agent's sessions, waiting only a moment for a read
+// that holds a Conversation it has not read yet. An Engine slower than that moment drew the Conversation as not archived,
+// and nothing read it again: Archived said it had none until a reload. Now the list reads itself again once the Engine
+// has answered.
+test('a Conversation archived on the Engine is listed in Archived once a slow read of its sessions answers, with no reload',async({page})=>{
+ test.setTimeout(120000);
+ const id=randomUUID(); const session=`gtmworks-${id}`; const at=Math.floor(Date.now()/1000)-10*86400;
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Old campaign notes',timestamp:at},{role:'assistant',content:'Done.',timestamp:at+1}]});
+ fake.settings.sessionTitles.set(`${profile}:${session}`,'Old campaign notes');
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ('${id}','${company}','${manager}','${lead}','Nour','${session}',now()-interval '1 day')`);
+ fake.sweepStaleSessions();
+ expect(fake.settings.archivedSessions.has(`${profile}:${session}`)).toBe(true);
+ // The Agent's list of sessions is held until the page has drawn Archived without it.
+ let release=()=>{};
+ const held=new Promise<void>(resolve=>{ release=resolve; });
+ fake.settings.managedDelay=(method,url)=>method==='GET'&&url.startsWith(`/api/sessions?profile=${profile}`)?held:null;
+ try {
+  await signIn(page,'manager@example.com','/c/rs-learning/conversations?tab=archived');
+  await page.evaluate(()=>{ (window as unknown as {kept?:boolean}).kept=true; });
+  await expect(page.locator('.all-convos')).toContainText('No archived conversations');
+ } finally { release(); fake.settings.managedDelay=null; }
+ await expect(page.locator('.cv-list')).toContainText('Old campaign notes',{timeout:20000});
+ expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept),'the page was never loaded again').toBe(true);
+});
+
 test('a Contributor sees no control, and the server refuses their read and their save',async({page})=>{
  await agentPage('reviewer@example.com',page);
  const overlay=page.getByRole('dialog',{name:'Settings'});

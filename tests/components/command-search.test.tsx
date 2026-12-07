@@ -129,7 +129,7 @@ test('over Settings with an Agent\'s unsaved change, choosing a place keeps the 
   <button type="button" ref={registerSave}>Save</button>
   <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
  </LanguageProvider>);
- seedDraft('mira', { name: 'Mira' }); setDraftValue('name', 'Mira two');
+ seedDraft('mira', { name: 'Mira' }); setDraftValue('mira', 'name', 'Mira two');
  onTestFinished(() => { restoreDraft(); registerSave(null); });
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'week');

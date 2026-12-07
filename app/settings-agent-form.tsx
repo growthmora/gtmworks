@@ -22,7 +22,7 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-desc">{t('settingsAboutFor',name)}</label>
   <textarea className="set-input set-textarea" id="set-desc" rows={3} dir="auto" value={about} placeholder={t('settingsAboutPh')} aria-describedby="set-desc-hint"
-   onChange={event=>setDraftValue('about',event.target.value)} ref={field}/>
+   onChange={event=>setDraftValue(agent,'about',event.target.value)} ref={field}/>
  </div></div>;
 }
 
@@ -47,7 +47,7 @@ function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:
     {learning&&<GuardedSectionLink className="link-btn" id={`sk-see-${skill.name}`} href={overlayHref(slug,'learning',{agent,skill:skill.name})} current={false}>{t('settingsSkillSeeSteps')}</GuardedSectionLink>}
    </span>}
   </span>
-  {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(field,on?'off':'on')}/>
+  {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>
    :<span className="panel-row__meta">{on?t('settingsSkillOn'):t('settingsSkillOff')}</span>}
  </li>;
 }
@@ -82,7 +82,7 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-instr">{t('settingsHowFor',name)}</label>
   <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
-   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue('instructions',event.target.value.slice(0,allowed))}/>
+   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
   <div className="set-hint-row set-hint-row--end"><span className="set-count num" id="set-instr-count">{count(text.length+sectionChars)} / {count(limit)}</span></div>
  </div></div>;
 }

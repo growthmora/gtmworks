@@ -14,9 +14,11 @@ export type ConversationTab=ConversationShow;
 export type ListedChat={id:string,title:string,line:string,at:string,created:string,tokens:number|null,status:ConversationStatus,archived:boolean,face:{id:string,name:string}};
 export type ConversationCursor=ConversationViewCursor;
 export type ConversationAsked=Partial<Omit<ConversationChoices,'show'>>;
-// `settling`: a Run a Conversation of this list holds has not been read yet; read the page again shortly (#1601).
-export type ConversationPage=Omit<ConversationView<ListedChat>,'items'>&{items:ListedChat[],next:ConversationCursor|null,settling?:boolean};
+// `settling`: a Run a Conversation of this list holds has not been read yet (#1601), or the Engine's read of its Agent's
+// sessions has not reached it yet (#1949); read the page again shortly. `counts` are the two lists' counts from the same
+// read, so a page read again brings the toolbar's counts with it.
 export type ConversationCounts={current:number,archived:number};
+export type ConversationPage=Omit<ConversationView<ListedChat>,'items'>&{items:ListedChat[],next:ConversationCursor|null,settling?:boolean,counts?:ConversationCounts};
 const conversationPageSize=50;
 
 const oneLine=(text:string|null|undefined)=>(text||'').replace(/\s+/g,' ').trim();
@@ -30,7 +32,9 @@ export async function conversationPage(db:Database,company:string,{tab='current'
  const conversations=await personConversations(db,company,t,language,{waits:tab!=='archived'}).catch(()=>null);
  if(!conversations) return null;
  const {items,...view}=conversationViewPage(conversations.map(listedOf),{...asked,show:tab},after,conversationPageSize);
- return {...view,items:items.map(({agent,agentName,...chat})=>({...chat,face:{id:agent,name:agentName}})),settling:conversations.some(chat=>chat.settling)};
+ const shelved=conversations.filter(chat=>chat.archived).length;
+ return {...view,items:items.map(({agent,agentName,...chat})=>({...chat,face:{id:agent,name:agentName}})),settling:conversations.some(chat=>chat.settling),
+  counts:{current:conversations.length-shelved,archived:shelved}};
 }
 
 // The two lists' counts, or null when they could not be read: the toolbar then shows none rather than a zero.

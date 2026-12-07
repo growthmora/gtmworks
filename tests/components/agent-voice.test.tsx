@@ -181,6 +181,32 @@ test('a Listen answer that arrives after the speed changed is dropped, not playe
  expect(FakeAudio.made).toHaveLength(0);
 });
 
+// #1949 (#1599): More's speed is drawn as soon as its read is in, and the Voice group, About and the rest join the
+// page's draft a moment later, each as its own code arrives. A speed picked in that moment is the page's first change:
+// it starts this Agent's draft, the bar offers it, and what the Voice group reads after keeps it.
+test('a speed picked before any other part of the page joined the draft is kept, and the bar offers it', async () => {
+ vi.stubGlobal('fetch', speakAnswer());
+ const agent = `ag-voice-${++count}`;
+ const screen = await render(<LanguageProvider language="en">
+  <ToastHost />
+  <div id="sov-agent-panel"><AgentVoiceSpeed agent={agent} speed={1} editable/></div>
+  <AgentSaveBar company={company} agent={agent} name="Lead" />
+ </LanguageProvider>);
+ await screen.getByRole('radio', { name: '0.85×' }).click();
+ await expect.element(screen.getByRole('radio', { name: '0.85×' })).toHaveAttribute('aria-checked', 'true');
+ await expect.element(screen.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+ // The Voice group arrives with what the Engine holds: the speed picked stays the draft, and Save sends it.
+ screen.rerender(<LanguageProvider language="en">
+  <ToastHost />
+  <div id="sov-agent-panel"><AgentVoice company={company} agent={agent} personName="Omar Abdelrahman" voice={read() as never}/>
+   <AgentVoiceSpeed agent={agent} speed={1} editable/></div>
+  <AgentSaveBar company={company} agent={agent} name="Lead" />
+ </LanguageProvider>);
+ await expect.element(screen.getByRole('radio', { name: '0.85×' })).toHaveAttribute('aria-checked', 'true');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body))?.changes?.voice?.speed)).toContain('0.85');
+});
+
 test('everyone who may not change the voice reads the speed as text in Advanced', async () => {
  const screen = await render(<LanguageProvider language="en"><AgentVoiceSpeed agent="ag-voice-read" speed={1.25} editable={false}/></LanguageProvider>);
  await expect.poll(() => document.getElementById('set-speed-val')?.textContent).toBe('1.25×');

@@ -125,8 +125,9 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
  useEffect(()=>{ if(!reread) return; const mine=++ask.current; const asking=reread.asked;
   void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(asking); } });
  },[reread,company,conversationListPage]);
- // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
- // on you" arrives without a reload (#1601); a few times at most while the Engine has not answered, and never over a
+ // A page drawn while a Run it holds was not read yet, or before the Engine's read of an Agent's sessions reached one of
+ // its Conversations (#1949), is read again a moment later with the same choices, so "Waiting on you" and an archived
+ // mark arrive without a reload (#1601); a few times at most while the Engine has not answered, and never over a
  // page extended or replaced meanwhile. A list extended by Show more is read again page by page, as far as it reached, so
  // every row shown takes its status and the filters hold over all of them (#1612).
  const settles=useRef(0);
@@ -144,6 +145,8 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
  },[page,shownFor,company,conversationListPage]);
  // The list the rows shown are of.
  const archived=shownFor.show==='archived', both=shownFor.show==='both';
+ // The toolbar's counts: the newest read's, a page read again included (#1949), else the server's.
+ const listCounts=page?.counts??counts;
  // What is on screen when an archive, a restore or an Undo is answered, not when it began (#1601).
  const latest=useRef({asked,shownFor});
  useEffect(()=>{ latest.current={asked,shownFor}; });
@@ -222,7 +225,7 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
  return <div className="cvp">
   <h1 className="sr-only">{t('allConversations')}</h1>
   <div className="board-tools bt2 cv-tools">
-   <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current','chat',t('allConversationsCurrent'),counts?.current??null)}{segment('archived','archive',t('allConversationsArchived'),counts?.archived??null)}{segment('both','history',t('allConversationsBoth'),counts?counts.current+counts.archived:null)}</div>
+   <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current','chat',t('allConversationsCurrent'),listCounts?.current??null)}{segment('archived','archive',t('allConversationsArchived'),listCounts?.archived??null)}{segment('both','history',t('allConversationsBoth'),listCounts?listCounts.current+listCounts.archived:null)}</div>
    {searching||asked.q?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="cv-q">{t('allConversationsSearch')}</label>
     <input ref={field} type="search" id="cv-q" autoComplete="off" dir="auto" placeholder={t('allConversationsSearch')} value={asked.q} maxLength={200} onChange={event=>search(event.target.value)} onBlur={leaveSearch}/></div>
     :<button type="button" className="ib" aria-label={t('allConversationsSearch')} title={t('allConversationsSearch')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}

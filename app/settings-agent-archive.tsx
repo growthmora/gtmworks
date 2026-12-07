@@ -23,14 +23,14 @@ export function AgentArchive({agent,on,days}:{agent:string,on:boolean,days:numbe
    <span className="panel-row__text"><span className="panel-row__t" id="set-archive-t">{t('settingsArchiveIdle')}</span>
     <span className="panel-row__d" id="set-archive-d">{switched?t('settingsArchiveIdleHint'):t('settingsArchiveOff')}</span></span>
    <button type="button" className="switch" role="switch" id="set-archive" aria-checked={switched} aria-labelledby="set-archive-t" aria-describedby="set-archive-d"
-    onClick={()=>setDraftValue('archive.on',switched?'off':'on')}/>
+    onClick={()=>setDraftValue(agent,'archive.on',switched?'off':'on')}/>
   </li>
   <li className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor="set-archive-days">{t('settingsArchiveDays')}</label></span>
    <span className="vc-row"><input className="set-input" id="set-archive-days" type="number" inputMode="numeric" min={1} max={999999} step={1} dir="ltr" value={count} disabled={!switched}
-     aria-describedby="set-archive-unit" onChange={event=>setDraftValue('archive.days',event.target.value)}
+     aria-describedby="set-archive-unit" onChange={event=>setDraftValue(agent,'archive.days',event.target.value)}
      // What is typed is kept as typed; a field that is not whole days from 1 to 999999 (empty, 1.5, 1000000) puts back the
      // last whole-day count it held, never a changed reading of what was typed.
-     onBlur={()=>{ if(!wholeDays.test(count)) setDraftValue('archive.days',lastWhole.current); }}/>
+     onBlur={()=>{ if(!wholeDays.test(count)) setDraftValue(agent,'archive.days',lastWhole.current); }}/>
     <span className="panel-row__d" id="set-archive-unit">{t('settingsArchiveDaysUnit')}</span></span>
   </li>
  </ul>;

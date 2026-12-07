@@ -86,8 +86,14 @@ async function readList(kept:Kept,on:Profile) {
  Object.assign(kept,{at:Date.now(),began,sessions,complete,gone,missing,confirmed,chat});
 }
 
+// Whether the read held now has not reached a session yet: it was asked for after that read began (or no read was ever
+// held), and no read since showed it or found it missing (#1949). Its archived mark and title are then unknown, not
+// "not archived".
+const unreached=(kept:Kept,id:string)=>!kept.sessions.has(id)&&!kept.missing.has(id)&&(kept.wanted.get(id)??0)>=kept.began;
+
 // The sessions of one Agent's profile that `wanted` names, from the last good read, read again when it is stale or does
 // not hold a session asked for; null when there has never been a good read (its rows are then drawn from themselves).
+// A session first asked while an older read was on its way is read for once that read ends, not 15 seconds later.
 async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
@@ -95,13 +101,16 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  const unheld=wanted.filter(id=>!kept.wanted.has(id));
  for(const id of unheld) kept.wanted.set(id,now);
  const good=kept.at>0;
- const stale=now-kept.at>=freshFor||unheld.length>0;
- if(stale&&on&&!kept.reading&&(unheld.length>0||now-kept.tried>=freshFor)) {
+ const behind=wanted.filter(id=>unreached(kept,id));
+ // One asked for since the last read was tried: a read that failed after it was asked waits the usual 15 seconds.
+ const untried=behind.some(id=>(kept.wanted.get(id)??0)>kept.tried);
+ const stale=now-kept.at>=freshFor||behind.length>0;
+ if(stale&&on&&!kept.reading&&(unheld.length>0||untried||now-kept.tried>=freshFor)) {
   kept.tried=now;
   const reading=readList(kept,on).catch(()=>{}).finally(()=>{ kept.reading=null; });
   kept.reading=reading;
  }
- if(kept.reading&&(!good||unheld.length)) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
+ if(kept.reading&&(!good||behind.length)) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
  return kept.at>0?kept:null;
 }
 
@@ -211,6 +220,12 @@ export async function personConversations(db:Database,company:string,t:Translate
  const sessionOf=(row:Row)=>row.hermes_session_id?keptOf(row)?.sessions.get(row.hermes_session_id):undefined;
  // A session is gone only by a whole read that began after it was asked for: its profile unknown to the Engine, or the
  // session answered not found on its own read while its row is no longer young.
+ // A session its profile's read has not reached yet is drawn from its row for now, and the list is read again shortly
+ // (`settling`), so an archived mark or a title the Engine holds arrives without a reload (#1949).
+ const unreadOf=(row:Row)=>{
+  if(!row.hermes_session_id||!profiles.has(row.agent_id!)||!engine?.on(profiles.get(row.agent_id!)!)) return false;
+  const kept=keptOf(row); return !kept||unreached(kept,row.hermes_session_id);
+ };
  const goneOf=(row:Row)=>{
   const kept=keptOf(row); if(!kept||!row.hermes_session_id||sessionOf(row)) return false;
   return kept.complete&&(kept.wanted.get(row.hermes_session_id)??Infinity)<=kept.began&&(kept.gone||kept.missing.has(row.hermes_session_id)&&now-Date.parse(row.created_at)>=youngFor);
@@ -236,7 +251,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   const turn=!archived&&!held.length&&openTurn(row.id);
   const status:ConversationStatus=turn?turnWaits(row.id)?'waiting':'running':!held.length?'idle':reads.some(read=>read.waiting)?'waiting':'running';
   // A held Run never read yet is drawn as running until its first read is in: the list is read again then (#1601).
-  const settling=!!on&&reads.some(read=>!read.known);
+  const settling=!!on&&reads.some(read=>!read.known)||unreadOf(row);
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
    created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));

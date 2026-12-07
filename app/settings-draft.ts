@@ -58,10 +58,16 @@ export function changedValues(agent: string) {
  return Object.fromEntries(keysOf(current).filter(key => current.saved[key] !== current.draft[key]).map(key => [key, current.draft[key]]));
 }
 
-/** @param {string} field @param {string} value */
-export function setDraftValue(field: string, value: string) {
- if (!state) return;
- state = { ...state, draft: { ...state.draft, [field]: value } };
+// A change the person makes on this Agent's page. A part of the page can be drawn before the parts that seed the draft
+// have joined it (each part's code and read arrive on their own): its change is then the first, and starts this Agent's
+// draft with nothing saved under it yet; the seed that follows keeps it (#1949). A draft another Agent's page left
+// is never written into.
+/** @param {string} agent @param {string} field @param {string} value */
+export function setDraftValue(agent: string, field: string, value: string) {
+ if (!state || state.agent !== agent) {
+  state = { agent, saved: {}, draft: { [field]: value } };
+  generation += 1;
+ } else state = { ...state, draft: { ...state.draft, [field]: value } };
  emit();
 }
 
