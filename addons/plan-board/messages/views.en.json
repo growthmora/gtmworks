@@ -26,5 +26,7 @@
   "dueMovedTo": "{0} is now due {1}.",
   "addListFirst": "Add a list to the board first.",
   "calendarEmpty": "Nothing scheduled",
-  "calendarEmptySaid": "No card or checklist item on this board has a due date yet."
+  "calendarEmptySaid": "No card or checklist item on this board has a due date yet.",
+  "viewTimeline": "Timeline",
+  "viewDashboard": "Dashboard"
 }
