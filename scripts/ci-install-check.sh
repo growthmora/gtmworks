@@ -2600,7 +2600,7 @@ cd release-install
 sh install.sh || fail 'install a release with two Companies'
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
-  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 \
+  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
   node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before company add'
 second_company install.sh || fail 'company add before the update'
 for attempt in $(seq 1 240); do
@@ -2903,7 +2903,7 @@ grep -F "'$HOME/.local/bin/gtmworks' updater > /dev/null 2>&1 # gtmworks updater
 cd "$dir"
 # First run as complete_setup makes it, read from the checkout: this area stands in the install folder.
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
-  -e APP_ORIGIN=http://localhost:3000 \
+  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
   node:22.14.0-alpine3.21 node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run makes the Owner who asks for the update'
 owner() {
   docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
@@ -3260,7 +3260,7 @@ cd "$dir"
 [[ $(cat .work-sandbox-image) == "$sandbox" ]] || fail 'the install records the work sandbox image its release pins'
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
-  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 \
+  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
   node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before the failed updates'
 second_company install.sh || fail 'company add makes the second Company'
 for attempt in $(seq 1 240); do
