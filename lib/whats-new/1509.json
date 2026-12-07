@@ -1,0 +1,6 @@
+{
+ "issue": 1509,
+ "date": "2026-12-07",
+ "en": { "title": "Commands complete, “?” helps, and Esc stops a reply", "body": "After a command and a space, the box now offers what can follow it, only for the commands your role can run. A “?” in an empty box opens a quick help, Esc stops the reply in progress, and typing /steer, /queue, /retry or /undo does what its button does." },
+ "ar": { "title": "الأوامر بتكمّل لوحدها، و«؟» بتساعدك، وEsc بيوقف الرد", "body": "بعد الأمر ومسافة، الخانة بقت بتعرض اللي ممكن ييجي بعده، بس للأوامر اللي دورك يقدر يشغّلها. «؟» في خانة فاضية بتفتح مساعدة سريعة، وEsc بيوقف الرد اللي شغّال، وكتابة /steer أو /queue أو /retry أو /undo بتعمل نفس اللي الزرار بيعمله." }
+}
