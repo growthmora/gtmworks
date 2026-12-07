@@ -309,48 +309,6 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('.list.collapsed .filter-list-count')).toHaveText(fill(t.filterListMatch,'1'));
    await call(request,'PATCH',`lists/${other}`,{collapsed:false});
 
-   // On another board: a card dropped between two shown cards keeps that place among the hidden ones after a reload,
-   // and a mirror is found by the title it shows (#1878).
-   const second=(await call(request,'POST','boards',{name:`Drop ${language}`})).body.id as string;
-   const from=(await call(request,'POST',`boards/${second}/lists`,{name:`From ${language}`})).body.id as string;
-   const into=(await call(request,'POST',`boards/${second}/lists`,{name:`Into ${language}`})).body.id as string;
-   const order:string[]=[];
-   for(const name of ['keep one','hide one','hide two','keep two']) order.push(await make(into,name));
-   const moved=await make(from,'keep moved');
-   await call(request,'POST',`cards/${mine}/mirror`,{board:second,list:from,position:1});
-   await page.goto(`${frame}/b/${second}?filter=keyword:keep`);
-   await expect(names).toHaveText(['keep moved','keep one','keep two']);
-   const target=(await fronts.filter({hasText:'keep two'}).boundingBox())!;
-   const start=(await fronts.filter({hasText:'keep moved'}).boundingBox())!;
-   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
-   await page.mouse.down();
-   for(let step=1;step<=12;step++) await page.mouse.move(start.x+start.width/2+(target.x+target.width/2-start.x-start.width/2)*step/12,start.y+start.height/2+(target.y+4-start.y-start.height/2)*step/12);
-   await page.mouse.up();
-   await expect(names).toHaveText(['keep one','keep moved','keep two']);
-   const held=async()=>{ const read=(await call(request,'GET',`boards/${second}`)).body as {lists:Array<{id:string,cards:Array<{id:string}>}>}; return read.lists.find(one=>one.id===into)!.cards.map(card=>card.id); };
-   await expect.poll(held).toEqual([order[0],moved,order[1],order[2],order[3]]);
-   await page.goto(`${frame}/b/${second}?filter=keyword:${encodeURIComponent(`mine late ${language}`)}`);
-   await expect(fronts).toHaveCount(1);
-   await expect(fronts.first()).toContainText(`Mine late ${language}`);
-   // A due-date filter follows the time: a card falling due while the board is open is shown within the minute (#1878).
-   const soon=await make(into,'due soon');
-   await call(request,'PATCH',`cards/${soon}`,due(inHours(1/60)));
-   // The board's live socket is kept, as its heartbeats keep it in real time: its hello says a long beat, so the clock
-   // moved on does not take it as silent and read the board again.
-   await page.routeWebSocket(/\/live\?/,socket=>{
-    const server=socket.connectToServer();
-    server.onMessage(message=>{
-     let read:{kind?:string,beat?:number}|null=null;
-     try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
-     socket.send(read?.kind==='hello'?JSON.stringify({...read,beat:3600000}):message);
-    });
-   });
-   await page.clock.install();
-   await page.goto(`${frame}/b/${second}?filter=due:overdue`);
-   await expect(inner.locator('#filter-banner p')).toHaveText(fill(t.filterShowing,'0','7'));
-   await page.clock.fastForward('02:00');
-   await expect(names).toHaveText(['due soon']);
-
    // Search: the box at the top offers what it finds as the person types, and Enter opens the search page.
    const box=inner.getByRole('searchbox',{name:t.search}).first();
    await box.fill(`mine ${language}`);
@@ -418,6 +376,64 @@ for(const language of ['en','ar'] as const) {
    // Its link opens the card on its board.
    await inner.locator('#search-cards .search-card-name').click();
    await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/c/${plain}`);
+  } finally {
+   query(`update public.people set language='en' where id='${person}'`);
+   await context.close();
+  }
+ });
+
+ test(`a Member's filter keeps a dropped card's place, finds a mirror by its title and follows the time, in ${language==='en'?'English':'Arabic'} (#1878)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${person}'`);
+  const {context,page,request}=await signedIn(browser,email);
+  try {
+   const make=async(at:string,name:string)=>(await call(request,'POST',`lists/${at}/cards`,{name})).body.id as string;
+   // The card a mirror shows, on a board of its own.
+   const first=(await call(request,'POST','boards',{name:`Source ${language}`})).body.id as string;
+   const source=await make((await call(request,'POST',`boards/${first}/lists`,{name:`Shown ${language}`})).body.id as string,`Mine late ${language}`);
+   const inner=inside(page);
+   const fronts=inner.locator('#canvas .card');
+   const names=fronts.locator('.card-title-text');
+   // A card dropped between two shown cards keeps that place among the hidden ones after a reload, and a mirror is
+   // found by the title it shows.
+   const second=(await call(request,'POST','boards',{name:`Drop ${language}`})).body.id as string;
+   const from=(await call(request,'POST',`boards/${second}/lists`,{name:`From ${language}`})).body.id as string;
+   const into=(await call(request,'POST',`boards/${second}/lists`,{name:`Into ${language}`})).body.id as string;
+   const order:string[]=[];
+   for(const name of ['keep one','hide one','hide two','keep two']) order.push(await make(into,name));
+   const moved=await make(from,'keep moved');
+   await call(request,'POST',`cards/${source}/mirror`,{board:second,list:from,position:1});
+   await page.goto(`${frame}/b/${second}?filter=keyword:keep`);
+   await expect(names).toHaveText(['keep moved','keep one','keep two']);
+   const target=(await fronts.filter({hasText:'keep two'}).boundingBox())!;
+   const start=(await fronts.filter({hasText:'keep moved'}).boundingBox())!;
+   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+   await page.mouse.down();
+   for(let step=1;step<=12;step++) await page.mouse.move(start.x+start.width/2+(target.x+target.width/2-start.x-start.width/2)*step/12,start.y+start.height/2+(target.y+4-start.y-start.height/2)*step/12);
+   await page.mouse.up();
+   await expect(names).toHaveText(['keep one','keep moved','keep two']);
+   const held=async()=>{ const read=(await call(request,'GET',`boards/${second}`)).body as {lists:Array<{id:string,cards:Array<{id:string}>}>}; return read.lists.find(one=>one.id===into)!.cards.map(card=>card.id); };
+   await expect.poll(held).toEqual([order[0],moved,order[1],order[2],order[3]]);
+   await page.goto(`${frame}/b/${second}?filter=keyword:${encodeURIComponent(`mine late ${language}`)}`);
+   await expect(fronts).toHaveCount(1);
+   await expect(fronts.first()).toContainText(`Mine late ${language}`);
+   // A due-date filter follows the time: a card falling due while the board is open is shown within the minute (#1878).
+   const soon=await make(into,'due soon');
+   await call(request,'PATCH',`cards/${soon}`,due(inHours(1/60)));
+   // The board's live socket is kept, as its heartbeats keep it in real time: its hello says a long beat, so the clock
+   // moved on does not take it as silent and read the board again.
+   await page.routeWebSocket(/\/live\?/,socket=>{
+    const server=socket.connectToServer();
+    server.onMessage(message=>{
+     let read:{kind?:string,beat?:number}|null=null;
+     try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
+     socket.send(read?.kind==='hello'?JSON.stringify({...read,beat:3600000}):message);
+    });
+   });
+   await page.clock.install();
+   await page.goto(`${frame}/b/${second}?filter=due:overdue`);
+   await expect(inner.locator('#filter-banner p')).toHaveText(fill(t.filterShowing,'0','7'));
+   await page.clock.fastForward('02:00');
+   await expect(names).toHaveText(['due soon']);
   } finally {
    query(`update public.people set language='en' where id='${person}'`);
    await context.close();
