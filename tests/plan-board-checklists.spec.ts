@@ -553,11 +553,73 @@ test('a checklist just added is dragged before the page has its answer, and the 
   const cSaved=page.waitForResponse(answer=>answer.request().method()==='POST'&&answer.url().endsWith(`/cards/${card}/checklists`));
   letC();
   expect((await cSaved).ok()).toBe(true);
+  // The page has C's saved id once the add's answer is read, a moment after the response: a drag before it sends nothing.
+  await expect(checklistNamed('C')).not.toHaveAttribute('data-checklist',/^pending-/);
   const itemMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url())&&answer.request().postData()?.includes('"checklist"')===true);
   await handle.dragTo(checklistNamed('C').locator('.progress'));
   expect((await itemMoved).status()).toBe(200);
   await expect(checklistNamed('C').locator('.item .item-name')).toHaveText(['y']);
   await expect.poll(async()=>(await saved()).map(one=>[one.name,one.items.map(item=>item.name)])).toEqual([['B',[]],['A',['x']],['C',['y']]]);
+ } finally { await context.close(); }
+});
+
+test('a move dropped next to a checklist whose add is then refused is saved among the saved checklists, in the order the person made (#1903)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Refused between',visibility:'private'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  for(const name of ['X','Y','Z']) await call(request,'POST',`cards/${card}/checklists`,{name});
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  const titles=open.locator('.checklist-title');
+  const checklistNamed=(name:string)=>open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:new RegExp(`^${name}$`)})});
+  await expect(titles).toHaveText(['X','Y','Z']);
+  /** A checklist added on the page with the answer to its add held; the function returned lets it through, or refuses it. */
+  const addHeld=async(name:string,refused=false)=>{
+   let release=()=>{};
+   const holding=new Promise<void>(resolve=>{ release=resolve; });
+   await context.route(`**/plan/addon/api/cards/${card}/checklists`,async route=>{
+    await holding;
+    if(refused) await route.fulfill({status:500,json:{error:'failed'}}); else await route.continue();
+   },{times:1});
+   await open.getByRole('button',{name:en.checklist,exact:true}).click();
+   const adding=open.getByRole('dialog',{name:en.addChecklist});
+   await adding.getByRole('textbox',{name:en.checklistTitle}).fill(name);
+   await adding.getByRole('button',{name:en.addChecklistButton}).click();
+   await open.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
+   await expect(checklistNamed(name)).toBeVisible();
+   return release;
+  };
+  /** A checklist dragged by its head to stand before another, or after the last. */
+  const dragBefore=async(name:string,other:string)=>checklistNamed(name).locator('.checklist-mark').dragTo(checklistNamed(other).locator('.checklist-head'),{targetPosition:{x:20,y:4}});
+  const dragAfter=async(name:string,other:string)=>{
+   const box=(await checklistNamed(other).boundingBox())!;
+   await checklistNamed(name).locator('.checklist-mark').dragTo(checklistNamed(other),{targetPosition:{x:20,y:box.height-4}});
+  };
+
+  // D's add is answered first and saved; C's, queued behind it, is refused.
+  const letD=await addHeld('D');
+  const refuseC=await addHeld('C',true);
+  await expect(titles).toHaveText(['X','Y','Z','D','C']);
+  // Y after C, at the end: its neighbour before is C, then D.
+  await dragAfter('Y','C');
+  await expect(titles).toHaveText(['X','Z','D','C','Y']);
+  await dragBefore('C','Z');
+  await expect(titles).toHaveText(['X','C','Z','D','Y']);
+  // D before Z, after C: its neighbours are C, then X, before it and Z after.
+  await dragBefore('D','Z');
+  await expect(titles).toHaveText(['X','C','D','Z','Y']);
+  const cRefused=page.waitForResponse(answer=>answer.request().method()==='POST'&&answer.url().endsWith(`/cards/${card}/checklists`)&&answer.status()===500);
+  letD();
+  refuseC();
+  await cRefused;
+  // Without C, each move stands where it was dropped among the saved checklists, on the store and on the page read again.
+  await expect.poll(async()=>(await cardOf(request,board,card)).checklists.map(one=>one.name),{timeout:15000}).toEqual(['X','D','Z','Y']);
+  await expect(titles).toHaveText(['X','D','Z','Y']);
  } finally { await context.close(); }
 });
 

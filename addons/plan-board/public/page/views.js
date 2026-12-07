@@ -4,6 +4,8 @@ import { tools } from './sharing.js';
 import { heads } from './board-menu.js';
 import { drawTable } from './table-view.js';
 import { drawCalendar } from './calendar-view.js';
+import { drawTimeline, leaveTimeline } from './timeline.js';
+import { drawDashboard, leaveDashboard } from './dashboard.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
 
@@ -13,12 +15,15 @@ export const starts = { when: 'after-menu', after: ['filter'] };
 // A board's views (#1387, spec #1365 stories 68 to 70): the switcher in the board's head, and the Table or Calendar
 // view drawn in the board's place from the same read, every change anyone makes drawn in it as on the board. The view a
 // person leaves a board in is theirs alone, saved with them (store/views.mjs), so the board opens in it again on any
-// device; a visitor's stays on their page. A Drawer has its one list and the Board view alone. The Timeline, Dashboard and
-// Map views add theirs to `views` as they are built.
+// device; a visitor's stays on their page. A Drawer has its one list and the Board view alone. The Timeline and the
+// Dashboard (#1388) keep what is open in them until the person leaves for another view. The Map view adds itself to
+// `views` as it is built.
 const views = [
   { name: 'board', word: 'viewBoard' },
   { name: 'table', word: 'viewTable', draw: drawTable },
   { name: 'calendar', word: 'viewCalendar', draw: drawCalendar },
+  { name: 'timeline', word: 'viewTimeline', draw: drawTimeline, leave: leaveTimeline },
+  { name: 'dashboard', word: 'viewDashboard', draw: drawDashboard, leave: leaveDashboard },
 ];
 /** The view the board is shown in: until the board is first read, the one the person last left it in. */
 Object.assign(held, { view: null });
@@ -31,6 +36,7 @@ let saving = Promise.resolve();
 /** The board shown in another view. */
 function choose(name) {
   if (shownView().name === name) return;
+  shownView().leave?.();
   held.view = name;
   // What is open on the board's own lists is let go: it is not drawn in another view.
   held.composer = null; held.menu = null; held.renaming = null; held.addingList = false;
@@ -72,14 +78,20 @@ export function start() {
   tools.after(switcher);
   heads.push(drawSwitcher);
 }
+/** The control a view asks the keyboard to go to once it is drawn next (its `data-key`), as a form it opens. */
+let asked = null;
+/** @param {string} key */
+export function focusNext(key) { asked = key; }
 /**
  * Where the keyboard is in a view, to put it back once the view is drawn again (someone's change, or the person's own):
- * on the control of the same `data-key`, or the switcher's own. Returns what puts it back.
+ * on the control of the same `data-key`, or the one the view asked for (`focusNext`). Returns what puts it back.
  */
 export function keepViewFocus() {
-  const active = document.activeElement, key = active?.closest?.('#canvas [data-key]')?.dataset.key;
+  const active = document.activeElement, kept = active?.closest?.('#canvas [data-key]')?.dataset.key;
+  const key = asked ?? kept;
+  asked = null;
   // Typing in a box goes on where the caret was.
-  const caret = active?.matches?.('input[type="text"]') ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+  const caret = key === kept && active?.matches?.('input[type="text"]') ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
   return () => {
     const again = key ? canvas.querySelector(`[data-key="${CSS.escape(key)}"]`) : null;
     again?.focus();
