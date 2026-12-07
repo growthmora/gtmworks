@@ -117,11 +117,12 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
  * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
  * of public/ and the modules of its areas under page/ (#1701); each ships in public/ and holds no data, and a path of
- * that shape that is no such file is the missing page. And
+ * that shape that is no such file is the missing page. Each at its own address or under the name of this release's
+ * files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

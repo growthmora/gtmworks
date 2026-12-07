@@ -251,6 +251,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const composer=doingList.locator('.composer textarea');
    for(const name of ['---','https://example.com/guide',`${new URL(page.url()).origin}${frame}/b/${elsewhere}`,`https://other.example${frame}/b/${elsewhere}`]) { await composer.fill(name); await composer.press('Enter'); }
    await composer.press('Escape');
+   // Saved before the reload below, which would end a save still waiting its turn (#1887): each card is written after
+   // the one before it is answered.
+   await expect.poll(async()=>(await contents(request,board)).lists[1].cards.length).toBe(4);
 
    // The front: the label as a bar, the dates in their state, the description, comments, checklist and the face.
    const launch=frontOf(inner,cards.Launch);

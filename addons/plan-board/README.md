@@ -92,7 +92,8 @@ new area named by the rule adds no row.
   `store/copies.mjs` a card's parts as they are copied or moved; `store/migrations.mjs` the migrations under
   `migrations/`.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
-  `pages.mjs` the HTML pages; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
+  `pages.mjs` the HTML pages; `assets.mjs` the page's own files and the name a page links them under, kept by the
+  browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
 - **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
   every area through `page/areas.js` and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
