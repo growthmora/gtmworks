@@ -1,13 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
 import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
 import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
-import { noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
+import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -21,7 +21,9 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const ar=catalogues.ar;
 const fill=catalogue=>(name,...values)=>{ const said=catalogue[name]; assert.ok(said!==undefined,`${name} is in the catalogue`); return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''); };
-const kindsInMigration=[...readFileSync('addons/plan-board/migrations/0017_notifications.sql','utf8').match(/kind in \(([^)]+)\)/s)[1].matchAll(/'([A-Za-z]+)'/g)].map(match=>match[1]);
+// The kinds the database checks now: the last migration that set them (0017_notifications.sql made the list).
+const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
+const kindsInMigration=[...[...migrations.matchAll(/(?:create table plan_board\.notifications|add constraint notifications_kind_check)[^;]*?kind in \(([^)]+)\)/gs)].at(-1)[1].matchAll(/'([A-Za-z]+)'/g)].map(match=>match[1]);
 const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};
 const board={id:'70000000-0000-4000-8000-000000000001',name:'Content plan'};
 const noteOf=(kind,about={})=>({id:1,kind,at:'2026-12-06T10:00:00.000Z',read:false,board,card:kind==='addedToBoard'||kind==='boardRole'?null:card,
@@ -45,6 +47,19 @@ test('every kind of notification is the database\'s list, has its sentence in bo
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
  // Someone who left the Company is "Someone".
  assert.equal(noteSaid({...noteOf('commented'),actor:{id:'x',name:null}},fill(en)).text,'Someone commented on Brief');
+});
+
+test('a notification of what an Agent did names the Agent, for the Member it acted for; the Member it answered, by its name alone (#1846)',()=>{
+ const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
+ assert.equal(noteSaid({...noteOf('commented'),actor:nour},fill(en)).text,'Nour (for Sara) commented on Brief');
+ assert.equal(noteSaid({...noteOf('mentioned'),actor:nour},fill(ar)).text,'Nour (عن Sara) عملك منشن في Brief');
+ assert.equal(noteSaid({...noteOf('agentAnswered'),actor:nour},fill(en)).text,'Nour answered you on Brief');
+ assert.equal(noteSaid({...noteOf('agentAnswered'),actor:nour},fill(ar)).text,'Nour ردّ عليك في Brief');
+ // An Agent no longer shown, or a Member who left, is said as one.
+ assert.equal(noteSaid({...noteOf('commented'),actor:{...nour,name:null,for:null}},fill(en)).text,'An Agent (for Someone) commented on Brief');
+ // An Agent's answer is a comment: under Comments in the bell and in the email's choices.
+ assert.ok(noteFilters.comments.includes('agentAnswered'));
+ assert.ok(emailEventKinds.comments.includes('agentAnswered'));
 });
 
 /** RFC 8291's receiving side: the browser's private key and auth secret read a message the Add-on sent. */
@@ -150,6 +165,11 @@ test('each notification goes to every browser its person allowed, in the languag
  // browser gone is the one sent to, by its keys.
  assert.deepEqual(asked,[board.id,board.id]);
  assert.deepEqual(removed,[['c1','https://push.example.com/gone',gone.keys.p256dh]]);
+ // A desktop notification of an Agent's comment names the Agent, for the Member it acted for (#1846).
+ told({...noteOf('commented'),id:2,actor:{id:'a1',agent:true,name:'Nour',colour:'slate',for:'Sara'},company:'c1',person:'p1'});
+ await new Promise(resolve=>setTimeout(resolve,50));
+ assert.equal(read(3,english).body,'Nour (for Sara) commented on Brief');
+ assert.equal(read(4,arabic).body,'Nour (عن Sara) علّق على Brief');
  stop();
  assert.equal(told,null);
 });

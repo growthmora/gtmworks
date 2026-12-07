@@ -33,7 +33,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.fileBytes.set(`${work}/brief.md`,{body:brief,type:'text/markdown'});
  query(`update public.people set language='en' where id='${contributor}'`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${agent}','${company}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${company}'

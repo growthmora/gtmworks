@@ -39,7 +39,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  */
 /**
  * A notification as its person's bell reads it (#1377, store/notifications.mjs), with the Company and person it is for.
- * @typedef {{id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null,number:number}|null,actor:{id:string,name:string|null}|null,about:Record<string,unknown>,company:string,person:string}} Note
+ * @typedef {{id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null,number:number}|null,actor:{id:string,name:string|null,agent?:true,colour?:string|null,for?:string|null}|null,about:Record<string,unknown>,company:string,person:string}} Note
  */
 /**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn

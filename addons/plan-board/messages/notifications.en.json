@@ -73,5 +73,7 @@
   "phoneInstallFirst": "To get notifications on this phone, add the Plan board to your home screen from the browser’s Share menu, then open it from there.",
   "phoneFailed": "Notifications couldn’t be turned on on this phone. Try again.",
   "phoneTurnedOff": "Notifications are off on this phone.",
+  "noteAgentFor": "{0} (for {1})",
+  "noteAgentAnswered": "{0} answered you on {1}",
   "pushNeutral": "New activity on the Plan board"
 }

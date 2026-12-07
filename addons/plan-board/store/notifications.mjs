@@ -23,8 +23,10 @@ import { idOf, readsBoardOf } from './access.mjs';
 // - `addedToBoard`, `boardRole`, `removedFromBoard`: the person put on a board, given another role on it or taken off it;
 // - `joinAsked`, `memberJoined`: the board's Admins, of a person asking to join it or joining it;
 // - `boardClosed`, `boardReopened`, `boardVisibility`: the board's members;
+// - `agentAnswered`: the Member who mentioned an Agent, of the comment it wrote for them (#1846), whether or not they
+//   follow the card; the one change they are told of that they are recorded as making.
 // - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
-// Never the person who did it, and only people who read the board; each person once for each change, the first kind
+// Never the person who did it (but for `agentAnswered`), and only people who read the board; each person once for each change, the first kind
 // above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
@@ -37,11 +39,11 @@ export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard
  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
  'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
- 'boardVisibility']);
+ 'boardVisibility','agentAnswered']);
 /** The bell's filter: each choice and the kinds it shows; none shows them all. */
 export const noteFilters=Object.freeze({
  mentions:Object.freeze(['mentioned']),
- comments:Object.freeze(['commented','reacted']),
+ comments:Object.freeze(['commented','reacted','agentAnswered']),
  assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
  dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
  cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
@@ -57,7 +59,7 @@ export const noteFilters=Object.freeze({
  */
 export const emailEventKinds=Object.freeze({
  mentions:Object.freeze(['mentioned']),
- comments:Object.freeze(['commented']),
+ comments:Object.freeze(['commented','agentAnswered']),
  dueDates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
  removedFromCard:Object.freeze(['removedFromCard']),
  attachments:Object.freeze(['attachmentAdded']),
@@ -73,14 +75,20 @@ const longestPage=100;
 /**
  * A notification as its person's bell reads it: its kind, when, whether it was read, the board and card it is about with
  * their names now, who did it with their name now, and what else it says (a comment's text as it is now, while it is
- * there). With the Company and person it is for, which the bell leaves out.
+ * there). With the Company and person it is for, which the bell leaves out. A change an Agent made for a Member (its
+ * activity entry's `agent_id`, #1846) was done by the Agent: its name and colour, and the Member's name as `for`.
  */
+/** The name of the person who did it (for an Agent's act, the Member it acted for), as it is now. */
+const actorName='(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)';
 export const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
  json_build_object('id',b.id,'name',b.name) as board,
  case when c.id is null then null else json_build_object('id',c.id,'name',c.name,'number',c.number) end as card,
- case when n.actor_id is null then null else json_build_object('id',n.actor_id,'name',(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)) end as actor,
+ case when n.actor_id is null then null when g.agent_id is not null then json_build_object('id',g.agent_id,'agent',true,'name',g.name,'colour',g.colour,'for',${actorName})
+  else json_build_object('id',n.actor_id,'name',${actorName}) end as actor,
  n.about||case when n.about ? 'comment' then jsonb_build_object('text',(select left(m.body,600) from plan_board.comments m where m.id=(n.about->>'comment')::uuid)) else '{}'::jsonb end as about`;
-export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id`;
+export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id
+ left join lateral (select a.agent_id,x.name,x.colour from plan_board.activity a
+  left join plan_board.agents x on x.agent_id=a.agent_id and x.company_id=a.company_id where a.id=n.activity_id and a.agent_id is not null) g on true`;
 /** Whether the notification's person still reads its board (access.mjs). */
 export const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
@@ -141,6 +149,8 @@ export async function notifyOf(db,by,entry) {
  const boardMembers=(admins=false)=>people(`select person_id from plan_board.members where board_id=$1${admins?" and role='admin'":''}`,[board]);
  switch(entry.kind) {
   case 'comment.added': {
+   // An Agent's comment answers the Member who mentioned it, whom its activity names as the person (agent.mjs).
+   if(entry.agent) told.set(by.person,{kind:'agentAnswered',about:{comment:after.comment}});
    const [comment]=await db.query('select mentions from plan_board.comments where id=$1',[after.comment]);
    tell(comment?.mentions??[],'mentioned',{comment:after.comment});
    tell(await followers(),'commented',{comment:after.comment});
