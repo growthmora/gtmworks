@@ -494,7 +494,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await key('f','ب','KeyF');
    await expect(filterPanel).toBeVisible();
    await expect(keyword).toBeFocused();
-   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['/','ظ','Slash'],['f','ب','KeyF']]) await sent(latin,arabic,code);
+   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['/','ظ','Slash'],['f','ب','KeyF']]) {
+    await sent(latin,arabic,code);
+    await expect(keyword).toBeFocused();
+    await expect(mine).not.toBeChecked();
+   }
    await expect(keyword).toBeFocused();
    await expect(mine).not.toBeChecked();
    await page.keyboard.press('Escape');
@@ -523,7 +527,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('n');
    const composing=inner.locator('.composer textarea');
    await expect(composing).toBeFocused();
-   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) await sent(latin,arabic,code);
+   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) {
+    await sent(latin,arabic,code);
+    // Each key on its own: X and Q pressed both would put the filter back as it was.
+    await expect(fronts).toHaveCount(1);
+    await expect(filterPanel).toBeHidden();
+   }
    await expect(composing).toBeFocused();
    await expect(filterPanel).toBeHidden();
    await expect(fronts).toHaveCount(1);
@@ -535,7 +544,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await opened.getByRole('button',{name:t.addDescription}).click();
    const description=opened.getByRole('textbox',{name:t.description});
    await expect(description).toBeFocused();
-   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) await sent(latin,arabic,code);
+   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) {
+    await sent(latin,arabic,code);
+    // Each key on its own: X and Q pressed both would put the filter back as it was.
+    await expect(fronts).toHaveCount(1);
+    await expect(filterPanel).toBeHidden();
+   }
    await expect(description).toBeFocused();
    await page.keyboard.press('Escape');
    await page.keyboard.press('Escape');
