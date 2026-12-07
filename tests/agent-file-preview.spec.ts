@@ -112,6 +112,13 @@ test('at 390 wide Escape on a preview closes only the preview, and the next Esca
  await closedBack(page,library,'q3.csv');
  await expect(details).toHaveClass(/is-open/);
  await expect(pill).toHaveAttribute('aria-expanded','true');
+ // A press on the table, which takes no focus, leaves the keyboard on no control of the preview: its Escape is still the
+ // preview's alone.
+ await row(library,'q3.csv').click();
+ await dialog(page).locator('table td').first().click();
+ await page.keyboard.press('Escape');
+ await closedBack(page,library,'q3.csv');
+ await expect(details).toHaveClass(/is-open/);
  await page.keyboard.press('Escape');
  // Closed over the chat, the panel is out of the accessibility tree, so it is read by its id.
  await expect(page.locator('#details')).not.toHaveClass(/is-open/);
