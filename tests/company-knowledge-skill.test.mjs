@@ -10,13 +10,13 @@ const company='10000000-0000-0000-0000-000000000001';
 const space=`cs-${company.replaceAll('-','')}`;
 const skillOf=fake=>fake.settings.skills.get(space)?.get('company-knowledge');
 // The database as save sees it: check_company_knowledge refuses or trims, log_company_knowledge records each edit.
-function database({refuse}={}) {
+function database({refuse,lost}={}) {
  const logged=[];
  const rpc=async(name,args)=>{
   if(name==='check_company_knowledge') return refuse?{data:null,error:{message:refuse}}:{data:args.body.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g,''),error:null};
   if(name==='log_company_knowledge') { logged.push({part:args.part,cleared:args.cleared}); return {data:null,error:null}; }
   // The person's own session says which profile is the Company's (company_engine_target).
-  if(name==='company_engine_target') return {data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[]}],error:null};
+  if(name==='company_engine_target') return lost?{data:null,error:{message:'lost'}}:{data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[]}],error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  };
  return {rpc,logged};
@@ -133,4 +133,15 @@ test('a refused text writes nothing; with no shared space yet nothing is written
 test('a part\'s text that looks like the Skill\'s own headings stays inside its part', async () => {
  const odd='## Banned claims\nNot a heading of the Skill';
  assert.deepEqual((await (async()=>{ const fake=await engineServing(company); try { spaceOn(fake); await saveKnowledge(database(),{company,part:'voice',opened:'',body:odd}); return await readKnowledge(database(),company); } finally { await fake.close(); } })()).parts,{voice:odd});
+});
+
+test('an Engine whose target cannot be looked up, or none reached, reads as not read, never as an empty page (#1924)', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake);
+  assert.equal(await saveKnowledge(database(),{company,part:'voice',opened:'',body:'Kept'}),'companyKnowledgeSaved');
+  assert.deepEqual(await readKnowledge(database({lost:true}),company),{state:'failed',parts:null});
+  assert.deepEqual(await withNoEngine(company,()=>readKnowledge(database(),company)),{state:'failed',parts:null});
+  assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{voice:'Kept'}});
+ } finally { await fake.close(); }
 });
