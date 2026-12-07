@@ -209,9 +209,15 @@ export const ruleRunsStore=({inCompany,pool})=>{
 
  /** Each Company whose Plan board is on: a Company turned off runs no rule. @returns {Promise<string[]>} */
  const companiesOn=async()=>(await pool.query(`select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)`)).rows.map(row=>row.company_id);
- /** The rules of a Company that are on and not stopped, of one trigger's kind. @param {string} company @param {string} kind */
- const rulesOf=(company,kind,more='')=>inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.trigger,r.seen,r.maker,r.changed_at::text as changed from plan_board.rules r join plan_board.boards b on b.id=r.board_id
-  where r.enabled and r.stopped is null and r.trigger->>'kind'=$1 and b.closed_at is null${more} order by r.made_at,r.id`,[kind]),{snapshot:true});
+ /**
+  * Every rule of a Company that is on and not stopped, on an open board, with its maker's role, in one read: a Company
+  * with none costs its pass this one read and nothing more (the local stack passes every second). @param {string} company
+  * @returns {Promise<Array<Rule&{role:string|null,due:boolean}>>}
+  */
+ const rulesIn=company=>inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.trigger,r.seen,r.maker,r.changed_at::text as changed,r.next_at,p.role,
+  r.next_at is not null and r.next_at<=now() as due
+  from plan_board.rules r join plan_board.boards b on b.id=r.board_id left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id
+  where r.enabled and r.stopped is null and b.closed_at is null order by r.made_at,r.id`),{snapshot:true});
 
  return {
   /**
@@ -222,16 +228,19 @@ export const ruleRunsStore=({inCompany,pool})=>{
   async automate() {
    let runs=0;
    for(const company of await companiesOn()) {
+    const rules=await rulesIn(company).catch(()=>[]);
+    if(!rules.length) continue;
     // A rule whose maker left the board or the Company stops on the pass after, not only when it would next run: read
-    // without a lock, and stopped (with the lock) only when its maker is gone.
-    for(const rule of await inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.maker,p.role from plan_board.rules r join plan_board.boards b on b.id=r.board_id
-     left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.enabled and r.stopped is null and b.closed_at is null`),{snapshot:true}).catch(()=>[])) {
+    // without a lock, and stopped (with the lock) only when its maker is gone. A stopped rule runs nothing more.
+    const stopped=new Set();
+    for(const rule of rules) {
      try {
-      const gone=!rule.role||await inCompany({company},async db=>{ const {role}=await accessOf(db,{company,person:rule.maker,role:rule.role},rule.board); return role===null||role==='observer'; },{snapshot:true});
-      if(gone) await runRule(company,rule,{stopOnly:true,after:async()=>{}});
+      const gone=!rule.role||await inCompany({company},async db=>{ const {role}=await accessOf(db,{company,person:rule.maker,role:/** @type {string} */(rule.role)},rule.board); return role===null||role==='observer'; },{snapshot:true});
+      if(gone) { await runRule(company,rule,{stopOnly:true,after:async()=>{}}); stopped.add(rule.id); }
      } catch(error) { console.error(`Checking a rule's maker failed: ${/** @type {Error} */(error).message}`); }
     }
-    for(const rule of await rulesOf(company,'card').catch(()=>[])) {
+    const live=(/** @type {string} */ kind)=>rules.filter(rule=>!stopped.has(rule.id)&&rule.trigger.kind===kind);
+    for(const rule of live('card')) {
      try {
       const entries=await inCompany({company},db=>db.query(`select id,kind,list_id as list,card_id as card,person_id as person,before,after,rule_id as rule from plan_board.activity
        where board_id=$1 and id>$2 and kind in ('card.created','card.moved') order by id limit ${pageOfEntries}`,[rule.board,rule.seen]),{snapshot:true});
@@ -246,7 +255,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
       if(last) await inCompany({company},db=>db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1 and changed_at=$3::timestamptz',[rule.id,last,rule.changed]));
      } catch(error) { console.error(`Running a card rule failed: ${/** @type {Error} */(error).message}`); }
     }
-    for(const rule of await rulesOf(company,'due').catch(()=>[])) {
+    for(const rule of live('due')) {
      try {
       const {amount,unit,zone}=/** @type {{amount:number,unit:string,zone:string}} */(rule.trigger);
       const cards=await inCompany({company},db=>db.query(`select c.id,c.due_at as due from plan_board.cards c join plan_board.lists l on l.id=c.list_id
@@ -269,7 +278,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
       }
      } catch(error) { console.error(`Running a due rule failed: ${/** @type {Error} */(error).message}`); }
     }
-    for(const rule of await rulesOf(company,'schedule',' and r.next_at<=now()').catch(()=>[])) {
+    for(const rule of live('schedule').filter(rule=>rule.due)) {
      try {
       await runRule(company,rule,{calendar:true,still:(_db,now)=>now.trigger.kind==='schedule'&&now.next_at!==null&&new Date(now.next_at)<=new Date(),after:async (db,ran)=>{ await db.query('update plan_board.rules set next_at=$2 where id=$1',[ran.id,nextRun(/** @type {any} */(ran.trigger),new Date())]); }});
       runs++;
