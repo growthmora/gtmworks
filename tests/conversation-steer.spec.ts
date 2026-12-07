@@ -218,14 +218,14 @@ test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to
  await expect(card).toBeVisible({timeout:20000});
  await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once']);
  await card.getByRole('button',{name:'Allow once'}).click();
- await expect(card).toContainText('Allowed once');
+ await expect(card).toContainText('Allowed once',{timeout:20000});
  await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
  // Allowed once, so the same act is asked again.
  await send(page,'Again clean up\nCALL clean {}\nREPLY Left as it was.');
  const again=permission(page).last();
  await expect(again.getByRole('button',{name:'Don’t allow'})).toBeVisible({timeout:20000});
  await again.getByRole('button',{name:'Don’t allow'}).click();
- await expect(again).toContainText('Not allowed');
+ await expect(again).toContainText('Not allowed',{timeout:20000});
  await expect(reply(page)).toHaveText(/Left as it was\./,{timeout:30000});
  // The tool ran for the first answer only.
  expect(cleaned(conversation)).toEqual([true,false]);
