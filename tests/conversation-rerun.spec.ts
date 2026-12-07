@@ -193,7 +193,7 @@ test('a message of only an image is run again, not refused as empty',async({page
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
  await page.getByLabel('Message',{exact:true}).press('Enter');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
- // The reply's words, not its working row (#1943): the fake model's answer to a message with no REPLY line.
+ // Its words, not its working row (#1943): the fake model's answer to a message with no REPLY line.
  await expect(replies(page).nth(0)).toContainText('fake reply',{timeout:20000});
  const [first]=await sessionUser(conversation);
  expect(first.content).toMatch(/@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);

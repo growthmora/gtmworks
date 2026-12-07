@@ -119,9 +119,6 @@ case "${1:-check}" in
     list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard")
     [[ -n $list ]] || { echo "browser shard $shard has no spec files" >&2; exit 1; }
     mapfile -t files <<< "$list"
-    # TEMPORARY (#1943): shard 1 repeats the Conversation rerun spec 20 times with no retry; the others run nothing.
-    [[ $shard == 1/* ]] || { echo "browser shard $shard: nothing (#1943 repeat)"; exit 0; }
-    files=(tests/conversation-rerun.spec.ts --repeat-each=20 --retries=0)
     echo "browser shard $shard: ${files[*]}"
   fi
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
