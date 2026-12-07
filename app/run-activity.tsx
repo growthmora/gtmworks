@@ -9,7 +9,8 @@
 import { useState, type ReactNode } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState } from '@/app/sidebar-live';
-import { RunningTime, StepsList, rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { StepsList, rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { RunningTime } from '@/app/running-time';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';

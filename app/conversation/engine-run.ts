@@ -32,8 +32,15 @@ type Retry={run:string,at:number};
 const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line);
 // A view says how long its Turn and its call made now have run (#1549): counted on from here on this page's clock, so the
 // page and the server need not agree on the time, and a page opened mid-Turn counts from the Turn's start.
-const onThisClock=(view:LiveView,at=Date.now()):LiveRun=>({...view,...(view.ran!==undefined?{since:at-view.ran}:{}),
- now:view.now&&{...view.now,...(view.now.ran!==undefined?{since:at-view.now.ran}:{})}});
+// A start read again within a second of the one held is the same start, arrived a little sooner or later: the held one
+// stays, so the count never repeats or skips a second.
+const steady=(held:number|undefined,ran:number|undefined,at:number)=>ran===undefined?undefined:held!==undefined&&Math.abs(at-ran-held)<1000?held:at-ran;
+const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveRun=>{
+ const same=before?.run===view.run?before:null;
+ const since=steady(same?.since,view.ran,at);
+ const nowSince=steady(same?.now&&view.now&&same.now.call===view.now.call?same.now.since:undefined,view.now?.ran,at);
+ return {...view,...(since!==undefined?{since}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
+};
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
 // first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
 export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
@@ -161,7 +168,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
        }
        else {
-        readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(onThisClock(line)); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
+        readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(before=>onThisClock(line,before)); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
         // that no retry waits (a send let it go, and its end was not read here).
         const waited=retryRef.current;

@@ -9,6 +9,7 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from '
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { CopyPill } from '@/app/reply-markdown';
+import { RunningTime } from '@/app/running-time';
 import type { RunStep, RunSteps } from '@/lib/conversations';
 import type { StepDetail, StepFieldName } from '@/lib/step-detail.mjs';
 
@@ -29,31 +30,6 @@ export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:Step
 // `since` and `until` (#1549): when the call running now started and, once the Turn ended, when it did, on the page's clock.
 export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>,since?:number,until?:number};
 
-// How long something running has run (#1549; Hermes Desktop's ActivityTimerText): whole seconds from `since` to now, counted
-// on once a second, and held at `until` once it ended; null when its start is not known. Only the number changes.
-function useRunningTime(since?:number,until?:number) {
- const [now,setNow]=useState(()=>Date.now());
- useEffect(()=>{
-  if(since===undefined||until!==undefined) return;
-  const tick=()=>setNow(Date.now());
-  const first=setTimeout(tick,0); const every=setInterval(tick,1000);
-  return ()=>{ clearTimeout(first); clearInterval(every); };
- },[since,until]);
- return since===undefined?null:Math.max(0,Math.floor(((until??now)-since)/1000));
-}
-// A running time as a clock reads it, the same in both languages: 0:07, 1:12, 1:02:05.
-const runningClock=(seconds:number)=>{
- const hours=Math.floor(seconds/3600); const minutes=Math.floor(seconds%3600/60); const rest=String(seconds%60).padStart(2,'0');
- return hours?`${hours}:${String(minutes).padStart(2,'0')}:${rest}`:`${minutes}:${rest}`;
-};
-// The time drawn: left to right in either direction, its digits Latin as the catalogue's numbers are, named in words on hover.
-// `quiet`: read by sight only, so a live region it sits in is not told a new number each second.
-export function RunningTime({since,until,className,label,quiet=false}:{since?:number,until?:number,className:string,label:(time:string)=>string,quiet?:boolean}) {
- const seconds=useRunningTime(since,until);
- if(seconds===null) return null;
- const time=runningClock(seconds);
- return <span className={className} title={label(time)} aria-hidden={quiet||undefined}><bdi dir="ltr">{time}</bdi></span>;
-}
 const fieldWords:Record<StepFieldName,{name:string,what:string}>={
  query:{name:'stepFieldQuery',what:'stepWhatQuery'},command:{name:'stepFieldCommand',what:'stepWhatCommand'},path:{name:'stepFieldPath',what:'stepWhatPath'},
  link:{name:'stepFieldLink',what:'stepWhatLink'},code:{name:'stepFieldCode',what:'stepWhatCode'},output:{name:'stepFieldOutput',what:'stepWhatOutput'},
