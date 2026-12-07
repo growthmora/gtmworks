@@ -328,8 +328,8 @@ export const notificationsStore=({inCompany,noticers})=>({
    }
    if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
    if(!by.pushMarked?.(body.person,body.endpoint,body.mark)) throw new Refused(403,'pushMarkInvalid');
-   const gone=await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,body.person.toLowerCase(),body.endpoint]);
-   return {subscribed:false,forgotten:gone.rowCount>0};
+   const gone=await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3 returning endpoint',[by.company,body.person.toLowerCase(),body.endpoint]);
+   return {subscribed:false,forgotten:gone.length>0};
   }),
   /**
    * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the
