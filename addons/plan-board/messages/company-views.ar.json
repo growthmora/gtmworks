@@ -1,0 +1,15 @@
+{
+  "companyViews": "عروض الشركة",
+  "companyViewsSaid": "كروت البوردات اللي تختارها، في جدول أو تقويم.",
+  "companyViewsBoards": "البوردات ({0} من {1})",
+  "companyViewsAll": "اختار الكل",
+  "companyViewsNone": "شيل الكل",
+  "companyViewsNoBoards": "لسه مفيش بوردات تقدر تشوفها.",
+  "companyViewsPick": "اختار البوردات اللي عايز تشوف كروتها.",
+  "companyViewsNoCards": "البوردات اللي اخترتها مفيهاش كروت مفتوحة.",
+  "companyViewsNoDates": "لسه مفيش كارت على البوردات اللي اخترتها ليه ميعاد نهائي.",
+  "companyViewsTable": "كروت البوردات اللي اخترتها",
+  "companyViewsCardOn": "{0}، على {1}",
+  "companyViewsSaved": "بيبان {0} كارت.",
+  "companyViewsMore": "ظاهر أول {0} كارت حسب الميعاد النهائي. اختار بوردات أقل عشان تشوف الباقي."
+}

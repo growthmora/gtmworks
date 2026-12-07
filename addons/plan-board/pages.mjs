@@ -227,10 +227,10 @@ function photoCredit(t,photo) {
 }
 /**
  * The way between a person's own pages (#1395): Home (the Company's boards), their cards, their activity and their
- * settings, the one they are on marked; on the search page (#1390), none. @param {(name:string,...values:string[])=>string} t @param {'home'|'search'|MePage} on
+ * settings, the one they are on marked, and their Company views (#1389); on the search page (#1390), none. @param {(name:string,...values:string[])=>string} t @param {'home'|'search'|'views'|MePage} on
  */
 const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">`
- +[['home','./','homeTab'],['cards','cards','myCards'],['activity','activity','myActivity'],['settings','settings','settingsTab']]
+ +[['home','./','homeTab'],['cards','cards','myCards'],['activity','activity','myActivity'],['views','views','companyViews'],['settings','settings','settingsTab']]
   .map(([name,href,word])=>`<a href="${href}" id="nav-${name}"${name===on?' aria-current="page"':''}>${escape(t(word))}</a>`).join('')+'</nav>';
 /** @typedef {'cards'|'activity'|'settings'} MePage */
 /**
@@ -251,6 +251,16 @@ export function mePage(at,which,settings) {
   :'<p class="empty">…</p>';
  return page(at,title,`${meNav(t,which)}<main class="home mine${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${which}"><header><h1>${escape(title)}</h1></header>`
   +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me');
+}
+/**
+ * Company views (#1389): a table or a calendar of the Plan cards across the boards the person picks, which
+ * page/company-views.js reads from the API and draws, with the boards to pick and the view to show. In colour-blind
+ * mode when the person turned it on. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{colourBlind:boolean}} settings
+ */
+export function companyViewsPage(at,settings) {
+ const t=wordsOf(at.language);
+ return page(at,t('companyViews'),`${meNav(t,'views')}<main class="home company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><header><h1>${escape(t('companyViews'))}</h1>`
+  +`<p class="note">${escape(t('companyViewsSaid'))}</p></header><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views');
 }
 /**
  * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is
@@ -299,7 +309,7 @@ export function boardPage(at,board,card,settings) {
  const name=board.drawer?t('drawer'):board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
  return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
-  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null});
