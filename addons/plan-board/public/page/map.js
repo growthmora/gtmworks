@@ -21,13 +21,12 @@ export function locationBadge(card) {
 
 /** A card's location set, as a place found or a point named, or taken off (null); drawn at once, then saved. */
 function placeCard(given, location) {
-  picking++;
+  newTurn();
   // The card as the board now holds it: the board read again meanwhile holds another object for it.
   const card = cardOf(given.id)?.card;
   if (!card) return;
   card.location = location;
   held.popover = null;
-  held.places = { q: '', found: null, asking: false, said: '' };
   saveCard(card, '/location', location ? 'PUT' : 'DELETE', location ?? undefined).then(made => { if (made) card.location = made.location; });
   say(location ? t('locationSetTo', location.name) : t('locationRemoved'));
   cardWindow.querySelector('[data-focus="location-action"]')?.focus();
@@ -35,6 +34,15 @@ function placeCard(given, location) {
 
 /** Each press of the popover's map, a place chosen or removed, and the popover opened or closed, so a press whose place search answers late is let go. */
 let picking = 0;
+/** A place chosen or removed, or the popover opened or closed by its buttons: a press or search from before is let go, and the popover starts empty. */
+function newTurn() {
+  picking++;
+  asked++;
+  if (held.places.asking) say('');
+  held.places = { q: '', found: null, asking: false, said: '' };
+}
+/** The Location popover opened afresh, or closed. */
+const openLocation = open => { newTurn(); held.popover = open ? 'location' : null; drawCard(); };
 
 // The open card's map and the popover's: one each, kept while the card is drawn again, so their place and zoom stay.
 let cardMap = null, pickMap = null, cardMapOf = null;
@@ -54,12 +62,12 @@ export function drawCardLocation(card, live) {
     el('p', { class: 'location-name' }, el('bdi', { text: name })),
     address && address !== name ? el('p', { class: 'location-address muted' }, el('bdi', { text: address })) : null,
     live && el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'location-change', 'aria-haspopup': 'dialog', text: t('locationChange'), onclick: () => { picking++; held.popover = 'location'; drawCard(); } }),
+      el('button', { type: 'button', 'data-focus': 'location-change', 'aria-haspopup': 'dialog', text: t('locationChange'), onclick: () => openLocation(true) }),
       el('button', { type: 'button', 'data-focus': 'location-remove', text: t('locationRemove'), onclick: () => placeCard(card, null) })));
 }
 /** The Location button among the card's actions, while the board has the Map on. */
 export const locationAction = () => el('button', { type: 'button', 'data-focus': 'location-action', 'data-feature': 'map', hidden: !mapOn(), 'aria-haspopup': 'dialog',
-  'aria-expanded': String(held.popover === 'location'), text: t('location'), onclick: () => { picking++; held.popover = held.popover === 'location' ? null : 'location'; drawCard(); } });
+  'aria-expanded': String(held.popover === 'location'), text: t('location'), onclick: () => openLocation(held.popover !== 'location') });
 
 /** Places asked of the install's place search through the gate: by words, or the place at a point. */
 async function ask(query) {
@@ -78,7 +86,7 @@ async function ask(query) {
     return null;
   } finally { if (mine === asked) { if (held.popover === 'location') drawCard(); say(held.places.said); } }
 }
-/** How many searches were asked, so only the latest one's answer is shown. */
+/** How many searches were asked, and turns of the popover, so only the latest search's answer is shown, and only in its own popover. */
 let asked = 0;
 /** A point pressed on the popover's map: named by the place search when it can be, by its point when not. */
 async function pressed(card, point) {

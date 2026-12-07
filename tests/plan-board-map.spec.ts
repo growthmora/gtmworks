@@ -25,6 +25,8 @@ const tahrir={name:'Tahrir Square',address:'Tahrir Square, Cairo, Egypt'};
 /** Every path the fakes were asked for, and the place search's own. */
 const asked:string[]=[];
 let tiles:Server, places:Server;
+/** A search for "slow" is held by the fake until a spec lets it answer. */
+let letSlowAnswer=()=>{};
 // A transparent pixel, every tile of the fake.
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64');
 
@@ -36,8 +38,11 @@ test.beforeAll(async({},testInfo)=>{
   const url=new URL(request.url??'/','http://places');
   asked.push(`place ${url.pathname} ${url.searchParams.get('accept-language')} ${request.headers['user-agent']}`);
   if(url.pathname==='/reverse') return response.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({lat:url.searchParams.get('lat'),lon:url.searchParams.get('lon'),name:tahrir.name,display_name:tahrir.address}));
-  const found=/museum/i.test(url.searchParams.get('q')??'')?[{lat:String(museum.lat),lon:String(museum.lng),name:museum.name,display_name:museum.address}]:[];
-  response.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(found));
+  const answer=()=>{
+   const found=/museum/i.test(url.searchParams.get('q')??'')?[{lat:String(museum.lat),lon:String(museum.lng),name:museum.name,display_name:museum.address}]:[];
+   response.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(found));
+  };
+  if(/slow/i.test(url.searchParams.get('q')??'')) letSlowAnswer=answer; else answer();
  });
  await new Promise<void>(resolve=>tiles.listen(8647,photosHostOf(),()=>resolve()));
  await new Promise<void>(resolve=>places.listen(8648,photosHostOf(),()=>resolve()));
@@ -151,6 +156,21 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // ---------- the card's location: searched ----------
    await open.getByRole('button',{name:t.location,exact:true}).click();
    const popover=open.getByRole('dialog',{name:t.location});
+   // A search that answers after its popover was closed and opened again is let go: the popover opened afresh stays empty.
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language}`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
+   await expect.poll(()=>asked.filter(one=>one.startsWith('place /search')).length).toBeGreaterThan(0);
+   await open.getByRole('button',{name:t.location,exact:true}).click();
+   await expect(popover).toHaveCount(0);
+   await open.getByRole('button',{name:t.location,exact:true}).click();
+   const slow=page.waitForResponse(response=>response.url().includes('places?q=slow'));
+   letSlowAnswer();
+   await slow;
+   // Two frames, so the page has read the late answer before the popover is looked at.
+   await inner.locator('html').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await expect(inner.locator('#status')).toHaveText('');
+   await expect(popover.getByRole('button',{name:new RegExp(museum.name)})).toHaveCount(0);
+   await expect(popover.getByRole('searchbox',{name:t.locationSearch})).toHaveValue('');
    await popover.getByRole('searchbox',{name:t.locationSearch}).fill('museum');
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await popover.getByRole('button',{name:new RegExp(museum.name)}).click();
