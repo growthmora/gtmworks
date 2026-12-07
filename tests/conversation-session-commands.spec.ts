@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -12,8 +13,6 @@ import { signIn } from './sign-in';
 // (docs/engine-probes/conversation-socket.md, part 14). No step waits a fixed time: a Turn is held at its DELAY until the
 // test releases it, and an answer read is waited for by its response.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -45,11 +44,22 @@ const fresh=(person:string)=>{
 };
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
-const running=(conversation:string)=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } };
-const release=(conversation:string)=>fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+// What a poll reads is read without blocking the worker, which also serves the fake Engine: a query of its own process,
+// awaited, and a Conversation's session, which never changes once made, read once.
+const runAsync=promisify(execFile);
+const sessions=new Map<string,string>();
+const storedOf=async(conversation:string)=>{
+ const held=sessions.get(conversation); if(held) return held;
+ const {stdout}=await runAsync('npx',['--no-install','supabase','db','query',`select hermes_session_id from public.conversations where id='${conversation}'`,'-o','json','--agent','no'],{encoding:'utf8'});
+ const read=JSON.parse(stdout) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+ const stored=(Array.isArray(read)?read:read.rows)[0]?.hermes_session_id;
+ if(typeof stored!=='string') throw new Error('The Conversation has no Engine session yet.');
+ sessions.set(conversation,stored); return stored;
+};
+const running=async(conversation:string)=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } };
+const release=async(conversation:string)=>fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
 // The person's words the Engine's session holds, in its order.
-const sentToEngine=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
+const sentToEngine=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation))?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
 const commands=(page:Page)=>page.getByRole('listbox',{name:'Commands and Skills'});
@@ -181,7 +191,7 @@ test('Esc with a list open closes the list and the Turn goes on; Esc in the chat
  await box(page).press('Escape');
  await expect(commands(page)).toHaveCount(0);
  await expect(box(page)).toHaveValue('/');
- expect(running(conversation),'Esc on the list leaves the Turn running').toBe(true);
+ expect(await running(conversation),'Esc on the list leaves the Turn running').toBe(true);
  await expect(stopButton(page)).toBeVisible();
  // In the box with no list open, Esc stops the Turn, as Stop does.
  await box(page).fill('');
@@ -235,19 +245,19 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await run(page,'/undo');
  await expect(noteOf(page,'/undo').last()).toContainText('/undo waits for the reply to end. Stop it first, then run /undo again.',{timeout:20000});
  // The Turn ends; the queued message is the next Turn, held in its turn.
- release(conversation);
+ await release(conversation);
  await expect(replies(page).filter({hasText:'Copy written.'})).toHaveCount(1,{timeout:20000});
- await expect.poll(()=>sentToEngine(conversation).some(words=>words.startsWith('Now the headline.')),{timeout:20000}).toBe(true);
+ await expect.poll(async()=>(await sentToEngine(conversation)).some(words=>words.startsWith('Now the headline.')),{timeout:20000}).toBe(true);
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
- release(conversation);
+ await release(conversation);
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(1,{timeout:20000});
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
  // /retry runs the last message again, as Regenerate does: the Engine holds no second copy of it.
- const asked=sentToEngine(conversation);
+ const asked=await sentToEngine(conversation);
  await run(page,'/retry');
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
- expect(sentToEngine(conversation)).toEqual(asked);
- release(conversation);
+ expect(await sentToEngine(conversation)).toEqual(asked);
+ await release(conversation);
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(1,{timeout:20000});
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
  // /undo takes the last message and its reply back: the message is in the box, the thread no longer shows them.
@@ -255,5 +265,5 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
  await expect(box(page)).toHaveValue('Now the headline.\nDELAY 60\nREPLY Headline written.');
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(0,{timeout:20000});
- expect(sentToEngine(conversation).some(words=>words.startsWith('Now the headline.'))).toBe(false);
+ expect((await sentToEngine(conversation)).some(words=>words.startsWith('Now the headline.'))).toBe(false);
 });
