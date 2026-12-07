@@ -103,9 +103,13 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  // stop the fake Engine, which answers from this worker's process, so the test waits on the save's answer and then reads
  // the row once (#1229).
  const details=sheet.getByRole('complementary',{name:'Card details'});
+ // An undated Card shows a quiet button that opens the browser's picker on its hidden field (#1778).
+ const dating=details.getByRole('button',{name:'Publishing date: None'});
+ await dating.click();
  const dated=page.waitForResponse(datingSave);
- await details.getByLabel('Publishing date').fill('2026-12-24');
+ await details.locator('#cw-date').fill('2026-12-24');
  expect((await dated).status()).toBe(200);
+ await expect(details.getByRole('button',{name:'Publishing date: Dec 24'})).toBeVisible();
  expect(laneRows(`select publish_on::text as day from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.day).toBe('2026-12-24');
  // The Card window as a person sees it while writing, and the board's filters, kept as screenshots of the run.
  await mkdir('test-results/screenshots',{recursive:true});

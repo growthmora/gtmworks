@@ -252,3 +252,6 @@
   .gw .cw :is(.ib--sm, .cw-chip__x) { min-width: 44px; min-height: 44px; }
   .gw button.de-box::before { inset: -13px; }
 }
+
+/* The publishing date's hidden field under its button: the browser's picker opens from it (#1778; design-reference-card: .cwp__date). */
+.gw .cwp__date { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
