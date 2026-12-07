@@ -46,11 +46,15 @@ async function readProjects(company:string):Promise<Read|null> {
 
 export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
+ // `pending`: a read a changed mark asked for failed and is asked again, whatever the poll tells meanwhile, until any read
+ // lands; `failures` sets how long the next try waits.
+ const pending=useRef(false); const failures=useRef(0);
  // Each read is drawn only when it is newer than the one drawn: two on their way at once (a changed mark, a new
  // Conversation, a person's own act) never put an older list back when the first asked lands last.
  const issued=useRef(0); const drawnRead=useRef(0);
  const readInOrder=useCallback(async()=>{
   const mine=++issued.current; const got=await readProjects(company);
+  if(got) { pending.current=false; failures.current=0; }
   if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); }
   return got;
  },[company]);
@@ -76,23 +80,23 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  const marks=useSidebarProjectMarks();
  const told=useRef(marks);
  const [again,setAgain]=useState(0);
- const failures=useRef(0); const retry=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const retry=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  useEffect(()=>()=>clearTimeout(retry.current),[]);
  useEffect(()=>{
   void again;
-  const before=told.current;
-  if(!marks||marks===before||!read) return;
+  if(!marks||!read||marks===told.current&&!pending.current) return;
   if(document.visibilityState!=='visible') {
    const shown=()=>{ if(document.visibilityState==='visible') setAgain(count=>count+1); };
    document.addEventListener('visibilitychange',shown);
    return ()=>document.removeEventListener('visibilitychange',shown);
   }
-  told.current=marks;
+  const before=told.current; told.current=marks;
   const agents=read.on?read.agents:[];
-  if(!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
+  if(!pending.current&&!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
+  pending.current=false;
   void readInOrder().then(got=>{
-   if(got) { failures.current=0; return; }
-   if(told.current===marks) told.current=before;
+   if(got) return;
+   pending.current=true;
    clearTimeout(retry.current);
    retry.current=setTimeout(()=>setAgain(count=>count+1),Math.min(5000*2**failures.current++,60000));
   });

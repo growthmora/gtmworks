@@ -189,3 +189,58 @@ test('a changed mark that lands after the tab went into the background is read o
  await expect.element(screen.getByText('Spring launch')).toBeVisible();
  expect(reads).toHaveBeenCalledTimes(2);
 });
+
+test('a failed read stays pending when a later poll changes another Agent\'s mark to the one already drawn', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ // Two Agents: Reach's project another Member renames, Scout's the person changed themselves.
+ const engine2 = { reach: { name: 'Launch', mark: 'm1' }, scout: { name: 'Scouting', mark: 's1' }, polled: { reach: 'm1', scout: 's1' } };
+ const reads = vi.fn(); const polls = vi.fn();
+ let failNext = false; let land: () => void = () => {};
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/sidebar')) { const body = { agents: { reach: 'idle', scout: 'idle' }, projects: { ...engine2.polled } }; return { ok: true, json: async () => { polls(); return body; } } as unknown as Response; }
+  reads();
+  if (failNext) { failNext = false; await new Promise<void>(resolve => { land = resolve; }); return new Response('{}', { status: 503 }); }
+  return new Response(JSON.stringify({ on: true, agents: (['reach', 'scout'] as const).map(agent => ({ agent, name: agent, mark: engine2[agent].mark,
+   projects: [{ id: `${agent}-1`, name: engine2[agent].name, folder: agent, color: null, hidden: false, active: false, conversations: [] }] })) }));
+ });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Scouting')).toBeVisible();
+ await polled(1, polls);
+ // The person renames Scout's project: read at once, while the poll still tells Scout's old mark.
+ engine2.scout = { name: 'Scouts', mark: 's2' };
+ await screen.getByRole('button', { name: 'Acted' }).click();
+ await expect.element(screen.getByText('Scouts')).toBeVisible();
+ // Another Member renames Reach's: the poll tells it, and that read fails only after the next poll caught Scout up.
+ engine2.reach = { name: 'Spring launch', mark: 'm2' }; engine2.polled = { reach: 'm2', scout: 's1' }; failNext = true;
+ await polled(1, polls);
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+ engine2.polled = { reach: 'm2', scout: 's2' };
+ await polled(1, polls);
+ land();
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+});
+
+test('a retry that falls due while the tab is in the background waits until it shows', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const answered = globalThis.fetch;
+ let failing = 0;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/projects') && failing > 0) { failing--; reads(); return new Response('{}', { status: 503 }); }
+  return answered(url);
+ });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await polled(1, polls);
+ state.name = 'Spring launch'; state.mark = 'm2'; state.polled = 'm2'; failing = 1;
+ await polled(1, polls);
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+ visibility('hidden');
+ await vi.advanceTimersByTimeAsync(60000);
+ expect(reads).toHaveBeenCalledTimes(2);
+ visibility('visible');
+ document.dispatchEvent(new Event('visibilitychange'));
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(3);
+});
