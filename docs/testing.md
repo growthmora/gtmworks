@@ -435,6 +435,7 @@ and no retry was added.
 | #1861 | `plan-board-board.spec.ts` a Member makes a board … | The board's heading was not shown after the Make a board form (1 run). Not reproduced. | Left open (#1887). |
 | #1848 | `plan-board-attachments.spec.ts` a Member attaches … views an image and a PDF | Focus left the image viewer after six Tabs (1 run). Not reproduced. | Left open (#1887). |
 | #1833 | `plan-board-notifications.spec.ts` a person reads their notifications | A push notification was not shown within 10 s (1 run). Not reproduced. | Left open (#1887). |
+| #1582 | `message-box.test.tsx` a refused message sends a copy of the arrow off over the button, gone 500ms later | The copy is drawn at the press and removed 420 ms later (`app/conversation-composer.tsx`, `useSendFlights`); the test looked for it only once `userEvent.keyboard('{Enter}')` came back, and on a loaded runner that round trip took 1633 ms (merge-queue job 145399935263) and 967 ms (job 145596516887), so the copy had come and gone. A person sees it: no fault of the page. | Fixed in the test: a `MutationObserver` started before the press reads each copy the moment it is added, and its absence is checked 500 ms after that moment. With 600 ms added after the press the old test failed as in CI and the new one passed; 20 runs of the file in a row in CI: see the pull request. |
 
 ## Recording an unstable test (#1220)
 

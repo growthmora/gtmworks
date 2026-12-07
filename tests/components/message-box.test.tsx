@@ -1044,20 +1044,35 @@ const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const flying = () => [...document.querySelectorAll<HTMLElement>('.send-fly')];
 
+// The copy lives 420ms from the press, and the press can take longer than that to come back on a loaded runner (#1582):
+// it is watched for from before the press and read the moment it is added, never looked for after the press returns.
+const flightLook = ['position', 'left', 'top', 'width', 'height', 'pointerEvents', 'animationName', 'animationDuration', 'animationTimingFunction', 'animationFillMode'] as const;
+const watchFlights = () => {
+ const seen: { fly: HTMLElement, at: number, style: Record<typeof flightLook[number], string>, focused: boolean }[] = [];
+ const watch = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+  if (!(node instanceof HTMLElement && node.matches('.send-fly'))) return;
+  const computed = getComputedStyle(node);
+  seen.push({ fly: node, at: performance.now(), style: Object.fromEntries(flightLook.map(name => [name, computed[name]])) as Record<typeof flightLook[number], string>, focused: node.contains(document.activeElement) });
+ })));
+ watch.observe(document.body, { subtree: true, childList: true });
+ onTestFinished(() => watch.disconnect());
+ return seen;
+};
+
 test.each([['sent', null], ['refused', 'conversationFailed']] as const)('a %s message sends a copy of the arrow off over the button, gone 500ms later', async (_, answer) => {
  const screen = await gwBox({ send: vi.fn<Send>(async () => answer) });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hello');
  const button = screen.getByRole('button', { name: 'Send' }).element();
  const at = button.getBoundingClientRect();
+ const seen = watchFlights();
  await userEvent.keyboard('{Enter}');
- await expect.poll(() => flying().length).toBe(1);
- const [fly] = flying();
+ await expect.poll(() => seen.length).toBe(1);
+ const [{ fly, at: added, style, focused }] = seen;
  expect(fly.getAttribute('aria-hidden')).toBe('true');
- const style = getComputedStyle(fly);
  expect([style.position, style.left, style.top, style.width, style.height, style.pointerEvents]).toEqual(['fixed', `${at.left}px`, `${at.top}px`, `${at.width}px`, `${at.height}px`, 'none']);
  expect([style.animationName, style.animationDuration, style.animationTimingFunction, style.animationFillMode]).toEqual(['gw-send-fly', '0.38s', 'cubic-bezier(0.4, 0, 1, 1)', 'forwards']);
- expect(fly.contains(document.activeElement)).toBe(false);
- await pause(500);
+ expect(focused).toBe(false);
+ await pause(Math.max(0, added + 500 - performance.now()));
  expect(flying()).toEqual([]);
 });
 
