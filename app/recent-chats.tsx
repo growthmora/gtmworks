@@ -14,7 +14,8 @@ import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 import { useGroupedConversations } from './projects';
 
-export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean};
+// `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
+export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
 const subscribe=()=>()=>{};
 const labels={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'} as const;
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
@@ -88,7 +89,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  return <>{head}{groupRecents(chats.filter(chat=>!grouped.has(chat.id)),now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
   <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
   <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=><li key={chat.id} className="thread-row">
-   {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.day)}</time>)}</li>)}</ul>
+   {row(chat,chat.unread&&chat.tasksDone?<span className="thread-item__time thread-item__done" data-tasks-done><span className="sr-only">, </span>{t('conversationTasksDone')}</span>
+    :<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.day)}</time>)}</li>)}</ul>
  </div>)}{dialogs}</>;
 }
 

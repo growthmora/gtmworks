@@ -1,3 +1,4 @@
+import { drawPopoverAct } from './acts.js';
 import { between, canChange, el, say, t } from './shared.js';
 import { saved } from './changes.js';
 import { warnPast } from './lists.js';
@@ -10,6 +11,8 @@ import { held } from './state.js';
 Object.assign(held, { addingItem: null, editingItem: null, renamingChecklist: null, popoverFor: null });
 /** The id each checklist or item added on the page was saved with, by the one it had until then (focus follows it). */
 export const savedAs = new Map();
+/** The id a checklist or an item has now: the one it was saved with, if it was added on the page and saved since. */
+const savedId = id => savedAs.get(id) ?? id;
 /** Clears what the card's checklists hold open, when another card opens or this one closes. */
 export const forgetChecklists = () => { held.addingItem = null; held.editingItem = null; held.renamingChecklist = null; held.popoverFor = null; };
 const hiddenKey = 'plan-board:hide-checked';
@@ -78,6 +81,8 @@ function drawChecklist(card, checklist) {
     section.addEventListener('drop', event => {
       if (draggedChecklist) {
         event.preventDefault();
+        // A checklist added just before it was dragged may have been saved since, under its own id (#1887).
+        draggedChecklist = savedId(draggedChecklist);
         // Dropped on itself, it stays where it is.
         if (draggedChecklist === checklist.id) { draggedChecklist = null; return; }
         const box = section.getBoundingClientRect();
@@ -207,10 +212,14 @@ function drawItemComposer(card, checklist) {
       el('button', { type: 'button', text: t('cancel'), onclick: close })));
 }
 
-/** A checklist moved to stand at `index` among the card's others. */
+/**
+ * A checklist moved to stand at `index` among the card's others. One just added moves too, before it is saved (#1887):
+ * the move is written after it, when its id and its neighbours' positions are known; one saved while it was dragged is
+ * found by the id it was saved with.
+ */
 function moveChecklist(card, id, index) {
-  const checklist = card.checklists.find(one => one.id === id);
-  if (!checklist || id.startsWith('pending-')) return;
+  const checklist = card.checklists.find(one => one.id === savedId(id));
+  if (!checklist) return;
   const from = card.checklists.indexOf(checklist);
   if (index < 0 || from === index) return drawCard();
   card.checklists.splice(from, 1);
@@ -220,9 +229,12 @@ function moveChecklist(card, id, index) {
   checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
-/** An item moved to stand at `index` in a checklist of its card (its own or another). */
+/**
+ * An item moved to stand at `index` in a checklist of its card (its own or another). Not into one still being saved: if
+ * its add failed, the move would fail with it while a later change (its old checklist deleted) still went (#1887).
+ */
 function moveItem(card, id, to, index) {
-  const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === to);
+  const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === savedId(to));
   if (!from || !target || target.id.startsWith('pending-')) return;
   const item = from.items.find(one => one.id === id);
   if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
@@ -286,7 +298,8 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add(); } });
     queueMicrotask(() => name.select());
     return shell(t('addChecklist'), el('label', { class: 'field' }, t('checklistTitle'), name), el('label', { class: 'field' }, t('copyItemsFrom'), copy),
-      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addChecklistButton'), onclick: add })));
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addChecklistButton'), onclick: add })),
+      drawPopoverAct(card, 'checklist', close));
   }
   if (held.popover === 'delete-checklist' && checklist) {
     const remove = () => {

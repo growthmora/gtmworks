@@ -1,19 +1,18 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
 import { areaRoutes } from './areas.mjs';
+import { fileAt, keptHeaders } from './assets.mjs';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, guestsPage, here, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
+import { actTools } from './routes/acts.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
 import { cardEmail, cardExport } from './routes/card-actions.mjs';
 import { pushKeys } from './push.mjs';
 import { id, pageOf } from './routes/requests.mjs';
-import { ownStickers } from './stickers.mjs';
 
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
@@ -39,19 +38,7 @@ export { boardName, cardEmail, version };
 /** @typedef {import('./routes/requests.mjs').BoardStore} BoardStore */
 /** @typedef {import('./routes/requests.mjs').Asker} Asker */
 
-// The Add-on's own files, read once: its script, its look and gtmworks's design values (scripts/plan-board-tokens.mjs).
-/** @type {Record<string,{type:string,body:Buffer}>} */
-// Every file of public/ (#1821): its script, the modules beside it (a card link's QR code, #1379; a card's kind by its name,
-// #1378; a description's Markdown, #1373), its stylesheets (pages.mjs links them), a module for each area of the page
-// under page/ (#1701), each a name of letters and hyphens (contract.mjs), and gtmworks's own stickers, drawn for it
-// (stickers.mjs, #1375), and the service worker that shows a person's desktop notifications (#1377), served at the
-// Add-on's root so its scope is the whole Plan board. A new area's files are served as they are added, with no line here.
-const types=/** @type {Record<string,string>} */({js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'});
-const files=Object.fromEntries([
- ...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.(?:js|mjs|css)$/.test(name)).map(name=>[`/${name}`,types[name.split('.')[1]]]),
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,types.js]),
- ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
- .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
+// The Add-on's own files are read once by assets.mjs, which says where a page links them.
 
 /** @param {import('node:http').ServerResponse} response */
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };
@@ -145,9 +132,11 @@ export function planBoardServer({key,store,receiving}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,mention:at.mention}:{})};
-  // An Agent acting for the person in a mention's Run (#1384) reaches its own routes alone; who may do what there is the
-  // store's to say, from the person it acts for and their right to comment.
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+  // An Agent acting for the person in a mention's Run (#1384), or the main Agent in an AI act's Run (#1385), reaches its
+  // own routes alone; who may do what there is the store's to say, from the person it acts for and their right to
+  // comment.
+  if(at.agent&&at.act) return routed(actTools,by,path,request,response,{agent:true});
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
   if(at.role===guest&&store.arrived) await store.arrived(by);
@@ -182,7 +171,7 @@ export function planBoardServer({key,store,receiving}) {
   const mine=reading&&/^\/(cards|activity|settings)$/.exec(path);
   if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
   // The search page (#1390): page/search.js reads what it finds from the API.
-  if(reading&&path==='/search'&&at.person&&store.search) return send(searchPage(at,(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'').slice(0,500),await settingsOf(at)));
+  if(reading&&path==='/search'&&at.person&&store.search) return send(searchPage(at,[...(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'')].slice(0,500).join(''),await settingsOf(at)));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);
@@ -300,8 +289,9 @@ export function planBoardServer({key,store,receiving}) {
     .end(request.method==='HEAD'?undefined:file.bytes);
   }
   if(await routed(routes,by,path,request,response)) return;
-  const file=reading?files[path]:undefined;
-  if(file) return response.writeHead(200,{'Content-Type':file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(request.method==='HEAD'?undefined:file.body);
+  const found=reading?fileAt(path):null;
+  if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
+   .end(request.method==='HEAD'?undefined:found.file.body);
   missing(response);
  }
  const server=createServer((request,response)=>{

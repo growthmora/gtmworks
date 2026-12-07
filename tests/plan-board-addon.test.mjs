@@ -12,6 +12,7 @@ import { Refused } from '../addons/plan-board/refused.mjs';
 import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
+import { assetsPath } from '../addons/plan-board/assets.mjs';
 import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -241,7 +242,8 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  assert.match(page,/<script type="application\/json" id="words">/);
  // The script that reads a card's description, served beside the page's own (#1373); the split screen's after the
  // board's own, which it places in the split (#1394), with the layout the person left.
- assert.match(page,/<script src="markdown\.js" defer><\/script><script type="module" src="page\/start\.js"><\/script><script type="module" src="page\/split\.js"><\/script><script type="module" src="app\.js"><\/script>/);
+ // Each under the name of this release's files, which a browser keeps (#1887).
+ assert.ok(page.includes(['markdown.js" defer>','page/start.js">','page/split.js">','app.js">'].map((file,at)=>`<script ${at?'type="module" ':''}src="${assetsPath}/${file}</script>`).join('')));
  assert.match(page,/<script type="application\/json" id="layout">null<\/script>/);
  const reader=await ask('/markdown.js',gate());
  assert.equal(reader.status,200);
@@ -717,6 +719,31 @@ test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whateve
  assert.equal(imageType(Buffer.concat([Buffer.from('RIFF'),bytes('24000000'),Buffer.from('WEBPVP8 ')])),'image/webp');
  for(const other of [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ','latin1'),bytes('ffd8'),Buffer.alloc(0)])
   assert.equal(imageType(other),null,other.toString('latin1'));
+});
+
+test('a visitor of a public board is served every file its page links and every module those read, and nothing outside the page\'s own files (#1829)',async()=>{
+ const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
+ const html=await (await ask(`/b/${open.id}`,visitor)).text();
+ // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
+ // page/areas.js), by its path under the Add-on.
+ const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
+ const served=new Set();
+ while(waiting.length) {
+  const path=new URL(/** @type {string} */(waiting.pop()),'http://plan-board/').pathname;
+  if(served.has(path)) continue;
+  served.add(path);
+  assert.ok(visitorPath.test(path),`the gate passes a visitor ${path}`);
+  const answer=await ask(path,visitor);
+  assert.equal(answer.status,200,path);
+  if(/\.m?js$/.test(path)) {
+   const code=await answer.text();
+   for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
+  } else await answer.arrayBuffer();
+ }
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
+ for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
+ for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
 });
 
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{

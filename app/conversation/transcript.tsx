@@ -240,7 +240,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(!writer||!followed) return session;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
   return {...session,
-   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md, line 20.19).
+   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md, line 21.19).
    ...(run.working&&session?{retry:async()=>'busy' as const}:{}),
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),

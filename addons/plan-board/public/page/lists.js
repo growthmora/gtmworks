@@ -1,4 +1,5 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
+import { drawListActs } from './acts.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
@@ -16,9 +17,14 @@ import { drawView, keepViewFocus } from './views.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
-export function draw(focus) {
+/**
+ * @param {string} [focus] what to focus once drawn
+ * @param {{keepCard?:boolean}} [options] `keepCard`: the open card's window is left as it is, so a title being written or
+ * a button being pressed in it is not drawn over (#1888)
+ */
+export function draw(focus, { keepCard = false } = {}) {
   // The Table or the Calendar view (#1387) is drawn in the board's place, from the same board, with the same head.
-  if (drawShownView()) { redraw(); return; }
+  if (drawShownView()) { if (!keepCard) redraw(); return; }
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
@@ -32,7 +38,7 @@ export function draw(focus) {
   holdPinned();
   drawHead();
   drawBar();
-  redraw();
+  if (!keepCard) redraw();
   if (focus) canvas.querySelector(focus)?.focus();
   onFront?.();
   if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
@@ -60,7 +66,7 @@ function drawList(list) {
     const strip = el('li', look,
       el('button', { type: 'button', class: 'expand', 'aria-label': t('expandList', list.name),
         onclick: () => { if (held.dragged) return; if (canChange) setList(list, 'collapsed', false); else { openedHere.add(list.id); draw(); } } },
-      el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)));
+      el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)), listMatches(list) ?? '');
     if (canChange) strip.firstChild.addEventListener('pointerdown', event => startDrag(event, strip, 'list'));
     return strip;
   }
@@ -112,6 +118,9 @@ function drawList(list) {
     if (held.composer?.list === list.id && held.composer.after === card.id) cards.append(drawComposer(list));
   }
   item.append(cards);
+  // A card being made from an image here (#1385), while the person decides on it.
+  const making = drawListActs(list);
+  if (making) item.append(making);
   if (held.composer?.list === list.id && held.composer.after === 'end') item.append(drawComposer(list));
   else if (canChange) item.append(el('button', { type: 'button', class: 'add-card', text: `+ ${t('addCard')}`, onclick: () => openComposer(list.id, 'end') }));
   if (canChange) head.addEventListener('pointerdown', event => startDrag(event, item, 'list'));

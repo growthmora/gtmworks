@@ -33,7 +33,8 @@ refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in 
 session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
 sign-in it left waiting, so the person's way back finishes it (connections.py).
 
-Every Agent's profile also has the three tools of a Run a Member started by mentioning it on a Plan card (#1384):
+Every Agent's profile also has the tools of a Run a Member started by mentioning it on a Plan card (#1384), or by asking
+the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1385):
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
 session, and refused in any other (plan.py).
 

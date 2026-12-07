@@ -6,6 +6,9 @@ import { isAdmin } from './who.js';
 import { held } from './state.js';
 import { featureWord, featureWords } from './activity-words.js';
 
+/** When this area starts: its panel is in the board menu before the menu is first drawn (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu-panels' };
+
 // The board features panel (#1386, spec #1365 story 20), from the board menu: Custom Fields, Voting, Card aging, Calendar
 // sync and the Map, each built into the board and turned on or off for it by its Admins; everyone else reads which are
 // on. A feature that is off is offered nowhere on the board (each area asks `featureOn`). Nothing else can be added to a

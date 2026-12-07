@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
+import { assetsPath } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
 // light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
-export const here=dirname(fileURLToPath(import.meta.url));
+const here=dirname(fileURLToPath(import.meta.url));
 /** The Add-on's version, from its package. */
 export const version=JSON.parse(readFileSync(join(here,'package.json'),'utf8')).version;
 /** The Add-on's words in each language: every area's catalogue of messages/, read once (messages.mjs, #1821). */
@@ -77,11 +78,11 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${script?`<script type="module" src="page/${script}.js"></script>`:''}`
-  +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
+  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${assetsPath}/${name}">`).join('')}<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
+  +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   // The search box beside it (#1390).
-  +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script><script type="module" src="page/search.js"></script>'}</head>`
+  +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script>`}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -91,14 +92,41 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
-  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
-  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
-  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
-  +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
-  +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
+  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl>`
   +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
+  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
+  +`<dt><kbd>←</kbd> <kbd>K</kbd> <kbd>→</kbd> <kbd>J</kbd></dt><dd>${escape(t('shortcutCardBacks'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCopy'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>X</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCut'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteText'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteLink'))}</dd>`
+  +`<dt><kbd>]</kbd></dt><dd>${escape(t('shortcutBoardMenu'))}</dd>`
+  +`<dt><kbd>B</kbd></dt><dd>${escape(t('shortcutBoards'))}</dd>`
+  +`<dt><kbd>C</kbd></dt><dd>${escape(t('shortcutArchive'))}</dd>`
+  +`<dt><kbd>D</kbd></dt><dd>${escape(t('shortcutDates'))}</dd>`
+  +`<dt><kbd>-</kbd></dt><dd>${escape(t('shortcutChecklist'))}</dd>`
+  +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd></dl>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
+  +`<dt><kbd>Enter</kbd>, <kbd>Shift</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutOpen'))}</dd>`
+  +`<dt><kbd>L</kbd></dt><dd>${escape(t('shortcutLabels'))}</dd>`
+  +`<dt><kbd>1</kbd> … <kbd>9</kbd> <kbd>0</kbd></dt><dd>${escape(t('shortcutLabelNumber'))}</dd>`
+  +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
+  +`<dt><kbd>M</kbd></dt><dd>${escape(t('shortcutMembers'))}</dd>`
+  +`<dt><kbd>N</kbd></dt><dd>${escape(t('shortcutNewCard'))}</dd>`
+  +`<dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>${escape(t('shortcutMoveBeside'))}</dd>`
+  +`<dt><kbd>&lt;</kbd> <kbd>&gt;</kbd></dt><dd>${escape(t('shortcutMoveTop'))}</dd>`
+  +`<dt><kbd>S</kbd></dt><dd>${escape(t('shortcutWatch'))}</dd>`
+  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
+  +`<dt><kbd>T</kbd></dt><dd>${escape(t('shortcutTitle'))}</dd>`
+  +`<dt><kbd>V</kbd></dt><dd>${escape(t('shortcutVote'))}</dd>`
+  +`<dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
+  +`<dt><kbd>@</kbd></dt><dd>${escape(t('shortcutMention'))}</dd>`
+  +`<dt><kbd>Z</kbd></dt><dd>${escape(t('shortcutUndo'))}</dd>`
+  +`<dt><kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>${escape(t('shortcutRedo'))}</dd>`
+  +`<dt><kbd>R</kbd></dt><dd>${escape(t('shortcutRepeat'))}</dd>`
+  +`<dt><kbd>Shift</kbd> + <kbd>Scroll</kbd></dt><dd>${escape(t('shortcutScroll'))}</dd>`
+  +`</dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
 }
 /**

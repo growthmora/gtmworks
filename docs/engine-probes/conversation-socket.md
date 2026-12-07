@@ -1022,7 +1022,75 @@ Agent's profile and the session the Conversation's row holds (`lib/conversation-
 as a line of its own, as a link's `@url:` does (#1494). The Agent's reach is Hermes's: any profile's session it can name
 it can read, which is written on #1505 for Omar.
 
-# 13. A command's arguments, and the typed session commands (#1509)
+# 13. The shelf: background processes, the goal and the to-do list (#1508)
+
+Hermes Desktop's status stack above its composer (`apps/desktop/src/app/chat/composer/status-stack/`, its stores
+`store/composer-status.ts`, `store/goals.ts`, `store/session-control.ts` and `store/todos.ts`, read in the image) shows
+the session's background processes, its goal and its to-do list. It polls `process.list` every five seconds, stops a
+running process with `process.kill`, and keeps a dismissed row out of its own list (the Engine's registry keeps an
+ended process a while, and nothing on the socket forgets one). It reads the goal with `session.control.read`, acts on it
+with `session.control {action}` and follows `session.control.update`; it follows `todo.updated` and the `todo_state` a
+`session.resume` answers. `sh docs/engine-probes/conversation-socket/shelf.sh` (about two minutes) runs
+`conversation-socket/shelf.mjs` on a throwaway Engine of the pinned image with the fake model, this release's managed
+configuration and gtmworks's plugin, its commands on the Engine's own disk (`terminal.backend: local`). Run on 2026-12-07.
+
+| Part | Method or event | What the Engine answered |
+| --- | --- | --- |
+| A background process | `terminal {command, background: true, notify_on_complete}` in a Turn | Answers at once with the process's own id (`session_id`, `proc_…`) and its pid; the Turn ends (20.1). |
+| Its state | `process.list {session_id}` | The session's own processes only, each `{session_id: its id, command, status: running \| exited, exit_code, output_tail, notify_on_complete, started_at, …}` (20.2, 20.3, 20.6). No event says a process started or ended (20.7). |
+| The Turn resumes | a process with `notify_on_complete` ends | `status.update {kind: process}` names it and its exit code, then the Engine begins a Turn of its own on the session (20.4). |
+| Stop | `process.kill {session_id, process_id}` | `status: killed`; `process.list` then reads it `exited`, `exit_code -15`, `completion_reason killed`; again, `already_exited`; another session's, `4044` (20.5, 20.6). |
+| The goal | `/goal <words>` by `command.dispatch` | `type: send`, the goal's words sent as the person's message (gtmworks's "/" sends it, #1490). The words' `verify:`, `constraints:` (and `outcome:`, `boundaries:`, `stop when:`) lines are its criteria, `contract` (20.8, 20.9). |
+| Its state | `session.control.read {session_id}` and `session.control.update` | `{goal: {title, status: active \| paused \| done, turns_used, max_turns, contract, subgoals, gates, paused_reason, last_verdict, last_reason, wait_barrier}, loop, heartbeat, revision}`, `goal: null` with none; an update after each change (20.8 to 20.14). |
+| Pause, resume, clear | `session.control {action: goal.pause \| goal.resume \| goal.clear}` | The new state in the answer and in an update; clear leaves `goal: null`; any other action, `4004` (20.11 to 20.13). |
+| The wait condition | `/goal wait <pid> <reason>` | `wait_barrier {type: pid \| session \| until, target or until_at, reason}` on the goal (20.14). |
+| The to-do list | the `todo_list` tool, reached through `tool_call` as `session_search` is (section 12) | `todo.updated {todos: [{id, content, status: pending \| in_progress \| completed \| cancelled}], revision}`, the whole list each time (20.15, 20.16). |
+| After a reload | `session.resume` | `todo_state {todos, revision}` when the session has a list (20.17). |
+
+**What the pinned Engine lacks.** The design's goal bar counts "1 of 3 criteria met"; the Engine keeps the criteria
+(`contract`) and the judge's last verdict and reason, never which criteria are met. gtmworks shows the criteria under
+"Done when" and no count: it is written on #1460 for Omar. A dismissed process is the page's own (as it is Desktop's):
+the Engine keeps the ended row, and gtmworks keeps the dismissal in the person's browser, not in its database.
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+--- 20. the shelf
+20.1 the Turn that started two background commands ends: "started two"
+20.1 terminal(background=true) answers: error, exit_code, notify_on_complete, output, pid, session_id | error, exit_code, hint, output, pid, session_id
+20.2 process.list {session_id} answers: 2 processes; a row holds command, cwd, notify_on_complete, output_preview, output_tail, owner_task_id, pid, session_id, started_at, status, uptime_seconds
+20.2 their state while they run: sleep 4; echo built; exit 3: status running, exit_code undefined, notify_on_complete true | sleep 600: status running, exit_code undefined, notify_on_complete undefined
+20.2 a row's session_id is the process's own id, as terminal answered it: true
+20.3 once it ended: status exited, exit_code 3, output_tail "built logout", completion_reason exited
+20.4 the Engine tells the session as it ends: status.update kind process, text "Background Process Failed (exit 3): sleep 4; echo built; exi"
+20.4 then begins a Turn of its own (message.start, message.complete), which ends with: "fake reply"
+20.5 the long one, which asked no notice: status running, notify_on_complete undefined
+20.5 process.kill {session_id, process_id} answers: status killed, exit_code undefined, termination_source process.kill; holds completion_reason, output, session_id, status, termination_source
+20.5 process.list after it: status exited, exit_code -15, completion_reason killed
+20.5 process.kill of it again: status already_exited
+20.6 process.kill of it from another session: error 4044: no such process: proc_<id>
+20.6 process.list of another session: 0 processes
+20.6 process.list of a session not open: error 4001: session not found
+20.7 no event names a process's start or end beyond these: agent.terminal.output
+20.8 session.control.read with no goal: {"goal":null,"loop":null,"heartbeat":null,"revision":"","updated_at":0}
+20.8 /goal by command.dispatch answers: type send; output "Write three posts"
+20.9 session.control.read then holds: goal, heartbeat, loop, revision, updated_at; goal holds contract, created_at, gates, max_turns, status, subgoals, title, turns_used
+20.9 the goal: title "Write three posts", status active, turns_used 0, max_turns 20, contract {"outcome":"","verification":"three posts saved","constraints":"no prices","boundaries":"","stop_when":""}, subgoals []
+20.9 session.control.update events so far: 1, the last's goal status active
+20.10 a Turn the Engine began toward the goal: none
+20.11 session.control {action: goal.pause}: status paused, paused_reason user-paused; an update came: paused
+20.12 session.control {action: goal.resume}: status active; dispatch display, message, notice, output, type, output ""
+20.13 session.control {action: goal.unknown}: error 4004: unknown action: goal.unknown
+20.13 session.control {action: goal.clear}: goal null, output "✓ Goal cleared."
+20.13 the last update after it: goal null
+20.14 /goal wait <pid> <reason>: "⏳ Goal parked on pid 1 (build running). Loop pauses until it exits."
+20.14 the goal then: status active, wait_barrier type pid, reason "build running", holds reason, target, type; set answered ""
+20.15 todo.updated after the todo tool: 1 event; payload holds revision, todos; revision 1; items 1 completed, 2 in_progress, 3 pending; an item holds content, id, status
+20.16 after the second: revision 2; items 1 completed, 2 completed, 3 completed
+20.17 session.resume on another socket carries todo_state: revision 2; items 1 completed, 2 completed, 3 completed
+20.17 a session with no list: carries no todo_state
+```
+
+# 14. A command's arguments, and the typed session commands (#1509)
 
 Run on 2026-12-07, as Hermes Desktop completes what follows a command and runs `/steer`, `/queue`, `/undo` and `/retry`
 (`apps/desktop/src/app/chat/composer/hooks/use-slash-completions.ts`,
@@ -1032,40 +1100,40 @@ prints them; code that cites them names this part's lines 20.x:
 
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
-20.1 complete.slash {text: "/personality "} answers: 15 items, replace_from 13; none (command, "clear personality overlay"), helpful (command, "You are a helpful, friendly AI assistant…"), …
-20.2 complete.slash {text: "/skills "} answers: 10 items, replace_from 8; search (command), browse (command), inspect (command), install (command), audit (command), pending (command), approve (command), reject (command)
-20.3 complete.slash {text: "/skills ap"} answers: 2 items, replace_from 8; approve (command), approval (command)
-20.4 complete.slash {text: "/reasoning "} answers: 15 items, replace_from 11; none (command), minimal (command), low (command), medium (command), high (command), xhigh (command), max (command), ultra (command)
-20.5 complete.slash {text: "/resume "} answers: 0 items, replace_from 8;
-20.6 complete.slash {text: "/goal "} answers: 0 items, replace_from 6;
-20.7 complete.slash {text: "/undo "} answers: 0 items, replace_from 6;
-20.8 the built-ins whose arguments complete: 37 of 98: /save (3), /handoff (1), /worktree (3), /snapshot (2), /journey (3), /queue (6), /heartbeat (4), /egress (1), /context (1), /model (2), /codex-runtime (2), /personality (15), /battery (3), /timestamps (3), /focus (3), /footer (3), /approvals (3), /reasoning (15), /fast (10), /skin (9), /indicator (4), /voice (4), /wake (3), /busy (4), /autoprune (4), /diff (3), /debug (2), /tools (3), /skills (10), /memory (4), /pet (4), /cron (8), /suggestions (4), /curator (8), /kanban (30), /browser (3), /plugins (2)
-20.9 complete.slash {text: "/launch "} answers: 0 items, replace_from 8;
-20.10 slash.exec {command: "/undo"} answers: error 4018: no user messages to undo
-20.11 slash.exec {command: "/retry"} answers: error 4018: no previous user message to retry
-20.12 slash.exec {command: "/steer"} answers: error 4004: usage: /steer <prompt>
-20.13 slash.exec {command: "/queue"} answers: error 4004: usage: /queue <prompt>
-20.14 slash.exec {command: "/steer turn left now"} answers: type send; type, message, notice; message "turn left now"; notice "No agent running; sent as next turn: turn left now"
-20.16 slash.exec {command: "/steer turn left now"} answers: type exec; type, output; message ""
-20.17 slash.exec {command: "/queue after this one"} answers: type send; type, message; message "after this one"
-20.18 slash.exec {command: "/undo"} answers: error 4009: session busy — Hermes is still replying. Stop the current reply first (Stop button, or Ctrl+C in a terminal), then run /undo.
-20.19 slash.exec {command: "/retry"} answers: error 4009: session busy — Hermes is still replying. Stop the current reply first (Stop button, or Ctrl+C in a terminal), then run /retry.
-20.22 slash.exec {command: "/retry"} answers: type send; type, message; message "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not too…"
-20.23 the session holds after /retry, before its message is sent: user "probe <id> | REPLY first answer", assistant "first answer", user "probe <id> second ask | REPLY second ans…", assistant "second answer", user "probe <id> third ask | DELAY 4 | CALL sk…"
-20.26 slash.exec {command: "/undo"} answers: type prefill; type, message, notice; message "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not too…"; notice "↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message."
-20.28 slash.exec {command: "/undo 9"} answers: type prefill; type, message, notice; message "probe <id> | REPLY first answer"; notice "↶ Undid 3 turns (7 message(s)). Edit and resubmit, or send a new message."
-20.30 slash.exec {command: "/undo two"} answers: error 4004: undo: invalid count 'two' — use /undo or /undo N
+21.1 complete.slash {text: "/personality "} answers: 15 items, replace_from 13; none (command, "clear personality overlay"), helpful (command, "You are a helpful, friendly AI assistant…"), …
+21.2 complete.slash {text: "/skills "} answers: 10 items, replace_from 8; search (command), browse (command), inspect (command), install (command), audit (command), pending (command), approve (command), reject (command)
+21.3 complete.slash {text: "/skills ap"} answers: 2 items, replace_from 8; approve (command), approval (command)
+21.4 complete.slash {text: "/reasoning "} answers: 15 items, replace_from 11; none (command), minimal (command), low (command), medium (command), high (command), xhigh (command), max (command), ultra (command)
+21.5 complete.slash {text: "/resume "} answers: 0 items, replace_from 8;
+21.6 complete.slash {text: "/goal "} answers: 0 items, replace_from 6;
+21.7 complete.slash {text: "/undo "} answers: 0 items, replace_from 6;
+21.8 the built-ins whose arguments complete: 37 of 98: /save (3), /handoff (1), /worktree (3), /snapshot (2), /journey (3), /queue (6), /heartbeat (4), /egress (1), /context (1), /model (2), /codex-runtime (2), /personality (15), /battery (3), /timestamps (3), /focus (3), /footer (3), /approvals (3), /reasoning (15), /fast (10), /skin (9), /indicator (4), /voice (4), /wake (3), /busy (4), /autoprune (4), /diff (3), /debug (2), /tools (3), /skills (10), /memory (4), /pet (4), /cron (8), /suggestions (4), /curator (8), /kanban (30), /browser (3), /plugins (2)
+21.9 complete.slash {text: "/launch "} answers: 0 items, replace_from 8;
+21.10 slash.exec {command: "/undo"} answers: error 4018: no user messages to undo
+21.11 slash.exec {command: "/retry"} answers: error 4018: no previous user message to retry
+21.12 slash.exec {command: "/steer"} answers: error 4004: usage: /steer <prompt>
+21.13 slash.exec {command: "/queue"} answers: error 4004: usage: /queue <prompt>
+21.14 slash.exec {command: "/steer turn left now"} answers: type send; type, message, notice; message "turn left now"; notice "No agent running; sent as next turn: turn left now"
+21.16 slash.exec {command: "/steer turn left now"} answers: type exec; type, output; message ""
+21.17 slash.exec {command: "/queue after this one"} answers: type send; type, message; message "after this one"
+21.18 slash.exec {command: "/undo"} answers: error 4009: session busy — Hermes is still replying. Stop the current reply first (Stop button, or Ctrl+C in a terminal), then run /undo.
+21.19 slash.exec {command: "/retry"} answers: error 4009: session busy — Hermes is still replying. Stop the current reply first (Stop button, or Ctrl+C in a terminal), then run /retry.
+21.22 slash.exec {command: "/retry"} answers: type send; type, message; message "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not too…"
+21.23 the session holds after /retry, before its message is sent: user "probe <id> | REPLY first answer", assistant "first answer", user "probe <id> second ask | REPLY second ans…", assistant "second answer", user "probe <id> third ask | DELAY 4 | CALL sk…"
+21.26 slash.exec {command: "/undo"} answers: type prefill; type, message, notice; message "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not too…"; notice "↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message."
+21.28 slash.exec {command: "/undo 9"} answers: type prefill; type, message, notice; message "probe <id> | REPLY first answer"; notice "↶ Undid 3 turns (7 message(s)). Edit and resubmit, or send a new message."
+21.30 slash.exec {command: "/undo two"} answers: error 4004: undo: invalid count 'two' — use /undo or /undo N
 ```
 
 So `complete.slash` completes the words after a command as it completes the command, with `replace_from` where they
-start (20.1–20.4); a command's arguments are offered only where the commands gate says the person's Role may run the
+start (21.1–21.4); a command's arguments are offered only where the commands gate says the person's Role may run the
 command they would make (`argumentsFor` in `lib/engine-commands.mjs`). `/resume`, `/goal` and a command a plugin adds
-complete nothing (20.5, 20.6, 20.9).
+complete nothing (21.5, 21.6, 21.9).
 
 The four typed commands do what their buttons do. `/steer` and `/queue` on the socket only hand the words back to be sent
-(20.14, 20.17), and a steer the Engine takes while a Turn runs answers nothing to show (20.16): gtmworks steers through the
+(21.14, 21.17), and a steer the Engine takes while a Turn runs answers nothing to show (21.16): gtmworks steers through the
 page's own steer (#1499) and queues in the browser's queue (#1500), with its own notices. `/retry` rewinds to the last
-user row the session holds, which after a steer is the steer's wrapped words, not what the person asked (20.22, 20.23):
+user row the session holds, which after a steer is the steer's wrapped words, not what the person asked (21.22, 21.23):
 gtmworks runs it as Regenerate does on the person's last message (#1504). `/undo` runs on the Engine with `slash.exec`,
-refused while a Turn runs (20.18) or with nothing to take back (20.10); it answers the last message taken back and its
-notice (20.26, 20.28), which the box takes back into itself and the thread says in gtmworks's words.
+refused while a Turn runs (21.18) or with nothing to take back (21.10); it answers the last message taken back and its
+notice (21.26, 21.28), which the box takes back into itself and the thread says in gtmworks's words.

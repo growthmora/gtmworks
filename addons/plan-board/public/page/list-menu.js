@@ -1,7 +1,9 @@
 import { api, between, el, rtl, say, t } from './shared.js';
+import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, load, moving, write } from './board.js';
 import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
+import { openCard } from './card.js';
 import { held } from './state.js';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
@@ -238,7 +240,8 @@ export function drawComposer(list) {
   text.value = held.draft;
   text.addEventListener('input', () => { held.draft = text.value; });
   // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.
-  const add = () => {
+  // Shift+Enter adds the card and opens it once it is saved (#1391).
+  const add = ({ open = false } = {}) => {
     const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
     if (!name) return text.focus();
     const at = held.composer.after;
@@ -251,18 +254,22 @@ export function drawComposer(list) {
     warnPast(list);
     if (at !== 'end') held.composer.after = card.id;
     held.draft = '';
-    draw('.composer textarea');
+    // Shift+Enter closes the composer at once, so nothing typed while the card is saved is lost when it opens.
+    if (open) { held.composer = null; draw(); } else draw('.composer textarea');
     write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: between(previous?.position, next?.position) })
-      .then(made => { if (made) saved(card, made, 'card'); });
+      .then(made => { if (made) { saved(card, made, 'card'); if (open) openCard(made.id); } });
   };
   const close = () => { held.composer = null; held.draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
   text.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); add(); }
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add({ open: event.shiftKey }); }
     else if (event.key === 'Escape') { event.preventDefault(); close(); }
   });
+  // A card made from an image by the main Agent (#1385), from the composer as the REA reading places it.
+  const fromImage = actsOffered && !list.id.startsWith('pending-')
+    ? el('button', { type: 'button', class: 'from-image', title: t('actCardImageHint'), text: t('actCardFromImage'), onclick: () => askCardFromImage(list) }) : null;
   return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer' }, text,
-    el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: add }),
-      el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })));
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: () => add() }),
+      el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })), fromImage);
 }
 
 export function drawAddList() {

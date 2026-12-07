@@ -7,11 +7,12 @@ area below and edit its files; a file that would pass 600 lines holds more than 
 
 ## Adding an area
 
-A new area of the board is mostly new files (#1821): its routes, store, words, look and tables are found by their
-folders (`areas.mjs`, `messages.mjs`, `pages.mjs`), so one pull request's merge leaves the others without a conflict.
-Three shared edits remain, each a line of its own: the page module's start in `page/start.js` (its order matters), a
-file a visitor needs in `contract.mjs`'s `visitorPath`, and the area's row in the table below. Helpers the server
-itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `app.mjs` by name.
+A new area of the board is new files alone (#1821, #1829): its routes, store, words, page module, look and tables are
+found by their folders (`areas.mjs`, `messages.mjs`, `pages.mjs`), and a visitor is passed its page's files by the rule
+they are served by (`contract.mjs`'s `visitorPath`), so its pull request edits no file another area's also edits, and
+one's merge leaves the others without a conflict. Each file is named for the area, `<area>` in letters and hyphens, so
+an area is found by its name in every folder and this file gains no line for it. Helpers the server itself calls
+(`fileAnswer`, `cardExport`, the calendar link) stay imported by `app.mjs` by name.
 
 - **Its API:** `routes/<area>.mjs` exports `<area>Routes`, a list of routes (`routes/requests.mjs`, `Route`); `app.mjs`
   answers every `…Routes` list of `routes/`. A route's path is its own words and ids, and no path is answered by two
@@ -20,16 +21,24 @@ itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `a
   its methods; `db.mjs` puts every `…Store` of `store/` together. No two areas name one method.
 - **Its words:** `messages/<area>.en.json` and `messages/<area>.ar.json`, both. A word is said once in the whole
   Add-on and in both languages; the Add-on does not start otherwise (`tests/plan-board-messages.test.mjs`).
-- **Its page:** `public/page/<area>.js`, served as it is added; a board's page sets it going from `page/start.js`. Its
-  look, when it has its own, is `public/<area>.css`, linked on every page after `tokens.css` and `app.css` (`pages.mjs`).
-  A file a visitor to a public board needs is also named in `contract.mjs`'s `visitorPath`.
+- **Its page:** `public/page/<area>.js`, served as it is added. A board's page area says when it starts, on a line of
+  its own: `export const starts = { when: '<moment>', after: ['<area>'] };`, the moment one of `areas.mjs`'s
+  `startMoments` (the board's own parts, a board-menu panel before the menu is first drawn, the menu, what comes once
+  the menu is there, last), `after` only when it must follow another area of its moment. The Add-on serves
+  `page/areas.js`, which imports the areas in that order (`areas.mjs` `pageAreasModule`), and `page/start.js` starts
+  each (`start`) in it (`tests/plan-board-areas.test.mjs`). Its look, when it has its own, is `public/<area>.css`, linked on every page after
+  `tokens.css` and `app.css` (`pages.mjs`). A visitor to a public board is passed every `[a-z-]+.css`, `.js` and `.mjs`
+  of `public/` and every `page/<area>.js`, and nothing deeper, so a file of the page's holds no data.
 - **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
   with `comment on table` (`scripts/register.mjs`, `tests/register.test.mjs`).
-- **Its row below,** in the table of areas, beside the area it is closest to and not at the table's end, where every
-  other new area's row would meet it. And it does not mark `ROADMAP.md`: its pull request names the line in its
-  body (`docs/agents/pull-requests.md`).
+- **Its `ROADMAP.md` line** is not marked: its pull request names the line in its body (`docs/agents/pull-requests.md`).
 
 ## Where each area lives
+
+An area's files are named for it (above): `store/<area>.mjs`, `routes/<area>.mjs`, `public/page/<area>.js`,
+`messages/<area>.*.json`, `public/<area>.css`, so `find . -name '<area>*'` finds them, and each file's head says what
+it does. The table maps the areas the Add-on had when the rule came (#1829), and the parts of an area named otherwise; a
+new area named by the rule adds no row.
 
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
 | --- | --- | --- | --- |
@@ -51,11 +60,13 @@ itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `a
 | Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
 | Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
 | An Agent mentioned on a Plan card, and its three tools (#1384) | `agent.mjs` | `agent.mjs` | `comments.js` |
+| The AI acts on a Plan card, done by the main Agent and offered as suggestions, and its tools (#1385) | `acts.mjs` | `acts.mjs` | `acts.js` (its look `../acts.css`) |
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |
 | Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
+| The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`) | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js` |
 | A board's print, JSON and CSV export, and its link's QR code | (the board's read; `../export.mjs`) | `board-export.mjs` | `board-export.js` |
 | Board templates and the gallery (the boards page lists them, `../pages.mjs`) | `templates.mjs` | `templates.mjs` | `templates.js` |
@@ -82,9 +93,10 @@ itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `a
   `store/copies.mjs` a card's parts as they are copied or moved; `store/migrations.mjs` the migrations under
   `migrations/`.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
-  `pages.mjs` the HTML pages; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
+  `pages.mjs` the HTML pages; `assets.mjs` the page's own files and the name a page links them under, kept by the
+  browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
 - **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
-  every area and sets each one's listeners going in order. An area with a panel of the board menu adds it to
+  every area through `page/areas.js` and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 

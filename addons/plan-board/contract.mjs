@@ -28,6 +28,9 @@ export const gateHeaders=Object.freeze({
  // them (lib/plan-board-agent.mjs), and with them the Add-on answers its Agent routes alone (routes/agent.mjs).
  agent:'x-gtmworks-agent',
  mention:'x-gtmworks-mention',
+ // Or the AI act its Run does instead of a mention (#1385, a row of public.plan_board_acts), with the Agent: the
+ // Company's main Agent, acting for the person who asked. With it the Add-on answers its act routes alone (routes/acts.mjs).
+ act:'x-gtmworks-act',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -112,14 +115,17 @@ const themes=new Set(['light','dark','device']);
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
- * the card open, #1644), the board's read, the page's own files (its Markdown reader among them, #1376, and the module that says what kind of
- * card a name makes, #1378), the images its Plan cards' descriptions show (#1373), gtmworks's own stickers (#1375), and a file of a public board (an attachment, a
- * cover or a person's sticker on it, #1375), which the Add-on serves a visitor for a public board alone. The page's own
- * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens. And
+ * the card open, #1644), the board's read, the page's own files, the images its Plan cards' descriptions show (#1373),
+ * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
+ * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
+ * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
+ * of public/ and the modules of its areas under page/ (#1701); each ships in public/ and holds no data, and a path of
+ * that shape that is no such file is the missing page. Each at its own address or under the name of this release's
+ * files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|card-filter\\.mjs|folded\\.mjs|app\\.css|filter\\.css|fronts\\.css|fields\\.css|views\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
@@ -137,10 +143,11 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
 /**
- * The paths a file is sent to: a card's attachments and a person's own stickers. The gate stores a file sent anywhere
- * else for no one, so it refuses it before keeping anything.
+ * The paths a file is sent to: a card's attachments, a person's own stickers, a board's background, and the image a
+ * Plan card is made from in a list (#1385). The gate stores a file sent anywhere else for no one, so it refuses it
+ * before keeping anything.
  */
-export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background)$`,'i');
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background|lists/${uuid.source.slice(1,-1)}/acts)$`,'i');
 /** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
@@ -251,8 +258,9 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
  * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
- * the person in a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,agent:string|null,mention:string|null}|null}
+ * the person in a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with
+ * exactly one of them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -264,8 +272,8 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
- if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
+ if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
+  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

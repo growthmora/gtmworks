@@ -1,3 +1,4 @@
+import { qrModules, qrPath } from '../qr.mjs';
 // What every area of the Plan board's page uses (#1366, #1368, #1701): the words in the person's language, the Add-on's
 // API, elements, positions between two neighbours, and what a refusal says.
 const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
@@ -62,8 +63,11 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid',
+  // The AI acts (#1385).
+  noAgent: 'actNoAgent', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
   // Board features and Custom Fields (#1386).
-  featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong' };
+  featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong',
+  nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat' };
 export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
 
 // ---------- one board ----------
@@ -72,21 +76,20 @@ export const canvas = document.getElementById('canvas');
 
 /**
  * A QR code of a link, drawn by the Add-on's own module (qr.mjs): a card's (#1379) or a board's (#1382). Dark on light in
- * either theme, so every camera reads it.
+ * either theme, so every camera reads it. Loaded with the page, not when first shown: a page left open across an update
+ * would ask for it under a name the Add-on no longer serves (#1887).
  */
 export function qrCode(link, label = 'qrCode') {
   const qr = el('div', { class: 'qr', role: 'img', 'aria-label': t(label) });
-  import(new URL('qr.mjs', document.baseURI).href).then(({ qrModules, qrPath }) => {
-    const modules = qrModules(link), size = modules.length + 8, ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    svg.setAttribute('aria-hidden', 'true');
-    const ground = document.createElementNS(ns, 'rect');
-    ground.setAttribute('width', String(size)); ground.setAttribute('height', String(size)); ground.setAttribute('class', 'qr-ground');
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', qrPath(modules)); path.setAttribute('class', 'qr-dark');
-    svg.append(ground, path);
-    qr.replaceChildren(svg);
-  }, () => {});
+  const modules = qrModules(link), size = modules.length + 8, ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const ground = document.createElementNS(ns, 'rect');
+  ground.setAttribute('width', String(size)); ground.setAttribute('height', String(size)); ground.setAttribute('class', 'qr-ground');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', qrPath(modules)); path.setAttribute('class', 'qr-dark');
+  svg.append(ground, path);
+  qr.replaceChildren(svg);
   return qr;
 }
