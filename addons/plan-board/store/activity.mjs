@@ -16,7 +16,7 @@ import { notifyOf } from './notifications.mjs';
 export const entryNames=`(select l.name from plan_board.lists l where l.id=a.list_id and l.board_id=a.board_id) as "listName",
     (select c.name from plan_board.cards c where c.id=a.card_id and c.board_id=a.board_id) as "cardName",
     (select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')) as "subjectName"`;
-export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,
+export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses,
  json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person,
  case when a.agent_id is null then null else json_build_object('id',a.agent_id,'name',(select g.name from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id),
   'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent,

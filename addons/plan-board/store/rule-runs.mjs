@@ -65,7 +65,7 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard) {
   case 'complete': return changeOne(db,by,card.id,{complete:action.on,due});
   case 'dueComplete': return due&&card.complete!==action.on?changeOne(db,by,card.id,{complete:action.on,due}):null;
   case 'remove': return removeFrom(db,by,card,action);
-  case 'join': return memberOn(db,by,card.id,by.person);
+  case 'join': return memberOn(db,by,card.id,{person:by.person});
   case 'leave': {
    const [member]=await db.query('select 1 from plan_board.card_members where card_id=$1 and person_id=$2',[card.id,by.person]);
    return member?memberOff(db,by,card.id,by.person):null;
@@ -78,7 +78,7 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard) {
   }
   case 'sort': return sortList(db,by,card.list,sortAsked(action));
   case 'label': return labelOn(db,by,card.id,{label:action.label});
-  case 'member': return memberOn(db,by,card.id,action.person);
+  case 'member': return memberOn(db,by,card.id,{person:action.person});
   case 'comment': return commentOn(db,by,card.id,action.text);
   // The Agent is mentioned as the maker would mention it in a comment (#1384): their comment starts its Run, and an
   // Agent no longer picked for them is refused there.

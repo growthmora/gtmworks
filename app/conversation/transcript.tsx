@@ -48,7 +48,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
- const {record,sending,release,unbegun,end,claim,handed}=useConversationRecord({company,initial});
+ const {record,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);
@@ -76,6 +76,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   else if(writer) suggest(steer.text,true);
  };
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved);
+ // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none. A
+ // turn lost in a restart still holds them (#1407): they run once it is discarded, so they stay waiting meanwhile.
+ useEffect(()=>{ if(!run.following&&!run.working&&!run.lostRun) settle(); },[run.following,run.working,run.lostRun]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
  // already open, follows it as it would one it found open when it opened.
  const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;
@@ -252,7 +255,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A question the Agent asked (#1328) is not its reply.
  const waitMessages=useMemo(()=>[...(engine.page?.messages??[]).filter(message=>!isAsked(message)),...sent.waiting],[engine.page,sent.waiting]);
  useEffect(()=>{ replyWait.drawn(waitMessages); },[waitMessages]); // eslint-disable-line react-hooks/exhaustive-deps
- useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer}); },[shown,steer]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The queue above the box (#1500) hands its next message on only once nothing runs: no Turn works, no message sent here
+ // waits its Turn, no retry waits for its reset and no lost turn holds the rest back. A retry waiting holds it (`held`).
+ // A side task followed here (/background) is no Turn of this Conversation: a message sent beside it is answered at once.
+ const busy=(run.working&&!run.view?.background)||!!run.retry||!!run.lostRun||sent.waiting.some(message=>!message.ended);
+ const held=!!run.retry;
+ useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);

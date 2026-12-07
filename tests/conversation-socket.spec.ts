@@ -131,23 +131,6 @@ test('a tab that opens while the first message\'s session is being made reads no
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });
 
-test('a message sent while a Turn runs is queued by the Engine and runs after it',async({page})=>{
- test.setTimeout(120000);
- const conversation=fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await send(page,'DELAY 30\nREPLY first answer');
- await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
- const stored=storedOf(conversation);
- await send(page,'REPLY second answer');
- await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/REPLY second answer/,{timeout:5000});
- await expect.poll(()=>liveOf(stored).queue.length,{timeout:10000}).toBe(1);
- fake.settings.chat.release(liveOf(stored).live);
- const replies=page.locator('.msg[data-author=agent]');
- await expect(replies).toHaveText([/first answer/,/second answer/],{timeout:30000});
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
-});
-
 test('a Turn that ends before the page\'s live read opens draws its reply once, with no Agent left working',async({page})=>{
  const conversation=fresh();
  // The session's read the page opens with answers only once the Turn ended, and the live read is held back until that
@@ -292,27 +275,6 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  await limited.getByRole('button',{name:'Try again'}).click();
  await expect(retry).toBeVisible({timeout:20000});
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
-});
-
-test('Stop with a message queued behind the Turn ends both: the Agent is not left working, and the queued words stay drawn',async({page})=>{
- test.setTimeout(120000);
- const conversation=fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await send(page,'DELAY 30\nREPLY first answer');
- await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
- const stored=storedOf(conversation);
- await send(page,'REPLY never run');
- await expect.poll(()=>liveOf(stored).queue.length,{timeout:10000}).toBe(1);
- await page.getByRole('button',{name:'Stop Ads'}).click();
- await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
- await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
- const dropped=page.locator('.msg[data-author=person]').filter({hasText:'REPLY never run'});
- await expect(dropped).toHaveCount(1);
- // The queued message is the person's again, no longer drawn waiting its turn behind work that has ended.
- await expect(dropped).not.toHaveClass(/is-queued/,{timeout:10000});
- await expect.poll(()=>liveOf(stored).running).toBe(false);
- expect(fake.settings.sessions.get(stored)!.messages.some((row:{content?:unknown})=>row.content==='never run')).toBe(false);
 });
 
 // #1486: the Engine restarts mid-Turn. Its live session goes with its process; the Turn it ran did not finish, and the
