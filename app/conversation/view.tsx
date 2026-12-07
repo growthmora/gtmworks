@@ -19,8 +19,8 @@ import { newLive } from '@/app/conversation/live-store';
 // The record arrives after the page (#172): until then the transcript shows the reference's placeholder, under the title
 // the sidebar gives the chat. The title and the composer stay outside the part that loads, so the same box takes a
 // message from the start, keeping what was typed, its caret and its focus; a message sent before the record arrives
-// is drawn and has its reply asked for once it is there (#1896). `children` is the transcript (ConversationLoaded), drawn by the server once
-// the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
+// is drawn and has its reply asked for once it is there (#1896). `children` is the transcript (EngineLoaded), drawn by
+// the server once the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228).
 // `anyFile`: the Company's Turns run on the Engine's socket, so the box takes any file and links (#1494).

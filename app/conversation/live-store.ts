@@ -15,19 +15,19 @@ type Early={key:string,body:string,files:readonly {name:string}[],answer?:[strin
 // in the page (#172, #253, #297).
 export type LiveStore={get:()=>Live|undefined,set:(live:Live)=>void,early:()=>number,earlier:()=>void,sendEarly:Send,drawEarly:(start:Send)=>void,subscribe:(listener:()=>void)=>()=>void};
 export function newLive():LiveStore {
- let live:Live|undefined; let early=0; let sent:Early[]=[]; const listeners=new Set<()=>void>();
+ let live:Live|undefined; let early=0; let undrawn:Early[]=[]; const listeners=new Set<()=>void>();
  const changed=(next:()=>void)=>{ next(); listeners.forEach(listener=>listener()); };
  // A refused one is let go: the box takes its words back. One answered before the transcript came is drawn with its answer.
  const sendEarly:Send=(key,body,files)=>{
-  const entry:Early={key,body,files:[...files]}; sent=[...sent.filter(each=>each.key!==key),entry];
+  const entry:Early={key,body,files:[...files]}; undrawn=[...undrawn.filter(each=>each.key!==key),entry];
   return (failure,accepted)=>{
    if(entry.settle) return entry.settle(failure,accepted);
-   if(failure) sent=sent.filter(each=>each!==entry); else entry.answer=[failure,accepted];
+   if(failure) undrawn=undrawn.filter(each=>each!==entry); else entry.answer=[failure,accepted];
    return false;
   };
  };
  const drawEarly=(start:Send)=>{
-  const taken=sent; sent=[];
+  const taken=undrawn; undrawn=[];
   for(const entry of taken) {
    entry.settle=start(entry.key,entry.body,entry.files);
    if(entry.answer) entry.settle(...entry.answer);
