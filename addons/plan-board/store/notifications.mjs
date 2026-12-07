@@ -48,6 +48,24 @@ export const noteFilters=Object.freeze({
  boards:Object.freeze(['addedToBoard','boardRole','removedFromBoard','joinAsked','memberJoined','listAdded','listArchived','listRestored',
   'boardClosed','boardReopened','boardVisibility']),
 });
+/**
+ * The events a person chooses whether they are emailed of (#1396), as the REA reading records them (Comments, Due
+ * dates, You're removed from a card, Attachments added, Cards created, Cards moved, Cards archived), and Mentions, the
+ * Plan board's own; each with the kinds of notification it is. A notification of any other kind (added to a card or a
+ * board, a role, a checklist item given to them) is emailed whenever the person is emailed at all.
+ */
+export const emailEventKinds=Object.freeze({
+ mentions:Object.freeze(['mentioned']),
+ comments:Object.freeze(['commented']),
+ dueDates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
+ removedFromCard:Object.freeze(['removedFromCard']),
+ attachments:Object.freeze(['attachmentAdded']),
+ cardsCreated:Object.freeze(['cardAdded']),
+ cardsMoved:Object.freeze(['cardMoved']),
+ cardsArchived:Object.freeze(['cardArchived','cardRestored']),
+});
+/** The event each kind is, as a person chooses which they are emailed of. */
+const eventOfKind=Object.freeze(Object.fromEntries(Object.entries(emailEventKinds).flatMap(([event,kinds])=>kinds.map(kind=>[kind,event]))));
 /** The most a page of the bell reads at once. */
 const longestPage=100;
 
@@ -56,18 +74,18 @@ const longestPage=100;
  * their names now, who did it with their name now, and what else it says (a comment's text as it is now, while it is
  * there). With the Company and person it is for, which the bell leaves out.
  */
-const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
+export const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
  json_build_object('id',b.id,'name',b.name) as board,
  case when c.id is null then null else json_build_object('id',c.id,'name',c.name,'number',c.number) end as card,
  case when n.actor_id is null then null else json_build_object('id',n.actor_id,'name',(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)) end as actor,
  n.about||case when n.about ? 'comment' then jsonb_build_object('text',(select left(m.body,600) from plan_board.comments m where m.id=(n.about->>'comment')::uuid)) else '{}'::jsonb end as about`;
-const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id`;
+export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id`;
 /** Whether the notification's person still reads its board (access.mjs). */
-const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
+export const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
 const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
 /** A notification row as it is sent. @param {any} row @returns {Note} */
-const noteOf=row=>({...row,at:new Date(row.at).toISOString()});
+export const noteOf=row=>({...row,at:new Date(row.at).toISOString()});
 
 /**
  * Notifications made in a transaction, each for one person, kept to be sent once it has committed.
@@ -79,6 +97,10 @@ async function made(db,company,{board,card=null,activity=null,actor=null},told) 
  const ids=await db.query(`insert into plan_board.notifications(company_id,person_id,board_id,card_id,activity_id,actor_id,kind,about)
   select $1,x.person,$2,$3,$4,$5,x.kind,coalesce(x.about,'{}'::jsonb) from jsonb_to_recordset($6::jsonb) as x(person uuid,kind text,about jsonb)
   on conflict (activity_id,person_id) do nothing returning id`,[company,board,card,activity,actor,JSON.stringify(told)]);
+ // Marked to be sent by email (#1396) while the install sends it, to whoever is emailed that event at all (store/email.mjs).
+ if(ids.length&&db.mailing) await db.query(`update plan_board.notifications n set mail_pending=true where n.id=any($1::bigint[])
+  and coalesce((select s.frequency<>'never' and coalesce(($2::jsonb->>n.kind)=any(s.events),true) from plan_board.email_settings s where s.company_id=n.company_id and s.person_id=n.person_id),true)`,
+ [ids.map(row=>row.id),JSON.stringify(eventOfKind)]);
  if(ids.length) db.notes.push(...(await db.query(`select ${noteColumns} from ${noteFrom} where n.id=any($1::bigint[]) order by n.id`,[ids.map(row=>row.id)])).map(noteOf));
 }
 /** Of these people, those of the Company who read the board. @param {Connection} db @param {string} company @param {string} board @param {string[]} people */

@@ -3,6 +3,8 @@ import { boardStore } from './db.mjs';
 import { planBoardServer, version } from './app.mjs';
 import { pushOut } from './push-out.mjs';
 import { pushKeys } from './push.mjs';
+import { mailer, mailOut } from './mail-out.mjs';
+import { mailSettings } from './smtp.mjs';
 
 // The Plan board Add-on's container (ADR 0045, #1366, #1367, #1372): it starts the program (app.mjs) with the install's gate key
 // and its own role's connection to gtmworks's database, after its migrations, and refuses to start without either.
@@ -12,12 +14,13 @@ const key=process.env.PLAN_BOARD_KEY??'';
 if(!isGateKey(key)) { console.error('PLAN_BOARD_KEY must be the install\'s gate key: 64 hexadecimal characters.'); process.exit(1); }
 const databaseUrl=process.env.PLAN_BOARD_DATABASE_URL??'';
 if(!/^postgres(ql)?:\/\//.test(databaseUrl)) { console.error('PLAN_BOARD_DATABASE_URL must be the Add-on role\'s connection to gtmworks\'s database.'); process.exit(1); }
-const store=boardStore(databaseUrl);
+// The install's sending service (#1396, smtp.mjs): the Plan board sends email only once its owner set it.
+const mail=mailSettings();
+const store=boardStore(databaseUrl,{mail:mail?mailer(mail):null});
 const port=Number.parseInt(process.env.PORT??'',10)||8080;
 const host=process.env.HOST||'0.0.0.0';
-// The domain the install receives email at, once its owner sets receiving (#1396): until then no card shows an address.
-const receiving=/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(process.env.PLAN_BOARD_RECEIVING_DOMAIN??'')?process.env.PLAN_BOARD_RECEIVING_DOMAIN:undefined;
-const server=planBoardServer({key,store,receiving});
+// The domain the install receives email at is the gate's to say, on each request (contract.mjs gateHeaders.receiving).
+const server=planBoardServer({key,store});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
 await store.migrate();
 // Each notification on to the browsers its person allowed to show it (#1377), signed with the install's own push key.
@@ -36,4 +39,15 @@ const reminding=setInterval(()=>{
  remindingNow=true;
  void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)).finally(()=>{ remindingNow=false; });
 },remindEvery);
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+// The notifications due by email, sent within half a minute of being due (mail-out.mjs, #1396); a periodic email
+// gathers what came in an hour (PLAN_BOARD_EMAIL_PERIOD_MINUTES). The local stack looks every 2 seconds (scripts/web.sh).
+const mailEvery=(Number.parseInt(process.env.PLAN_BOARD_MAIL_SECONDS??'',10)||30)*1000;
+const period=(Number.parseInt(process.env.PLAN_BOARD_EMAIL_PERIOD_MINUTES??'',10)||60)*60000;
+const origin=(()=>{ try { return new URL(process.env.PLAN_BOARD_ORIGIN??'').origin; } catch { return ''; } })();
+let mailingNow=false;
+const mailing=mail?setInterval(()=>{
+ if(mailingNow) return;
+ mailingNow=true;
+ void mailOut({store,settings:mail,origin,period}).catch(error=>console.error(`Sending notification emails failed: ${error.message}`)).finally(()=>{ mailingNow=false; });
+},mailEvery):undefined;
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); clearInterval(mailing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

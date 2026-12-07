@@ -1,12 +1,13 @@
 import { api, el, later, say, t } from './shared.js';
 import { noteQuote, noteSaid } from './note-words.js';
+import { readEmail } from './email-notifications.js';
 
 // The Plan board's bell (#1377, spec #1365 story 89), on every page of a person's (a visitor has none): how many of their
 // notifications are unread, and a panel of them, grouped by Plan card (a board's own in the board's group), newest
 // first. A notification opens its card, and is read once opened; each is marked read or unread, a card's group all read,
 // or all of them; the panel shows only the unread, or one filter's kinds. New ones arrive on the page's own socket
 // (/live, live.mjs) as they are made. Desktop notifications are the browser's own push, turned on here once the person
-// allows them (sw.js shows them).
+// allows them (sw.js shows them). Email notifications are chosen here too (email-notifications.js, #1396).
 const bell = document.getElementById('bell');
 const panel = document.getElementById('bell-panel');
 const count = document.getElementById('bell-count');
@@ -119,7 +120,7 @@ function noteItem(note) {
 function open(opened) {
   panel.hidden = !opened;
   bell.setAttribute('aria-expanded', String(opened));
-  if (opened) { void read(); void showDesktop(); panel.querySelector('input,select,button')?.focus(); }
+  if (opened) { void read(); void showDesktop(); void readEmail(); panel.querySelector('input,select,button')?.focus(); }
 }
 
 // ---------- the socket: notifications as they are made ----------
