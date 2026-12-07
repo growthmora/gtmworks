@@ -84,7 +84,7 @@ function countOpen(page:Page) {
 // parameters. A page opened asks for nothing to draw itself again: an Agent's page focused its own tab, whose link
 // prepared that same page, and every open drew it twice on the server (#1565).
 const addressOf=(url:string)=>{ const at=new URL(url,'http://x'); at.searchParams.delete('_rsc'); at.searchParams.sort(); return `${at.pathname}?${at.searchParams}`; };
-function drawnAgain(page:Page) {
+function pagesAsked(page:Page) {
  const asked:string[]=[];
  page.on('request',request=>{ if(request.headers()['rsc']==='1') asked.push(addressOf(request.url())); });
  return asked;
@@ -109,7 +109,7 @@ test('with every management read held until the page has drawn, each Settings pa
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
  const open=countOpen(page);
- const asked=drawnAgain(page);
+ const asked=pagesAsked(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  for(const each of pages) {
   holding=holdReads();
