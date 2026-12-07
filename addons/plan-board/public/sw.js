@@ -16,13 +16,15 @@ async function signedIn() {
   } catch { return null; }
 }
 
-/** This browser's subscription stopped, and the Add-on told to forget the one the push was sent to (`sent`): it was
- * another person's (#1799). */
-async function dropSubscription(sent) {
+/** The subscription a push for another person was sent to (`sent`, its endpoint) ended (#1799): the browser stops it
+ * when it still holds it, and the Add-on forgets its row while the row is still that person's (`person`). A subscription
+ * made since, by the person signed in now, is theirs and is kept. */
+async function dropSubscription(sent, person) {
   const held = await self.registration.pushManager.getSubscription().catch(() => null);
   const endpoint = typeof sent === 'string' && sent ? sent : held?.endpoint;
-  if (held) await held.unsubscribe().catch(() => false);
-  if (endpoint) await fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint }) });
+  if (!endpoint) return;
+  if (held && held.endpoint === endpoint) await held.unsubscribe().catch(() => false);
+  await fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', redirect: 'error', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint, person }) });
 }
 
 // A push is shown as it was written only to the person it is for, while they are the one signed in to the browser
@@ -46,7 +48,7 @@ self.addEventListener('push', event => {
         data: { url: new URL(path, frame()).href },
       });
     }
-    if (meant && person) await dropSubscription(message.endpoint).catch(() => {});
+    if (meant && person) await dropSubscription(message.endpoint, meant).catch(() => {});
     return self.registration.showNotification(typeof message.neutral === 'string' ? message.neutral : '', {
       body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
     });

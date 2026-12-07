@@ -152,7 +152,7 @@ test('each notification goes to every browser its person allowed, in the languag
  */
 function aWorker(me) {
  const listeners={}, shown=[], opened=[], asked=[], dropped=[];
- const held={endpoint:'https://push.example.com/send/held',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
+ const held={endpoint:'https://push.example.com/send/sent',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
  const answer=(status,body)=>({ok:status<300,status,headers:{get:name=>name.toLowerCase()==='content-type'?'application/json':null},json:async()=>body});
  const fetch=async(url,init={})=>{
   asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined]);
@@ -213,11 +213,18 @@ test('a push for a person who is not signed in to the browser shows only the neu
  await changed.push(pushed);
  assert.deepEqual(changed.shown,[neutral]);
  assert.deepEqual(changed.dropped,['browser','row']);
- assert.deepEqual(changed.asked.at(-1),['DELETE','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent'}]);
- // The subscription the push was sent to is the one forgotten; a push that does not name it, the browser's own.
+ assert.deepEqual(changed.asked.at(-1),['DELETE','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent',person:sara}]);
+ // A push that does not name the subscription it was sent to ends the browser's own.
  const unnamed=aWorker(other);
  await unnamed.push({...pushed,endpoint:undefined});
- assert.deepEqual(unnamed.asked.at(-1)[3],{endpoint:'https://push.example.com/send/held'});
+ assert.deepEqual(unnamed.asked.at(-1)[3],{endpoint:'https://push.example.com/send/sent',person:sara});
+ assert.deepEqual(unnamed.dropped,['browser','row']);
+ // The browser holds another subscription now (made since by whoever is signed in): it is kept, and only the row the
+ // push was sent to, while still the first person's, is forgotten.
+ const since=aWorker(other);
+ await since.push({...pushed,endpoint:'https://push.example.com/send/older'});
+ assert.deepEqual(since.dropped,['row']);
+ assert.deepEqual(since.asked.at(-1)[3],{endpoint:'https://push.example.com/send/older',person:sara});
  // A push that cannot be read is still shown: a push must always show something.
  const unread=aWorker(sara);
  await unread.push(undefined);

@@ -310,15 +310,17 @@ export const notificationsStore=({inCompany,noticers})=>({
    return {subscribed:true};
   }),
   /**
-   * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: theirs, or another
-   * person's of the Company whose push reached it after that person left it (its service worker, public/sw.js, #1799).
-   * Only the browser holds its push address, so whoever sends it is that browser.
-   * @param {Asker} by @param {{endpoint?:unknown}} body
+   * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: their own, or,
+   * naming the person (`person`), another person's of the Company whose push reached it after that person left it (its
+   * service worker, public/sw.js, #1799). Only the browser holds its push address, so whoever sends it is that browser;
+   * the row goes only while it is still that person's, so one the browser made since for whoever is signed in now stays.
+   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown}} body
    */
   unsubscribe:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    if(typeof body.endpoint!=='string') throw new Refused(400,'pushAddressInvalid');
-   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and endpoint=$2',[by.company,body.endpoint]);
+   if(body.person!==undefined&&(typeof body.person!=='string'||!/^[0-9a-f-]{36}$/i.test(body.person))) throw new Refused(400,'personInvalid');
+   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,body.person??by.person,body.endpoint]);
    return {subscribed:false};
   }),
   /**

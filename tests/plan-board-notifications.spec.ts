@@ -203,10 +203,15 @@ test('through the gate, each notification reaches the people it is about and no 
   expect(laneRows(`select person_id,language from plan_board.push_subscriptions where endpoint='https://push.example.com/viewer'`)).toEqual([{person_id:people.viewer,language:'en'}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/viewer'})).body).toEqual({subscribed:false});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
-  // A browser another person of the Company allowed is forgotten when the person signed in to it now says it no longer
-  // shows notifications: only that browser holds its push address (its service worker, after a push, #1799).
+  // A browser another person of the Company allowed is forgotten when the person signed in to it now names that person
+  // and its push address, which only that browser holds (its service worker, after a push, #1799).
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
+  // Named as the person whose it is: a row that is not theirs (any more) stays.
+  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared',person:people.multi})).body).toEqual({subscribed:false});
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared'})).body).toEqual({subscribed:false});
+  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared',person:'not a person'})).body).toEqual({error:'personInvalid'});
+  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared',person:people.manager})).body).toEqual({subscribed:false});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
