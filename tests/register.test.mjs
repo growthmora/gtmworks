@@ -203,6 +203,9 @@ test('an Add-on\'s tables, made by its own migrations, each have their reason th
  const planBoard = tree().addons.get('plan-board');
  assert.ok(planBoard?.tables.includes('boards') && planBoard.tables.includes('migrations'), 'the Plan board\'s migrations and runner are read');
  assert.match(planBoard?.reasons.get('focus_blocks') ?? '', /focus time/);
+ // A card's description images are the files table's alone; its attachments are another table's, in the storage (#1719).
+ assert.match(planBoard?.reasons.get('files') ?? '', /description's editor.*install's storage under the Company/);
+ assert.doesNotMatch(planBoard?.reasons.get('files') ?? '', /attachments/);
  assert.deepEqual(addonMigrationTables('create table if not exists plan_board.cards (id int);\nCREATE TABLE plan_board.lists(\n'), ['cards', 'lists']);
  assert.deepEqual(addonMigrationReasons("comment on table plan_board.cards is 'A card''s row.';\nCOMMENT ON TABLE plan_board.lists IS 'Lists.' ;"), [['cards', 'A card\'s row.'], ['lists', 'Lists.']]);
  // A later `is null` takes the reason away, as the database does: the table is then without one.

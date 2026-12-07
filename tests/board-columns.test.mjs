@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, cardColumns, columnOfStatus, cardSymbol, orderCards, statusOfColumn, moveTarget, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
+import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, cardColumns, columnOfStatus, columnOfCard, cardSymbol, orderCards, statusOfColumn, moveTarget, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
 
 test('a waiting row of a chat opens its Conversation, and one of no chat opens nothing', () => {
  assert.equal(chatPlace('rs', { kind: 'agent_key', id: 9, conversation_id: 'c-1' }), '/c/rs/conversations/c-1');
@@ -56,6 +56,26 @@ test('the Engine board has five columns, Waiting on you first and no Live, and e
  assert.deepEqual(landed, { blocked: 'waiting', review: 'waiting', triage: 'ideas', todo: 'planned', scheduled: 'planned', ready: 'planned', running: 'progress', done: 'done' });
  assert.equal(columnOfStatus('archived'), null);
  assert.equal(columnOfStatus('something new'), null);
+});
+
+// #1883: an Agent that stops on the same question again is routed by the Engine to `triage` "for a human"
+// (kanban_db.py _route_block, `block_loop_detected`): the Card still waits on a person, so it is a question in Waiting on
+// you, waited on as a question is. A Card in `triage` the Engine did not hand over that way is an idea.
+test('a Card the Engine handed to a person after its Agent asked again is a question in Waiting on you; any other triage Card is an idea', () => {
+ assert.equal(columnOfCard({ status: 'triage', blockLoop: true }), 'waiting');
+ assert.equal(columnOfCard({ status: 'triage', blockLoop: false }), 'ideas');
+ assert.equal(columnOfCard({ status: 'blocked', blockLoop: false }), 'waiting');
+ assert.equal(columnOfCard({ status: 'done' }), 'done');
+ assert.deepEqual(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: true }), { kind: 'question' });
+ assert.equal(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: false }), null);
+ const members = new Set(['mona', 'omar']);
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: 'omar' }, members), { person: 'omar' });
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: null }, members), { leads: true });
+ assert.equal(waitsOn({ status: 'triage', blockLoop: false, person: null, maker: 'omar' }, members), null);
+ // Counted in Waiting on you, newest first with the other Cards that wait there.
+ const cards = [{ id: 't_1', status: 'blocked', createdAt: 100 }, { id: 't_2', status: 'triage', blockLoop: true, createdAt: 200 }, { id: 't_3', status: 'triage', createdAt: 300 }]
+  .map(card => ({ ...card, column: columnOfCard(card) }));
+ assert.deepEqual(orderCards(cards).filter(card => card.column === 'waiting').map(card => card.id), ['t_2', 't_1']);
 });
 
 test('a Card\'s symbol says what it is doing: working now, a question, a review, stopped after failures, stopped, waiting for other Cards', () => {

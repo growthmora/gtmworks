@@ -88,8 +88,8 @@ function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSetting
   {face}<input {...radio(part,value)} onFocus={part==='temperament'?event=>sampleFace(event.currentTarget.parentElement?.querySelector<HTMLElement>('.face')):undefined}/>
   <span className="lk-tile__t">{label}</span><span className="lk-ck" aria-hidden="true"><ShellIcon name="check"/></span></label>;
  const settings=inSettings
-  ?<button type="button" className="link-btn lk-all" onClick={close}>{t('lookAllSettings')}<ShellIcon name="chevron" className="lk-fwd"/></button>
-  :<Link className="link-btn lk-all" href={overlayHref(changer.slug,'agents',{agent:agent.id})} onClick={()=>{ rememberOpener(); box.current?.close(); onClose(); }}>{t('lookAllSettings')}<ShellIcon name="chevron" className="lk-fwd"/></Link>;
+  ?<button type="button" className="link-btn lk-all" onClick={close}>{t('lookAllSettings')}<ShellIcon name="chevron"/></button>
+  :<Link className="link-btn lk-all" href={overlayHref(changer.slug,'agents',{agent:agent.id})} onClick={()=>{ rememberOpener(); box.current?.close(); onClose(); }}>{t('lookAllSettings')}<ShellIcon name="chevron"/></Link>;
  return <dialog ref={box} className={`lk-dlg${leaving.closing?' is-closing':''}`} aria-labelledby={title}
   // Its keys and presses are its own: Escape closes this window alone, not the panel or the Settings behind it.
   onKeyDown={event=>{ event.stopPropagation(); if(event.key==='Escape'&&!event.nativeEvent.isComposing) { event.preventDefault(); close(); } }}

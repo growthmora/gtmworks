@@ -72,7 +72,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   attachedAgent.id=randomUUID();
   // As an Owner's attachment made it: the Company's first Agent is its main one (New card's own Agent is a plain one).
-  // On the Company's own profile of the lane's Engine, confirmed, so a message to it is a Run there (#883).
+  // On the Company's own profile of the lane's Engine, confirmed, so a message to it is a Turn there (#883, #1511).
   const own=`co-${rs.replaceAll('-','')}`;
   fake.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   query(`do $$ begin
@@ -103,35 +103,35 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   await page.goto('/c/rs-learning/approvals');
   await expect(other).toHaveCount(0);
   await expect(waiting.locator('.col__count')).toHaveText(String(count-1));
-  // The Manager's message in their Conversation reaches the Engine as a Run on its session.
+  // The Manager's message in their Conversation reaches the Engine as a Turn on its session (#1511).
   await page.goto(`/c/rs-learning/conversations/${conversation}`);
   await page.getByLabel('Message',{exact:true}).fill(`The early price ${stamp}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page.locator('.msg[data-author=person]').filter({hasText:`The early price ${stamp}`})).toBeVisible({timeout:30000});
-  await expect.poll(()=>fake.settings.runs.some(run=>run.input.includes(`The early price ${stamp}`))).toBe(true);
+  await expect.poll(()=>fake.settings.chat.prompts.some((prompt:string)=>prompt.includes(`The early price ${stamp}`))).toBe(true);
 
   // #138: the Agent asks with the Engine's own clarify tool. This Agent is the main one, so its question is drawn as the
-  // reference's chip card (#143): the person presses a chip and the same Run replies. On the Engine the question is the
-  // open Run's own, drawn from its live read; it is not an item of Waiting on you (#883).
-  fake.settings.questions=input=>input.includes(`angle ${stamp}`)?[{question:`Which angle first ${stamp}?`,choices:['Graduates','Excel and Odoo']}]:[];
-  fake.settings.reply=(input,answers=[])=>`Reply to: ${input}${answers.length?` (${answers.join(', ')})`:''}`;
+  // reference's chip card (#143): the person presses a chip and the same Turn replies. On the Engine the question is the
+  // open Turn's own; it is not an item of Waiting on you (#883). The fake model asks it on `CALL clarify` (#1511).
   const sidebar=page.locator('a[href="/c/rs-learning/approvals"]').first();
   await page.goto(`/c/rs-learning/conversations/${conversation}`);
-  await expect(page.locator('.msg[data-author=agent]').filter({hasText:`The early price ${stamp}`})).toBeVisible();
-  await page.getByLabel('Message',{exact:true}).fill(`Plan the ads, which angle ${stamp}`);
+  await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: The early price ${stamp}`})).toBeVisible({timeout:30000});
+  await page.getByLabel('Message',{exact:true}).fill(`Plan the ads, which angle ${stamp}\nCALL clarify {"question":"Which angle first ${stamp}?","choices":["Graduates","Excel and Odoo"]}\nREPLY Angle chosen ${stamp}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  // Sending waits for the engine to accept the run, as above.
   await expect(page.locator('.msg[data-author=person]').filter({hasText:`which angle ${stamp}`})).toBeVisible({timeout:30000});
   const card=page.getByRole('group',{name:`Which angle first ${stamp}?`,exact:true});
-  await expect(card).toBeVisible();
+  await expect(card).toBeVisible({timeout:20000});
   await expect(card.locator('.ask1__opts .chip')).toHaveText(['Graduates','Excel and Odoo']);
   await expect(card).toContainText('or type the answer below');
   // The card is the Agent's turn, and its words are the card's own: no plain bubble repeats the question (#143).
- await expect(page.locator('.msg[data-author=agent] .bubble--agent').filter({hasText:`Which angle first ${stamp}?`}),'the main Agent asks with its card, not plain words').toHaveCount(0);
+  await expect(page.locator('.msg[data-author=agent] .bubble--agent').filter({hasText:`Which angle first ${stamp}?`}),'the main Agent asks with its card, not plain words').toHaveCount(0);
   await card.getByRole('button',{name:'Excel and Odoo'}).click();
-  await expect(page.locator('.msg[data-author=agent]').filter({hasText:`which angle ${stamp} (Excel and Odoo)`})).toBeVisible();
-  expect(fake.settings.runs.filter(run=>run.input.includes(`angle ${stamp}`))).toHaveLength(1);
-  expect(fake.settings.answers.map(answer=>[answer.status,answer.body.answer])).toEqual([[200,'Excel and Odoo']]);
+  await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Angle chosen ${stamp}`})).toBeVisible({timeout:20000});
+  expect(fake.settings.chat.prompts.filter((prompt:string)=>prompt.includes(`angle ${stamp}`))).toHaveLength(1);
+  // The chip's words are the clarify tool's answer on the Conversation's session.
+  const stored=String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+  const answered=fake.settings.sessions.get(stored)!.messages.filter((row:{role:string})=>row.role==='tool').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
+  expect(answered).toEqual(['Excel and Odoo']);
   await page.goto('/c/rs-learning/approvals');
   await expect(waiting.getByText(`Which angle first ${stamp}?`)).toHaveCount(0);
   await expect(waiting.locator('.col__count')).toHaveText(String(count-1));

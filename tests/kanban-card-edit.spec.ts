@@ -115,7 +115,7 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  expect(fake.settings.managementRequests.some(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toBe(false);
 });
 
-test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since keeps the words and says so',async({page,browser})=>{
+test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since is refused once with the words kept, and the next one lands over the Card as it is now',async({page,browser})=>{
  const id=put({title:'Launch email',status:'todo',body:'Tell the old students.'});
  // The row a Card the board made has beside it: with no Agent, it is what lets the Manager, who does not see Seo, open
  // the Card (#912, lib/company-board.mjs shownWithoutAgent).
@@ -148,9 +148,30 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('button',{name:'Done',exact:true}).click();
   await expect.poll(()=>task(id).body).toBe('Tell the old students about the new group, with the price.');
   await theirs.getByRole('button',{name:'Done',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here: check the card, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
   await expect(theirs.getByRole('textbox',{name:'Description'})).toHaveValue('Only the 2025 group.');
   expect(task(id).body).toBe('Tell the old students about the new group, with the price.');
+  // The description as it is now is drawn under their field, and their next Done is made over it and lands (#1743).
+  await expect(theirs.locator('[data-now="description"]')).toHaveText('Tell the old students about the new group, with the price.');
+  await theirs.getByRole('button',{name:'Done',exact:true}).click();
+  await expect.poll(()=>task(id).body).toBe('Only the 2025 group.');
+  await expect(theirs.locator('.de')).toHaveText('Only the 2025 group.');
+  // The same for the title: both open it, Omar saves first, the Manager's Save is refused once with their words kept and
+  // the title as it is now under the field, and their next Save lands.
+  await theirs.getByRole('button',{name:'Launch email to old students'}).click();
+  await theirs.getByRole('textbox',{name:'Card title'}).fill('Launch email: 2025 group');
+  await sheet.getByRole('button',{name:'Launch email to old students'}).click();
+  await sheet.getByRole('textbox',{name:'Card title'}).fill('Launch email with the price');
+  await sheet.getByRole('textbox',{name:'Card title'}).press('Enter');
+  await expect.poll(()=>task(id).title).toBe('Launch email with the price');
+  await theirs.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('textbox',{name:'Card title'})).toHaveValue('Launch email: 2025 group');
+  await expect(theirs.locator('[data-now="title"]')).toHaveText('Launch email with the price');
+  expect(task(id).title).toBe('Launch email with the price');
+  await theirs.getByRole('button',{name:'Save',exact:true}).click();
+  await expect.poll(()=>task(id).title).toBe('Launch email: 2025 group');
+  await expect(theirs.getByRole('heading',{level:2})).toHaveText('Launch email: 2025 group');
  } finally { await context.close(); }
 });
 

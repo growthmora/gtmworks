@@ -204,12 +204,14 @@ export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  * for (#1379): `true` that one alone, `'any'` either.
  * @param {Connection} db @param {Asker} by @param {string} id
  * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string}} [options] `board`, a board already locked
- * for the change (a card moving to another board locks both, in their order)
+ * for the change (a card moving to another board locks both, in their order) and not locked again: a card no longer on
+ * it is refused 409 changed, the board it is on now neither locked nor checked (#1769)
  */
 export const lockedCard=async(db,by,id,{may='change',archived=false,board}={})=>{
  const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
- if(may==='change') { if(found.board!==board) await lockedBoard(db,by,found.board); }
+ if(board!==undefined&&found.board!==board) throw new Refused(409,'changed');
+ if(may==='change') { if(board===undefined) await lockedBoard(db,by,found.board); }
  else {
   const access=await accessOf(db,by,found.board,{lock:true});
   if(!access.reads||!by.person) throw notFound();

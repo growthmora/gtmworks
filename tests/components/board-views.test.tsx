@@ -65,7 +65,7 @@ afterEach(async () => { vi.unstubAllGlobals(); vi.useRealTimers(); Object.assign
 // As the app draws them: inside the shell's frame, with the page's language and direction (app/layout.tsx).
 const show = (view: 'list' | 'calendar', { writer = true, language = 'en' as Language } = {}) => {
  Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}><PageFrame title="Work"><main className="content">
+ return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}><PageFrame title="Marketing board"><main className="content">
   <BoardViews company={company} slug="rs-learning" view={view} writer={writer}/></main></PageFrame></Frame></LooksProvider></LanguageProvider>);
 };
 const rows = () => [...document.querySelectorAll('.table tbody tr')].map(row => row.querySelector('td')!.textContent!.trim());

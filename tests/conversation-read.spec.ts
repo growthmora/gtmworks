@@ -43,6 +43,9 @@ function talkFor(person:string,messages:Record<string,unknown>[]) {
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
+ // Made on the Engine's socket, as every Conversation's session is since #1511: opening it resumes it with no row of the
+ // Engine's own added (a session made by a Run before the move gets one `session_meta` row, probe 7.6).
+ fake.settings.chat.made.add(session);
  return {conversation,session};
 }
 // A Conversation of Omar's on its own Engine session, with the messages the fake Engine holds for it.
