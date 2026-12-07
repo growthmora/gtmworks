@@ -23,9 +23,9 @@ test('a menu with room on neither side takes the side with more room, no taller 
 });
 
 test('across, it starts at the button\'s start or end side and stays clear of the viewport\'s edges', () => {
- assert.equal(menuPlace(button(100,300,80),{width:240,height:100},{width:1440,height:900},true).left,140);
- assert.equal(menuPlace(button(100,300,80),{width:240,height:100},{width:1440,height:900},false,true).left,140);
- assert.equal(menuPlace(button(100,300,80),{width:240,height:100},{width:1440,height:900},true,true).left,300);
+ assert.equal(menuPlace(button(100,300,80),{width:240,height:100},{width:1440,height:900},{atEnd:true}).left,140);
+ assert.equal(menuPlace(button(100,300,80),{width:240,height:100},{width:1440,height:900},{rtl:true}).left,140);
+ assert.equal(menuPlace(button(100,300,80),{width:240,height:100},{width:1440,height:900},{atEnd:true,rtl:true}).left,300);
  assert.equal(menuPlace(button(100,250,80),{width:240,height:100},{width:390,height:900}).left,142);
- assert.equal(menuPlace(button(100,4,80),{width:240,height:100},{width:390,height:900},true).left,8);
+ assert.equal(menuPlace(button(100,4,80),{width:240,height:100},{width:390,height:900},{atEnd:true}).left,8);
 });

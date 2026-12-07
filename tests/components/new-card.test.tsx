@@ -161,8 +161,29 @@ for (const width of [390, 1440]) test(`at ${width} a Business line menu of many 
  await expect.element(last).toBeInViewport({ ratio: 1 });
  await userEvent.keyboard('{Home}');
  await expect.element(screen.getByRole('menuitemradio', { name: 'Line 1' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(menu).not.toBeInTheDocument();
+ await expect.element(pick).toHaveFocus();
+ await pick.click();
  await screen.getByRole('menuitemradio', { name: 'Line 1' }).click();
  await expect.element(screen.getByRole('button', { name: 'Business line: Line 1' })).toHaveFocus();
+});
+
+test('at 390×700 a team that arrives after the Assignee menu opened is placed inside the screen, the chosen one still in sight', async () => {
+ await page.viewport(390, 700);
+ let arrive = () => {};
+ const arrived = new Promise<void>(resolve => { arrive = resolve; });
+ vi.stubGlobal('fetch', async () => { await arrived; return answer(bigTeam); });
+ const screen = await open();
+ const pick = screen.getByRole('button', { name: 'Assignee: No one yet' });
+ await pick.click();
+ const menu = screen.getByRole('menu');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveFocus();
+ arrive();
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(() => inside(menu.element())).toBe(true);
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toBeInViewport({ ratio: 1 });
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveFocus();
 });
 
 // #1161 (spec #1050): a Card's Business line is a choice, the Company's lines then Whole company, never a typed name. It
