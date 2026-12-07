@@ -399,13 +399,13 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const socket=heldSession(found.id);
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   const read=await target.engine.sessions.messages(session,{offset,limit});
-  if(read.state==='missing'&&socket&&('opening' in socket||socket.made)) return {state:'none'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
-  // a session it does not hold, and the opening is still all there is.
+  // a session it does not hold, and the opening is still all there is; so it is while the session is made.
   if(read.state==='missing'&&found.lead_opening) {
    const opening=await openingOf(db,company,found);
    if(opening) return {state:'found',messages:[opening],nextOffset:0,hasMore:false};
   }
+  if(read.state==='missing'&&socket&&('opening' in socket||socket.made)) return {state:'none'};
   if(read.state!=='found') return {state:read.state};
   // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already

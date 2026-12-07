@@ -26,7 +26,6 @@ import { engineKey, heldAsk, useEnginePage, useReadAgain } from '@/app/conversat
 import { useEngineRun, type MovedSteer } from '@/app/conversation/engine-run';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
-const emptyPage={messages:[],nextOffset:0,hasMore:false};
 // The transcript once its record is read, in place of the placeholder.
 // A first read of the messages that failed (#768), with no earlier read kept in this browser: one line with "Try again",
 // which reads the session again, in place of an empty Conversation.
@@ -39,6 +38,8 @@ function ConversationNotRead({again}:{again:()=>void}) {
 // view and how far its top sits from the transcript's top, so the page drawn above, or anything drawn at the end, leaves
 // that turn where it is. `oldest`: the oldest message drawn when the read began; the page has landed once it is another.
 type Held={turn:Element|null,gap:number,oldest?:number};
+// What a first read that failed draws while the page follows a Turn (#1921): nothing read yet.
+const emptyPage={messages:[],nextOffset:0,hasMore:false};
 function placeIn(view:HTMLElement,oldest?:number):Held {
  const top=view.getBoundingClientRect().top;
  const turn=[...view.querySelectorAll('.turns > li')].find(each=>each.getBoundingClientRect().bottom>top)??null;

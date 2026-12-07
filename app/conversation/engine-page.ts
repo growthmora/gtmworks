@@ -218,15 +218,16 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another
-// server) is read again on its own, a second after, then less often, up to every ten seconds, until a read lands or the
-// Turn is no longer followed; the Turn's end reads it once more as it does any Conversation.
+// server) is read again on its own, a second after, then less often, up to every ten seconds, until a read lands, one
+// answers it never will (`stop`: signed out, no longer allowed, gone), or the Turn is no longer followed; the Turn's end
+// reads it once more as it does any Conversation.
 export function useReadAgain(refresh:()=>Promise<Refreshed>,on:boolean) {
  const refreshRef=useRef(refresh);
  useEffect(()=>{ refreshRef.current=refresh; });
  useEffect(()=>{
   if(!on) return;
   let done=false; let timer:ReturnType<typeof setTimeout>|undefined;
-  const after=(wait:number)=>{ timer=setTimeout(()=>{ void refreshRef.current().then(outcome=>{ if(!done&&outcome!=='read') after(Math.min(wait*2,10000)); }); },wait); };
+  const after=(wait:number)=>{ timer=setTimeout(()=>{ void refreshRef.current().then(outcome=>{ if(!done&&outcome==='again') after(Math.min(wait*2,10000)); }); },wait); };
   after(1000);
   return ()=>{ done=true; clearTimeout(timer); };
  },[on]);
