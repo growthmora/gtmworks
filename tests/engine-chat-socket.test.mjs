@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
+import { forgetTurns, linkOf, ready } from '../lib/engine/turns/socket.mjs';
 import { png as probePng } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // The Hermes wire fake speaks the Engine's own chat socket as docs/engine-probes/conversation-socket.md recorded it on the
@@ -791,4 +792,29 @@ test('20. a background process, the goal and the to-do list answer as the pinned
  assert.deepEqual(resumed.todo_state,{todos:items,revision:1},'20.17');
  assert.equal((await create(again)).todo_state,undefined,'20.17');
  await again.close(); await socket.close();
+});
+
+// #1687: a socket the Engine refuses (a wrong key, so its upgrade answers 401) errs, and calling close() on a socket
+// whose handshake failed makes Node's WebSocket err again. The holder does not close it: it lets it go once, and its next
+// try waits as a dropped socket's does.
+test('a socket the Engine refuses ends once, and its next try waits the dropped socket\'s delay (#1687)',{timeout:10000},async()=>{
+ const link=linkOf({address:fake.address,managementAddress:fake.managementAddress,key:'a-wrong-key'});
+ // A Conversation of the Engine with a Turn open: the holder tries the socket again for it.
+ link.byLive.set('a-live-session',{turn:{},waiting:[],attached:true});
+ try {
+  const started=Date.now();
+  const opened=ready(link);
+  const refused=link.socket;
+  let errors=0;
+  refused.addEventListener('error',()=>{ errors++; });
+  // Node's WebSocket errs on the refusal and never says it closed: the holder is done with it then, as with a drop.
+  assert.equal(await opened,false);
+  assert.equal(link.failures,1,'the refusal told once');
+  assert.ok(link.timer,'a next try is waiting');
+  // The next try is refused too: it comes only after the dropped socket's wait, and the first socket errs no more.
+  await until(()=>link.failures>=2,'the next try');
+  const waited=Date.now()-started;
+  assert.ok(waited>=450&&waited<1000,`the next try waited ${waited} ms`);
+  assert.ok(errors>=1&&errors<=2,`the refused socket erred ${errors} times`);
+ } finally { forgetTurns(); }
 });
