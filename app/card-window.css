@@ -220,6 +220,9 @@
 .gw .cw-title-edit { display: grid; gap: var(--s2); }
 .gw .cw .cw-title-in { font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); height: 44px; }
 .gw .cw-edit-row { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
+/* The Card as it is now, under a field whose save was refused as changed (#1743). */
+.gw .cw-now { margin: 0; padding: var(--s2) var(--s3); border-inline-start: 2px solid var(--gw-border-1); color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .cw-now--title { font-weight: var(--gw-fw-semibold); }
 .gw .cw .cw-desc-in { min-height: 180px; resize: vertical; font-size: var(--gw-fs-sm); line-height: 1.6; }
 .gw .cw-desc-row { display: flex; align-items: flex-start; gap: var(--s2); }
 .gw .cw-desc-row > .de-host { flex: 1 1 0; min-width: 0; }

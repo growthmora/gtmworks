@@ -35,5 +35,7 @@
   "itemDueIs": "{0}: due {1}",
   "itemDueTitle": "Change due date",
   "itemReminderHint": "A reminder is recorded a day before for the item’s member, or for the card’s members when it has none or its member can no longer see the board.",
-  "dragItem": "Drag to move; Alt+↑ or Alt+↓ moves it too"
+  "dragItem": "Drag to move; Alt+↑ or Alt+↓ moves it too",
+  "tooManyChecklists": "A card holds at most 500 checklists.",
+  "checklistFull": "A checklist holds at most 200 items."
 }

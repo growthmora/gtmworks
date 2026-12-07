@@ -106,6 +106,11 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([archive.act, archive.from, archive.to], [['logActSettingChanged', { key: 'logFieldArchive' }, { text: 'Lead' }], { key: 'logOff' }, { key: 'logArchiveAfter', values: ['7'] }]);
  const archiveOff = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: '30', new: 'off' } });
  assert.deepEqual([archiveOff.from, archiveOff.to], [{ key: 'logArchiveAfter', values: ['30'] }, { key: 'logOff' }]);
+ // A rename (#1569): the old name and the new one, as written, in both languages.
+ const renamed = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, actor_name: 'Karim', details: { agent_name: 'Docs Desk', field: 'name', old: 'FAQ Tuesday', new: 'Docs Desk' } });
+ assert.deepEqual([renamed.act, renamed.from, renamed.to], [['logActSettingChanged', { key: 'logFieldName' }, { text: 'Docs Desk' }], { text: 'FAQ Tuesday' }, { text: 'Docs Desk' }]);
+ assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = renamed.act; return t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)); }),
+  ['changed the name in the settings of Docs Desk', 'غيّر الاسم في إعدادات Docs Desk']);
  assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); const [key, ...args] = voice.act; return t(key, ...args.map(value => 'key' in value ? t(value.key) : value.text)); }),
   ['changed the voice in the settings of Ads', 'غيّر الصوت في إعدادات Ads']);
  // A setting on an Agent's Engine profile (#125): its label, then the value before and after; a yes or no is a word.

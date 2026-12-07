@@ -103,6 +103,57 @@ test('a refused Card says so and keeps the form, and a retry sends the same key'
  expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
 });
 
+// #1744: an answer lost on the way back (the request threw, or no JSON came) is not "The card wasn’t added": the Card may
+// be on the board already, and the next press sends the same key, so it is not made twice. A retry the server finds
+// changed after the Card was made (cardAlreadyMade) keeps the dialog, says the Card was added with what was sent first,
+// and opens that Card in the Card window, where the person changes it.
+test('a lost answer says so, not that the Card wasn’t added, keeps the form, and the next press sends the same key', async () => {
+ let tries = 0;
+ const sent = engine(() => { if (++tries === 1) throw new TypeError('Failed to fetch'); return answer({ made: 't_0000abcd' }); });
+ const onMade = vi.fn();
+ const screen = await open('en', { onMade });
+ await userEvent.fill(screen.getByPlaceholder('Title'), 'S3 run2 — typo titel');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('The answer didn’t reach you. The card may already be on the board; pressing Add card again won’t add it twice.');
+ await expect.element(screen.getByRole('alert')).not.toHaveTextContent('wasn’t added');
+ await expect.element(screen.getByPlaceholder('Title')).toHaveValue('S3 run2 — typo titel');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
+});
+
+test('an answer with no JSON is a lost answer too', async () => {
+ engine(() => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }));
+ const screen = await open('ar');
+ await userEvent.fill(screen.getByPlaceholder('العنوان'), 'ريل');
+ await screen.getByRole('button', { name: 'ضيف البطاقة' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('الرد موصلكش. ممكن البطاقة تكون اتضافت على اللوحة خلاص؛ لو دوست «ضيف البطاقة» تاني مش هتتضاف مرتين.');
+});
+
+for (const language of ['en', 'ar'] as const) test(`in ${language} a changed retry of a Card already made says so, keeps the dialog, and opens that Card`, async () => {
+ let tries = 0;
+ engine(() => ++tries === 1 ? (() => { throw new TypeError('Failed to fetch'); })() : answer({ error: 'cardAlreadyMade', made: 't_e22658c0' }, 409));
+ const onMade = vi.fn(); const onClose = vi.fn(); const onOpen = vi.fn();
+ const screen = await open(language, { onMade, onClose, onOpen });
+ const title = screen.getByPlaceholder(language === 'en' ? 'Title' : 'العنوان');
+ const add = screen.getByRole('button', { name: language === 'en' ? 'Add card' : 'ضيف البطاقة' });
+ await userEvent.fill(title, 'S3 run2 — typo titel');
+ await add.click();
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await userEvent.fill(title, 'S3 run2 — corrected title');
+ await add.click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(language === 'en'
+  ? 'This card was already added, with what you sent first. Open it to change it.'
+  : 'البطاقة دي اتضافت خلاص باللي بعته أول مرة. افتحها عشان تعدّلها.');
+ expect(onMade).not.toHaveBeenCalled();
+ expect(onClose).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('dialog')).toBeVisible();
+ await screen.getByRole('button', { name: language === 'en' ? 'Open the card' : 'افتح البطاقة' }).click();
+ await expect.poll(() => onClose.mock.calls.length).toBe(1);
+ expect(onOpen).toHaveBeenCalledWith('t_e22658c0');
+ expect(onOpen.mock.invocationCallOrder[0]).toBeGreaterThan(onClose.mock.invocationCallOrder[0]);
+});
+
 // #1161 (spec #1050): a Card's Business line is a choice, the Company's lines then Whole company, never a typed name. It
 // starts on the line the board is filtered by and sends that line's slug; Whole company sends none. A Company with no
 // lines sees no choice. A line removed while the dialog is open is refused by the server, and the dialog says so.
@@ -191,9 +242,9 @@ test('in Arabic the line choice reads «خط العمل» and «الشركة ك�
 });
 
 // The list and the calendar read the board (#845); their socket to the board's live stream never opens here.
-for (const view of ['list', 'calendar'] as const) test(`on the ${view}, + New card leads to New card on the board`, async () => {
+for (const view of ['list', 'calendar'] as const) test(`on the ${view}, New card leads to New card on the board`, async () => {
  engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });
  const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
- await expect.element(screen.getByRole('link', { name: '+ New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
+ await expect.element(screen.getByRole('link', { name: 'New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
 });
 

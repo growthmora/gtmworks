@@ -15,8 +15,21 @@ const files=directory=>readdirSync(directory,{withFileTypes:true}).flatMap(entry
  return [`${directory}/${entry.name}`];
 });
 
+/** A file's lines, its last counted whether or not it ends in a newline (#1772). @param {string} text */
+const linesOf=text=>text.split('\n').length-(text===''||text.endsWith('\n')?1:0);
+
+test('a file\'s lines are counted with its last, ended by a newline or not, so 601 lines with no final newline are too long (#1772)',()=>{
+ const lines=(/** @type {number} */ count)=>Array.from({length:count},(_,at)=>`line ${at}`).join('\n');
+ assert.equal(linesOf(`${lines(600)}\n`),600);
+ assert.ok(linesOf(`${lines(600)}\n`)<=longest,'600 lines ending in a newline pass');
+ assert.equal(linesOf(lines(601)),601);
+ assert.ok(linesOf(lines(601))>longest,'601 lines with no final newline fail');
+ assert.equal(linesOf(''),0);
+ assert.equal(linesOf('x'),1);
+});
+
 test('no file of the Plan board Add-on, but its migrations and catalogues, is longer than 600 lines (#1701)',()=>{
- const long=files(root).map(path=>({path,lines:readFileSync(path,'utf8').split('\n').length-1})).filter(file=>file.lines>longest);
+ const long=files(root).map(path=>({path,lines:linesOf(readFileSync(path,'utf8'))})).filter(file=>file.lines>longest);
  assert.deepEqual(long,[],`split each along ${root}/README.md: ${long.map(file=>`${file.path} (${file.lines} lines)`).join(', ')}`);
 });
 
