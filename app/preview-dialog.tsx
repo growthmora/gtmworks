@@ -20,8 +20,9 @@ export function PreviewDialog({title,thumb,sub,foot,focus,onClosed,children}:{ti
  },[]); // eslint-disable-line react-hooks/exhaustive-deps -- opens once, with the keyboard where it starts
  const close=()=>leaving.close(()=>box.current?.close());
  return <dialog ref={box} className={`pv${leaving.closing?' is-closing':''}`} aria-labelledby={titleId}
-  // Escape belongs to this dialog first: it must not reach a listener of what is behind it (the details panel's
-  // document-level Escape, DetailsShell, or a dialog that holds the composer), which would close that too.
+  // Escape belongs to this dialog first: it must not reach a React listener of what is behind it (a dialog that holds
+  // the composer), which would close that too. A listener on the document itself, as the details panel's (DetailsShell),
+  // is not stopped by this and stands aside for an Escape inside an open dialog on its own (#1607).
   onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
   onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={onClosed}
   onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
