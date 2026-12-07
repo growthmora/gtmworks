@@ -2,7 +2,8 @@ import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, planBoardKey } from './lane.mjs';
-import { pushKeys } from '../addons/plan-board/push.mjs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -20,6 +21,11 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', layla:'30000000-0000-0000-0000-000000000005',
 };
 const named:Record<string,string>=Object.fromEntries(Object.entries(people).map(([name,id])=>[id,name]));
+/**
+ * The install's push keys (push.mjs), loaded as Node loads the Add-on and not through Playwright's transform, so a spec
+ * in the same worker that loads the Add-on's store natively still finds every export of push.mjs (#1799).
+ */
+const pushKeys=async(key:string)=>(await import(pathToFileURL(resolve('addons/plan-board/push.mjs')).href) as typeof import('../addons/plan-board/push.mjs')).pushKeys(key);
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
@@ -208,10 +214,10 @@ test('through the gate, each notification reaches the people it is about and no 
   // its push address and the mark of a push to them there, which only a push carries (its service worker, #1799).
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
   const company=String(laneRows(`select company_id from plan_board.push_subscriptions`)[0].company_id);
-  const {mark}=pushKeys(planBoardKey);
+  const {mark}=await pushKeys(planBoardKey);
   const shared='https://push.example.com/shared';
   // Without the push's mark, or with a mark of a push to someone else or elsewhere, nothing goes: the address alone is no proof.
-  for(const wrong of [undefined,'',mark(company,people.multi,shared),mark(company,people.manager,'https://push.example.com/other'),pushKeys('ab'.repeat(32)).mark(company,people.manager,shared)]) {
+  for(const wrong of [undefined,'',mark(company,people.multi,shared),mark(company,people.manager,'https://push.example.com/other'),(await pushKeys('ab'.repeat(32))).mark(company,people.manager,shared)]) {
    expect(await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:wrong})).toEqual({status:403,body:{error:'pushMarkInvalid'}});
   }
   // Named as the person whose it is: a row that is not theirs (any more) stays, and the answer says nothing went.
@@ -383,10 +389,11 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
   const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
   const card='71000000-0000-4000-8000-000000000001';
+  const installKeys=await pushKeys(planBoardKey);
   // The push as the Add-on writes it for the Member's browser (push-out.mjs).
   const deliver=(endpoint=row.endpoint)=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',
-    for:people.manager,neutral:en.pushNeutral,endpoint,mark:pushKeys(planBoardKey).mark(String(row.company_id),people.manager,String(endpoint))})});
+    for:people.manager,neutral:en.pushNeutral,endpoint,mark:installKeys.mark(String(row.company_id),people.manager,String(endpoint))})});
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
