@@ -49,10 +49,17 @@ async function openScreen(page:Page,email:string,{id=ads,name='Ads'}={}) {
  const card=details.locator('section.dp-sec').filter({has:page.getByRole('heading',{name:/^Agent’s screen/})});
  return {details,card};
 }
-// The picture the view draws: its address, and the grab it is (each grab names itself in its JPEG comment).
+// The picture the view draws: its address, and the grab it is (each grab names itself in its JPEG comment). The page lets
+// go of a picture's address as the next grab replaces it, so one read as it is replaced is read again from the picture
+// shown now (#1949, #1723); a picture that fails to read while it is still shown fails the test.
 const shown=(page:Page,where:string)=>page.locator(`${where} img.scr__shot`).evaluate(async(image:HTMLImageElement)=>{
- const bytes=new Uint8Array(await (await fetch(image.src)).arrayBuffer());
- return {src:image.src,grab:new TextDecoder().decode(bytes.subarray(6,6+bytes[5]-2))};
+ for(;;) {
+  const src=image.src;
+  try {
+   const bytes=new Uint8Array(await (await fetch(src)).arrayBuffer());
+   return {src,grab:new TextDecoder().decode(bytes.subarray(6,6+bytes[5]-2))};
+  } catch(failure) { if(image.src===src) throw failure; }
+ }
 });
 
 test('the Owner wakes an Agent\'s Screen from its card, watches it refresh in the large view, and closes the view three ways',async({page})=>{

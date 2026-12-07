@@ -171,6 +171,9 @@ test('an Administrator changes a text, a number, a yes/no and a choice setting, 
  await expect(saving(page)).toHaveCount(0);
  await row(page,'memory.memory_enabled').getByRole('switch').click();
  await expect(row(page,'memory.memory_enabled').getByRole('switch')).toHaveAttribute('aria-checked','true');
+ // Each change is its own save, written to the log when the Engine kept it: the switch's save ends before the choice is
+ // made, so the rows below are in the order the person made them (#1949: two saves at once were logged as they ended).
+ await expect(saving(page)).toHaveCount(0);
  await row(page,'timezone').locator('select').selectOption('Africa/Cairo');
  await expect(saving(page)).toHaveCount(0);
  // Each value is the Engine's: held in the Agent's own profile, and drawn again from the Engine's read once reloaded.
