@@ -1,6 +1,6 @@
 {
  "issue": 1887,
  "date": "2026-12-07",
- "en": { "title": "Plan boards open faster, and a new checklist moves at once", "body": "Your browser now keeps the Plan board's own files, so a board opens faster each time after the first, and a checklist you just added can be dragged to its place, or have items dragged into it, before it has finished saving." },
- "ar": { "title": "بوردات الخطة بتفتح أسرع، والتشيك ليست الجديدة بتتحرك على طول", "body": "المتصفح بقى بيحتفظ بملفات بورد الخطة، فالبورد بيفتح أسرع كل مرة بعد أول مرة، والتشيك ليست اللي لسه ضايفها تقدر تسحبها لمكانها أو تسحب عليها بنود قبل ما تخلص حفظ." }
+ "en": { "title": "Plan boards open faster, and a new checklist moves at once", "body": "Your browser now keeps the Plan board's own files, so a board opens faster each time after the first, and a checklist you just added can be dragged to its place before it has finished saving." },
+ "ar": { "title": "بوردات الخطة بتفتح أسرع، والتشيك ليست الجديدة بتتحرك على طول", "body": "المتصفح بقى بيحتفظ بملفات بورد الخطة، فالبورد بيفتح أسرع كل مرة بعد أول مرة، والتشيك ليست اللي لسه ضايفها تقدر تسحبها لمكانها قبل ما تخلص حفظ." }
 }

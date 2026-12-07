@@ -228,10 +228,13 @@ function moveChecklist(card, id, index) {
   checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
-/** An item moved to stand at `index` in a checklist of its card (its own or another, one not saved yet among them, #1887). */
+/**
+ * An item moved to stand at `index` in a checklist of its card (its own or another). Not into one still being saved: if
+ * its add failed, the move would fail with it while a later change (its old checklist deleted) still went (#1887).
+ */
 function moveItem(card, id, to, index) {
   const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === savedId(to));
-  if (!from || !target) return;
+  if (!from || !target || target.id.startsWith('pending-')) return;
   const item = from.items.find(one => one.id === id);
   if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
   from.items.splice(from.items.indexOf(item), 1);

@@ -505,7 +505,7 @@ test('checklist changes made while an earlier write is on its way are saved as t
 
 // #1887: a checklist dragged as soon as it was added, before its add was answered, was not moved, and no move was sent
 // (four CI runs of the English and Arabic tests above, at their first checklist drag).
-test('a checklist just added is dragged, and an item dragged into it, before the page has its answer, and each move is saved (#1887)',async({browser})=>{
+test('a checklist just added is dragged before the page has its answer, and the move is saved; an item goes into it once it is saved (#1887)',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
@@ -543,13 +543,20 @@ test('a checklist just added is dragged, and an item dragged into it, before the
   letB();
   expect((await checklistMoved).status()).toBe(200);
   await expect.poll(async()=>(await saved()).map(one=>one.name)).toEqual(['B','A']);
-  // y dragged into C, not saved yet, onto none of its items.
+  // y dragged into C, not saved yet: it stays in A, as a move into it would fail if C's add did, while a later change
+  // (A deleted) still went. Once C is saved, the same drag moves it.
   const letC=await addHeld('C');
-  const itemMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url())&&answer.request().postData()?.includes('"checklist"')===true);
-  await checklistNamed('A').locator('.item',{hasText:'y'}).locator('.item-handle').dragTo(checklistNamed('C').locator('.progress'));
-  await expect(checklistNamed('C').locator('.item .item-name')).toHaveText(['y']);
+  const handle=checklistNamed('A').locator('.item',{hasText:'y'}).locator('.item-handle');
+  await handle.dragTo(checklistNamed('C').locator('.progress'));
+  await expect(checklistNamed('A').locator('.item .item-name')).toHaveText(['x','y']);
+  await expect(checklistNamed('C').locator('.item')).toHaveCount(0);
+  const cSaved=page.waitForResponse(answer=>answer.request().method()==='POST'&&answer.url().endsWith(`/cards/${card}/checklists`));
   letC();
+  expect((await cSaved).ok()).toBe(true);
+  const itemMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url())&&answer.request().postData()?.includes('"checklist"')===true);
+  await handle.dragTo(checklistNamed('C').locator('.progress'));
   expect((await itemMoved).status()).toBe(200);
+  await expect(checklistNamed('C').locator('.item .item-name')).toHaveText(['y']);
   await expect.poll(async()=>(await saved()).map(one=>[one.name,one.items.map(item=>item.name)])).toEqual([['B',[]],['A',['x']],['C',['y']]]);
  } finally { await context.close(); }
 });
