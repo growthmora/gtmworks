@@ -5,6 +5,15 @@ import { companyByAddress, planBoardGuestReads, planBoardOn, planBoardPrefix, pl
 import { supabase } from '@/lib/supabase';
 import Page from '@/app/page-frame';
 import { PlanBoardFrame } from './plan-frame';
+import type { Metadata } from 'next';
+
+// Every page of the Plan board offers it to a phone as a web app of its own (#1397): its manifest, in the person's
+// language, in place of gtmworks's; installed, it opens on the Company's boards, full screen as an iPhone's too.
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
+ const {slug}=await params;
+ const {language,t}=await getI18n();
+ return {manifest:`/api/plan-board/manifest?company=${encodeURIComponent(slug)}&lang=${language}`,appleWebApp:{capable:true,title:t('planBoard'),statusBarStyle:'default'}};
+}
 
 // The Plan board (#1366, spec #1365, ADR 0045): gtmworks's own frame, the Shell and the page's top bar, with the Plan
 // board Add-on's page inside it. The address is the Add-on's own page under /c/<slug>/plan (its root at /c/<slug>/plan,
