@@ -203,12 +203,13 @@ test('a Viewer is refused New card on the server and nothing is made on the Engi
 
 // The lane's own worker runs this same drift check on its own clock, a pass every five minutes (worker/index.mjs), and
 // one that landed while the Card was gone forgot the row before this test's own pass did (#1593). Here the Engine
-// refuses the worker the read the check makes, so the worker forgets nothing while this test runs; the pass below,
-// from this test's own process, is told apart by a header of its own.
-const ownPass='x-spec-drift-pass';
+// refuses the worker the read the check makes, so the worker forgets nothing while this test runs: 403, a refusal, which
+// pauses none of its other upkeep of this Engine as an unreachable answer would. The pass below, from this test's own
+// process, is told apart by a header of its own.
+const passHeader='x-spec-drift-pass';
 test('a row whose task is gone from the Engine stays through a page read and is forgotten by the slow drift check',async({page})=>{
- fake.settings.managedFail=(method,path,headers)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board?include_archived=')&&!headers[ownPass]?503:null;
- const fetched=globalThis.fetch;
+ fake.settings.managedFail=(method,path,headers)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board?include_archived=')&&!headers[passHeader]?403:null;
+ const realFetch=globalThis.fetch;
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/work/board');
   const made=await make(page,{title:'Old webinar campaign',assignee:`member:${contributor}`,publishOn:'2026-12-01'});
@@ -223,11 +224,11 @@ test('a row whose task is gone from the Engine stays through a page read and is 
   const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
   const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
   // This process's own asks of the Engine carry the header; the Engine handle's headers are a plain object.
-  globalThis.fetch=(url,init)=>String(url).startsWith(fake.managementAddress)?fetched(url,{...init,headers:{...init?.headers as Record<string,string>,[ownPass]:'1'}}):fetched(url,init);
+  globalThis.fetch=(url,init)=>String(url).startsWith(fake.managementAddress)?realFetch(url,{...init,headers:{...init?.headers as Record<string,string>,[passHeader]:'1'}}):realFetch(url,init);
   expect(await keepKanbanCards(service,{memory:{drift:0},health:upkeepSchedule()})).toEqual({forgotten:1});
   expect(row(id)).toBeUndefined();
   // Every other row stays, and the Engine was never asked to delete a Card.
   expect(row(task('Shoot the reel at the office')!.id)?.assignee).toBe(contributor);
   expect(fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toEqual([]);
- } finally { globalThis.fetch=fetched; fake.settings.managedFail=null; }
+ } finally { globalThis.fetch=realFetch; fake.settings.managedFail=null; }
 });
