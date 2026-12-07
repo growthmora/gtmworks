@@ -1,0 +1,18 @@
+/* Bringing a board in from another product's export (#1398): its link on Home beside the Guests', the matching screen (a
+   row per person of the export), the key and token, and the report's counts and lists. */
+.import-link { font-size: var(--pb-fs-sm); margin-inline-start: var(--pb-space-md); }
+.import-page { max-width: 760px; }
+.import-page form { display: grid; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-md); }
+.import-page form > button, .import-page .button { justify-self: start; }
+.import-people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-sm); }
+.import-person { display: grid; gap: var(--pb-space-xs); padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); }
+.import-person p { margin: 0; }
+.import-person .who { font-weight: var(--pb-fw-medium); overflow-wrap: anywhere; }
+.import-guest, .import-key { display: grid; gap: var(--pb-space-xs); padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); background: var(--pb-pane); }
+.import-guest[hidden] { display: none; }
+.import-key h2 { margin: 0; font-size: var(--pb-fs-base); }
+.import-counts { border-collapse: collapse; margin-block: var(--pb-space-sm); min-width: min(100%, 420px); }
+.import-counts th, .import-counts td { padding: var(--pb-space-xs) var(--pb-space-sm); border-block-end: 1px solid var(--pb-hairline); text-align: start; }
+.import-counts td { font-variant-numeric: tabular-nums; }
+.import-notes, .import-guests { margin: 0; padding-inline-start: var(--pb-space-lg); display: grid; gap: var(--pb-space-xs); }
+.import-guest-link { width: 100%; }

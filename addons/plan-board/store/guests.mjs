@@ -18,6 +18,29 @@ function emailOf(value) {
 const newLinkSecret=()=>randomBytes(32).toString('hex');
 const linkHash=(/** @type {string} */ secret)=>createHash('sha256').update(secret).digest('hex');
 
+/**
+ * A Guest invited to a board the transaction holds locked as its Admin (#1371), or brought in with a board (#1398): a
+ * person who is nobody in the Company, by their email, as a Member or an Observer (never an Admin). gtmworks makes a
+ * Guest link for it (public.plan_board_guest_link), and the board and role it gives are kept here until it is claimed;
+ * an activity entry for the board's Admins. The link's address is answered once, to be copied, and kept nowhere.
+ * @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board @param {{email?:unknown,role?:unknown}} body
+ * @returns {Promise<{email:string,role:string,link:string,id:string}>} `id` the link's own, which the import waits on
+ */
+export async function guestInvited(db,by,board,body) {
+ if(body.role==='admin') throw new Refused(400,'guestNotAdmin');
+ const role=roleOf(body.role,['member','observer']);
+ const email=emailOf(body.email);
+ const [known]=await db.query('select 1 from plan_board.people where email=$1 and company_id=$2',[email,by.company]);
+ if(known) throw new Refused(409,'personInCompany');
+ const secret=newLinkSecret();
+ let link;
+ try { [{link}]=await db.query('select public.plan_board_guest_link($1,$2,$3,$4) as link',[by.company,by.person,email,linkHash(secret)]); }
+ catch(error) { if(/** @type {{code?:string}} */(error).code==='42501') throw new Refused(403,'adminOnly'); throw error; }
+ await db.query('insert into plan_board.guest_invitations(link_id,company_id,board_id,role,email,made_by) values($1,$2,$3,$4,$5,$6)',[link,by.company,board,role,email,by.person]);
+ await recordActivity(db,by,{board,kind:'guest.invited',after:{email,role}});
+ return {email,role,link:`/join#code=${secret}`,id:link};
+}
+
 /** @param {StoreFrame} frame */
 export const guestsStore=({inCompany})=>({
 
@@ -31,18 +54,8 @@ export const guestsStore=({inCompany})=>({
    */
   inviteGuest:(by,boardId,body)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
-   if(body.role==='admin') throw new Refused(400,'guestNotAdmin');
-   const role=roleOf(body.role,['member','observer']);
-   const email=emailOf(body.email);
-   const [known]=await db.query('select 1 from plan_board.people where email=$1 and company_id=$2',[email,by.company]);
-   if(known) throw new Refused(409,'personInCompany');
-   const secret=newLinkSecret();
-   let link;
-   try { [{link}]=await db.query('select public.plan_board_guest_link($1,$2,$3,$4) as link',[by.company,by.person,email,linkHash(secret)]); }
-   catch(error) { if(/** @type {{code?:string}} */(error).code==='42501') throw new Refused(403,'adminOnly'); throw error; }
-   await db.query('insert into plan_board.guest_invitations(link_id,company_id,board_id,role,email,made_by) values($1,$2,$3,$4,$5,$6)',[link,by.company,access.id,role,email,by.person]);
-   await recordActivity(db,by,{board:access.id,kind:'guest.invited',after:{email,role}});
-   return {email,role,link:`/join#code=${secret}`};
+   const {email,role,link}=await guestInvited(db,by,access.id,body);
+   return {email,role,link};
   }),
 
   /**

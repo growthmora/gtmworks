@@ -31,6 +31,9 @@ export const gateHeaders=Object.freeze({
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
+ // The hosts the install lets an import send its key and token to (#1398, PLAN_BOARD_IMPORT_HOSTS), comma-separated, so
+ // the import page says when a board's files can only come in as links. The gate alone sends the key, and checks again.
+ importHosts:'x-gtmworks-import-hosts',
  // The install's own address (APP_ORIGIN), so what the Add-on hands out to be kept elsewhere (a board's CSV export, #1382)
  // links back to gtmworks's pages.
  origin:'x-gtmworks-origin',
@@ -61,7 +64,7 @@ export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0015_backgrounds.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0022_board_import.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -80,7 +83,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
  'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
- 'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared']);
+ 'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared',
+ 'board.imported']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -179,6 +183,52 @@ export function photoOf(value) {
  return id&&by&&image&&thumb&&link&&byLink?{id,image,thumb,link,by,byLink}:null;
 }
 
+// A board brought in from another product's export (#1398, spec #1365 story 99): its attachments' files are at their
+// source, which hands them only to whoever gives a key and a token of an account there. The Company's Administrator gives
+// them on the import page, once; the page sends them with each file's request to the gate, in `importHeaders.key` and
+// `importHeaders.token`, which the gate alone reads and never passes on, keeps, logs or answers with. For a request to
+// `importFilePath`, the gate asks the Add-on (a GET of the same path, as the Administrator) where the file is, checks the
+// address (`importSource`), fetches it once with the key, stores it in the Company's folder as it stores an upload, and
+// passes the POST on with the file's id, size and type in `fileHeaders`; or, when it could not, with why in
+// `importHeaders.failed`. Nothing of the key reaches the Add-on, its database or a log.
+/** The path an imported attachment's file is brought in at: the board's id and the attachment's. */
+export const importFilePath=new RegExp(`^/api/imports/(${uuid.source.slice(1,-1)})/files/(${uuid.source.slice(1,-1)})$`,'i');
+/** The headers of a file brought in: the page's key and token (read by the gate alone), and the gate's why when it could not. */
+export const importHeaders=Object.freeze({key:'x-plan-board-import-key',token:'x-plan-board-import-token',failed:'x-gtmworks-import-failed'});
+/** Why a file did not come in, as the gate says it. */
+export const importFailures=Object.freeze(['notFound','refused','tooLarge','unavailable','notSource']);
+/**
+ * Whether a host is one a file is fetched from with the key: a name of two words or more, not an address of numbers nor
+ * a name kept for a machine's own network. The gate also refuses one that resolves inside it (lib/plan-board-import.mjs).
+ * @param {string} host
+ */
+export const namedHost=host=>/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)&&!/^[0-9.]+$/.test(host)&&!/\.(local|internal|localhost)$/i.test(host);
+/**
+ * The hosts an import may send its key and token to, from a comma-separated list (PLAN_BOARD_IMPORT_HOSTS, as the gate
+ * passes it on): each an exact name, kept lower case; anything else in the list is left out. None when it is empty.
+ * @param {string|undefined} list @returns {string[]}
+ */
+export const hostsOf=list=>[...new Set(String(list??'').split(',').map(one=>one.trim().toLowerCase()).filter(one=>one&&namedHost(one)))];
+/**
+ * Whether an import's key and token may go to a host: one the install lists, exactly, whatever its case; a name under a
+ * listed one is not that one. @param {string} host @param {readonly string[]} allowed
+ */
+export const keyHostAllowed=(host,allowed)=>allowed.includes(host.toLowerCase());
+/**
+ * An imported attachment's source address, when it is one the gate fetches with the key: https, on a named host (no
+ * address of numbers, no single word such as localhost), at the path its source keeps a card's uploaded file at
+ * (/1/cards/<card>/attachments/<attachment>/download/<name>), with nothing after it; null for anything else. The Add-on
+ * keeps only such an address, on the export's own origin (board-import.mjs sourceFile).
+ * @param {unknown} value @returns {URL|null}
+ */
+export function importSource(value) {
+ if(typeof value!=='string'||value.length>2048) return null;
+ let url;
+ try { url=new URL(value); } catch { return null; }
+ if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash||!namedHost(url.hostname)) return null;
+ return /^\/1\/cards\/[0-9a-z]{1,64}\/attachments\/[0-9a-z]{1,64}\/download\/[^/]+$/i.test(url.pathname)?url:null;
+}
+
 /** The largest file a page may send: 10 MiB, as the bucket holds (supabase/migrations/20270617013750_plan_board_files.sql). */
 export const largestFile=10*1024*1024;
 /** The storage bucket the Plan board's files are kept in, each in its Company's folder. */
@@ -204,7 +254,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
  * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
  * the person in a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,agent:string|null,mention:string|null}|null}
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,agent:string|null,mention:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -219,5 +269,5 @@ export function cameThroughGate(headers,key) {
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
  if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
+  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
 }

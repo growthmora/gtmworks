@@ -12,10 +12,13 @@ import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
 import { listMatches, shown } from './filter.js';
+import { drawView, keepViewFocus } from './views.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
 export function draw(focus) {
+  // The Table or the Calendar view (#1387) is drawn in the board's place, from the same board, with the same head.
+  if (drawShownView()) { redraw(); return; }
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
@@ -211,11 +214,32 @@ function completeBox(card, name) {
   box.addEventListener('click', event => {
     event.stopPropagation();
     if (held.dragged || card.id.startsWith('pending-')) return;
-    card.complete = !card.complete;
-    draw();
-    saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
+    toggleComplete(card);
   });
   return box;
+}
+/**
+ * The Table or the Calendar view (#1387) drawn again in the board's place, with the board's head, the keyboard put back
+ * where it was; the open card is left as it is. False when the Board view is shown, which `draw` draws itself.
+ */
+export function drawShownView() {
+  const view = drawView();
+  if (!view) return false;
+  const back = keepViewFocus();
+  canvas.replaceChildren(view);
+  drawHead();
+  drawBar();
+  back();
+  return true;
+}
+/**
+ * A card marked complete or not, from its front, its row of the Table or its day of the Calendar (#1387): drawn at once,
+ * then saved. A card with a due date is marked naming it, as its dates are; one with none is marked complete itself.
+ */
+export function toggleComplete(card) {
+  card.complete = !card.complete;
+  draw();
+  saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
 }
 /** Whether a card front shows its labels' names, as the person last chose with `;` on this browser (#1378). */
 const namesKey = 'plan-board:label-names';
