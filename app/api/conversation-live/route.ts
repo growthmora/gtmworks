@@ -65,7 +65,9 @@ export async function GET(request:NextRequest) {
   // read from its start.
   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id,of:{company,agent:found.agent_id}}).catch(()=>false);
   const {data:may}=await db.rpc('permission_choices',{c:company});
-  return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],
+  // The Turn the page sent and follows by its name (#1511): told by its own end even when it ended before this read.
+  const mine=params.get('turn'); if(mine!==null&&!/^[\w-]{1,100}$/.test(mine)) return refuse('conversationFailed',400);
+  return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],mine,
    ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true,profile:target.agent.profile}:{})});
  } catch { return refuse('conversationFailed',500); }
 }
@@ -130,7 +132,7 @@ async function named<T extends Line>(db:Database,company:string,profile:string|n
  } catch { return value; }
 }
 
-function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,may,engine,main=false,profile}:{company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],engine?:Engine,main?:boolean,profile?:string|null}) {
+function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,may,mine,engine,main=false,profile}:{company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],mine:string|null,engine?:Engine,main?:boolean,profile?:string|null}) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
@@ -141,7 +143,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- const turn=turnLines(conversation,ended.signal,may)[Symbol.asyncIterator]();
+ const turn=turnLines(conversation,ended.signal,may,{mine})[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {

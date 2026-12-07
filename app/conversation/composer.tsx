@@ -94,7 +94,7 @@ function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandl
 // The Conversation's Turns run on the Engine's socket, so the box takes any file and links (#1494, #1511).
 // `turn`: the Conversation's Turns run on the Engine's socket, and a message sent while one runs waits in the queue above
 // the box (#1500): the person's browser keeps it, and hands each message to the Engine once the Turn before it ends.
-export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
+export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:(turn?:string)=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
  const {t,language}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
@@ -121,7 +121,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
   // take back the line its end gave.
   const over=settled?.(failure,answer)===true;
-  if(!failure) { if(!over) asked(); sent?.(); }
+  // The Turn it started is followed by its name (#1511), so one that ended before the read is told by its own end.
+  if(!failure) { if(!over) asked(answer?.run); sent?.(); }
   return failure??{accepted:answer};
  };
  // The queue above the box (#1500), this person's in this browser, for Turns on the Engine's socket only: a Run each

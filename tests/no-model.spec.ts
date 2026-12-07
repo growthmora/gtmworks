@@ -129,17 +129,21 @@ test('a kept message with the same words as an older stored one stays after a re
  await expect(page.locator('.turn--user').filter({hasText:'Yes'})).toHaveCount(2);
 });
 
-// #1101: a first message with an image keeps its words and the image's file name when its Turn fails.
-test('a first message with an image keeps its words and file name after the failed Turn',async({page})=>{
+// #1101: a first message with an image keeps its words and its image when its Turn fails. On the socket (#1511) the
+// Engine keeps the person's row with the image it staged, under the Engine's own file name, so the image is drawn from
+// the session as the thread draws any person's image.
+test('a first message with an image keeps its words and its image after the failed Turn',async({page})=>{
  failWith(noProvider);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await page.locator('.composer input[type=file]').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:png});
  await page.getByLabel('Message',{exact:true}).fill('Look at this plan');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
- await expect(page.locator('.turn--user').filter({hasText:'Look at this plan'})).toContainText('plan.png');
+ const sent=page.locator('.turn--user').filter({hasText:'Look at this plan'});
+ await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1);
  await page.reload();
- await expect(page.locator('.turn--user').filter({hasText:'Look at this plan'})).toContainText('plan.png');
+ await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1);
+ await expect.poll(()=>sent.locator('.msg-files .file-thumb img').evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
 });
 
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the

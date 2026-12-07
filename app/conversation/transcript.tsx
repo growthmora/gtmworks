@@ -8,7 +8,7 @@ import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { sentHere, takeSent } from '@/lib/sending';
+import { sentHere, sentTurn, takeSent } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
 import { isAsked, unanswered } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
@@ -75,7 +75,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(steer.state==='next') handed(`steer:${steer.id}`,steer.text,steer.id);
   else if(writer) suggest(steer.text,true);
  };
- const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved);
+ // The Turn that first message started, followed by its name (#1511).
+ const [handedTurn]=useState(()=>sentTurn(conversation.id));
+ const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn);
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
@@ -258,7 +260,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A side task followed here (/background) is no Turn of this Conversation: a message sent beside it is answered at once.
  const busy=(run.working&&!run.view?.background)||!!run.retry||sent.waiting.some(message=>!message.ended);
  const held=!!run.retry;
- useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
+ useLayoutEffect(()=>{ store.set({record:shown,asked:turn=>run.follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);

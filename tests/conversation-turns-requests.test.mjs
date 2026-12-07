@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { answerTurn, askedTurn, chooseTurn, followTurns, openTurn, openTurns, sendTurn, stopTurn } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, asking, guarded, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { noProviderError, noProviderCopy } from './fake-hermes.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
 // Engine's own requests of a Turn (#1484): a question and a Permission request are the Conversation's events, kept with
@@ -185,4 +186,25 @@ test('the page reads a Permission request a stop closed as closed, and one past 
   await sendTurn({conversation:late,text:'CALL publish {}\nREPLY too late'});
   assert.deepEqual(await settledLines(late,async()=>{}),[{kind:'permission',choice:'deny',expired:true}]);
  } finally { fake.settings.chat.approvalTimeout=300000; }
+});
+
+// #1511: the Turn a page sent and follows by its name is told by its own end even when it ended before the page read,
+// with the cause its failure named; another reader, or a read that names no Turn, finds none open.
+test('a Turn read by its name after it ended is told by its own end, and a read naming none finds no Turn open',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.failWith=()=>({code:'auth',error:noProviderError,text:noProviderCopy});
+ let sent;
+ try {
+  sent=await sendTurn({conversation,text:'Plan the launch'});
+  await ended(conversation);
+ } finally { fake.settings.chat.failWith=null; }
+ const lines=async(options)=>{ const seen=[]; for await(const line of turnLines(conversation,new AbortController().signal,[],options)) seen.push(line); return seen; };
+ const [own]=await lines({mine:sent.turn});
+ assert.equal(own.end,'ended');
+ assert.equal(own.run,sent.turn);
+ assert.equal(own.outcome,'failed');
+ assert.equal(own.cause,'noModel');
+ assert.deepEqual(await lines({}),[{end:'none'}]);
+ assert.deepEqual(await lines({mine:'t-another'}),[{end:'none'}]);
 });

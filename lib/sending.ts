@@ -139,4 +139,6 @@ const handed=new Map<string,Handed>();
 export function handSent(conversation:string,sent:Handed) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
 // Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).
 export function sentHere(conversation:string) { return handed.has(conversation); }
+// The Turn that first message started, by its name, which the Conversation's page follows even when it already ended (#1511).
+export function sentTurn(conversation:string) { return handed.get(conversation)?.run??null; }
 export function takeSent(conversation:string) { const sent=handed.get(conversation); handed.delete(conversation); return sent??null; }

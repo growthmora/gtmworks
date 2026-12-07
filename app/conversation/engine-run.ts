@@ -42,7 +42,9 @@ export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
 // stops working on them even when the Engine never stored them (a Run that failed before its model call).
 // `namedRun`: told each Run the live read names, so a message handed from the Agent's empty chat (#876) is kept under it.
 // `steerMoved` (#1499): told each steer that becomes the Conversation's next Turn or is let go with a stopped one.
-export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{}) {
+// `mineTurn` (#1511): the name of that first message's Turn, which the first read follows by its name, so one that ended
+// before the page opened is told by its own end.
+export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{},mineTurn:string|null=null) {
  // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -78,6 +80,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const namedRunRef=useRef(namedRun); useEffect(()=>{ namedRunRef.current=namedRun; });
  const steerMovedRef=useRef(steerMoved); useEffect(()=>{ steerMovedRef.current=steerMoved; });
  const mineRef=useRef(mine);
+ const mineTurnRef=useRef(mineTurn);
  // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
  // the row holds is followed, in the order they were started, until the row holds none.
  const again=useRef(false);
@@ -85,7 +88,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now?.card.id===settled.id&&!now.settled?{...now,settled,at:new Date().toISOString()}:now),[]);
  // `next`: the read that looks for the next Run once one ended, which shows the Agent working only once it finds one.
  // `opened`: the read the page starts when it opens on a Run it did not start.
- const follow=useCallback((next=false,opened=false)=>{
+ // `turn`: the Turn a send of this page started, by its name (#1511): the read is told its end even when it already ended.
+ const follow=useCallback((next=false,opened=false,turn:string|null=null)=>{
+  if(turn) mineTurnRef.current=turn;
   if(reading.current) { again.current=true; return; }
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
@@ -98,11 +103,14 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let told:Unfinished|null=null;
    try {
-    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}`,{cache:'no-store',signal:stopped.signal});
+    // The Turn this page sent is asked for by its name until a read answers.
+    const named=mineTurnRef.current;
+    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${named?`&turn=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal:stopped.signal});
     // Signed out, no longer allowed, or the Conversation or its Agent gone: no later read can answer, so the read ends.
     if(response.status===401||response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); end='none'; }
     else {
      if(!response.ok||!response.body) throw new Error('unread');
+     if(mineTurnRef.current===named) mineTurnRef.current=null;
      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
      let buffer='';
      for(;;) {
