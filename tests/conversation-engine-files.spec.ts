@@ -142,6 +142,10 @@ test('the limits on a person\'s images are as today: a kind the Agent cannot rea
  const vector=await page.request.post('/api/conversations',{headers:{Origin:new URL(page.url()).origin},multipart:{company,conversation,sendKey:randomUUID(),message:'Look',files:{name:'logo.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')}}});
  expect(vector.status()).toBe(400);
  expect(await vector.json()).toEqual({error:'attachTypeRefused'});
+ // #1586: an empty image is refused as empty, not as too large.
+ const empty=await page.request.post('/api/conversations',{headers:{Origin:new URL(page.url()).origin},multipart:{company,conversation,sendKey:randomUUID(),message:'Look',files:{name:'empty.png',mimeType:'image/png',buffer:Buffer.alloc(0)}}});
+ expect(empty.status()).toBe(400);
+ expect(await empty.json()).toEqual({error:'attachEmptyRefused'});
  expect(fake.settings.counts().runStart??0,'no Run started').toBe(starts);
 });
 

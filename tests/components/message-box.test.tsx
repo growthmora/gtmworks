@@ -372,6 +372,17 @@ test('a file the Agent cannot read is refused before anything is added, and the 
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
 });
 
+// #1586: a 0-byte image (a photo still downloading from a phone's cloud library, or a cut download) is empty, not large.
+test('an empty image is refused as empty, not as too large: no chip is added and the typed words stay', async () => {
+ const screen = await box({ send: async () => null });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, 'دي صورة الحجوزات');
+ await picked([new File([], 'empty.png', { type: 'image/png' })]);
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('A file is empty. If it is still downloading, wait for it to finish, then pick it again.');
+ await expect.element(screen.getByText('empty.png')).not.toBeInTheDocument();
+ await expect.element(field).toHaveValue('دي صورة الحجوزات');
+});
+
 test('in Arabic the chips’ crosses are labelled in Arabic, and a refused pick speaks Arabic', async () => {
  const screen = await box({ send: async () => null }, 'ar');
  await picked([image('غلاف.png')]);
