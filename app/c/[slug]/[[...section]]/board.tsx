@@ -182,7 +182,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   {open&&<CardWindow key={company} company={company} id={open} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
- {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }}
+ {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
   onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',`${base}/board`); opener.current?.focus(); }}/></Suspense>}
  </div></div>;
 }
