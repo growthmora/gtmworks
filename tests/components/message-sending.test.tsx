@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, type ComponentProps } from 'react';
+import { act, use, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
@@ -171,4 +171,50 @@ test('a Run that fails before its send is answered still ends its message, and t
  await expect.poll(() => document.querySelector('[data-outcome="no-model"]')?.textContent).toContain('This company has no AI subscription or model key connected yet');
  expect(turnOf('Hello'), 'the message sent is kept beside the older one of the same words').toHaveLength(2);
  expect(document.querySelector('[role="status"] .thinking, .thinking'), 'the Agent is not drawn working').toBeNull();
+});
+
+// #1896: the box takes a message while the transcript is still on its way (#172), and the transcript's first read of the
+// session can begin before the Engine made it, so it holds nothing of that message. The message is drawn as sent all the
+// same once the transcript arrives, while its Turn runs; a refused one is never drawn, and its words are in the box.
+const arriving = (initial: ConversationRecord) => {
+ let arrive: () => void = () => {};
+ const arrived = new Promise<void>(resolve => { arrive = resolve; });
+ const Later = () => { use(arrived); return <EngineLoaded initial={{ ...initial, messages: [] }} team={false}/>; };
+ const opened = render(<div className="gw"><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><Later/></ConversationView></LanguageProvider></div>);
+ return { opened, arrive: () => act(async () => { arrive(); await arrived; }) };
+};
+test.each([
+ ['answered before the transcript arrives', true],
+ ['answered after it arrived', false],
+] as const)('a message sent before the transcript arrives, %s, is drawn in it while its Turn runs and the session holds nothing yet', async (_, early) => {
+ let answer: () => void = () => {};
+ const posts = routes({ post: () => new Promise<Response>(resolve => { answer = () => resolve(Response.json({ conversation: 'cv-2', run: 't-1', engine: true })); }), read: async () => Response.json({ state: 'none' }) });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => posts.length).toBe(1);
+ if(early) { answer(); await expect.element(box).toHaveValue(''); }
+ await arrive();
+ if(!early) answer();
+ await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
+ await expect.element(box).toHaveValue('');
+ await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('aria-busy')).toBeNull();
+ expect(turnOf('Plan the December campaign')[0].getAttribute('data-kind')).toBe('sending');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('MonaThinking…');
+});
+
+test('a message sent before the transcript arrives and refused is not drawn once it does, and its words are in the box', async () => {
+ routes({ post: async () => Response.json({ error: 'conversationFailed' }, { status: 502 }), read: async () => Response.json({ state: 'none' }) });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
+ await arrive();
+ await expect.element(box).toHaveValue('Plan the December campaign');
+ expect(turnOf('Plan the December campaign')).toHaveLength(0);
 });
