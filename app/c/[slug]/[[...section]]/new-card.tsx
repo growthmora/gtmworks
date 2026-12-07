@@ -36,7 +36,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  const line=lines.some(held=>held.slug===chosenLine)?chosenLine:'';
  const [missing,setMissing]=useState(false); const [failed,setFailed]=useState(''); const [saving,setSaving]=useState(false);
  // The Card the request key had already made, when a changed retry was refused; opened once the dialog has closed.
- const [already,setAlready]=useState(''); const opening=useRef('');
+ const [madeBefore,setMadeBefore]=useState(''); const opening=useRef('');
  // The menu open now: the Assignee's, the Business line's, or none.
  const [menuFor,setOpened]=useState<''|'assignee'|'line'>('');
  // The line menu closes when the Company's last line goes while it is open.
@@ -86,14 +86,14 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  async function save() {
   if(saving) return;
   if(!title.trim()) { setMissing(true); titleField.current?.focus(); return; }
-  setSaving(true); setFailed(''); setAlready('');
+  setSaving(true); setFailed(''); setMadeBefore('');
   let answer:Response|null=null;
   try { answer=await fetch('/api/board/cards',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,publishOn,...line?{line}:{}})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
   if(answer?.ok&&body?.made) { onMade(body); close(); return; }
   setSaving(false);
-  if(!body) { setFailed(t('ncAnswerLost')); return; }
-  if(body.error==='cardAlreadyMade'&&typeof body.made==='string'&&body.made) { setAlready(body.made); setFailed(t('ncAlreadyMade')); return; }
+  if(!body) { setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
+  if(body.error==='cardAlreadyMade'&&typeof body.made==='string'&&body.made) { setMadeBefore(body.made); setFailed(t('ncAlreadyMade')); return; }
   setFailed(body.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):body.error==='cardLineInvalid'?t('ncLineGone'):t('ncFailed'));
  }
  return <dialog ref={box} className="gw modal modal--sm modal--fit nc-dlg" aria-labelledby="nc-title" onClose={()=>{ onClose(); if(opening.current) onOpen?.(opening.current); }}>
@@ -137,7 +137,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
      </div>}
     </div>
     {failed&&<p className="set-err" role="alert">{failed}</p>}
-    {failed&&already&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=already; close(); }}>{t('ncOpenCard')}</button></div>}
+    {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; close(); }}>{t('ncOpenCard')}</button></div>}
    </div></div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" data-close onClick={close}>{t('cancel')}</button>
