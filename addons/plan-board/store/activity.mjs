@@ -19,18 +19,19 @@ export const entryNames=`(select l.name from plan_board.lists l where l.id=a.lis
 export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses,
  json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person,
  case when a.agent_id is null then null else json_build_object('id',a.agent_id,'name',(select g.name from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id),
-  'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent`;
+  'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent,
+ case when a.rule_id is null then null else json_build_object('id',a.rule_id,'name',(select r.name from plan_board.rules r where r.id=a.rule_id)) end as rule`;
 /**
  * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has
  * committed, with the notifications it makes (notifications.mjs, #1377). A change an Agent made for a person (#1384) names
- * the Agent beside them. @returns {Promise<Change>}
+ * the Agent beside them; one a rule made as its maker (#1392), the rule. @returns {Promise<Change>}
  * @param {Connection} db @param {Asker} by
  * @param {{board:string,kind:string,list?:string|null,card?:string|null,before?:object|null,after?:object|null}} entry
  */
 export async function recordActivity(db,by,{board,kind,list=null,card=null,before=null,after=null}) {
- const [entry]=await db.query(`with a as (insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after,agent_id)
-  values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9) returning *) select ${entryColumns},a.board_id as board from a`,
- [by.company,board,list,card,by.person,kind,before,after,by.agent??null]);
+ const [entry]=await db.query(`with a as (insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after,agent_id,rule_id)
+  values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10) returning *) select ${entryColumns},a.board_id as board from a`,
+ [by.company,board,list,card,by.person,kind,before,after,by.agent??null,by.rule??null]);
  const change={entry:{...entry,at:new Date(entry.at).toISOString()},page:by.page??null};
  db.changes.push(change);
  // The boards with a mirror of the card (#1379) are told once this commits, so the mirror shows the card as it is now.

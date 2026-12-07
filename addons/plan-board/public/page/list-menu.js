@@ -5,10 +5,14 @@ import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
 import { openCard } from './card.js';
 import { held } from './state.js';
+import { editRule, sortKeyFields, sortListRule } from './automation.js';
+import { isAdmin } from './who.js';
+import { closed } from './board-menu.js';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
-Object.assign(held, { panel: 'menu' });
+// The list's own sort rule being asked for (#1392): every day or every Monday, and the field and direction picked.
+Object.assign(held, { panel: 'menu', ruleSort: null });
 const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */
@@ -32,6 +36,16 @@ export function drawMenu(list) {
       ofList && item(t('moveList'), () => openPanel(list, 'move')),
       ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
       item(t('sortBy'), () => openPanel(list, 'sort')),
+      // The list's own automations (#1392, spec #1365 story 29), rules of the board its Admins make: "when a card is
+      // added" opens the rule editor with this list's rule ready; the two sorts ask only how, and save; "make a rule"
+      // opens the editor empty.
+      ofList && isAdmin && !closed && [
+        el('hr', { role: 'separator' }),
+        el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listAutomation') }),
+        item(t('ruleWhenAddedHere'), () => listRule(list)),
+        item(t('ruleSortDaily'), () => { held.ruleSort = { every: 'day', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
+        item(t('ruleSortMonday'), () => { held.ruleSort = { every: 'week', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
+        item(t('ruleCreate'), () => { closeMenu(list); editRule(); })],
       el('hr', { role: 'separator' }),
       ofList && [
         check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
@@ -44,7 +58,8 @@ export function drawMenu(list) {
       item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
       item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete')));
   }
-  const titles = { copy: 'copyList', move: 'moveList', moveCards: 'moveAllCards', sort: 'sortBy', limit: 'setCardLimit', archiveAll: 'archiveAllCards', archiveComplete: 'archiveCompleteCards' };
+  const titles = { copy: 'copyList', move: 'moveList', moveCards: 'moveAllCards', sort: 'sortBy', limit: 'setCardLimit', archiveAll: 'archiveAllCards', archiveComplete: 'archiveCompleteCards',
+    ruleSort: held.ruleSort?.every === 'day' ? 'ruleSortDaily' : 'ruleSortMonday' };
   const title = t(titles[held.panel]).replace(/…$/, '');
   const body = el('div', { class: 'panel-body' });
   const box = el('div', { class: 'list-menu panel', role: 'dialog', 'aria-label': title, onkeydown },
@@ -64,6 +79,10 @@ export function drawMenu(list) {
   } else if (held.panel === 'sort') {
     body.append(el('div', { role: 'group', class: 'choices', 'aria-label': title },
       [['newest', 'sortNewest'], ['oldest', 'sortOldest'], ['name', 'sortName'], ['due', 'sortDue']].map(([by, word]) => el('button', { type: 'button', text: t(word), onclick: () => { held.menu = null; sortCards(list, by); } }))));
+  } else if (held.panel === 'ruleSort') {
+    const asked = held.ruleSort;
+    body.append(...sortKeyFields('rule-sort-', asked, id => draw(`#${id}`)),
+      el('button', { type: 'button', class: 'primary', id: 'rule-sort-save', text: t('ruleSortSave'), onclick: () => sortListRule(list, asked, () => closeMenu(list)) }));
   } else if (held.panel === 'limit') {
     const limit = el('input', { type: 'number', id: 'card-limit', min: '1', max: '5000', step: '1', inputmode: 'numeric', value: list.cardLimit ?? '', 'aria-describedby': 'card-limit-hint' });
     const go = () => {
@@ -83,6 +102,14 @@ export function drawMenu(list) {
   }
   return box;
 }
+
+/** A list's "when a card is added" (#1392): the rule editor opened with its rule ready, the menu closed. */
+function listRule(list) {
+  held.menu = null; held.panel = 'menu';
+  draw();
+  editRule({ name: t('ruleWhenAddedNamed', list.name).slice(0, 100), trigger: { kind: 'card', event: 'added', list: list.id, by: 'anyone' }, actions: [{ do: 'complete', on: true }] });
+}
+
 
 /** One change to what is set on a list, on the page at once and then saved. */
 export function setList(list, field, value) {

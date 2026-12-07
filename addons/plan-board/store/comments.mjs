@@ -106,7 +106,8 @@ export const withdrawMentions=async(db,of,id)=>{
 
 /**
  * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board. In the
- * transaction it is given (a comment emailed into a card, #1396, is written in one that found its sender).
+ * transaction it is given (a comment emailed into a card, #1396, is written in one that found its sender; a rule's comment
+ * and its mention of an Agent, #1392, are written as its maker's, in the rule's run).
  * @param {Connection} db @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
  */
 export async function commentOne(db,by,cardId,body) {
@@ -117,6 +118,17 @@ export async function commentOne(db,by,cardId,body) {
  await askAgents(db,by,card,made.id,said.agents);
  await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
  return commentRead(db,made.id);
+}
+
+/**
+ * A card's comments copied onto its copy, as a rule's "copy with comments" makes it (#1392): each by whom and when it was
+ * written (one brought in by an import still under its author's name), an Agent's still its own, with whom it mentions (so it is edited as the first is); they notify nobody again, and the files an Agent handed stay with the first.
+ * @param {Connection} db @param {string} from @param {string} to
+ */
+export async function copyComments(db,from,to) {
+ await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,author_name,author_link,body,mentions,agents,made_at,edited_at,agent_id,mention_id)
+  select c.company_id,n.board_id,n.id,c.person_id,c.author_name,c.author_link,c.body,c.mentions,c.agents,c.made_at,c.edited_at,c.agent_id,c.mention_id
+  from plan_board.comments c, plan_board.cards n where c.card_id=$1 and n.id=$2 order by c.made_at,c.id`,[from,to]);
 }
 
 /** The person watching a Plan card or not, in the transaction given (undo and repeat, #1391). @param {Connection} db @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body */

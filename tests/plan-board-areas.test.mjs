@@ -134,9 +134,10 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  // An area that adds its panel to the board menu when it starts does so before the menu is first drawn; the board's
  // sharing buttons go among its tools before the menu's.
  const panelsAtStart=order.filter(name=>/^[ \t]+morePanels\.push\(|^export const start = \(\) => morePanels\.push\(/m.test(source(name)));
- assert.deepEqual([...panelsAtStart].sort(),['board-background','board-export','custom-fields','features']);
+ assert.deepEqual([...panelsAtStart].sort(),['automation','board-background','board-export','custom-fields','features']);
  for(const name of [...panelsAtStart,'sharing']) assert.ok(at(name)<at('board-menu'),`${name} before the board menu`);
  assert.ok(at('features')<at('custom-fields'),'Custom Fields\' item follows Board features\'');
+ assert.ok(at('custom-fields')<at('automation'),'Automation\'s item follows Custom Fields\' (#1392)');
  // Templates, collections, the calendar link and Email-to-board (#1396) add theirs while they are read, in that order;
  // page/areas.js reads every area before page/start.js starts any.
  const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
