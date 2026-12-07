@@ -140,7 +140,8 @@ def give(session_id: str, grant: str, board: str, card: str, mention: str) -> No
     db = _db()
     with db:
         db.execute("DELETE FROM plan_grants WHERE given < ?", (time.time() - LONGEST_SECONDS,))
-        _forget_seen(older_than=time.time() - LONGEST_SECONDS)
+        held_mentions = {row[0] for row in db.execute("SELECT mention FROM plan_grants")}
+        _forget_seen(older_than=time.time() - LONGEST_SECONDS, keep=held_mentions)
         db.execute("INSERT OR REPLACE INTO plan_grants(session_id,grant_key,board,card,mention,given) VALUES (?,?,?,?,?,?)",
                    (session_id, grant, board.lower(), card.lower(), mention.lower(), time.time()))
 
@@ -155,9 +156,10 @@ def end(session_id: str) -> int:
         return db.execute("DELETE FROM plan_grants WHERE session_id=?", (session_id,)).rowcount
 
 
-def _forget_seen(mention: str | None = None, older_than: float | None = None) -> None:
+def _forget_seen(mention: str | None = None, older_than: float | None = None, keep: set | None = None) -> None:
     """The images saved for the vision tool taken away: the one of a Run that ended, or every one a Run left behind
-    unused for as long as a grant lasts. A link in the folder is removed, never followed."""
+    unused for as long as a grant lasts, never one whose Run still holds its grant (`keep`, by mention: a grant kept by
+    use outlasts its image's age). A link in the folder is removed, never followed."""
     seen = _seen_folder()
     try:
         names = os.listdir(seen)
@@ -167,6 +169,8 @@ def _forget_seen(mention: str | None = None, older_than: float | None = None) ->
         path = os.path.join(seen, name)
         try:
             if mention is not None and name.rsplit(".", 1)[0] != mention:
+                continue
+            if keep and name.rsplit(".", 1)[0] in keep:
                 continue
             if older_than is not None and os.lstat(path).st_mtime >= older_than:
                 continue

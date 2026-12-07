@@ -176,6 +176,11 @@ said['act_no_grant'] = call(plan.suggest, {'summary': 'x'}, 'plan-mention-2')
 # would have lasted; another Run's image stays.
 other = pathlib.Path(read['image']['path']).with_name('73000000-0000-4000-8000-000000000001.png')
 other.write_bytes(PNG)
+# A Run that keeps its grant by using it keeps its image, however old the file: a later grant's sweep leaves it.
+os.utime(read['image']['path'], (time.time() - plan.LONGEST_SECONDS - 1,) * 2)
+plan.give('plan-act-3', ACT_GRANT, BOARD, CARD, '74000000-0000-4000-8000-000000000001')
+said['held_image_kept'] = pathlib.Path(read['image']['path']).exists()
+plan.end('plan-act-3')
 said['act_ended'] = plan.end('plan-act-1')
 said['act_image_gone'] = not pathlib.Path(read['image']['path']).exists()
 said['other_image_kept'] = other.exists()
@@ -268,6 +273,7 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
  assert.deepEqual(JSON.parse(sent[0].body),{summary:'Where it stands.',board:'70000000-0000-4000-8000-000000000001'});
  assert.ok(!said.act_asked.some(one=>one.body?.includes('the Engine key')),'nothing that is not an image left the Engine');
  assert.deepEqual([said.act_ended,said.act_image_gone,said.other_image_kept],[1,true,true],'the image of a Run that ended is gone, another Run\'s stays');
+ assert.equal(said.held_image_kept,true,'an old image whose Run still holds its grant is kept');
  assert.equal(said.left_image_gone,true,'an image a Run left behind is gone once a grant would have lasted');
 });
 
