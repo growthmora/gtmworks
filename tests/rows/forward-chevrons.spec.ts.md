@@ -1,0 +1,5 @@
+| `forward-chevrons.spec.ts` | Every chevron that leads on points where reading goes (#1639), as the reference's FLIP swaps it: in English and then in Arabic, a folder row of an Agent's Library and the Library's breadcrumb, the projects' folder picker's open button and breadcrumb, the sidebar's "All conversations" and the look window's "All settings" point right, then left, read from the icon's drawn path and every flip the page puts on it. | — | — | new (#1639) |
+
+## Cases
+
+| `forward-chevrons.spec.ts` "every forward chevron points right in English and left in Arabic" | stays | New (#1639): only the whole app shows the page's direction from the account's language reaching each icon's computed transform in the details, the sidebar, the folder picker and the look window. |
