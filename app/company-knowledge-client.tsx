@@ -42,7 +42,8 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,as
  const [pending,startTransition]=useTransition();
  const editButton=useRef<HTMLButtonElement>(null); const field=useRef<HTMLTextAreaElement>(null); const moved=useRef(false);
  const busy=pending||closing;
- const editing=draft!==null; const dirty=draft!==null&&draft.trim()!==body.trim();
+ // Saved words waiting for the page read again are not unsaved: a link out of Settings is not held back for them.
+ const editing=draft!==null; const dirty=draft!==null&&!closing&&draft.trim()!==body.trim();
  useEffect(()=>{ if(moved.current) (editing?field:editButton).current?.focus(); },[editing]);
  // A link that would leave the page with the text changed keeps the person here: the reference's sovDirty (#169).
  useEffect(()=>{
@@ -65,7 +66,7 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,as
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
   // The page leaves edit mode once the text is read again after the save, so the old text is never shown in between.
-  moved.current=true; setSavedOver(latestAsked.current); router.refresh();
+  moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); router.refresh();
  }); };
  const keys=(event:KeyboardEvent<HTMLElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); close(); }

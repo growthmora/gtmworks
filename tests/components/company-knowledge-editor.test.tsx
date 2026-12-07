@@ -46,6 +46,11 @@ test('a save refused as changed keeps the words, says so, shows the page read ag
  await screen.getByRole('button', { name: 'Save' }).click();
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 1: Riyadh first.', 'Decision 1: Riyadh first.\nDecision 2: Cairo next.');
+ // Saved, it waits for the page read again with neither the refusal nor the page it replaced shown (#1924).
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+ await expect.element(field).toHaveAttribute('readonly');
+ expect(screen.getByRole('alert').query()).toBeNull();
+ expect(document.querySelector('.know-now')).toBeNull();
  // The editor closes once the page is read again after the save (#1924).
  await screen.rerender(editor('Decision 1: Riyadh first.\nDecision 2: Cairo next.', 3, true, 2));
  await expect.element(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
@@ -129,6 +134,12 @@ test('after a save the editor waits for the read made after it, so Edit opens on
   await expect.element(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Edit' }).query()).toBeNull();
   expect(document.querySelector('.know-body')).toBeNull();
+  // The words are saved: a link out of Settings is not held back as if they were not.
+  const sov = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'sov', innerHTML: '<a href="#out">Out</a>' }));
+  const out = new MouseEvent('click', { bubbles: true, cancelable: true });
+  sov.querySelector('a')!.dispatchEvent(out);
+  sov.remove();
+  expect(out.defaultPrevented).toBe(false);
  }
  // The read made after the save lands: the editor closes on the new text, and Edit opens on it.
  await screen.rerender(editor('Line 1\nLine 2', 2, true, 2));
