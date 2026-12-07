@@ -82,6 +82,8 @@ const sentenceKeys = {
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
   // Automation rules (#1392).
   'rule.made': 'didRuleMade', 'rule.changed': 'didRuleChanged', 'rule.deleted': 'didRuleDeleted', 'rule.stopped': 'didRuleStopped',
+  // A board brought in from another product's export (#1398).
+  'board.imported': 'didBoardImported',
 };
 /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */
 const labelKinds = ['card.label_added', 'card.label_removed', 'label.created', 'label.changed', 'label.deleted'];
@@ -126,6 +128,7 @@ export function sentenceOf(entry) {
     else if (ground.photo) { key = 'didBoardBackgroundPhoto'; detail = ground.photo.by ?? '…'; }
     else key = 'didBoardBackgroundImage';
   }
+  else if (entry.kind === 'board.imported') detail = after.from ?? '…';
   else if (entry.kind === 'board.feature') { key = after.on ? 'didFeatureOn' : 'didFeatureOff'; detail = featureWord(after.feature); }
   else if (entry.kind === 'field.changed') {
     detail = before.name ?? after.name ?? '…';

@@ -66,7 +66,8 @@ test('discovery accepts unit, browser, recursive database tests and the existing
  const dir = ciSandbox(t);
  mkdirSync(join(dir, 'supabase/tests/nested'), { recursive: true });
  mkdirSync(join(dir, 'tests/new.spec.ts-snapshots'));
- for (const path of ['tests/new.spec.ts-snapshots/home-visual-linux.png', 'supabase/tests/nested/new.sql', 'supabase/tests/nested/new.pg', 'tests/new.test.mjs',
+ mkdirSync(join(dir, 'tests/fixtures/new'), { recursive: true });
+ for (const path of ['tests/new.spec.ts-snapshots/home-visual-linux.png', 'tests/fixtures/new/input.json', 'supabase/tests/nested/new.sql', 'supabase/tests/nested/new.pg', 'tests/new.test.mjs',
   'tests/function-grants-migration.mjs', 'tests/bootstrap-db.mjs',
   'tests/sign-in.ts', 'tests/navigation-measure.ts']) writeFileSync(join(dir, path), '');
  writeFileSync(join(dir, 'tests/new.spec.ts'), "import { test } from '@playwright/test'; test('collected browser test', () => {});\n");

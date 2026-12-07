@@ -91,7 +91,7 @@ test('two branches that each add an adjacent test with its row merge without a c
   for (const file of files) {
     assert.match(readFileSync(join(dir, 'tests/rows', `${file}.md`), 'utf8'), new RegExp(`^\\| \`${file}\` \\|`, 'm'), `the merge keeps ${file}'s row`);
   }
-  // The printed table is past a megabyte, Node's default buffer for a child's output (#1392): room for it to grow.
+  // The printed table outgrew execFileSync's 1 MiB default as rows were added (#1398): read it whole.
   const printed = execFileSync(process.execPath, ['scripts/testing-doc.mjs', '--print'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   assert.doesNotMatch(printed, /^(<{7}|={7}|>{7})/m, 'the printed table has conflict markers');
   const fileRows = printed.split('\n').filter(line => /^\| `[^`]+` \|/.test(line));

@@ -124,6 +124,8 @@ services:
       META_ADS_CLIENT_SECRET: ${META_ADS_CLIENT_SECRET:-}
       # Optional (#1382): the install owner's key of the Plan board's photo library (docs/plan-board-photo-library.md).
       PLAN_BOARD_PHOTOS_KEY: ${PLAN_BOARD_PHOTOS_KEY:-}
+      # Optional (#1398): the exact hosts, comma-separated, a Plan board import may send its key to; empty sends it nowhere.
+      PLAN_BOARD_IMPORT_HOSTS: ${PLAN_BOARD_IMPORT_HOSTS:-}
       GTMWORKS_SELF_HOSTED: "true"
       # The one peer whose forwarding header names a visitor (#803, lib/client-address.mjs): the gateway, by its name on the
       # install network. A request from anywhere else, an Engine's network included, counts as its own connection.

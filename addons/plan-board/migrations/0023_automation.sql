@@ -78,8 +78,8 @@ begin
  end loop;
 end $$;
 
--- Every change is an entry of the board's activity (contract.mjs activityKinds holds the same list): 0020's kinds, and a
--- rule made, changed, deleted and stopped.
+-- Every change is an entry of the board's activity (contract.mjs activityKinds holds the same list): 0022_board_import's
+-- kinds, and a rule made, changed, deleted and stopped.
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
  'list.archived','list.restored','card.created','card.moved','card.renamed','list.copied','list.sorted','list.colourChanged',
@@ -98,7 +98,7 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
  'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
  'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared',
- 'rule.made','rule.changed','rule.deleted','rule.stopped'));
+ 'board.imported','rule.made','rule.changed','rule.deleted','rule.stopped'));
 
 -- Each table's reason, beside the tables it made (#1821).
 comment on table plan_board.rules is 'A Plan board''s automation rules: the trigger and actions its Admin set, who made it and runs as, and whether it stopped because they left (#1392): people''s own organisation of their board.';
