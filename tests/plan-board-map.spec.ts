@@ -93,6 +93,11 @@ test('through the gate, a card\'s location is set and taken off while the board 
   const copy=(await call(member.request,'POST',`boards/${board}/copy`,{name:'Shoots copy'})).body.id as string;
   expect(query(`select string_agg(location_name,',' order by name) from plan_board.cards where board_id='${copy}' and location_name is not null`)).toBe(tahrir.name);
   expect(query(`select map from plan_board.boards where id='${copy}'`)).toBe('t');
+  // A card copied to a board whose Map is off goes without its location.
+  const plain=(await call(member.request,'POST','boards',{name:'Plain'})).body.id as string;
+  const plainList=(await call(member.request,'POST',`boards/${plain}/lists`,{name:'Here'})).body.id as string;
+  const copied=(await call(member.request,'POST',`cards/${at.body.id}/copy`,{name:'Square copy',board:plain,list:plainList,position:1,keep:[]})).body.id as string;
+  expect(query(`select coalesce(location_name,'none') from plan_board.cards where id='${copied}'`)).toBe('none');
   // The Map is a view a person may leave the board in.
   expect(await call(member.request,'PUT',`boards/${board}/view`,{view:'map'})).toEqual({status:200,body:{id:board,view:'map'}});
 

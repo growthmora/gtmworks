@@ -54,7 +54,7 @@ export function drawCardLocation(card, live) {
     el('p', { class: 'location-name' }, el('bdi', { text: name })),
     address && address !== name ? el('p', { class: 'location-address muted' }, el('bdi', { text: address })) : null,
     live && el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'location-change', 'aria-haspopup': 'dialog', text: t('locationChange'), onclick: () => { held.popover = 'location'; drawCard(); } }),
+      el('button', { type: 'button', 'data-focus': 'location-change', 'aria-haspopup': 'dialog', text: t('locationChange'), onclick: () => { picking++; held.popover = 'location'; drawCard(); } }),
       el('button', { type: 'button', 'data-focus': 'location-remove', text: t('locationRemove'), onclick: () => placeCard(card, null) })));
 }
 /** The Location button among the card's actions, while the board has the Map on. */

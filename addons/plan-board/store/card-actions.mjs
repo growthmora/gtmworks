@@ -60,9 +60,11 @@ export async function copyOne(db,by,cardId,body) {
  const name=nameOf(body.name,16384);
  if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
  const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
- // Its description always comes with it, its images copied as the copy's own files (#1373), and its location (#1389).
+ // Its description always comes with it, its images copied as the copy's own files (#1373), and its location (#1389)
+ // where the board it goes to has the Map on: a board whose Admin left it off is given no location.
+ const located=board===source.board||(await featuresOf(db,board)).map;
  const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,${locationColumns},created_by)
-  select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,${locationColumns},$7
+  select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,${located?locationColumns:'null,null,null,null'},$7
   from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
  await copyFiles(db,source.id,made.id,by.person);
  if(keep.includes('members')) {
