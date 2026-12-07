@@ -90,7 +90,7 @@ const settled=(socket,session,before)=>{
  const end=own.filter(event=>event.type==='message.complete')[before];
  return end&&own.slice(own.indexOf(end)+1).some(event=>event.type==='session.info'&&event.payload?.running===false)?end:null;
 };
-const waitTurn=async(socket,session,before)=>(await until(()=>settled(socket,session,before),`a turn of ${session} ends`)).payload;
+const waitTurn=async(socket,session,before)=>(await until(()=>settled(socket,session,before),`a turn of ${session} to settle`)).payload;
 async function turn(socket,session,text) {
  const before=completes(socket,session).length;
  const submitted=await socket.must('prompt.submit',{session_id:session,text});
