@@ -1649,7 +1649,8 @@ test('install.sh leaves alone the scratch folder of a running installer from bef
  const oldLock=pid=>{ mkdirSync(join(directory,'.install-lock'),{recursive:true}); writeFileSync(join(directory,'.install-lock/owner'),`boot ${pid} 1\n`); writeFileSync(join(directory,'.install-lock/backup.tgz'),'in use'); };
  oldLock(process.pid);
  const refused=run();
- assert.equal(refused.status,1);
+ // Another install holds the lock either way: the same status as a lock flock could not take (#1596).
+ assert.equal(refused.status,75);
  assert.match(refused.stderr,/Another install is running/);
  assert.equal(existsSync(join(directory,'.install-lock/backup.tgz')),true,'a running old installer keeps its scratch files');
  const gone=spawnSync('sh',['-c','echo $$']).stdout.toString().trim();

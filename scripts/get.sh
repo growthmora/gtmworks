@@ -609,6 +609,17 @@ op_update() {
   own_data
 }
 
+previous_files_back() {
+  cp "$stage/previous-compose.yml" docker-compose.install.yml
+  cp "$stage/previous-install.sh" install.sh
+  drop_pending
+}
+# An installer that could not take its lock (exit 75) changed nothing: the update exits 75 too, so the updater asks it
+# again on its next run instead of recording it failed (#1596).
+install_lock_held() {
+  say "Another install step held the install lock, so nothing was updated: gtmworks ${previous:-(the previous release)} keeps serving. Run gtmworks update again once it finishes." >&2
+  exit 75
+}
 # From a finished install of $running ($previous, when recorded) to $target, whose files are in $stage.
 update_to() {
   say "Updating gtmworks ${previous:-(unrecorded)} to $target: $release_ref"
@@ -618,7 +629,7 @@ update_to() {
   archive=
   if [ "$backup" = yes ]; then
     say 'Backing up before the update...'
-    take_backup || { status=$?; say 'The backup failed, so nothing was updated.' >&2; exit "$status"; }
+    take_backup || { status=$?; [ "$status" -eq 75 ] || fail 'The backup failed, so nothing was updated.'; install_lock_held; }
     archive=$archive_made
     say "Backup: $archive"
   fi
@@ -637,22 +648,13 @@ update_to() {
   place_release "$stage"
   if run_installer update; then :; else
     status=$?
-    if [ "$status" -eq 75 ]; then
-      # The installer could not take its lock, so it changed nothing: the previous release's files go back as they were,
-      # and the update exits 75 too, so the updater asks it again on its next run (#1596).
-      cp "$stage/previous-compose.yml" docker-compose.install.yml
-      cp "$stage/previous-install.sh" install.sh
-      drop_pending
-      say "Another install step held the install lock, so nothing was updated: gtmworks ${previous:-(the previous release)} keeps serving. Run gtmworks update again once it finishes." >&2
-      exit 75
-    fi
+    # The installer could not take its lock, so it changed nothing: the previous release's files go back as they were.
+    if [ "$status" -eq 75 ]; then previous_files_back; install_lock_held; fi
     say "The update to $target failed (exit $status)." >&2
     now=$(database_migrations) || now='(unreadable)'
     if [ "$now" = "$applied" ]; then
       # Its migrations rolled back, so the previous release's files go back with the schema it was serving on.
-      cp "$stage/previous-compose.yml" docker-compose.install.yml
-      cp "$stage/previous-install.sh" install.sh
-      drop_pending
+      previous_files_back
       if run_installer update > "$stage/return.log" 2>&1; then
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
       else
@@ -924,7 +926,7 @@ updates() {
     ignore) sql="update public.install_updates set state='idle', changed_at=now() where state='requested';";;
     # An update that met the install lock held by another install step changed nothing (#1596): a requested one is asked
     # again, and an automatic one is due again.
-    requested) sql="update public.install_updates set state='requested', changed_at=now(), auto_checked_at=null where state='updating';";;
+    requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
     due) sql="update public.install_updates set auto_checked_at=null;";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;

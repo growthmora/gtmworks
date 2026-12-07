@@ -148,7 +148,7 @@ case "$*" in
    read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$due"; fi;;
    button-on) button=t;; button-off) button=f;; auto-on) auto=t;; auto-off) auto=f;;
    ignore) state=idle;; updating) state=updating due=f;; checked) due=f;; updated|failed|current) state=$step due=f;;
-   requested) [ "$state" != updating ] || state=requested; due=t;; due) due=t;;
+   requested) [ "$state" != updating ] || state=requested;; due) due=t;;
   esac
   printf 'button=%s auto=%s state=%s due=%s\n' "$button" "$auto" "$state" "$due" > "$UPDATES_FILE";;
  *'exec -T db psql'*' -v addon='*)
@@ -1626,7 +1626,9 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
  const asked=m.gtmworks(['updater'],{extra});
  ok(asked);
  assert.deepEqual(m.updates(),['read ','updating ','requested ']);
- assert.equal(m.row(),'button=t auto=f state=requested due=t');
+ assert.equal(m.row(),'button=t auto=f state=requested due=f');
+ assert.match(m.file('.gtmworks-updater.log'),/^Another install step held the install lock, so nothing was updated: gtmworks v1\.2\.3 keeps serving\./m);
+ assert.doesNotMatch(m.file('.gtmworks-updater.log'),/The backup failed/);
  assert.match(asked.stdout,/^Another install step holds the install lock: the update waits for the next run of the updater\.$/m);
  unchanged('requested');
  // An automatic update stays due.
