@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
-import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { chooseTurn, openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
+import { fake, connection, until, read, ended, liveOf, onTheFakeEngine, asking, guarded } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
 // a Turn's Steps and thinking say: Hermes's own labels (#1329), what a Step opens to (#1475) and the model's reasoning
@@ -143,4 +144,47 @@ test('what a live Turn\'s Steps open to is held up to its budget; past it a Step
  assert.equal(ends.at(-1).detail,undefined,'the last are left to the session');
  const held=ends.reduce((sum,step)=>sum+(step.detail?.answer?.length??0)+(step.detail?.fields.reduce((one,field)=>one+field.text.length,0)??0),0);
  assert.ok(held<=2_000_000,`${held} letters held`);
+});
+
+// #1549: a Turn's start and each Step's start are kept with its events, so a page that opens late counts how long each
+// has run from when it began, not from when the page opened.
+test('a Turn played keeps when it began and when each Step started, and a reader joining mid-way is told how long each has run',async t=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ t.mock.timers.enable({apis:['Date'],now:1000});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL publish {}\nREPLY Published.'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'),'the Turn to begin');
+ t.mock.timers.setTime(5000);
+ fake.settings.chat.release(liveOf(session).live);
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(turnEvents(conversation,0).find(event=>event.kind==='turn').at,1000,'the Turn began at 1000');
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>[event.step.tool,event.step.state,event.step.at]),[['publish','started',5000]]);
+ // A page opened 40 seconds into the Turn: its first view says the Turn has run 40 seconds and its Step 36.
+ t.mock.timers.setTime(41000);
+ const stop=new AbortController(); const views=[];
+ for await(const line of turnLines(conversation,stop.signal)) { if('run' in line&&'steps' in line) views.push(line); if(line.now) break; }
+ stop.abort();
+ assert.equal(views[0].ran,40000,'the view a reader opens on');
+ assert.deepEqual([views.at(-1).ran,views.at(-1).now.tool,views.at(-1).now.ran],[40000,'publish',36000]);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'answered');
+ await ended(conversation);
+ // A Step's end carries no start: the page stops counting it.
+ assert.ok(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').every(event=>!('at' in event.step)));
+});
+
+test('a Turn and Steps heard only in a playback after the socket dropped keep no start, which this process cannot know',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nCALL skills_list {}\nREPLY after the drop'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'),'the Turn to begin');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ // The Turn began while this process listened, so its start is kept; its Step was heard in the playback only.
+ assert.equal(typeof turnEvents(conversation,0).find(event=>event.kind==='turn').at,'number');
+ const started=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='started');
+ assert.equal(started.length,1);
+ assert.equal('at' in started[0].step,false);
 });

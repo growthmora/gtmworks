@@ -26,7 +26,34 @@ export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:Step
 // What a Step opens to (#1475; design-reference-conversation 5-reading-a-reply.html "Steps"): `live` is what the open
 // Turn's read sent for it, `load` reads it from the session once the reply is in. While neither has it, a Step opens to
 // its raw line, as #1329 drew it.
-export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>};
+// `since` and `until` (#1549): when the call running now started and, once the Turn ended, when it did, on the page's clock.
+export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>,since?:number,until?:number};
+
+// How long something running has run (#1549; Hermes Desktop's ActivityTimerText): whole seconds from `since` to now, counted
+// on once a second, and held at `until` once it ended; null when its start is not known. Only the number changes.
+function useRunningTime(since?:number,until?:number) {
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{
+  if(since===undefined||until!==undefined) return;
+  const tick=()=>setNow(Date.now());
+  const first=setTimeout(tick,0); const every=setInterval(tick,1000);
+  return ()=>{ clearTimeout(first); clearInterval(every); };
+ },[since,until]);
+ return since===undefined?null:Math.max(0,Math.floor(((until??now)-since)/1000));
+}
+// A running time as a clock reads it, the same in both languages: 0:07, 1:12, 1:02:05.
+const runningClock=(seconds:number)=>{
+ const hours=Math.floor(seconds/3600); const minutes=Math.floor(seconds%3600/60); const rest=String(seconds%60).padStart(2,'0');
+ return hours?`${hours}:${String(minutes).padStart(2,'0')}:${rest}`:`${minutes}:${rest}`;
+};
+// The time drawn: left to right in either direction, its digits Latin as the catalogue's numbers are, named in words on hover.
+// `quiet`: read by sight only, so a live region it sits in is not told a new number each second.
+export function RunningTime({since,until,className,label,quiet=false}:{since?:number,until?:number,className:string,label:(time:string)=>string,quiet?:boolean}) {
+ const seconds=useRunningTime(since,until);
+ if(seconds===null) return null;
+ const time=runningClock(seconds);
+ return <span className={className} title={label(time)} aria-hidden={quiet||undefined}><bdi dir="ltr">{time}</bdi></span>;
+}
 const fieldWords:Record<StepFieldName,{name:string,what:string}>={
  query:{name:'stepFieldQuery',what:'stepWhatQuery'},command:{name:'stepFieldCommand',what:'stepWhatCommand'},path:{name:'stepFieldPath',what:'stepWhatPath'},
  link:{name:'stepFieldLink',what:'stepWhatLink'},code:{name:'stepFieldCode',what:'stepWhatCode'},output:{name:'stepFieldOutput',what:'stepWhatOutput'},
@@ -78,7 +105,9 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
   if(!open&&!live&&load&&(loaded===undefined||loaded==='failed')) { setLoaded(null); load(index).then(got=>setLoaded(got??'failed'),()=>setLoaded('failed')); }
  };
  const line=step.label?<bdi>{step.label}</bdi>:rawLine(step,c,cb);
- const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span></span>:null)
+ // The call running now counts its own time beside Running (#1549).
+ const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span>
+  <RunningTime since={opening?.since} until={opening?.until} className="step__time" label={time=>c('stepRunningFor',time)}/></span>:null)
   :<span className="step__state">{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:c('stepSkipped')}</span>;
  return <li className={`step step--${step.state==='failed'?'skipped':running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
   <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>

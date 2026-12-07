@@ -637,13 +637,24 @@ test('while a Turn runs its Agent\'s face works for everyone who sees it, and th
  } finally { await other.close(); }
 });
 
-test('the usage the Engine counted shows under the Conversation once its Turn ends',async({page})=>{
+test('the usage the Engine counted shows under the Conversation once its Turn ends, and none while its first Turn runs, which counts its time',async({page})=>{
  test.setTimeout(120000);
  // As tests/engine-handle-roles.spec.ts reads a Run's session's usage.
  const conversation=fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await send(page,'CALL skills_list {}\nREPLY counted');
+ await send(page,'DELAY 1\nCALL skills_list {}\nREPLY counted');
+ // #1549: while the first Turn runs, the line counts how long it has run, and no usage line reads 0.
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const time=page.locator('.activity .activity__time');
+ await expect(time).toHaveText(/^0:0[1-9]$/,{timeout:20000});
+ await expect(page.locator('[data-usage]')).toHaveCount(0);
+ // Opened again mid-Turn, it counts on from the Turn's start, not from 0.
+ await expect(time).toHaveText('0:03',{timeout:20000});
+ await page.reload();
+ await expect(time).toHaveText(/^0:0[3-9]$/,{timeout:20000});
+ await expect(page.locator('[data-usage]')).toHaveCount(0);
+ fake.settings.chat.release(liveOf(storedOf(conversation)).live);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/counted/,{timeout:20000});
  await expect(page.locator('[data-usage]')).toHaveText('1,212 tokens used (1,200 in, 12 out)',{timeout:20000});
 });
