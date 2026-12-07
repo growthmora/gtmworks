@@ -4,6 +4,7 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { agentFaceStates } from '@/lib/agent-face-states';
 import { refreshCompanyRoutines } from '@/lib/routine-runs.mjs';
+import { heldProjectMarks, refreshProjectMarks } from '@/lib/project-marks.mjs';
 import type { SidebarNow } from '@/app/sidebar-live';
 import { ReadFailed } from '@/lib/read-failed';
 import { recentChats } from '@/lib/sidebar-chats';
@@ -16,7 +17,7 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'
 // The sidebar's poll (app/sidebar-live): the state of each Agent the reader sees (#699), read as the reader, so a hidden
 // Agent has no state and nothing but the state is told; and, since the Shell is drawn once by the Company's layout (#789),
 // the reader's recent chats (null when that read failed), how many things wait on them, and their team chats with
-// something new (#1028; null when that read failed).
+// something new (#1028; null when that read failed); and a mark of each such Agent's projects, read behind it (#1692).
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -34,12 +35,17 @@ export async function GET(request:NextRequest) {
   // The Routines each Agent's profile runs now (#1035): read behind this answer, at most once per 15 seconds, so the poll
   // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
   void refreshCompanyRoutines(company);
+  // The marks of the Agents' projects (#1692), read behind the answer the same way: a project another Member made or
+  // changed shows in this reader's sidebar within the 15-second read and the 5-second poll.
+  void refreshProjectMarks(company);
   const [faces,chats,waiting,team]=await Promise.all([agentFaceStates(db,company),
    recentChats(db,company),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null)]);
   // The faces that could not be read are an error: the sidebar keeps what it shows, never idle faces. Chats or a count
   // that could not be read are left out, and the sidebar keeps the ones it shows.
   if(!faces.available) return reply({error:'sidebarUnavailable'},503);
-  return reply({agents:faces.states,chats,approvals:waiting,team} satisfies SidebarNow);
+  // Only the marks of the Agents this reader sees are told.
+  const projects=heldProjectMarks(company,Object.keys(faces.states));
+  return reply({agents:faces.states,chats,approvals:waiting,team,projects} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);

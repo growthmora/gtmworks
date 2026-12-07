@@ -1,0 +1,101 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import { SidebarLive } from '@/app/sidebar-live';
+import { ProjectsProvider, useProjects } from '@/app/projects';
+import { LanguageProvider } from '@/lib/i18n-client';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+const visibility = (state: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); visibility('visible'); });
+
+// A project another Member makes or changes shows in this person's sidebar without a reload (#1692): the sidebar's poll
+// carries a mark of each Agent's projects, and the provider reads the projects again only when a mark it was told
+// changed and differs from the one of what it drew.
+type Engine = { name: string, mark: string };
+function engine(first: Engine) {
+ const state = { ...first, polled: first.mark };
+ const reads = vi.fn(); const polls = vi.fn();
+ vi.stubGlobal('fetch', async (url: string) => {
+  // A poll is counted once its answer is read, so a test knows the sidebar has it.
+  if (url.startsWith('/api/sidebar')) { const body = { agents: { reach: 'idle' }, projects: { reach: state.polled } }; return { ok: true, json: async () => { polls(); return body; } } as unknown as Response; }
+  if (url.startsWith('/api/projects')) {
+   reads();
+   return new Response(JSON.stringify({ on: true, agents: [{ agent: 'reach', name: 'Reach', mark: state.mark,
+    projects: [{ id: 'p1', name: state.name, folder: 'launch', color: 'indigo', hidden: false, active: false, conversations: [] }] }] }));
+  }
+  return new Response('{}', { status: 404 });
+ });
+ return { state, reads, polls };
+}
+function Names() {
+ const projects = useProjects();
+ return <ul>{projects?.read?.agents.flatMap(agent => agent.projects.map(project => <li key={project.id}>{project.name}</li>))}</ul>;
+}
+// A person's own act reads the projects at once (app/sidebar-projects.tsx calls `refresh` after each).
+function Refresh() { const projects = useProjects(); return <button type="button" onClick={() => void projects?.refresh()}>Acted</button>; }
+// One poll after another, each answered before the next is due.
+async function polled(times: number, polls: ReturnType<typeof vi.fn>) {
+ for (let poll = 0; poll < times; poll++) { const before = polls.mock.calls.length; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(polls.mock.calls.length).toBe(before + 1)); await new Promise(drawn => requestAnimationFrame(drawn)); }
+}
+const sidebar = () => render(<LanguageProvider language="en">
+ <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
+  <ProjectsProvider company="co-1" slug="rs"><Names/><Refresh/></ProjectsProvider>
+ </SidebarLive>
+</LanguageProvider>);
+
+test('a project another Member renames shows on the next poll that carries its new mark, with one read', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await polled(1, polls);
+ expect(reads).toHaveBeenCalledTimes(1);
+ // Another Member renames it: the server's read behind the poll brings the new mark.
+ state.name = 'Spring launch'; state.mark = 'm2'; state.polled = 'm2';
+ await polled(1, polls);
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+});
+
+test('polls whose marks did not change read nothing', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await polled(6, polls);
+ expect(reads).toHaveBeenCalledTimes(1);
+});
+
+test('a person\'s own act reads at once, and the poll\'s mark that catches up with it reads nothing again', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await polled(1, polls);
+ expect(reads).toHaveBeenCalledTimes(1);
+ // The person renames it here: the provider reads at once, while the poll still carries the old mark.
+ state.name = 'Mine'; state.mark = 'm2';
+ await screen.getByRole('button', { name: 'Acted' }).click();
+ await expect.element(screen.getByText('Mine')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+ await polled(1, polls);
+ state.polled = 'm2';
+ await polled(2, polls);
+ expect(reads).toHaveBeenCalledTimes(2);
+});
+
+test('a tab in the background reads no projects until it shows', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ visibility('hidden');
+ const screen = await sidebar();
+ await vi.advanceTimersByTimeAsync(30000);
+ expect(reads).not.toHaveBeenCalled();
+ expect(polls).not.toHaveBeenCalled();
+ visibility('visible');
+ document.dispatchEvent(new Event('visibilitychange'));
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(1);
+});

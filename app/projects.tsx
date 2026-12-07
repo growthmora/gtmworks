@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
-import { useSidebarChats } from './sidebar-live';
+import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
 
 // A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
 // own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
@@ -15,7 +15,7 @@ import { useSidebarChats } from './sidebar-live';
 // socket reads `on: false`, and nothing of a project is drawn.
 
 type Project={id:string,name:string,folder:string,color:string|null,hidden:boolean,active:boolean,conversations:string[]};
-type AgentProjects={agent:string,name:string,unreachable?:true,projects:Project[]};
+type AgentProjects={agent:string,name:string,mark?:string,unreachable?:true,projects:Project[]};
 type Read={on:boolean,agents:AgentProjects[]};
 export type Placed=Project&{agent:string,agentName:string};
 type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<void>,
@@ -47,15 +47,33 @@ async function readProjects(company:string):Promise<Read|null> {
 export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
  const refresh=useCallback(async()=>{ const got=await readProjects(company); if(got) setRead(got); },[company]);
- // Read once, and again whenever the sidebar's poll brings a different list of Conversations: one just started in a
- // project joins it there.
+ // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
+ // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
  const polled=useSidebarChats(); const listed=polled?.map(chat=>chat.id).join(',');
  useEffect(()=>{
   // `listed` is what this read follows: only its change matters.
   let gone=false; void listed;
-  void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); });
-  return ()=>{ gone=true; };
+  const now=()=>{ document.removeEventListener('visibilitychange',shown); void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); }); };
+  const shown=()=>{ if(document.visibilityState==='visible') now(); };
+  if(document.visibilityState==='visible') now(); else document.addEventListener('visibilitychange',shown);
+  return ()=>{ gone=true; document.removeEventListener('visibilitychange',shown); };
  },[company,listed]);
+ // And again when another Member changed an Agent's projects (#1692): the poll carries a mark of each Agent's projects as
+ // the server last read them, and the read carries the mark of what it read. An Agent's mark the poll changed that is
+ // not the drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act,
+ // read at once, leaves the poll's older mark to catch up with no second read.
+ const marks=useSidebarProjectMarks();
+ const drawn=useRef(read);
+ useLayoutEffect(()=>{ drawn.current=read; },[read]);
+ const told=useRef(marks);
+ useEffect(()=>{
+  const before=told.current; told.current=marks;
+  if(!marks||marks===before) return;
+  const agents=drawn.current?.on?drawn.current.agents:null;
+  if(!agents) return;
+  const changed=Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark);
+  if(changed) void refresh();
+ },[marks,refresh]);
  const act=useCallback(async(body:Record<string,unknown>)=>{
   const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;
