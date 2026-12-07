@@ -263,14 +263,14 @@ for(const language of ['en','ar'] as const) {
 
    // The Table: a row per card, its names readable, scrolled sideways inside it, not the page.
    const switcher=inner.getByRole('group',{name:t.views});
-   await switcher.getByRole('button',{name:t.viewTable}).tap();
+   await switcher.getByRole('button',{name:t.viewTable,exact:true}).tap();
    const table=inner.locator('.board-table');
    await expect(table).toBeVisible();
    await fitsThePhone(inner);
    expect((await table.locator('tbody th').first().boundingBox())!.width).toBeGreaterThanOrEqual(150);
    await page.screenshot({path:test.info().outputPath(`table-${language}.png`)});
    // The Calendar: Reel, held still, is carried to another day, and is due that day.
-   await switcher.getByRole('button',{name:t.viewCalendar}).tap();
+   await switcher.getByRole('button',{name:t.viewCalendar,exact:true}).tap();
    const calendar=inner.locator('.calendar-view');
    await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
    await fitsThePhone(inner);
@@ -287,7 +287,7 @@ for(const language of ['en','ar'] as const) {
    await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
    await expect.poll(()=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`)).toBe(lastDay);
    await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
-   await switcher.getByRole('button',{name:t.viewBoard}).tap();
+   await switcher.getByRole('button',{name:t.viewBoard,exact:true}).tap();
 
    // The Drawer and the Planner, from the bar under the board, each take the phone's screen alone and fit it.
    const bar=inner.getByRole('navigation',{name:t.split});

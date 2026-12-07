@@ -80,6 +80,8 @@
 
 /* On a phone the month's days stay seven across, and the Table scrolls sideways with each card's name kept readable. */
 @media (max-width: 640px) {
+  /* Its five views wrap on a phone rather than push the page wider than the screen. */
+  .view-switch { flex-wrap: wrap; max-width: 100%; }
   .board-table tbody th { min-width: 160px; }
   .day { min-height: 64px; }
   .cal-open { white-space: normal; }
