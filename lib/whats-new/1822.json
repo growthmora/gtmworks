@@ -1,0 +1,6 @@
+{
+ "issue": 1822,
+ "date": "2026-12-07",
+ "en": { "title": "A card your agent leaves waiting on you asks no empty question", "body": "A card an agent makes already waiting shows what it wrote it waits on, or just the answer box, and its activity says it was made waiting on you." },
+ "ar": { "title": "البطاقة اللي وكيلك بيسيبها مستنياك مبقتش بتسأل سؤال فاضي", "body": "البطاقة اللي الوكيل بيعملها مستنياك بتوريك هو كتب إنها مستنية إيه، أو خانة الإجابة بس، ونشاطها بيقول إنها اتعملت ومستنياك." }
+}
