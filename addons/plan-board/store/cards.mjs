@@ -177,8 +177,9 @@ export async function changeOne(db,by,cardId,body) {
   // Its checklists come with it (#1374); an item's member who does not read that board is taken off the item.
   await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k where k.id=i.checklist_id and k.card_id=$1
    and i.person_id is not null and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,board,by.company]);
-  await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,board,target,position]);
+  // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
   if(board!==card.board) await withdrawMovedActs(db,{card:card.id});
+  await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,board,target,position]);
   await labelsThere(db,by,board,labelled);
   const moved={before:{board:card.board,list:card.list,position:card.position},after:{board,list:target,position}};
   await recordActivity(db,by,{...about,kind:'card.moved',...moved});

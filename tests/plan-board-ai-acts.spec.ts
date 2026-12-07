@@ -250,6 +250,26 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   expect(await closed).toBe(0);
   fake.settings.planHold=false; fake.settings.planRelease!();
   expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual(expect.arrayContaining([expect.objectContaining({id:racingAct.body.id,suggestion:{text:'First'}})]));
+
+  // Every path locks the Run's row before the act's own (a suggestion, a dismissal, a move), so none waits on another
+  // for ever: while the Run's row is held, a dismissal and a move wait without holding the act's row.
+  for(const [name,meanwhile] of [['dismiss',(id:string)=>call(admin.request,'POST',`acts/${id}/dismiss`)],
+   ['move',(id:string,card:string)=>call(admin.request,'PATCH',`cards/${card}`,{board,list,position:1})]] as const) {
+   const ordered=(await call(admin.request,'POST',`lists/${there}/cards`,{name:`Locked for ${name}`})).body.id as string;
+   fake.settings.planHold=true;
+   const act=(await call(admin.request,'POST',`cards/${ordered}/acts`,{act:'summary'})).body.id as string;
+   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
+   const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
+    `begin; select 1 from public.plan_board_acts where id='${act}' for update; select pg_sleep(3); commit;`]);
+   const held=new Promise(done=>holding.on('exit',done));
+   await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+   const waiting=meanwhile(act,ordered);
+   await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board_acts%'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+   expect(()=>query(`begin; select 1 from plan_board.agent_acts where id='${act}' for update nowait; rollback;`),`${name} holds no act row while it waits`).not.toThrow();
+   expect(await held).toBe(0);
+   expect((await waiting).status,name).toBe(200);
+   fake.settings.planHold=false; fake.settings.planRelease!();
+  }
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 

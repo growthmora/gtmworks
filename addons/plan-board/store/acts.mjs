@@ -74,8 +74,9 @@ export const withdrawActs=async(db,of,id)=>{
  await db.query(`update public.plan_board_acts set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
 };
 /**
- * The open acts of a Plan card, or of a list and its cards, moved to another board, withdrawn in the moving transaction:
- * their Runs' grants reach the board they were asked on, which no longer holds them.
+ * The open acts of a Plan card, or of a list and its cards, moved to another board, withdrawn in the moving transaction
+ * before the move: their Runs' grants reach the board they were asked on, which no longer holds them. Withdrawn first,
+ * the Run rows are locked before the move's cascade reaches the acts' own rows, the order every act path locks in.
  * @param {Connection} db @param {{card?:string,list?:string}} moved
  */
 export const withdrawMovedActs=async(db,{card,list})=>{
@@ -85,6 +86,9 @@ export const withdrawMovedActs=async(db,{card,list})=>{
 };
 /** One of the person's own acts, locked for their decision: undecided. @param {Connection} db @param {Asker} by @param {string} id */
 async function ownAct(db,by,id) {
+ // The Run's row locked first, then the act's: the order a suggestion, a move and a delete lock them in, so none waits
+ // on another for ever.
+ await db.query('select 1 from public.plan_board_acts where id=$1 and company_id=$2 and person_id=$3 for update',[idOf(id),by.company,by.person]);
  const [act]=await db.query(`select x.id,x.act,x.board_id as board,x.card_id as card,x.list_id as list,x.image,x.image_type,x.image_size,x.suggestion,x.suggestion_file,x.suggestion_type,x.suggestion_size,
   ${offered} as offered from plan_board.agent_acts x left join public.plan_board_acts n on n.id=x.id
   where x.id=$1 and x.company_id=$2 and x.person_id=$3 and x.decided_at is null for update of x`,[idOf(id),by.company,by.person]);
