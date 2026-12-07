@@ -68,7 +68,8 @@ export async function POST(request:NextRequest) {
   if(!user) return reply({error:'conversationNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
   const raw=await request.text(); if(raw.length>2000) return reply({error:'conversationFailed'},400);
-  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,act?:unknown,process?:unknown}|null;
+  let body:{company?:unknown,conversation?:unknown,act?:unknown,process?:unknown}|null;
+  try { body=JSON.parse(raw); } catch { return reply({error:'conversationFailed'},400); }
   if(!isUuid(body?.company)||!isUuid(body.conversation)) return reply({error:'conversationFailed'},400);
   const act=body.act; const process=typeof body.process==='string'&&/^[\w.-]{1,120}$/.test(body.process)?body.process:null;
   if(act!=='stop'&&act!=='pause'&&act!=='resume'&&act!=='clear'||act==='stop'&&!process) return reply({error:'conversationFailed'},400);
@@ -87,5 +88,5 @@ export async function POST(request:NextRequest) {
   const done=await actOnGoal({conversation:body.conversation,act});
   if(done.state!=='done') return reply({error:'conversationUnreachable'},503);
   return reply({goal:done.goal});
- } catch { return reply({error:'conversationFailed'},400); }
+ } catch { return reply({error:'conversationFailed'},500); }
 }

@@ -33,10 +33,12 @@ type Act={act:'stop',process:string}|{act:'pause'|'resume'|'clear'};
 // Between reads after a failure: the next read waits this long.
 const againAfter=5000;
 
-async function post(company:string,conversation:string,act:Act):Promise<{error?:string}|null> {
+// Where this page's Stop of a process got to: on its way, ended by it, not this Conversation's, or unanswered.
+type StopState='stopping'|'stopped'|'gone'|'failed';
+async function post(company:string,conversation:string,act:Act):Promise<{error?:string,stopped?:string}|null> {
  try {
   const answer=await fetch('/api/conversation-shelf',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,conversation,...act})});
-  const body=await answer.json().catch(()=>({})) as {error?:string};
+  const body=await answer.json().catch(()=>({})) as {error?:string,stopped?:string};
   return answer.ok?body:{error:body.error??'conversationFailed'};
  } catch { return null; }
 }
@@ -89,7 +91,7 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  const {shelf,read}=useShelf(company,conversation,busy);
  const kept=useShelfKept(person,conversation);
  const [open,setOpen]=useState<string|null>(null);
- const [stopping,setStopping]=useState<Record<string,'stopping'|'stopped'|'failed'>>({});
+ const [stopping,setStopping]=useState<Record<string,StopState>>({});
  const [goalFailed,setGoalFailed]=useState(false);
  const [goalActing,setGoalActing]=useState(false);
  const [confirm,setConfirm]=useState(false);
@@ -111,7 +113,9 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  const stop=async(process:Process)=>{
   setStopping(now=>({...now,[process.id]:'stopping'}));
   const answer=await post(company,conversation,{act:'stop',process:process.id});
-  setStopping(now=>({...now,[process.id]:answer&&!answer.error?'stopped':answer?.error==='shelfProcessGone'?'stopped':'failed'}));
+  // Stopped by this click, or already ended (the read again shows how), or not this Conversation's, or no answer.
+  const stopped=answer&&!answer.error?answer.stopped==='stopped'?'stopped':undefined:answer?.error==='shelfProcessGone'?'gone':'failed';
+  setStopping(now=>{ const next={...now}; if(stopped) next[process.id]=stopped; else delete next[process.id]; return next; });
   read();
  };
  const actGoal=async(act:'pause'|'resume'|'clear')=>{
@@ -192,7 +196,7 @@ function TodosRow({todos,open,toggle}:{todos:Todo[],open:boolean,toggle:()=>void
  </li>;
 }
 
-function ProcessRow({process,agent,now,open,toggle,writer,stopping,stop,dismiss}:{process:Process,agent:string,now:number,open:boolean,toggle:()=>void,writer:boolean,stopping?:'stopping'|'stopped'|'failed',stop:()=>void,dismiss:()=>void}) {
+function ProcessRow({process,agent,now,open,toggle,writer,stopping,stop,dismiss}:{process:Process,agent:string,now:number,open:boolean,toggle:()=>void,writer:boolean,stopping?:StopState,stop:()=>void,dismiss:()=>void}) {
  const {c}=useConversationText();
  const name=firstLine(process.command);
  const running=process.state==='running'&&stopping!=='stopped';
@@ -207,7 +211,7 @@ function ProcessRow({process,agent,now,open,toggle,writer,stopping,stop,dismiss}
   <Head icon={<ShellIcon name="terminal" className="srow__ic"/>} title={name} line={line} open={open} toggle={toggle} label={c(open?'shelfClose':'shelfOpen',name)} end={end&&<span className="srow__end">{end}</span>}/>
   {open&&<div className="sbody">
    {running&&process.resumes&&<p className="sbody__m">{c('shelfProcessResumes',agent)}</p>}
-   {stopping==='failed'&&<p className="sline sline--fail" role="alert">{c('shelfProcessStopFailed')}</p>}
+   {(stopping==='failed'||stopping==='gone')&&<p className="sline sline--fail" role="alert">{c(stopping==='gone'?'shelfProcessGone':'shelfProcessStopFailed')}</p>}
    <p className="sbody__h">{c('shelfProcessCommand')}</p><pre className="scode">{process.command}</pre>
    <p className="sbody__h">{c('shelfProcessOutput')}</p>{process.output?<pre className="scode">{process.output}</pre>:<p className="sbody__m">{c('shelfProcessNoOutput')}</p>}
   </div>}
