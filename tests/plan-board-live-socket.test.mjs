@@ -20,8 +20,11 @@ const store={
  make:async()=>{ throw new Error('no'); },
 };
 let addon;
+// Every page's socket, ended after the tests even when one fails before its own end: closeAllConnections() does not
+// reach an upgraded socket, and the server's heartbeat would keep the process alive.
+const sockets=new Set();
 before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve)); });
-after(()=>{ addon?.closeAllConnections(); addon?.close(); });
+after(()=>{ for(const socket of sockets) socket.destroy(); addon?.closeAllConnections(); addon?.close(); });
 const gate={'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'};
 
@@ -44,6 +47,7 @@ function opened() {
  return new Promise((resolve,reject)=>{
   const asked=request({host:'127.0.0.1',port,path:`/live?board=${board.id}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate}});
   asked.on('upgrade',(_answer,socket,early)=>{
+   sockets.add(socket);
    const page={socket,got:early,frames:()=>textFrames(page.got)};
    const read=()=>{ if(page.frames().length>=1) { socket.off('data',take); resolve(page); } };
    const take=data=>{ page.got=Buffer.concat([page.got,data]); read(); };

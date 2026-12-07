@@ -96,6 +96,11 @@ export const checklistsStore=({inCompany})=>({
     if(!source) throw new Refused(400,'checklistInvalid');
    }
    await roomFor(db,'checklists',card.id);
+   // A checklist from before the limits may hold more items than one may: its copy would pass the limit at once.
+   if(source) {
+    const [{count}]=await db.query('select count(*)::int as count from plan_board.checklist_items where checklist_id=$1',[source.id]);
+    if(count>mostChecklistItems) throw new Refused(400,'checklistFull');
+   }
    const position=await endOf(db,'checklists',card.id,undefined);
    const [made]=await db.query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
     [by.company,card.board,card.id,name,position,by.person]);

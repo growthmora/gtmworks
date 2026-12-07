@@ -268,6 +268,12 @@ test('a card holds at most 500 checklists and a checklist 200 items: one more, n
   const copied=await call(request,'POST',`cards/${other}/checklists`,{name:'Copy',copyFrom:long});
   expect(copied.status).toBe(201);
   expect(copied.body.made.items.length).toBe(200);
+  // A checklist from before the limits with 201 items is not copied: the copy would pass the limit.
+  query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
+   select k.company_id,k.board_id,k.id,'Older',${origin}+1000*${step},'${reviewer}' from plan_board.checklists k where k.id='${long}'`);
+  const copies=(await cardOf(request,board,other)).checklists.length;
+  expect(await call(request,'POST',`cards/${other}/checklists`,{name:'Copy',copyFrom:long})).toEqual({status:400,body:{error:'checklistFull'}});
+  expect((await cardOf(request,board,other)).checklists.length).toBe(copies);
   // Its words, in both catalogues.
   for(const [language,said] of [['en',en],['ar',ar]] as const) {
    expect(said.tooManyChecklists,`${language} tooManyChecklists`).toContain('500');
