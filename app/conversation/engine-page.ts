@@ -57,6 +57,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // A cut (#1509) starts a new generation of reads: a read asked before it may still hold the rows /undo took, so its answer
  // is dropped. A cut whose read failed stays owed, and the next read that lands is read as that cut.
  const generation=useRef(0); const owedCut=useRef(false);
+ // An older page asked while a cut is owed (#1930) waits for the next newest read of the cut's generation to land, then
+ // reads from the page that read drew; these are its waiters. `newestReads` counts the newest reads still out.
+ const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
  useEffect(()=>{ pageRef.current=page; },[page]);
  useEffect(()=>{ modeRef.current=mode; },[mode]);
  const read=async(offset:number):Promise<EngineRead>=>{
@@ -80,7 +83,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // no longer allowed, the Conversation or its session gone).
  // `cutNow` (#1509; the hook's `cut()`): the session lost rows to /undo, so the read that lands next for it (`cut`, owed until one
  // lands, #1906) is its whole history now, even an empty one, not a page that adds to what is drawn: what was drawn goes.
- const refresh=async(cutNow=false):Promise<Refreshed>=>{
+ // `stale`: a cut was asked after this read began, so its answer was dropped and a read asked since draws the page.
+ const readNewest=async(cutNow:boolean):Promise<Refreshed|'stale'>=>{
   if(cutNow) { generation.current+=1; owedCut.current=true; }
   const asked=generation.current;
   const held=rememberedPage(storage);
@@ -88,7 +92,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   void readUsage(); besides?.();
   const readNow=await read(0);
   // A cut asked after this read began: its answer may hold the rows the cut took, and a read asked since draws the page.
-  if(asked!==generation.current) return 'again';
+  if(asked!==generation.current) return 'stale';
   const cut=owedCut.current;
   if(readNow.state==='none'||readNow.state==='found') owedCut.current=false;
   // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
@@ -137,6 +141,18 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   else setMode('unread');
   return readNow.state==='unread'||readNow.state==='unreachable'?'again':'stop';
  };
+ const refresh=async(cutNow=false):Promise<Refreshed>=>{
+  newestReads.current+=1;
+  let outcome:Refreshed|'stale';
+  try { outcome=await readNewest(cutNow); } finally { newestReads.current-=1; }
+  if(outcome==='stale') return 'again';
+  // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
+  // waiting for that one; the last one out answers it either way.
+  if(outcome==='again'&&owedCut.current&&newestReads.current>0) return outcome;
+  const waiting=landings.current; landings.current=[];
+  for(const land of waiting) land(outcome);
+  return outcome;
+ };
  const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  useEffect(()=>{ refreshRef.current=refresh; });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
@@ -157,11 +173,20 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return ()=>{ window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation]);
  const more=async()=>{
-  let current=pageRef.current;
-  // While a cut is owed the cursor still counts the rows it took: the cut's page comes first (#1906).
-  if(!current?.hasMore||olderRef.current||owedCut.current) return false;
+  if(!pageRef.current?.hasMore||olderRef.current) return false;
   olderRef.current=true; setOlder(true);
   try {
+   // While a cut is owed (#1930), what is drawn and its cursor are from before it: an older page read from that cursor
+   // would count rows the cut took and skip the ones before the cut's page. The read waits for the cut's own read to
+   // land and reads from its page's cursor. A cut whose read already failed is read again by the scroll itself, so it
+   // never waits on nothing; a read that fails again ends this scroll, and the next one asks again.
+   while(owedCut.current) {
+    const landed=new Promise<Refreshed>(land=>landings.current.push(land));
+    if(!newestReads.current) void refresh();
+    if(await landed!=='read') return false;
+   }
+   let current=pageRef.current;
+   if(!current?.hasMore) return false;
    // A page can hold only tool calls, tool results or hidden messages: read on until a page has something to draw, or
    // the history ends, so the messages before it are never lost. Twenty pages at a time; a later scroll goes on.
    const asked=generation.current;
