@@ -69,8 +69,8 @@ const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><
  * (#1701): app.js on every page, and before it the page's own (`script`). The Company's
  * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
  * settings): its script, page/split.js, puts the Drawer and the Planner beside the page's own.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {''|'start'|'me'|'board-import'} [script] the page's own module under page/, a board's (`start`),
+ * @param {import('./contract.mjs').GateAt} at @param {string} title @param {string} body
+ * @param {boolean} [canChange] @param {''|'start'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
  * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
  */
 function page(at,title,body,canChange=writes(at.role),script='',split=null) {
@@ -104,6 +104,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteLink'))}</dd>`
   +`<dt><kbd>]</kbd></dt><dd>${escape(t('shortcutBoardMenu'))}</dd>`
   +`<dt><kbd>B</kbd></dt><dd>${escape(t('shortcutBoards'))}</dd>`
+  +`<dt><kbd>/</kbd></dt><dd>${escape(t('shortcutSearch'))}</dd>`
   +`<dt><kbd>C</kbd></dt><dd>${escape(t('shortcutArchive'))}</dd>`
   +`<dt><kbd>D</kbd></dt><dd>${escape(t('shortcutDates'))}</dd>`
   +`<dt><kbd>-</kbd></dt><dd>${escape(t('shortcutChecklist'))}</dd>`
@@ -111,6 +112,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
   +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
   +`<dt><kbd>Enter</kbd>, <kbd>Shift</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutOpen'))}</dd>`
+  +`<dt><kbd>F</kbd></dt><dd>${escape(t('shortcutFilter'))}</dd>`
   +`<dt><kbd>L</kbd></dt><dd>${escape(t('shortcutLabels'))}</dd>`
   +`<dt><kbd>1</kbd> … <kbd>9</kbd> <kbd>0</kbd></dt><dd>${escape(t('shortcutLabelNumber'))}</dd>`
   +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
@@ -118,10 +120,12 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`<dt><kbd>N</kbd></dt><dd>${escape(t('shortcutNewCard'))}</dd>`
   +`<dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>${escape(t('shortcutMoveBeside'))}</dd>`
   +`<dt><kbd>&lt;</kbd> <kbd>&gt;</kbd></dt><dd>${escape(t('shortcutMoveTop'))}</dd>`
+  +`<dt><kbd>Q</kbd></dt><dd>${escape(t('shortcutMine'))}</dd>`
   +`<dt><kbd>S</kbd></dt><dd>${escape(t('shortcutWatch'))}</dd>`
   +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
   +`<dt><kbd>T</kbd></dt><dd>${escape(t('shortcutTitle'))}</dd>`
   +`<dt><kbd>V</kbd></dt><dd>${escape(t('shortcutVote'))}</dd>`
+  +`<dt><kbd>X</kbd></dt><dd>${escape(t('shortcutClearFilters'))}</dd>`
   +`<dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
   +`<dt><kbd>@</kbd></dt><dd>${escape(t('shortcutMention'))}</dd>`
   +`<dt><kbd>Z</kbd></dt><dd>${escape(t('shortcutUndo'))}</dd>`
@@ -138,7 +142,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  * it, and its collections, which a Member who makes boards makes, renames and deletes (#1383). A Guest sees no collection.
  * In the split screen with the person's layout (#1394). It is the person's Home (#1395): above the Company's boards, the
  * boards they viewed lately and those they starred, each a tile that opens it; and the way to My cards and My activity.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
+ * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
  * @param {import('./db.mjs').Board[]} [closed]
  * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>}} [more]
  */
@@ -237,7 +241,7 @@ const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">
  * A person's own pages (#1395): their cards (every open Plan card they are a member of, with its filters and sorts) and
  * their activity (what they did across the boards they read), which page/me.js reads from the API and draws; and their
  * settings: the theme, which is gtmworks's own, and Accessibility, colour-blind friendly mode, which page/me.js saves.
- * In colour-blind mode when the person turned it on. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at
+ * In colour-blind mode when the person turned it on. @param {import('./contract.mjs').GateAt} at
  * @param {MePage} which @param {{colourBlind:boolean}} settings
  */
 export function mePage(at,which,settings) {
@@ -255,7 +259,7 @@ export function mePage(at,which,settings) {
 /**
  * Company views (#1389): a table or a calendar of the Plan cards across the boards the person picks, which
  * page/company-views.js reads from the API and draws, with the boards to pick and the view to show. In colour-blind
- * mode when the person turned it on. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{colourBlind:boolean}} settings
+ * mode when the person turned it on. @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean}} settings
  */
 export function companyViewsPage(at,settings) {
  const t=wordsOf(at.language);
@@ -275,7 +279,7 @@ const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#l
  * them (last updated, a board, closed boards and archived cards, starred boards only, card descriptions, the sort) in
  * the same form, so the page's address holds them; the cards and boards found, which page/search.js reads from the API
  * and draws; and the operators' help, each pressed to add it to the search. In colour-blind mode when the person turned it on.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} q @param {{colourBlind:boolean}} settings
+ * @param {import('./contract.mjs').GateAt} at @param {string} q @param {{colourBlind:boolean}} settings
  */
 export function searchPage(at,q,settings) {
  const t=wordsOf(at.language);
@@ -301,7 +305,8 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
 /**
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
  * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Access} board
+ * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Access} board
+ * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,layout?:unknown}} settings
  */
 export function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
@@ -317,7 +322,7 @@ export function boardPage(at,board,card,settings) {
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
  * they may ask its Admins to join.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,asked?:boolean,closed?:boolean}} board
+ * @param {import('./contract.mjs').GateAt} at @param {{id:string,asked?:boolean,closed?:boolean}} board
  */
 export function privatePage(at,board) {
  const t=wordsOf(at.language);
@@ -330,7 +335,7 @@ export function privatePage(at,board) {
 }
 /**
  * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
- * that joins. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean,closed?:boolean}} invitation
+ * that joins. @param {import('./contract.mjs').GateAt} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean,closed?:boolean}} invitation
  */
 export function invitationPage(at,token,invitation) {
  const t=wordsOf(at.language);
@@ -344,7 +349,7 @@ export function invitationPage(at,token,invitation) {
 /**
  * Bringing a board in from another product's export, for a Company Administrator (#1398, spec #1365 stories 99 to 101):
  * page/board-import.js reads the export, matches its people, imports it and draws its report.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at
+ * @param {import('./contract.mjs').GateAt} at
  */
 export function importPage(at) {
  const t=wordsOf(at.language);
@@ -354,7 +359,7 @@ export function importPage(at) {
 /**
  * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
  * and Remove, which takes them off every board and ends their standing in the Company.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {Array<{id:string,name:string,boards:Array<{id:string,name:string,role:keyof typeof roleWords}>}>} guests
+ * @param {import('./contract.mjs').GateAt} at @param {Array<{id:string,name:string,boards:Array<{id:string,name:string,role:keyof typeof roleWords}>}>} guests
  * @param {string} [said] what the last removal did
  */
 export function guestsPage(at,guests,said='') {
