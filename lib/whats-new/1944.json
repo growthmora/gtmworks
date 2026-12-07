@@ -1,0 +1,6 @@
+{
+ "issue": 1944,
+ "date": "2026-12-07",
+ "en": { "title": "A reply that fails for want of a model always says so", "body": "When you send a message and the Agent can’t reply because the company has no model connected, the line that says why now stays under your message, however fast the reply fails." },
+ "ar": { "title": "الرد اللي بيفشل عشان مفيش موديل بيقول كده دايمًا", "body": "لما تبعت رسالة والإيجنت مايقدرش يرد عشان الشركة مفيش عندها موديل متوصل، السطر اللي بيقول السبب بقى بيفضل تحت رسالتك، مهما الرد فشل بسرعة." }
+}
