@@ -31,7 +31,10 @@ function reader({role='owner',rows=[]}={}) {
    select:()=>change?chain.written():chain,
    then:(done,failed)=>Promise.resolve({data:kept.filter(row=>row.company_id===where.company_id).map(row=>({task_id:row.task_id})),error:null}).then(done,failed),
    written:async()=>{ const found=kept.filter(row=>row.company_id===where.company_id&&row.task_id===where.task_id); for(const row of found) Object.assign(row,change); return {data:found.map(row=>({task_id:row.task_id})),error:null}; },
-   insert:async value=>{ kept.push({...value}); return {error:null}; }};
+   maybeSingle:async()=>({data:kept.find(row=>row.company_id===where.company_id&&row.task_id===where.task_id)??null,error:null}),
+   // A second row for one Card is the table's primary key refusing it (23505).
+   insert:async value=>{ if(kept.some(row=>row.company_id===value.company_id&&row.task_id===value.task_id)) return {error:{code:'23505',message:'duplicate key'}};
+    kept.push({...value}); return {error:null}; }};
   return chain;
  }};
 }
@@ -83,5 +86,37 @@ test('a Card made under a line carries its slug as its tenant, Whole Company non
   const before=kanban.tasks.length;
   for(const line of ['RS Learning','Spring launch','courses','rs-learning ',42]) assert.deepEqual(await make(line),{state:line===42?'invalid':'lineInvalid'},String(line));
   assert.equal(kanban.tasks.length,before,'nothing was made on the Engine');
+ } finally { await fake.close(); }
+});
+
+// #1744: New card's request key is the Engine's idempotency key, as Hermes defines it: a retry with it answers the Card
+// already made. The same fields again are that Card, made once; a retry that changed what the person typed (a title fixed
+// after a lost answer, a description, a publishing date, an Assignee or a line added) is refused with the first Card's id,
+// and neither the Engine's task nor gtmworks's row takes the new fields.
+test('a retry with the same key and fields is the one Card; a changed retry is cardAlreadyMade and changes nothing (#1744)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const db=reader();
+  const key=crypto.randomUUID();
+  const first={company,person:omar,key,title:'S3 run2 — typo titel',description:'',assignee:'',publishOn:'',line:''};
+  const made=await makeCompanyCard(db,first);
+  assert.equal(made.state,'made');
+  const id=/** @type {{id:string}} */(made).id;
+  const count=kanban.tasks.length;
+  assert.deepEqual(await makeCompanyCard(db,first),{state:'made',id});
+  assert.deepEqual(await makeCompanyCard(db,{...first,title:'  S3 run2 — typo titel '}),{state:'made',id},'the title as it is kept');
+  assert.equal(kanban.tasks.length,count,'no second Card');
+  for(const changed of [{title:'S3 run2 — corrected title'},{description:'تفاصيل مهمة: ريل ٣٠ ثانية'},{publishOn:'2026-12-15'},
+   {assignee:`member:${mona}`},{assignee:`agent:${ads}`}]) {
+   assert.deepEqual(await makeCompanyCard(db,{...first,...changed}),{state:'alreadyMade',id},JSON.stringify(changed));
+  }
+  assert.equal(kanban.tasks.length,count,'no second Card');
+  const task=kanban.tasks.find(found=>found.id===id);
+  assert.equal(task.title,'S3 run2 — typo titel');
+  assert.ok(!task.body);
+  assert.equal(task.assignee,null);
+  assert.ok(!kanban.patches.some(patch=>patch.id===id),'the Engine\'s task is not edited');
+  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,task_id:id,assignee:null,publish_on:null,made_by:omar}]);
  } finally { await fake.close(); }
 });
