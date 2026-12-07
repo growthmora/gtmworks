@@ -88,7 +88,8 @@ await Promise.all([
  // slow check for drift, every five minutes (#881).
  loop('Conversation rows',()=>keepConversationRows(db,{}),60000),
  // A Run an Engine Conversation's row holds is let go once the Engine says it ended, when nobody had the Conversation open
- // to see its end, so the Agent's face stops showing it working (#882).
+ // to see its end, so the Agent's face stops showing it working (#882): on the pass after the one that first saw it ended,
+ // so a page that reads it a moment late still sees its end (#1949).
  loop('Held Conversation Runs',()=>keepHeldConversationRuns(db,{}),60000),
  // An Agent the main Agent made with the plugin's tool and the Conversation did not see made is added to the Company's
  // list by the slow check for drift, every five minutes (#885, lib/made-agents.mjs).
