@@ -53,7 +53,7 @@ def _skill_ops(args: dict, answer: dict) -> list:
 
 def found(tool_name: str, args, result) -> list:
     """The saves one call made, as (setting, new): the Skill's name and learned, improved or removed; or the memory
-    store and saved. None for a call that saved nothing."""
+    store and saved. Empty for a call that saved nothing."""
     answer = _answer(result)
     if tool_name not in TOOLS or not answer or answer.get("success") is not True or answer.get("staged"):
         return []
@@ -70,8 +70,8 @@ def found(tool_name: str, args, result) -> list:
             continue
         name = named.group(1)
         verb = "learned" if action == "create" else "removed" if action == "delete" else "improved"
-        held = skills.get(name)
-        skills[name] = held if held in ("learned", "removed") else verb
+        earlier = skills.get(name)
+        skills[name] = earlier if earlier in ("learned", "removed") else verb
     return list(skills.items())
 
 
@@ -79,5 +79,5 @@ def keep(tool_name: str, args, result, session_id: str, profile: str) -> int:
     """Each save of the call kept as an act on this profile, naming no person: the Agent did it. Answers how many."""
     saves = found(tool_name, args, result)
     for setting, verb in saves:
-        acts.add(tool_name, str(session_id or ""), "", profile, "", setting, new=verb)
+        acts.add(tool_name, session_id, "", profile, "", setting, new=verb)
     return len(saves)
