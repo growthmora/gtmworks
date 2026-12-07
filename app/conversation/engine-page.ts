@@ -79,11 +79,11 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   } catch { /* The last usage read stays. */ }
  };
  // Answers how the Engine's read went: `read`, so a Run's end lets go of its live words only once the session holds them;
- // `again` for a read that may answer later (the Engine slow or not reached); `stop` for one that never will (signed out,
+ // `again` for a read that may answer later (the Engine slow or not reached, or a cut asked since, #1906); `stop` for one that never will (signed out,
  // no longer allowed, the Conversation or its session gone).
- // `cut` (#1509; the hook's `cut()`): the session lost rows to /undo, so an empty read is its whole history now, not a page that adds
- // nothing: what was drawn goes.
- // `stale`: a cut was asked after this read began, so its answer was dropped and the cut's own read lands later.
+ // `cutNow` (#1509; the hook's `cut()`): the session lost rows to /undo, so the read that lands next for it (`cut`, owed until one
+ // lands, #1906) is its whole history now, even an empty one, not a page that adds to what is drawn: what was drawn goes.
+ // `stale`: a cut was asked after this read began, so its answer was dropped and a read asked since draws the page.
  const readNewest=async(cutNow:boolean):Promise<Refreshed|'stale'>=>{
   if(cutNow) { generation.current+=1; owedCut.current=true; }
   const asked=generation.current;
@@ -91,7 +91,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
   void readUsage(); besides?.();
   const readNow=await read(0);
-  // A cut asked after this read began: its answer may hold the rows the cut took, and the cut's own read draws the page.
+  // A cut asked after this read began: its answer may hold the rows the cut took, and a read asked since draws the page.
   if(asked!==generation.current) return 'stale';
   const cut=owedCut.current;
   if(readNow.state==='none'||readNow.state==='found') owedCut.current=false;
@@ -153,11 +153,13 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   for(const land of waiting) land(outcome);
   return outcome;
  };
- const refreshRef=useRef<(cut?:boolean)=>Promise<Refreshed>>(async()=>'again');
+ const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  useEffect(()=>{ refreshRef.current=refresh; });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
  // asks once more).
  useEffect(()=>{
+  // Another Conversation owes no cut, and a read asked for the one before is not drawn here.
+  generation.current+=1; owedCut.current=false;
   lastAsk.current=Date.now();
   void refreshRef.current();
   // A tab that comes back asks once, whichever of the two events arrives first (they fire together).

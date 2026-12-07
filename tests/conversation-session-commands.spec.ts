@@ -329,3 +329,68 @@ test('after /undo whose read failed, a scroll back reads the newest page again, 
  await contiguous(drawn);
  expect(reads.filter(offset=>offset!=='0'),'no older page is read from the cursor before the cut').toEqual(['50']);
 });
+
+// #1906: a read of the session asked before /undo may still hold the rows /undo took. Its answer, landing after the cut's,
+// draws none of them; and a cut whose own read failed is owed to the next read, which draws it.
+const reads=(url:URL)=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read';
+// A tab that comes back asks once a second at most: it comes back until the page asks (`asked`).
+const comeBack=async(page:Page,asked:()=>boolean)=>{
+ await expect.poll(async()=>{
+  await page.evaluate(()=>{ window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+  return asked();
+ },{timeout:20000,intervals:[200]}).toBe(true);
+};
+// The page has handled an answer it was given once its next frames are drawn.
+const drawn=(page:Page)=>page.evaluate(()=>new Promise<void>(resolve=>{ let frames=3; const next=()=>--frames?requestAnimationFrame(next):resolve(); requestAnimationFrame(next); }));
+const answered=async(page:Page,conversation:string,words:string)=>{
+ await send(page,`${words}\nREPLY Answered ${words}`);
+ await expect(replies(page).filter({hasText:`Answered ${words}`})).toHaveCount(1,{timeout:20000});
+ await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
+};
+
+test('a read asked before /undo that lands after it draws none of the rows /undo took',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await answered(page,conversation,'First.');
+ await answered(page,conversation,'Second.');
+ // A tab that comes back asks the session: the Engine answers before /undo, and the answer is held until after it.
+ let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
+ let held:'waiting'|'asked'|'read'='waiting';
+ await page.route(reads,async route=>{
+  if(held!=='waiting') return route.continue();
+  held='asked'; const response=await route.fetch(); held='read';
+  await gate; await route.fulfill({response});
+ });
+ await comeBack(page,()=>held!=='waiting');
+ await expect.poll(()=>held,{timeout:20000}).toBe('read');
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ await expect(replies(page).filter({hasText:'Answered Second.'})).toHaveCount(0,{timeout:20000});
+ const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
+ open(); await late; await drawn(page);
+ await expect(replies(page).filter({hasText:'Answered Second.'})).toHaveCount(0);
+ await expect(replies(page).filter({hasText:'Answered First.'})).toHaveCount(1);
+ await page.unroute(reads);
+});
+
+test('a cut whose read failed is drawn by the next read, even when /undo leaves nothing',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await answered(page,conversation,'Only.');
+ // The cut's own read fails: the reply stays drawn for now.
+ let failed=false;
+ await page.route(reads,async route=>{ if(failed) return route.continue(); failed=true; await route.abort(); });
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ await expect.poll(()=>failed,{timeout:20000}).toBe(true);
+ await page.unroute(reads);
+ // The next read that lands is read as that cut: the session holds nothing now, so nothing is drawn.
+ let again=false; page.on('request',request=>{ if(reads(new URL(request.url()))) again=true; });
+ await comeBack(page,()=>again);
+ await expect(replies(page).filter({hasText:'Answered Only.'})).toHaveCount(0,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+});
