@@ -83,14 +83,14 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;
  const messageKey=body.sendKey as string;
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,socket,project:body.project as string|undefined});
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,socket,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(body.again===true||body.again==='true'?{again:true}:{})});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
-  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{})});
+  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{})});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
 }
