@@ -79,13 +79,14 @@ function stepRow(card, by) {
 }
 /** A row dragged by its handle: carried under the pointer among the rows, and moved where it is let go. */
 function dragRow(event, card, row) {
-  if (event.button !== 0) return;
+  // Another finger carrying something owns the drag (#1397): this press moves nothing.
+  if (event.button !== 0 || held.dragging) return;
   event.preventDefault();
   const body = row.parentElement;
   const startY = event.clientY, from = [...body.children].indexOf(row);
   let moving = false;
   const follow = moved => {
-    if (!moving && Math.abs(moved.clientY - startY) < 4) return;
+    if (moved.pointerId !== event.pointerId || (!moving && Math.abs(moved.clientY - startY) < 4)) return;
     moving = true;
     held.dragging = true;
     row.classList.add('is-drag-src');
@@ -93,6 +94,7 @@ function dragRow(event, card, row) {
     if (next) body.insertBefore(row, next); else body.append(row);
   };
   const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
     window.removeEventListener('pointermove', follow);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);

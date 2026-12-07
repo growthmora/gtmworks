@@ -363,3 +363,66 @@ for(const language of ['en','ar'] as const) {
   }
  });
 }
+
+test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, and a card held while a sticker moves is not picked up',async({browser})=>{
+ query(`update public.people set language='en' where id='${people.manager}'`);
+ const context:BrowserContext=await browser.newContext(phone);
+ const page=await context.newPage();
+ try {
+  await signIn(page,'manager@example.com',frame);
+  const request=page.request;
+  const board=(await call(request,'POST','boards',{name:'Two fingers'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  for(const name of ['One','Two']) await call(request,'POST',`lists/${ideas}/cards`,{name});
+  const two=laneRows(`select id from plan_board.cards where list_id='${ideas}' and name='Two'`)[0].id as string;
+  const star=(await call(request,'POST',`cards/${two}/stickers`,{sticker:'star',x:80,y:50,rotate:0})).body.sticker as string;
+  const order=()=>laneRows(`select name from plan_board.cards where list_id='${ideas}' order by position`).map(row=>row.name);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=page.frameLocator('iframe');
+  const cards=inner.locator('.list .card');
+  await expect(cards).toHaveCount(2);
+  const sticker=inner.locator(`img.sticker[data-sticker="${star}"]`);
+  await expect(sticker).toBeVisible();
+  const cdp=await context.newCDPSession(page);
+  type Point={x:number,y:number,id:number};
+  // Every finger on the screen at once: one missing from a move is lifted.
+  const fingers=(type:'touchStart'|'touchMove'|'touchEnd',points:Point[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  const middle=async(element:Locator,id:number):Promise<Point>=>{ const box=(await element.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,id}; };
+  const frames=async(count:number)=>{ for(let frame=0;frame<count;frame++) await nextFrame(page); };
+
+  // One finger holds One still and carries it; another presses Two's sticker, drags it and lifts. One is still carried,
+  // and let go below Two, it is saved there; the sticker has not moved.
+  const one=await middle(cards.nth(0).locator('.card-name'),0);
+  await fingers('touchStart',[one]);
+  await expect(inner.locator('body.dragging')).toHaveCount(1);
+  const pressed=await middle(sticker,1);
+  await fingers('touchStart',[one,pressed]);
+  await fingers('touchMove',[one,{...pressed,x:pressed.x-30}]);
+  await fingers('touchMove',[one]);
+  await frames(5);
+  await expect(inner.locator('body.dragging')).toHaveCount(1);
+  const below=(await cards.nth(1).boundingBox())!;
+  await fingers('touchMove',[{...one,y:below.y+below.height+4}]);
+  await frames(2);
+  await fingers('touchEnd',[]);
+  await expect.poll(order).toEqual(['Two','One']);
+  expect(laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)).toEqual([{x:80}]);
+
+  // The other way: a finger moves the sticker first; another held still on One picks nothing up, and the sticker is
+  // saved where its finger lets it go.
+  await expect(inner.locator('body.dragging')).toHaveCount(0);
+  const onSticker=await middle(sticker,0);
+  await fingers('touchStart',[onSticker]);
+  const moved={...onSticker,x:onSticker.x-30};
+  await fingers('touchMove',[moved]);
+  const held=await middle(inner.locator('.card',{hasText:'One'}).locator('.card-name'),1);
+  await fingers('touchStart',[moved,held]);
+  await frames(40);
+  await expect(inner.locator('.ghost')).toHaveCount(0);
+  await expect(inner.locator('.card.is-drag-src')).toHaveCount(0);
+  await fingers('touchMove',[moved]);
+  await fingers('touchEnd',[]);
+  await expect.poll(()=>laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)[0].x).toBeLessThan(80);
+  expect(order()).toEqual(['Two','One']);
+ } finally { await context.close(); }
+});

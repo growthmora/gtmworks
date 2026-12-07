@@ -315,7 +315,8 @@ export function coverOf(card) {
  * was put for everyone, whichever way their page or the card's name reads.
  */
 function moveSticker(event, card, sticker, front, image) {
-  if (event.button !== 0 || sticker.id.startsWith('pending-')) return;
+  // Another finger carrying something owns the drag (#1397): this press moves nothing.
+  if (event.button !== 0 || sticker.id.startsWith('pending-') || held.dragging) return;
   event.stopPropagation();
   event.preventDefault();
   const box = front.getBoundingClientRect();
