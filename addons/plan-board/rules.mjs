@@ -18,14 +18,14 @@ import { Refused } from './refused.mjs';
 // - `{kind:'button', on, icon, zone, list?}` (#1393): a button pressed on an open card (`on` `card`, acting on that card)
 //   or in the board's head (`board`, acting on each card of its list, or sorting it, as a calendar rule does), drawn with
 //   one of `buttonIcons`, its dates on the clock of the zone it was saved in.
-// A scheduled rule or a board button whose actions only make reports names no list (`fitted`).
+// A scheduled rule or a board button whose actions only make reports names no list (`triggerWithActions`).
 // An action is one of: move or copy the card to a list of its board or another (`at` top or bottom; a copy with its
 // comments when `comments`), mark it complete or not, mark its due date complete or not, remove its labels, a label, its
 // members, checklists or the checklist, file attachment or link of a `title`, stickers, cover, start or due date or both, join it or leave it (its maker), set its start or due date (`on`: `amount` `unit` later, 0 the run's
 // moment; today, tomorrow or yesterday; the next weekday; next week or next month, or a day of them; a date; at a time), sort its list by a field up or down and then by another, add a label, add a member, post a comment, or mention an Agent with
 // a message; or, on a schedule or a board button's press alone, make a report (#1393): a Plan card at the top of a list,
-// the board's snapshot, its cards due soon (within `days`), a member's cards (`person`, or the maker's) or its overdue
-// cards (../reports.mjs).
+// the board's snapshot, its cards due within the next 7 days, the cards its maker was added to, or its overdue cards, as
+// the reading records them, with no other option (../reports.mjs).
 
 /** What a card trigger listens for. */
 const cardEvents=Object.freeze(['added','created','moved']);
@@ -72,7 +72,7 @@ const isDate=value=>{
 };
 
 /** @typedef {{kind:'card',event:string,list:string|null,by:string}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null}} Trigger */
-/** @typedef {{do:string,what?:string,days?:number,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string}} Action */
+/** @typedef {{do:string,what?:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string}} Action */
 
 /** An amount of one of `units`, from `least`. @param {unknown} amount @param {unknown} unit @param {number} least @param {string} reason */
 const amountOf=(amount,unit,least,reason)=>{
@@ -189,12 +189,7 @@ export function actionsOf(value) {
    case 'member': return {do:kind,person:idIn(asked.person,'personInvalid')};
    case 'comment': return {do:kind,text:messageOf(asked.text)};
    case 'mention': return {do:kind,agent:idIn(asked.agent,'agentInvalid'),text:messageOf(asked.text)};
-   case 'report': {
-    const what=oneOf(asked.what,reportKinds,'actionInvalid'), list=idIn(asked.list,'listInvalid');
-    if(what==='dueSoon') return {do:kind,what,list,days:asked.days===undefined||asked.days===null?7:wholeIn(asked.days,1,30,'daysInvalid')};
-    if(what==='mine') return {do:kind,what,list,...asked.person===undefined||asked.person===null?{}:{person:idIn(asked.person,'personInvalid')}};
-    return {do:kind,what,list};
-   }
+   case 'report': return {do:kind,what:oneOf(asked.what,reportKinds,'actionInvalid'),list:idIn(asked.list,'listInvalid')};
    default: return {do:kind};
   }
  });
@@ -217,7 +212,7 @@ export const listOfTrigger=trigger=>trigger.kind==='due'?null:trigger.list??null
  * each card (400 reportNotHere); a scheduled rule or board button that names no list only reports (400 listInvalid).
  * @param {Trigger} trigger @param {Action[]} actions @returns {{trigger:Trigger,actions:Action[]}}
  */
-export function fitted(trigger,actions) {
+export function triggerWithActions(trigger,actions) {
  const listed=trigger.kind==='schedule'||(trigger.kind==='button'&&trigger.on==='board');
  if(!listed&&actions.some(action=>action.do==='report')) throw new Refused(400,'reportNotHere');
  if(listed&&!listOfTrigger(trigger)&&actions.some(action=>action.do!=='report')) throw new Refused(400,'listInvalid');

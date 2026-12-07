@@ -13,5 +13,6 @@
 .button-icons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .button-icons button { display: inline-grid; place-items: center; inline-size: 36px; block-size: 36px; padding: 0; }
 .button-icons button[aria-pressed="true"] { background: var(--pb-primary); color: var(--pb-on-primary); }
-.rule-templates .row, .rule-activity .rule-field { margin-block: var(--pb-space-xs); }
-.rule-templates .row { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.report-templates { list-style: none; margin: var(--pb-space-xs) 0 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
+.report-templates li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pb-space-xs); }
+.report-templates .note { margin: 0; }

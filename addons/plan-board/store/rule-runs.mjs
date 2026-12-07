@@ -193,14 +193,15 @@ export const ruleRunner=({inCompany})=>{
     // is acted on only while it is on the rule's board: one moved to another board is no longer this rule's to change. A
     // mirror is its own board's card, changed there, as every whole-list read of the board leaves it out (calendar.mjs).
     // A rule that only reports names no list (#1393).
-    const list=rule.trigger.list??null;
+    // A list only reports are made beside is not read: one gone from the board stops nothing they do.
+    const list=rule.actions.every(action=>action.do==='report')?null:rule.trigger.list??null;
     if(list) {
      const [here]=await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2',[list,rule.board]);
      if(!here) throw new Refused(404,'listGone');
     }
     const cards=list?(await db.query('select id from plan_board.cards where list_id=$1 and board_id=$2 and archived_at is null and not template and mirror_of is null order by position,id',[list,rule.board])).map(row=>row.id):[];
     for(const action of rule.actions) {
-     if(action.do==='report') { await reportOn(db,by,rule.board,action,rule.trigger.zone,link); did.push('report'); }
+     if(action.do==='report') { await reportOn(db,by,rule.board,action,{zone:rule.trigger.zone,link}); did.push('report'); }
      else if(action.do==='sort'&&list) { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
      else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board)));
     }
@@ -226,6 +227,8 @@ export const ruleRunner=({inCompany})=>{
  return runRule;
 };
 
+/** The Company's address in gtmworks (its slug), or ''. @param {Connection} db @returns {Promise<string>} */
+export const slugOf=async db=>(await db.query('select slug from plan_board.company_address'))[0]?.slug??'';
 /** The address of a card in gtmworks's frame at the install's address, or '' when it is not known. @param {string} origin @param {string} slug */
 export const cardLink=(origin,slug)=>(/** @type {string} */ card)=>origin&&slug?`${origin}/c/${slug}/plan/c/${card}`:'';
 
@@ -259,7 +262,7 @@ export const ruleRunsStore=frame=>{
    for(const company of await companiesOn()) {
     const rules=await rulesIn(company).catch(()=>[]);
     if(!rules.length) continue;
-    const link=origin?cardLink(origin,(await inCompany({company},db=>db.query('select slug from plan_board.company_address'),{snapshot:true}))[0]?.slug??''):()=>'';
+    const link=origin?cardLink(origin,await inCompany({company},slugOf,{snapshot:true})):()=>'';
     // A rule whose maker left the board or the Company stops on the pass after, not only when it would next run: read
     // without a lock, and stopped (with the lock) only when its maker is gone. A stopped rule runs nothing more.
     const stopped=new Set();

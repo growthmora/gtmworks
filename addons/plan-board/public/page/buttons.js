@@ -2,7 +2,7 @@ import { api, canChange, el, say, t, visitor } from './shared.js';
 import { boardId } from './board.js';
 import { closed, heads, showPanel } from './board-menu.js';
 import { held } from './state.js';
-import { choose, editorHeads, listOptions, moreSections, moreTriggers, reasonSaid, redraw, ruleListeners, zone } from './automation.js';
+import { choose, editorHeads, editRule, listOptions, mayChange, moreSections, moreTriggers, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
 import { redraw as redrawCard } from './card.js';
 import { iconPaths } from '../button-icons.mjs';
 
@@ -14,7 +14,8 @@ export const starts = { when: 'menu-panels', after: ['automation'] };
 // (automation.js), from nothing or from a template, and pressed by whoever changes the board's cards. A press runs at
 // once, as the button's maker (store/buttons.mjs), and a line of the automation log names who pressed it; one that could
 // not run says so and leads to the log.
-Object.assign(held, { buttons: [], pressing: null });
+Object.assign(held, { buttons: [], pressing: null, pressSaid: null });
+Object.assign(reasons, { iconInvalid: 'ruleIncomplete', buttonOff: 'buttonOff', buttonChanged: 'buttonChanged' });
 
 /** An icon drawn as an SVG element, hidden from screen readers: the button's name says what it does. @param {string} name */
 function iconOf(name) {
@@ -38,8 +39,9 @@ async function readButtons() {
 }
 ruleListeners.push(readButtons);
 
-/** The templates a new button starts from (the actions need no list): its name, icon and actions. */
-const templates = {
+/** The templates a new button starts from (the actions need no list): its name, icon and actions; reports.js adds the
+ * board's four reports to a board button's, their actions read when picked (`actions()`), once the board is. */
+export const buttonTemplates = {
   card: [
     { word: 'buttonTemplateDone', icon: 'check', actions: [{ do: 'complete', on: true }, { do: 'dueComplete', on: true }] },
     { word: 'buttonTemplateOnIt', icon: 'person', actions: [{ do: 'join' }, { do: 'dates', which: 'start', on: 'later', amount: 0, unit: 'minutes' }] },
@@ -60,7 +62,7 @@ const iconPicker = trigger => el('fieldset', { class: 'button-icons' }, el('lege
 for (const on of ['card', 'board']) {
   moreTriggers.push({
     kind: `${on}Button`, word: on === 'card' ? 'ruleTriggerCardButton' : 'ruleTriggerBoardButton',
-    of: trigger => trigger.kind === 'button' && trigger.on === on,
+    of: trigger => trigger.kind === 'button' && trigger.on === on, nameWord: 'buttonTitle', deleteWords: { sure: 'buttonDeleteSure', said: 'buttonDeleteSaid' },
     fresh: () => ({ kind: 'button', on, icon: 'bolt', zone: zone(), ...on === 'board' ? { list: held.board.lists[0]?.id ?? null } : {} }),
     said: trigger => on === 'card' ? t('ruleCardButtonSaid') : trigger.list ? t('ruleBoardButtonSaid', held.board.lists.find(list => list.id === trigger.list)?.name ?? '…') : t('ruleBoardButtonReportSaid'),
     draw: (box, trigger) => {
@@ -71,17 +73,18 @@ for (const on of ['card', 'board']) {
     },
   });
 }
-moreSections.push({ section: 'cardButtons', title: 'rulesCardButtons', place: 4, has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'card' },
-  { section: 'boardButtons', title: 'rulesBoardButtons', place: 5, has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'board' });
+moreSections.push({ section: 'cardButtons', group: 'buttons', title: 'rulesCardButtons', place: 4, empty: 'buttonsCardNone', has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'card' },
+  { section: 'boardButtons', group: 'buttons', title: 'rulesBoardButtons', place: 5, empty: 'buttonsBoardNone', has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'board' });
 
 // A new button is offered its templates: one picked fills its name, icon and actions.
 editorHeads.push(draft => draft.trigger.kind === 'button' && !draft.id && choose('button-template', t('buttonTemplate'), '',
-  [['', t('buttonTemplateNone')], ...templates[draft.trigger.on].map((one, index) => [String(index), t(one.word)])], index => {
+  [['', t('buttonTemplateNone')], ...buttonTemplates[draft.trigger.on].map((one, index) => [String(index), t(one.word)])], index => {
     if (index === '') return;
-    const picked = templates[draft.trigger.on][Number(index)];
+    const picked = buttonTemplates[draft.trigger.on][Number(index)];
     draft.name = t(picked.word);
     draft.trigger.icon = picked.icon;
-    draft.actions = structuredClone(picked.actions).map(action => action.do === 'dates' ? { ...action, zone: zone() } : action);
+    if ('list' in picked) draft.trigger.list = picked.list();
+    draft.actions = (typeof picked.actions === 'function' ? picked.actions() : structuredClone(picked.actions)).map(action => action.do === 'dates' ? { ...action, zone: zone() } : action);
   }));
 
 /** A press of a button: on the open card for a card button. What it did, or that it could not run and where to read why. */
@@ -93,11 +96,13 @@ async function press(button, card = null) {
   try {
     const ran = await api('POST', `rules/${button.id}/press`, card ? { card: card.id } : {});
     failed = ran.outcome !== 'done';
-    said = failed ? t('buttonFailed', button.name) : t('buttonRan', button.name);
-  } catch (error) { failed = true; said = error.reason === 'buttonOff' ? reasonSaid('buttonOff') : t('buttonFailed', button.name); }
+    said = t(failed ? 'buttonFailed' : 'buttonRan');
+  } catch (error) { failed = true; said = ['buttonOff', 'buttonChanged'].includes(error.reason) ? reasonSaid(error.reason) : t('buttonFailed'); }
   held.pressing = null;
-  held.pressSaid = { said, failed, at: card?.id ?? null };
+  const shown = held.pressSaid = { said, failed, at: card?.id ?? null };
   say(said);
+  // "Success!" goes after a while; a press that could not run stays until the next, beside its way to the log.
+  if (!failed) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
   drawBoardButtons();
   if (held.opened) redrawCard();
 }
@@ -108,12 +113,17 @@ const pressedSaid = at => held.pressSaid && held.pressSaid.at === at && el('p', 
 const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, dir: 'auto',
   disabled: Boolean(held.pressing), 'aria-busy': String(held.pressing === button.id), onclick }, iconOf(button.trigger.icon), el('span', { text: button.name }));
 
-/** The open card's buttons, under its actions: each pressed on this card. */
+/** A new card button, from the open card: the editor in the Automation panel. */
+const addButton = () => editRule({ name: '', trigger: moreTriggers.find(one => one.kind === 'cardButton').fresh(), actions: [{ do: 'complete', on: true }] });
+
+/** The open card's Automation, under its actions: its buttons, each pressed on this card, and Add button for an Admin. */
 export function drawCardButtons(card, live) {
   const these = live && !closed ? held.buttons.filter(button => button.trigger.on === 'card') : [];
-  if (!these.length) return null;
-  return el('section', { class: 'card-buttons', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('cardButtons') }),
-    el('div', { class: 'row' }, these.map(button => buttonOf(button, () => press(button, card)))), pressedSaid(card.id));
+  const adds = live && mayChange();
+  if (!these.length && !adds) return null;
+  return el('section', { class: 'card-buttons', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('automation') }),
+    el('div', { class: 'row' }, these.map(button => buttonOf(button, () => press(button, card))),
+      adds && el('button', { type: 'button', class: 'add-button', id: 'card-button-add', text: t('buttonAdd'), onclick: addButton })), pressedSaid(card.id));
 }
 
 /** The board's buttons, in its head beside Automation. */

@@ -17,14 +17,15 @@ export const starts = { when: 'menu-panels', after: ['custom-fields'] };
 /**
  * What other areas add to the rules (#1393): buttons add their triggers and reports their action, each
  * { kind (the editor's choice), word, fresh(), draw(box, part, id), said(part), of(part) (whether a trigger or action is
- * theirs) }; and the directory's sections, { section, title, place (its order), has(rule) }, a rule listed under the
- * first that has it.
+ * theirs), and for a trigger nameWord (its editor's name field) and deleteWords ({sure, said}) }; and the directory's
+ * sections, { section, group, title, place (its order), empty (the words when it has none), has(rule) }, a rule listed
+ * under the first that has it.
  * `ruleListeners` are told when the board's rules change.
  */
 export const moreTriggers = [], moreActions = [], moreSections = [], ruleListeners = [];
-/** What other areas draw in the directory, after its sections and before its Activity (the reports' templates, #1393). */
+/** What other areas draw in a group of the directory, { group, draw() }, after its sections (the reports' templates, #1393). */
 export const directoryParts = [];
-Object.assign(held, { rules: null, ruleLogOf: null, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {}, ruleSaving: false });
+Object.assign(held, { rules: null, ruleLogOf: null, ruleLogProblems: false, ruleLogMore: false, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {}, ruleSaving: false });
 const actionKinds = ['move', 'copy', 'complete', 'dueComplete', 'remove', 'join', 'leave', 'dates', 'sort', 'label', 'member', 'comment', 'mention'];
 export const sortWords = { due: 'ruleSortDue', start: 'ruleSortStart', name: 'ruleSortName', created: 'ruleSortCreated', votes: 'ruleSortVotes', inList: 'ruleSortInList',
   label: 'ruleSortLabel', field: 'ruleSortField', titleDate: 'ruleSortTitleDate' };
@@ -51,7 +52,7 @@ const reasons = { cardGone: 'ruleCardGone', listGone: 'ruleListGone', notFound: 
   listInvalid: 'ruleIncomplete', labelInvalid: 'ruleIncomplete', personInvalid: 'ruleIncomplete', messageMissing: 'ruleIncomplete', daysInvalid: 'ruleIncomplete',
   dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', zoneInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
   boardInvalid: 'ruleBoardInvalid', fieldInvalid: 'ruleIncomplete', adminOnly: 'rulesAdminsOnly' };
-Object.assign(reasons, { iconInvalid: 'ruleIncomplete', reportNotHere: 'ruleReportNotHere', buttonOff: 'buttonOff' });
+export { reasons };
 export const reasonSaid = reason => reasons[reason] ? t(reasons[reason]) : failedWith({ reason });
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /** A weekday's name in the person's language, 0 Sunday to 6 Saturday. */
@@ -128,12 +129,27 @@ export async function readRules() {
   try {
     const read = await api('GET', `boards/${boardId}/rules`);
     held.rules = read.rules; held.ruleAgents = read.agents;
-    held.ruleLog = await api('GET', `boards/${boardId}/rules/log${held.ruleLogOf ? `?rule=${held.ruleLogOf}` : ''}`);
+    held.ruleLog = await readLog();
     // The other boards a move or copy may name (those whose cards the person changes), and the lists of those named.
     held.ruleBoards = (await api('GET', 'boards')).filter(board => board.id !== boardId && !board.closed);
     for (const rule of held.rules) for (const action of rule.actions) if (action.board && action.board !== boardId) await boardLists(action.board);
   } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuOpen && held.menuPanel === 'automation') drawBoardMenu();
+}
+/** A page of the log, newest first: of the rule picked, its warnings and errors alone when asked, older than `before`. */
+async function readLog(before) {
+  const asked = new URLSearchParams({ ...held.ruleLogOf ? { rule: held.ruleLogOf } : {}, ...held.ruleLogProblems ? { problems: 'true' } : {}, ...before ? { before: String(before) } : {} });
+  const page = await api('GET', `boards/${boardId}/rules/log${asked.size ? `?${asked}` : ''}`);
+  held.ruleLogMore = page.length === logPage;
+  return page;
+}
+/** How many runs the log reads at a time (store/automation.mjs). */
+const logPage = 50;
+async function loadMore() {
+  const shown = held.ruleLog?.length ?? 0;
+  try { held.ruleLog = [...held.ruleLog ?? [], ...await readLog(held.ruleLog?.at(-1)?.id)]; } catch { held.menuSaid = t('loadFailed'); }
+  redraw();
+  document.querySelectorAll('#rule-activity .rule-log li')[shown]?.focus();
 }
 /** Another board's open lists, read once. */
 async function boardLists(id) {
@@ -193,7 +209,7 @@ export function choose(id, label, value, options, set, again = redraw) {
       options.map(([key, text]) => el('option', { value: key, selected: key === value, text }))));
 }
 /** A labelled number field of the editor. */
-export function count(id, label, value, least, most, set) {
+function count(id, label, value, least, most, set) {
   return el('label', { class: 'rule-field', for: id }, el('span', { text: label }),
     el('input', { id, type: 'number', min: String(least), max: String(most), step: '1', inputmode: 'numeric', value: String(value), oninput: event => set(Number(event.target.value)) }));
 }
@@ -387,7 +403,7 @@ export const editorHeads = [];
 function drawEditor(body) {
   const draft = held.ruleDraft;
   const box = el('div', { class: 'rule-editor' }, ...editorHeads.map(drawn => drawn(draft)));
-  box.append(el('label', { class: 'rule-field', for: 'rule-name' }, el('span', { text: t('ruleName') }),
+  box.append(el('label', { class: 'rule-field', for: 'rule-name' }, el('span', { text: t(moreTriggers.find(one => one.of(draft.trigger))?.nameWord ?? 'ruleName') }),
     el('input', { id: 'rule-name', type: 'text', maxlength: '100', dir: 'auto', value: draft.name, placeholder: t('ruleNameHint'), oninput: event => { draft.name = event.target.value; } })));
   const when = el('fieldset', { class: 'rule-when' }, el('legend', { text: t('ruleWhenTitle') }));
   drawTrigger(when, draft.trigger);
@@ -406,6 +422,13 @@ async function turn(rule, enabled) {
   await readRules();
   document.getElementById(`rule-on-${rule.id}`)?.focus();
 }
+/** A scheduled rule run at once by an Admin, as its schedule would. */
+async function runNow(rule) {
+  try { await api('POST', `rules/${rule.id}/press`, {}); held.menuSaid = t('ruleRunQueued'); }
+  catch (error) { held.menuSaid = reasonSaid(error.reason); }
+  await readRules();
+  document.getElementById(`rule-run-${rule.id}`)?.focus();
+}
 async function remove(rule) {
   try { await api('DELETE', `rules/${rule.id}`); held.menuSaid = t('ruleDeleted', rule.name); held.ruleConfirm = null; if (held.ruleLogOf === rule.id) held.ruleLogOf = null; }
   catch (error) { held.menuSaid = reasonSaid(error.reason); }
@@ -419,7 +442,7 @@ const stateSaid = rule => rule.stopped ? t(rule.stopped === 'leftBoard' ? 'ruleS
 const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 /** One run of the log as a sentence. */
 function runSaid(run) {
-  return run.pressedBy !== undefined && run.pressedBy !== null ? t('rulePressedBy', ranSaid(run), run.pressedBy ?? '…') : ranSaid(run);
+  return run.pressedBy ? t('rulePressedBy', ranSaid(run), run.pressedBy) : ranSaid(run);
 }
 /** Why a run failed: a list refused at the run is one no longer open on its board, not a rule left unfinished. */
 const runWhy = why => why === 'listInvalid' ? t('ruleListGone') : reasonSaid(why);
@@ -441,37 +464,61 @@ const ruleItem = rule => el('li', { class: 'rule', 'data-rule': rule.id, 'data-s
     el('p', { class: 'note', text: rule.lastRun ? t('ruleMadeByRan', rule.maker.name ?? '…', when(rule.lastRun.at)) : t('ruleMadeBy', rule.maker.name ?? '…') }),
     mayChange() && el('div', { class: 'row' },
       el('button', { type: 'button', id: `rule-edit-${rule.id}`, text: t('ruleEdit'), onclick: () => editRule({ id: rule.id, name: rule.name, trigger: rule.trigger, actions: rule.actions }) }),
+      rule.trigger.kind === 'schedule' && rule.enabled && !rule.stopped && el('button', { type: 'button', id: `rule-run-${rule.id}`, text: t('ruleRunNow'), onclick: () => runNow(rule) }),
       held.ruleConfirm === rule.id
-        ? el('button', { type: 'button', class: 'danger', id: `rule-delete-${rule.id}`, text: t('ruleDeleteSure'), onclick: () => remove(rule) })
-        : el('button', { type: 'button', id: `rule-delete-${rule.id}`, text: t('ruleDelete'), onclick: () => { held.ruleConfirm = rule.id; redraw(); document.getElementById(`rule-delete-${rule.id}`)?.focus(); } })));
+        ? el('button', { type: 'button', class: 'danger', id: `rule-delete-${rule.id}`, text: t(deleteWords(rule).sure), onclick: () => remove(rule) })
+        : el('button', { type: 'button', id: `rule-delete-${rule.id}`, text: t('ruleDelete'), onclick: () => { held.ruleConfirm = rule.id; redraw(); document.getElementById(`rule-delete-${rule.id}`)?.focus(); } })),
+    mayChange() && held.ruleConfirm === rule.id && deleteWords(rule).said && el('p', { class: 'note', role: 'alert', text: t(deleteWords(rule).said) }));
+/** What deleting a rule asks, and warns of: a button's own words (#1393), or a rule's. */
+const deleteWords = rule => moreTriggers.find(one => one.of(rule.trigger))?.deleteWords ?? { sure: 'ruleDeleteSure' };
+
+/** The directory's groups, in the order of its side menu: Automations, Custom buttons, then More (reports and the log). */
+const groups = [['automations', 'rulesGroupAutomations'], ['buttons', 'rulesGroupButtons'], ['more', 'rulesGroupMore']];
+/** What runs of the log say of how they went: Error for one that failed, Warning for one stopped or doing nothing, else Info. */
+const severities = { error: 'ruleSeverityError', warning: 'ruleSeverityWarning', info: 'ruleSeverityInfo' };
 
 function drawDirectory(body) {
   if (!mayChange()) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'rulesAdminsOnly') }));
   if (mayChange()) body.append(el('button', { type: 'button', class: 'primary', id: 'rule-new', text: t('ruleNew'), onclick: () => editRule() }));
   if (!held.rules) { body.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
-  // As the directory's side menu reads: rules a card sets going, Scheduled ones and Due date ones, each under its heading.
-  if (!held.rules.length) body.append(el('h3', { text: t('rulesTitle') }), el('p', { class: 'empty', text: t('rulesNone') }));
-  // Each rule under the first section that has it: a report's, a button's, then by its trigger.
-  const sections = [...moreSections, { section: 'card', title: 'rulesTitle', place: 1, has: rule => rule.trigger.kind === 'card' },
-    { section: 'schedule', title: 'rulesScheduled', place: 2, has: rule => rule.trigger.kind === 'schedule' }, { section: 'due', title: 'rulesDue', place: 3, has: rule => rule.trigger.kind === 'due' }];
-  // Drawn in the order of the directory's side menu (`place`).
-  for (const { section, title } of [...sections].sort((one, other) => one.place - other.place)) {
-    const these = held.rules.filter(rule => sections.find(one => one.has(rule))?.section === section);
-    if (these.length) body.append(el('section', { class: 'rule-section', 'data-section': section, 'aria-labelledby': `rules-${section}` },
-      el('h3', { id: `rules-${section}`, text: t(title) }), el('ul', { class: 'rules' }, these.map(ruleItem))));
+  // Each rule under the first section that has it: a report's, a button's, then by its trigger; each section in its group,
+  // drawn in the order of the side menu (`place`), and one with nothing in it saying so when it has its own empty words.
+  const sections = [...moreSections, { section: 'card', group: 'automations', title: 'rulesTitle', place: 1, has: rule => rule.trigger.kind === 'card' },
+    { section: 'schedule', group: 'automations', title: 'rulesScheduled', place: 2, has: rule => rule.trigger.kind === 'schedule' },
+    { section: 'due', group: 'automations', title: 'rulesDue', place: 3, has: rule => rule.trigger.kind === 'due' }].sort((one, other) => one.place - other.place);
+  for (const [group, title] of groups) {
+    const box = el('section', { class: 'rule-group', 'data-group': group, 'aria-labelledby': `rules-group-${group}` }, el('h3', { id: `rules-group-${group}`, text: t(title) }));
+    if (group === 'automations' && !held.rules.some(rule => sections.find(one => one.has(rule))?.group === group)) box.append(el('p', { class: 'empty', text: t('rulesNone') }));
+    for (const { section, title: heading, empty } of sections.filter(one => one.group === group)) {
+      const these = held.rules.filter(rule => sections.find(one => one.has(rule))?.section === section);
+      if (these.length) box.append(el('section', { class: 'rule-section', 'data-section': section, 'aria-labelledby': `rules-${section}` },
+        el('h4', { id: `rules-${section}`, text: t(heading) }), el('ul', { class: 'rules' }, these.map(ruleItem))));
+      else if (empty) box.append(el('p', { class: 'empty', 'data-empty': section, text: t(empty) }));
+    }
+    for (const part of directoryParts.filter(one => one.group === group)) box.append(part.draw() || '');
+    if (group === 'more') box.append(drawActivity());
+    body.append(box);
   }
-  for (const drawn of directoryParts) body.append(drawn() || '');
-  // The directory's Activity: every run of every rule and button, or of one rule picked.
+}
+
+/** The directory's Activity: every run of every rule and button, or of one rule picked, each with how it went. */
+function drawActivity() {
   const log = held.ruleLog ?? [];
-  body.append(el('section', { class: 'rule-activity', id: 'rule-activity', 'aria-labelledby': 'rules-activity' },
-    el('h3', { id: 'rules-activity', text: t('ruleLogTitle') }), el('p', { class: 'note', text: t('ruleNoQuota') }),
+  const end = log.length ? held.ruleLogMore ? el('button', { type: 'button', id: 'rule-log-more', text: t('ruleLogMore'), onclick: loadMore }) : el('p', { class: 'empty', text: t('ruleLogNoMore') })
+    : el('p', { class: 'empty', text: t('ruleLogNone') });
+  return el('section', { class: 'rule-activity', id: 'rule-activity', 'aria-labelledby': 'rules-activity' },
+    el('h4', { id: 'rules-activity', text: t('ruleActivity') }), el('p', { class: 'note', text: t('ruleNoQuota') }),
     held.rules.length > 0 && choose('rule-log-of', t('ruleLogOf'), held.ruleLogOf ?? '', [['', t('ruleLogAll')], ...held.rules.map(rule => [rule.id, rule.name])], rule => {
       held.ruleLogOf = rule || null;
       readRules().then(() => document.getElementById('rule-log-of')?.focus());
     }, () => {}),
-    log.length
-      ? el('ul', { class: 'rule-log' }, log.map(run => el('li', { 'data-outcome': run.outcome }, el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) }))))
-      : el('p', { class: 'empty', text: t('ruleLogNone') })));
+    el('label', { class: 'rule-log-filter', for: 'rule-log-problems' }, el('input', { type: 'checkbox', id: 'rule-log-problems', checked: held.ruleLogProblems, onchange: event => {
+      held.ruleLogProblems = event.target.checked;
+      readRules().then(() => document.getElementById('rule-log-problems')?.focus());
+    } }), el('span', { text: t('ruleLogProblems') })),
+    log.length > 0 && el('ul', { class: 'rule-log' }, log.map(run => el('li', { tabindex: '-1', 'data-outcome': run.outcome, 'data-severity': run.severity },
+      el('span', { class: 'rule-severity', text: t(severities[run.severity] ?? 'ruleSeverityInfo') }), el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) })))),
+    end);
 }
 
 /** Automation in the board's head too, beside its menu: the same panel. */
