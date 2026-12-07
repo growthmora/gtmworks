@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { engineServing } from './engine-records.mjs';
+import { changeAgentName, cleanAgentName } from '../lib/agent-name.mjs';
+import { companyProfile } from '../lib/agent-toolsets.mjs';
+
+// #1569: an Agent renamed from its page in Settings. The name is checked before anything is written (trimmed, 1 to 64
+// characters, nothing like a secret), the database checks the person and that no other Agent of the Company has it, the
+// plugin's route writes the profile's name to show with its id kept, then the database renames the Agent and logs it.
+// A database that fails after the Engine was written gives the Engine its old name back.
+const company='10000000-0000-0000-0000-000000000001';
+const [lead,writer,shared]=['3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021','3b000000-0000-0000-0000-000000000031'];
+const writerProfile=`ag-${writer.replaceAll('-','')}`;
+const rows=[
+ {agent:lead,name:'Lead',connection:'f0000000-0000-0000-0000-000000000011',profile:companyProfile(company),main:true,own:true},
+ {agent:writer,name:'FAQ Tuesday',connection:'f0000000-0000-0000-0000-000000000021',profile:writerProfile,main:false,own:true},
+ {agent:shared,name:'Helper',connection:'f0000000-0000-0000-0000-000000000011',profile:companyProfile(company),main:false,own:false},
+];
+// The database as the signed-in person reaches it: `refuse` names check_agent_setting's refusal, `taken` the names other
+// Agents of the Company have, `renameFails` a rename_agent that fails; every call is kept.
+function sessions(fake,{refuse=null,taken=['lead','helper'],renameFails=false}={}) {
+ const calls=[];
+ const db={rpc:async(name,args)=>{
+  calls.push([name,args]);
+  if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c)}],error:null};
+  if(name==='company_app_agents') return {data:rows,error:null};
+  if(name==='check_agent_setting') return {data:null,error:refuse?{message:refuse}:null};
+  if(name==='check_agent_name') return {data:null,error:taken.includes(args.new_name.toLowerCase())?{message:'agentNameTaken'}:null};
+  if(name==='rename_agent') return renameFails?{data:null,error:{message:'boom'}}:{data:args.new_name,error:null};
+  return {data:null,error:{message:'unexpected'}};
+ }};
+ process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
+ return {db,calls};
+}
+const profileOn=(fake,name,meta={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:null,description:'',description_auto:true,bot_title:null,...meta});
+const serving=async()=>{
+ const fake=await engineServing(company);
+ fake.settings.bundledPlugin=true;
+ profileOn(fake,companyProfile(company));
+ profileOn(fake,writerProfile,{display_name:'FAQ Tuesday'});
+ return fake;
+};
+
+test('a name is trimmed, 1 to 64 characters, and nothing like a secret', () => {
+ assert.deepEqual(cleanAgentName('  Docs Desk '),{state:'ok',name:'Docs Desk'});
+ assert.deepEqual(cleanAgentName('x'.repeat(64)),{state:'ok',name:'x'.repeat(64)});
+ assert.deepEqual(cleanAgentName('   '),{state:'empty'});
+ assert.deepEqual(cleanAgentName(7),{state:'empty'});
+ assert.deepEqual(cleanAgentName('x'.repeat(65)),{state:'tooLong'});
+ assert.deepEqual(cleanAgentName(`sk-${'A'.repeat(30)}`),{state:'secret'});
+});
+
+test('a Manager\'s rename writes the profile\'s name to show, keeps its id, then renames the Agent in the database', async () => {
+ const fake=await serving();
+ try {
+  const {db,calls}=sessions(fake);
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:' Docs Desk '}),{state:'written',name:'Docs Desk'});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'Docs Desk');
+  assert.deepEqual(fake.settings.agentRenames,[{profile:writerProfile,name:'Docs Desk'}],'one write, on the Agent\'s own profile');
+  assert.ok(fake.settings.profiles.has(writerProfile),'the profile keeps its id');
+  assert.deepEqual(calls.filter(([name])=>['check_agent_setting','check_agent_name','rename_agent'].includes(name)).map(([name,args])=>[name,args.new_name??null]),
+   [['check_agent_setting',null],['check_agent_name','Docs Desk'],['rename_agent','Docs Desk']]);
+  // The main Agent's profile is its own too, and showed no name before.
+  assert.deepEqual(await changeAgentName(db,{company,agent:lead,name:'Chief'}),{state:'written',name:'Chief'});
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).display_name,'Chief');
+ } finally { await fake.close(); }
+});
+
+test('an empty, long, secret-like or taken name, a person below Manager and a shared profile are refused before the Engine is written', async () => {
+ const fake=await serving();
+ try {
+  const {db,calls}=sessions(fake);
+  for(const [name,state] of [['  ','empty'],['x'.repeat(65),'tooLong'],[`password: hunter2hunter2`,'secret'],['lead','taken'],['HELPER','taken']])
+   assert.deepEqual(await changeAgentName(db,{company,agent:writer,name}),{state,name:null},name);
+  assert.deepEqual(await changeAgentName(db,{company,agent:shared,name:'Other'}),{state:'notOwn',name:null});
+  const refused=sessions(fake,{refuse:'agentSettingNotAllowed'});
+  assert.deepEqual(await changeAgentName(refused.db,{company,agent:writer,name:'Docs Desk'}),{state:'notAllowed',name:null});
+  assert.deepEqual(await changeAgentName(db,{company,agent:'writer',name:'Docs Desk'}),{state:'invalid',name:null});
+  assert.deepEqual(fake.settings.agentRenames,[],'the Engine was never asked');
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'FAQ Tuesday');
+  assert.ok(!calls.concat(refused.calls).some(([name])=>name==='rename_agent'),'the database renamed nothing');
+ } finally { await fake.close(); }
+});
+
+test('a name another profile of the Engine shows is refused by the plugin, and the database renames nothing', async () => {
+ const fake=await serving();
+ try {
+  profileOn(fake,`ag-${'e'.repeat(32)}`,{display_name:'Docs Desk'});
+  const {db,calls}=sessions(fake);
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'docs desk'}),{state:'taken',name:null});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'FAQ Tuesday');
+  assert.ok(!calls.some(([name])=>name==='rename_agent'));
+ } finally { await fake.close(); }
+});
+
+test('a database that fails after the Engine was written gives the Engine its old name back; an Engine that fails is that state', async () => {
+ const fake=await serving();
+ try {
+  const failing=sessions(fake,{renameFails:true});
+  assert.deepEqual(await changeAgentName(failing.db,{company,agent:writer,name:'Docs Desk'}),{state:'failed',name:null});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'FAQ Tuesday');
+  assert.deepEqual(fake.settings.agentRenames,[{profile:writerProfile,name:'Docs Desk'},{profile:writerProfile,name:'FAQ Tuesday'}]);
+  fake.settings.agentRenameFail=true;
+  const {db,calls}=sessions(fake);
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'Docs Desk'}),{state:'failed',name:null});
+  assert.ok(!calls.some(([name])=>name==='rename_agent'));
+ } finally { await fake.close(); }
+});

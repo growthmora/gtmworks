@@ -1,0 +1,40 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(13);
+-- #1569: an Agent renamed from its page in Settings. A Manager and up who sees the Agent renames it; the name is trimmed,
+-- 1 to 64 characters, nothing like a secret and no other Agent's of the Company (without case); one row of the Company log
+-- names the person, the old name and the new one; a name the Agent has already writes nothing.
+-- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
+insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
+ ('e1000000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000c1','FAQ Tuesday','Answers',false,'ab-faq'),
+ ('e1000000-0000-0000-0000-0000000000c2','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000c2','Writer','Writes',false,'ab-writer'),
+ ('e1000000-0000-0000-0000-0000000000c3','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-0000000000c3','Elsewhere','Writes',false,'ab-elsewhere');
+insert into public.member_agent_access(company_id,person_id,agent_id)
+ select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e1000000-0000-0000-0000-0000000000c1' from generate_series(2,4) n;
+create function pg_temp.rename_rows() returns jsonb language sql security definer as $$
+ select coalesce(jsonb_agg(jsonb_build_array(actor_id,details) order by id),'[]') from public.company_log
+  where action='agent_setting_changed' and details->>'field'='name';
+$$;
+create function pg_temp.name_of(agent uuid) returns text language sql security definer as $$ select name from public.hermes_agents where id=agent $$;
+grant execute on function pg_temp.rename_rows() to authenticated;
+grant execute on function pg_temp.name_of(uuid) to authenticated;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select is(public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','  Docs Desk '),'Docs Desk','a Manager renames the Agent, the name trimmed');
+select is(pg_temp.name_of('e1000000-0000-0000-0000-0000000000c1'),'Docs Desk','gtmworks keeps the new name');
+select is(pg_temp.rename_rows(),jsonb_build_array(jsonb_build_array('20000000-0000-0000-0000-000000000002',
+ jsonb_build_object('agent_name','Docs Desk','field','name','old','FAQ Tuesday','new','Docs Desk'))),'one row names the Manager, the old name and the new one');
+select is(public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','Docs Desk'),'Docs Desk','the name it has already');
+select is(jsonb_array_length(pg_temp.rename_rows()),1,'is no second row');
+select throws_ok($$select public.check_agent_name('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1',' WRITER ')$$,'23505','agentNameTaken','another Agent''s name, in any case, is refused');
+select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','writer')$$,'23505','agentNameTaken','and the rename refuses it too');
+select lives_ok($$select public.check_agent_name('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','Elsewhere')$$,'another Company''s Agent''s name is free');
+select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','   ')$$,'22023','agentNameInvalid','an empty name is refused');
+select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1',repeat('x',65))$$,'22023','agentNameInvalid','a name over 64 characters is refused');
+select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','sk-'||repeat('A',30))$$,'22023','agentNameInvalid','a name like a key is refused');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-0000000000c1','Mine')$$,'42501','agentSettingNotAllowed','a Contributor may not rename');
+select is(pg_temp.name_of('e1000000-0000-0000-0000-0000000000c1')||' '||jsonb_array_length(pg_temp.rename_rows()),'Docs Desk 1','no refusal changed the name or wrote a row');
+select * from finish();
+rollback;

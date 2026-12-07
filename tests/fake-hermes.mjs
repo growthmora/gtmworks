@@ -578,6 +578,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // #1108: each profile's servers asked through the plugin's route to restart from their saved entry, in the order asked,
   // with the entry each one held then; `serverRestartFail` answers 500 for `<profile>:<server>`.
   serverRestarts:/** @type {Map<string,{server:string,entry:any}[]>} */(new Map()),serverRestartFail:/** @type {Set<string>} */(new Set()),
+  // #1569: each rename the plugin's route wrote, and whether it fails.
+  agentRenames:/** @type {{profile:string,name:string}[]} */([]),agentRenameFail:false,
   // #885: the Agent a Run asks the plugin's tool to make, chosen from the Run's input: only on a profile whose plugin is
   // loaded (`pluginsLoaded`), the Run calls gtmworks_make_agent inside its turn, after its live steps. As the plugin does
   // (lib/engine/gtmworks-plugin/__init__.py), the tool makes a profile `ag-<hex>` with the given name as its display
@@ -1900,6 +1902,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{ok:true,session_id:session,ended:held.delete(session)?1:0});
     }
     return send(response,405,{detail:'Method Not Allowed'});
+   }
+   // #1569: an Agent's profile given a new name to show, as the plugin's route does (gtmworks-plugin/names.py): the name
+   // trimmed, 1 to 64 characters, nothing like a secret, no other profile's; the profile's id kept.
+   if(url.pathname==='/api/plugins/gtmworks/agent-names') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    if(settings.agentRenameFail) return send(response,500,{detail:'Internal Server Error'});
+    const target=typeof body?.target==='string'?body.target:'';
+    const name=typeof body?.name==='string'?body.name.trim():'';
+    if(!/^(co|ag)-[0-9a-f]{32}$/.test(target)) return send(response,422,{detail:{code:'profile'}});
+    if(!name) return send(response,422,{detail:{code:'empty'}});
+    if(name.length>64) return send(response,422,{detail:{code:'tooLong'}});
+    if(/sk-[A-Za-z0-9_-]{20,}|password\s*[:=]/i.test(name)) return send(response,422,{detail:{code:'secret'}});
+    const held=settings.profiles.get(target);
+    if(!held) return send(response,404,{detail:{code:'missing'}});
+    for(const [other,profile] of settings.profiles) if(other!==target&&(other.toLowerCase()===name.toLowerCase()||String(profile.display_name??'').trim().toLowerCase()===name.toLowerCase()))
+     return send(response,409,{detail:{code:'taken'}});
+    const old=typeof held.display_name==='string'&&held.display_name.trim()?held.display_name.trim():null;
+    if(old!==name) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
+    return send(response,200,{ok:true,profile:target,old,name});
    }
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {

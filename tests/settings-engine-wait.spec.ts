@@ -82,7 +82,7 @@ function countOpen(page:Page) {
 
 // Each page, what gtmworks stores that it draws at once, and what fills in once the Engine answers.
 const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['locator']>,filled:(page:Page)=>ReturnType<Page['locator']>}[]=[
- {name:'an Agent\'s page',address:`/c/rs-learning/settings?agent=${lead}`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
+ {name:'an Agent\'s page',address:`/c/rs-learning/settings?agent=${lead}`,stored:page=>page.locator('#set-name'),filled:page=>page.locator('#set-desc')},
  // An Agent's Advanced settings (#1211): the search box and the left-out line are the frame, the settings fill in.
  {name:'an Agent\'s Advanced settings',address:`/c/rs-learning/settings?agent=${lead}&tab=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
  {name:'Company',address:'/c/rs-learning/settings?section=company',stored:page=>page.locator('#co-name'),filled:page=>page.locator('#co-tools')},

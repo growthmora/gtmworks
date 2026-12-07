@@ -4,6 +4,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { secretLike } from '@/lib/secret-text.mjs';
 import { changeAgentAbout } from '@/lib/agent-about.mjs';
+import { changeAgentName, cleanAgentName } from '@/lib/agent-name.mjs';
 import { changeAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { changeAgentVoice } from '@/lib/agent-voice.mjs';
 import { changeAgentEffort } from '@/lib/agent-effort.mjs';
@@ -19,7 +20,8 @@ import { isUuid } from '@/lib/uuid.mjs';
 // its speaking language, speed and voice (check_agent_setting / log_agent_setting); `effort` is the thinking level, the
 // Owner's alone (check_agent_owner_setting / log_engine_setting, with old and new); `archive` is the Engine's own sweep of
 // the Agent's idle Conversations, {on, days} (#1470, check_agent_setting / log_agent_setting with Off or the days); and
-// `skill:<name>` is one Skill's
+// `name` is the Agent's name (#1569), its profile's name to show and gtmworks's own, checked before any write and written
+// first (check_agent_setting / check_agent_name / rename_agent, which logs the old and new name); `skill:<name>` is one Skill's
 // switch, "on" or "off" (hold_agent_change, one row per Skill). Good morning is a Routine since #1030, changed where every
 // Routine is. Later fields join with their own checks. Nothing in this body reaches a log, and the Engine's answer is what the page shows.
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -27,6 +29,9 @@ const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 // of the draft beside it.
 const bodyLimit=600000;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+// A name refused says why, so the page can say it: empty, too long, like a secret, or another Agent's.
+const nameRefusals:Record<string,string>={empty:'agentNameEmpty',tooLong:'agentNameTooLong',secret:'agentNameSecret',taken:'agentNameTaken'};
+const refusedName=(state:string)=>nameRefusals[state]?reply({error:nameRefusals[state]},state==='taken'?409:400):refused(state);
 // Each refusal of a field, as the page's answer: a person not allowed or an Agent not theirs, a malformed or too long
 // field or a voice the Engine does not offer, no Engine, or the Engine's own failure.
 const refused=(state:string)=>state==='notOwn'||state==='notAllowed'?reply({error:'agentPageNotAllowed'},403)
@@ -44,15 +49,17 @@ export async function POST(request:NextRequest) {
  if(!isUuid(body?.company)||!isUuid(body.agent)||!changes||!Object.keys(changes).length) return reply({error:'agentPageInvalid'},400);
  // Every field is read before any write: one malformed key saves nothing.
  const about=typeof changes.about==='string'?changes.about:undefined;
+ const agentName=typeof changes.name==='string'?changes.name:undefined;
  const instructions=typeof changes.instructions==='string'?changes.instructions:undefined;
  const effort=typeof changes.effort==='string'?changes.effort:undefined;
  const voice=changes.voice;
  const archive=changes.archive;
  // A key pasted into About or How it works is refused here, as the note and Skill writes refuse it, before any write.
  if((about!==undefined&&secretLike(about))||(instructions!==undefined&&secretLike(instructions))) return reply({error:'agentPageInvalid'},400);
+ if(agentName!==undefined) { const clean=cleanAgentName(agentName); if(clean.state!=='ok') return refusedName(clean.state); }
  const skills:Record<string,boolean>={};
  for(const [key,value] of Object.entries(changes)) {
-  if(key==='about'||key==='instructions'||key==='effort') { if(typeof value!=='string') return reply({error:'agentPageInvalid'},400); continue; }
+  if(key==='about'||key==='name'||key==='instructions'||key==='effort') { if(typeof value!=='string') return reply({error:'agentPageInvalid'},400); continue; }
   if(key==='voice') { if(!value||typeof value!=='object'||Array.isArray(value)) return reply({error:'agentPageInvalid'},400); continue; }
   if(key==='archive') { if(!validArchive(value)) return reply({error:'agentPageInvalid'},400); continue; }
   const name=key.startsWith('skill:')?key.slice(6):null;
@@ -62,6 +69,11 @@ export async function POST(request:NextRequest) {
  if(!await routeAllowed(db,'app/api/agent-page/route.ts','POST',body.company,user.id)) return reply({error:'agentPageNotAllowed'},403);
  try {
   const saved:Record<string,unknown>={}; let sectionChars:number|undefined;
+  if(agentName!==undefined) {
+   const changed=await changeAgentName(db,{company:body.company,agent:body.agent,name:agentName});
+   if(changed.state!=='written') return refusedName(changed.state);
+   saved.name=changed.name;
+  }
   if(about!==undefined) {
    const changed=await changeAgentAbout(db,{company:body.company,agent:body.agent,description:about});
    if(changed.state!=='written') return refused(changed.state);

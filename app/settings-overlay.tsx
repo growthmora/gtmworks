@@ -24,7 +24,7 @@ import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
 import { ModelsParts } from './settings-models-parts';
-import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
+import { MemberNote, AgentName, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
 import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
@@ -223,8 +223,8 @@ function AgentsSection({t,rtl,slug,company,agents,stateOf,readAt,canManage,canWr
 
 function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt,owner,canManage,canWrite,learning}:{t:T,rtl:boolean,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
  const isMain=agent.is_default; const made=madeOf(agent,userId);
- // The handle gtmworks calls the Agent by in messages, which a change of the Engine's name would not touch
- // (lib/composer-mentions.mjs: @ and the name, lowercased).
+ // The handle gtmworks calls the Agent by in messages, which follows its name (lib/composer-mentions.mjs: @ and the name,
+ // lowercased; #1569).
  const handle=`@${agent.name.trim().toLowerCase()}`;
  // What the Agent's own Engine profile keeps (About, How it works, its model and thinking level, its voice,
  // standing permissions and Skills, and its memory) is read by the browser, each part on its own, after the page is drawn
@@ -257,10 +257,12 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
    <div className="dp-sections set-groups">
     {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsAgentsRO')}</span></p>}
     <Group id="set-h-identity" title={t('settingsGroupIdentity')}>
-     {/* The pinned Engine writes neither a name nor a role for a named profile from its management listener (#161), so
-         both are the reference's read-only rows, for every Role. */}
+     {/* The name is the Agent's profile's name to show, written by gtmworks's plugin with Hermes's own function, the
+         profile id kept (#1569): the Owner and the Managers change it with the bar, every other Role reads it. The pinned
+         Engine has no way to write a named profile's role (#161), so Role stays the reference's read-only row. */}
      <ul className="panel-card">
-      <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsName')}</span><span className="panel-row__d ro-val" id="set-name-val"><bdi>{agent.name}</bdi> · <bdi dir="ltr">{handle}</bdi></span></span></li>
+      {canManage?<AgentName agent={agent.id} name={agent.name}/>
+       :<li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsName')}</span><span className="panel-row__d ro-val" id="set-name-val"><bdi>{agent.name}</bdi> · <bdi dir="ltr">{handle}</bdi></span></span></li>}
       <LookRow agent={{id:agent.id,name:agent.name}}/>
       <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsRole')}</span><span className="panel-row__d ro-val" id="set-role-val">{agent.speciality?<bdi>{agent.speciality}</bdi>:'—'}</span></span></li>
       {mainRow}
