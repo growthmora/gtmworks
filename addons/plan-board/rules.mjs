@@ -15,11 +15,17 @@ import { Refused } from './refused.mjs';
 // - `{kind:'due', amount, unit, zone}`: a card's due date `amount` minutes, hours, days, working days, weeks or months
 //   away (working days by its zone's week, dates.mjs `workdays`), once for each card and due date (a due date changed is
 //   a new one).
+// - `{kind:'button', on, icon, zone, list?}` (#1393): a button pressed on an open card (`on` `card`, acting on that card)
+//   or in the board's head (`board`, acting on each card of its list, or sorting it, as a calendar rule does), drawn with
+//   one of `buttonIcons`, its dates on the clock of the zone it was saved in.
+// A scheduled rule or a board button whose actions only make reports names no list (`fitted`).
 // An action is one of: move or copy the card to a list of its board or another (`at` top or bottom; a copy with its
 // comments when `comments`), mark it complete or not, mark its due date complete or not, remove its labels, a label, its
 // members, checklists or the checklist, file attachment or link of a `title`, stickers, cover, start or due date or both, join it or leave it (its maker), set its start or due date (`on`: `amount` `unit` later, 0 the run's
 // moment; today, tomorrow or yesterday; the next weekday; next week or next month, or a day of them; a date; at a time), sort its list by a field up or down and then by another, add a label, add a member, post a comment, or mention an Agent with
-// a message.
+// a message; or, on a schedule or a board button's press alone, make a report (#1393): a Plan card at the top of a list,
+// the board's snapshot, its cards due soon (within `days`), a member's cards (`person`, or the maker's) or its overdue
+// cards (../reports.mjs).
 
 /** What a card trigger listens for. */
 const cardEvents=Object.freeze(['added','created','moved']);
@@ -30,7 +36,13 @@ const units=Object.freeze({minutes:1440,hours:720,days:365,workdays:260,weeks:10
 /** What a date a rule sets may be (dates.mjs `dateOn`), or `later`: an amount of a unit after the run. */
 const dateChoices=Object.freeze(['later','today','tomorrow','yesterday','weekday','nextWeek','nextMonth','date']);
 /** What a rule may do, in the order the editor offers them. */
-const actionKinds=Object.freeze(['move','copy','complete','dueComplete','remove','join','leave','dates','sort','label','member','comment','mention']);
+const actionKinds=Object.freeze(['move','copy','complete','dueComplete','remove','join','leave','dates','sort','label','member','comment','mention','report']);
+/** Where a button is pressed: on an open card, or in the board's head. */
+const buttonPlaces=Object.freeze(['card','board']);
+/** The icons a button is drawn with (public/button-icons.mjs draws each). */
+export const buttonIcons=Object.freeze(['bolt','check','flag','star','clock','calendar','person','tag','arrow','bell','chat','chart']);
+/** The reports a rule makes (#1393): the board's snapshot, cards due soon, a member's cards, overdue cards. */
+const reportKinds=Object.freeze(['snapshot','dueSoon','mine','overdue']);
 /** What a rule may take off a card: `label` one label it names. */
 const removables=Object.freeze(['labels','label','members','checklists','checklist','attachment','link','stickers','cover','start','due','dates']);
 /** What a rule removes by its title: a checklist, a file attachment or a link. */
@@ -59,8 +71,8 @@ const isDate=value=>{
  return read.getUTCFullYear()===year&&read.getUTCMonth()===month-1&&read.getUTCDate()===day;
 };
 
-/** @typedef {{kind:'card',event:string,list:string|null,by:string}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string}|{kind:'due',amount:number,unit:string,zone:string}} Trigger */
-/** @typedef {{do:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string}} Action */
+/** @typedef {{kind:'card',event:string,list:string|null,by:string}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null}} Trigger */
+/** @typedef {{do:string,what?:string,days?:number,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string}} Action */
 
 /** An amount of one of `units`, from `least`. @param {unknown} amount @param {unknown} unit @param {number} least @param {string} reason */
 const amountOf=(amount,unit,least,reason)=>{
@@ -70,11 +82,20 @@ const amountOf=(amount,unit,least,reason)=>{
 
 /**
  * A rule's trigger as it is kept, from what was asked: only its own fields, each checked; a Refused (400 triggerInvalid)
- * otherwise. @param {unknown} value @returns {Trigger}
+ * otherwise. `listless`, when the rule's actions only make reports: a scheduled rule or a board button then names no list.
+ * @param {unknown} value @param {{listless?:boolean}} [how] @returns {Trigger}
  */
-export function triggerOf(value) {
+export function triggerOf(value,{listless=false}={}) {
  if(!isObject(value)) throw new Refused(400,'triggerInvalid');
  const asked=/** @type {Record<string,unknown>} */(value);
+ /** The list a scheduled rule or a board button acts on: none when it only reports. */
+ const listAsked=()=>listless&&(asked.list===undefined||asked.list===null)?null:idIn(asked.list,'listInvalid');
+ if(asked.kind==='button') {
+  const on=oneOf(asked.on,buttonPlaces,'triggerInvalid');
+  if(typeof asked.icon!=='string'||!buttonIcons.includes(asked.icon)) throw new Refused(400,'iconInvalid');
+  if(!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
+  return {kind:'button',on,icon:asked.icon,zone:/** @type {string} */(asked.zone),...on==='board'?{list:listAsked()}:{}};
+ }
  if(asked.kind==='card') return {kind:'card',event:oneOf(asked.event,cardEvents,'triggerInvalid'),list:asked.list===null||asked.list===undefined?null:idIn(asked.list,'listInvalid'),
   by:oneOf(asked.by??'anyone',['anyone','me'],'triggerInvalid')};
  if(asked.kind==='due') {
@@ -86,7 +107,7 @@ export function triggerOf(value) {
  if(typeof asked.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(asked.time)) throw new Refused(400,'timeInvalid');
  if(!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
  /** @type {Trigger} */
- const schedule={kind:'schedule',every,time:asked.time,zone:/** @type {string} */(asked.zone),list:idIn(asked.list,'listInvalid')};
+ const schedule={kind:'schedule',every,time:asked.time,zone:/** @type {string} */(asked.zone),list:listAsked()};
  if(every==='week') {
   if(!Array.isArray(asked.days)||!asked.days.length) throw new Refused(400,'daysInvalid');
   schedule.days=[...new Set(asked.days.map(day=>wholeIn(day,0,6,'daysInvalid')))].sort();
@@ -168,6 +189,12 @@ export function actionsOf(value) {
    case 'member': return {do:kind,person:idIn(asked.person,'personInvalid')};
    case 'comment': return {do:kind,text:messageOf(asked.text)};
    case 'mention': return {do:kind,agent:idIn(asked.agent,'agentInvalid'),text:messageOf(asked.text)};
+   case 'report': {
+    const what=oneOf(asked.what,reportKinds,'actionInvalid'), list=idIn(asked.list,'listInvalid');
+    if(what==='dueSoon') return {do:kind,what,list,days:asked.days===undefined||asked.days===null?7:wholeIn(asked.days,1,30,'daysInvalid')};
+    if(what==='mine') return {do:kind,what,list,...asked.person===undefined||asked.person===null?{}:{person:idIn(asked.person,'personInvalid')}};
+    return {do:kind,what,list};
+   }
    default: return {do:kind};
   }
  });
@@ -183,7 +210,21 @@ export function ruleName(value) {
 }
 
 /** The list a rule's trigger names, if any: a list's menu finds its own rules by it. @param {Trigger} trigger */
-export const listOfTrigger=trigger=>trigger.kind==='due'?null:trigger.list;
+export const listOfTrigger=trigger=>trigger.kind==='due'?null:trigger.list??null;
+
+/**
+ * A trigger and its actions as one rule (#1393): a report is made on a schedule or a board button's press, never once for
+ * each card (400 reportNotHere); a scheduled rule or board button that names no list only reports (400 listInvalid).
+ * @param {Trigger} trigger @param {Action[]} actions @returns {{trigger:Trigger,actions:Action[]}}
+ */
+export function fitted(trigger,actions) {
+ const listed=trigger.kind==='schedule'||(trigger.kind==='button'&&trigger.on==='board');
+ if(!listed&&actions.some(action=>action.do==='report')) throw new Refused(400,'reportNotHere');
+ if(listed&&!listOfTrigger(trigger)&&actions.some(action=>action.do!=='report')) throw new Refused(400,'listInvalid');
+ return {trigger,actions};
+}
+/** Whether a rule's actions only make reports: its trigger then names no list. @param {Action[]} actions */
+export const onlyReports=actions=>actions.every(action=>action.do==='report');
 
 /** The boards a rule's actions name besides its own: the maker must change cards on each. @param {Action[]} actions @param {string} own */
 export const otherBoards=(actions,own)=>[...new Set(actions.flatMap(action=>action.board&&action.board!==own?[action.board]:[]))];

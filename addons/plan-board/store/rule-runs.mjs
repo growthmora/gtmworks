@@ -12,6 +12,7 @@ import { labelOff, labelOn } from './labels.mjs';
 import { sortList } from './lists.mjs';
 import { origin, step } from './positions.mjs';
 import { iso } from './rows.mjs';
+import { reportOn } from './report-cards.mjs';
 import { stickerOff } from './stickers.mjs';
 
 // Running a board's automation rules (#1392, spec #1365 "Automation and board features"): inside the Add-on, on its own
@@ -137,8 +138,11 @@ const whyOf=error=>{
  return 'failed';
 };
 
-/** @param {StoreFrame} frame */
-export const ruleRunsStore=({inCompany,pool})=>{
+/**
+ * What runs one rule (`runRule`, below), for the Add-on's clock and for a button's press (store/buttons.mjs).
+ * @param {StoreFrame} frame
+ */
+export const ruleRunner=({inCompany})=>{
  /**
   * One run of a rule, in a transaction of its own in its Company: its board locked first, as every change locks it, then
   * the rule. A rule turned off, stopped or deleted meanwhile does nothing; its maker gone, it stops. Otherwise its actions
@@ -149,9 +153,13 @@ export const ruleRunsStore=({inCompany,pool})=>{
   * `stopOnly` only stops a rule whose maker is gone, and runs nothing.
   * `still` says, under the rule's lock, whether what the pass read still sets this rule going as it now stands: a rule
   * changed, turned on again or run by another pass meanwhile does not act on it.
-  * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
+  * `pressed` names who pressed a button (#1393), written on its line of the log; `link` the address of a card a report
+  * names, or '' (reports.mjs). The run's outcome is answered: done, failed or stopped, with why and what it did; nothing
+  * when the rule did not run.
+  * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
+  * @returns {Promise<{outcome:'done'|'failed'|'stopped',why:string|null,did:string[]}|undefined>}
   */
- const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,still=()=>true,after})=>inCompany({company},async db=>{
+ const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,pressed=null,link=()=>'',still=()=>true,after})=>inCompany({company},async db=>{
   const [maker]=await db.query('select r.maker,r.actions,p.role from plan_board.rules r left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.id=$1',[asked.id]);
   if(!maker) return;
   // Every board the rule may move or copy to locked first, in the order a person's move between boards locks them.
@@ -167,10 +175,10 @@ export const ruleRunsStore=({inCompany,pool})=>{
   if(!maker.role||access.role===null||access.role==='observer') {
    const why=maker.role?'leftBoard':'leftCompany';
    await db.query('update plan_board.rules set stopped=$2,next_at=null,changed_at=now() where id=$1',[rule.id,why]);
-   await db.query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,card_name,outcome,why)
-    values ($1,$2,$3,$4,(select name from plan_board.cards where id=$4),$5,$6)`,[company,rule.board,rule.id,card,'stopped',why]);
+   await db.query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,card_name,outcome,why,pressed_by)
+    values ($1,$2,$3,$4,(select name from plan_board.cards where id=$4),$5,$6,$7)`,[company,rule.board,rule.id,card,'stopped',why,pressed]);
    await recordActivity(db,{...by,rule:null},{board:rule.board,list:null,kind:'rule.stopped',after:{rule:rule.id,name:rule.name,why}});
-   return;
+   return {outcome:'stopped',why,did:[]};
   }
   if(stopOnly) return;
   const agentNames=new Map((await db.query('select agent_id as id,name from plan_board.agents')).map(row=>[row.id,row.name]));
@@ -180,16 +188,20 @@ export const ruleRunsStore=({inCompany,pool})=>{
   const did=[];
   let why=null;
   try {
-   if(calendar&&rule.trigger.kind==='schedule') {
-    // Its actions in their order: a sort once, on the list, at its place; each other on each card the list had. The list
+   if(calendar&&(rule.trigger.kind==='schedule'||rule.trigger.kind==='button')) {
+    // Its actions in their order: a sort or a report once, at its place; each other on each card the list had. The list
     // is acted on only while it is on the rule's board: one moved to another board is no longer this rule's to change. A
     // mirror is its own board's card, changed there, as every whole-list read of the board leaves it out (calendar.mjs).
-    const list=rule.trigger.list;
-    const [here]=await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2',[list,rule.board]);
-    if(!here) throw new Refused(404,'listGone');
-    const cards=(await db.query('select id from plan_board.cards where list_id=$1 and board_id=$2 and archived_at is null and not template and mirror_of is null order by position,id',[list,rule.board])).map(row=>row.id);
+    // A rule that only reports names no list (#1393).
+    const list=rule.trigger.list??null;
+    if(list) {
+     const [here]=await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2',[list,rule.board]);
+     if(!here) throw new Refused(404,'listGone');
+    }
+    const cards=list?(await db.query('select id from plan_board.cards where list_id=$1 and board_id=$2 and archived_at is null and not template and mirror_of is null order by position,id',[list,rule.board])).map(row=>row.id):[];
     for(const action of rule.actions) {
-     if(action.do==='sort') { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
+     if(action.do==='report') { await reportOn(db,by,rule.board,action,rule.trigger.zone,link); did.push('report'); }
+     else if(action.do==='sort'&&list) { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
      else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board)));
     }
    } else if(card) {
@@ -205,11 +217,22 @@ export const ruleRunsStore=({inCompany,pool})=>{
    why=whyOf(error);
    did.length=0;
   }
-  await db.query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,card_name,outcome,why,did)
-   values ($1,$2,$3,$4,(select name from plan_board.cards where id=$4),$5,$6,$7::jsonb)`,
-   [company,rule.board,rule.id,card,why?'failed':'done',why,JSON.stringify(did)]);
+  await db.query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,card_name,outcome,why,did,pressed_by)
+   values ($1,$2,$3,$4,(select name from plan_board.cards where id=$4),$5,$6,$7::jsonb,$8)`,
+   [company,rule.board,rule.id,card,why?'failed':'done',why,JSON.stringify(did),pressed]);
   await after(db,rule);
+  return {outcome:why?'failed':'done',why,did};
  });
+ return runRule;
+};
+
+/** The address of a card in gtmworks's frame at the install's address, or '' when it is not known. @param {string} origin @param {string} slug */
+export const cardLink=(origin,slug)=>(/** @type {string} */ card)=>origin&&slug?`${origin}/c/${slug}/plan/c/${card}`:'';
+
+/** @param {StoreFrame} frame */
+export const ruleRunsStore=frame=>{
+ const {inCompany,pool}=frame;
+ const runRule=ruleRunner(frame);
 
  /** Each Company whose Plan board is on: a Company turned off runs no rule. @returns {Promise<string[]>} */
  const companiesOn=async()=>(await pool.query(`select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)`)).rows.map(row=>row.company_id);
@@ -227,13 +250,16 @@ export const ruleRunsStore=({inCompany,pool})=>{
   /**
    * One pass of every Company's rules (server.mjs, every few seconds): each card rule over its board's new activity,
    * each due rule over the cards now due within its time, each calendar rule whose time came. A run that fails to be
-   * written at all is written to the server's log, and the pass goes on to the next. @returns {Promise<number>} runs
+   * written at all is written to the server's log, and the pass goes on to the next. A report links the cards it names
+   * at `origin`, the install's address, when it is known. A button runs only when pressed (store/buttons.mjs).
+   * @param {{origin?:string}} [how] @returns {Promise<number>} runs
    */
-  async automate() {
+  async automate({origin=''}={}) {
    let runs=0;
    for(const company of await companiesOn()) {
     const rules=await rulesIn(company).catch(()=>[]);
     if(!rules.length) continue;
+    const link=origin?cardLink(origin,(await inCompany({company},db=>db.query('select slug from plan_board.company_address'),{snapshot:true}))[0]?.slug??''):()=>'';
     // A rule whose maker left the board or the Company stops on the pass after, not only when it would next run: read
     // without a lock, and stopped (with the lock) only when its maker is gone. A stopped rule runs nothing more.
     const stopped=new Set();
@@ -284,7 +310,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
     }
     for(const rule of live('schedule').filter(rule=>rule.due)) {
      try {
-      await runRule(company,rule,{calendar:true,still:(_db,now)=>now.trigger.kind==='schedule'&&now.next_at!==null&&new Date(now.next_at)<=new Date(),after:async (db,ran)=>{ await db.query('update plan_board.rules set next_at=$2 where id=$1',[ran.id,nextRun(/** @type {any} */(ran.trigger),new Date())]); }});
+      await runRule(company,rule,{calendar:true,link,still:(_db,now)=>now.trigger.kind==='schedule'&&now.next_at!==null&&new Date(now.next_at)<=new Date(),after:async (db,ran)=>{ await db.query('update plan_board.rules set next_at=$2 where id=$1',[ran.id,nextRun(/** @type {any} */(ran.trigger),new Date())]); }});
       runs++;
      } catch(error) { console.error(`Running a calendar rule failed: ${/** @type {Error} */(error).message}`); }
     }

@@ -1,7 +1,7 @@
 import { guest } from '../contract.mjs';
 import { nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { actionsOf, listOfTrigger, otherBoards, ruleName, triggerOf } from '../rules.mjs';
+import { actionsOf, fitted, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
 import { boardFor, idOf, notFound, personReads, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { iso } from './rows.mjs';
@@ -33,7 +33,9 @@ const ruleRead=async(db,id)=>ruleOf((await db.query(`select ${ruleColumns} from 
  * @param {unknown} trigger @param {unknown} actions @returns {Promise<{trigger:Trigger,actions:Action[]}>}
  */
 async function checked(db,by,board,trigger,actions) {
- const kept=triggerOf(trigger), did=actionsOf(actions);
+ const did=actionsOf(actions);
+ // A report is made on a schedule or a board button's press; one that only reports names no list (#1393).
+ const {trigger:kept}=fitted(triggerOf(trigger,{listless:onlyReports(did)}),did);
  for(const other of otherBoards(did,board)) {
   try { await boardFor(db,by,other,'member'); }
   catch(error) { throw error instanceof Refused?new Refused(400,'boardInvalid'):error; }
@@ -93,13 +95,14 @@ export const automationStore=({inCompany})=>({
 
   /**
    * A board's automation log (spec #1365 story 81), newest first: each time a rule ran, on which card, how it went and
-   * what it did; one rule's alone when `rule` names it. No quota counts them. @param {Asker} by @param {string} boardId
+   * what it did, and who pressed it when it is a button (#1393); one rule's alone when `rule` names it. No quota counts them. @param {Asker} by @param {string} boardId
    * @param {{rule?:string|null,before?:number}} [page]
    */
   ruleLog:(by,boardId,{rule=null,before}={})=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
    const runs=await db.query(`select x.id,x.rule_id as rule,(select r.name from plan_board.rules r where r.id=x.rule_id) as "ruleName",x.card_id as card,
-     coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.did
+     coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.did,
+     case when x.pressed_by is null then null else coalesce((select p.name from plan_board.people p where p.person_id=x.pressed_by and p.company_id=x.company_id),'…') end as "pressedBy"
     from plan_board.rule_runs x where x.board_id=$1 and ($2::uuid is null or x.rule_id=$2) and ($3::bigint is null or x.id<$3) order by x.id desc limit 50`,
    [board.id,rule?idOf(rule):null,before??null]);
    return runs.map(run=>({...run,at:new Date(run.at).toISOString()}));

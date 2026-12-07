@@ -246,5 +246,10 @@
   "ruleDoRemoveNothing": "Nothing of that title to remove",
   "ruleWorkdaysOne": "{0} working day",
   "ruleWorkdaysTwo": "{0} working days",
-  "ruleWorkdaysFew": "{0} working days"
+  "ruleWorkdaysFew": "{0} working days",
+  "ruleNoList": "None: it only makes reports",
+  "ruleReportNotHere": "A report is made on a schedule or by a board button, not on each card.",
+  "rulePressedBy": "{0} (pressed by {1})",
+  "ruleLogOf": "Show",
+  "ruleLogAll": "Every rule and button"
 }

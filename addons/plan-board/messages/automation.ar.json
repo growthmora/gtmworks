@@ -246,5 +246,10 @@
   "ruleDoRemoveNothing": "مفيش حاجة بالاسم ده تتشال",
   "ruleWorkdaysOne": "يوم شغل واحد",
   "ruleWorkdaysTwo": "يومين شغل",
-  "ruleWorkdaysFew": "{0} أيام شغل"
+  "ruleWorkdaysFew": "{0} أيام شغل",
+  "ruleNoList": "ولا قايمة: بتعمل تقارير بس",
+  "ruleReportNotHere": "التقرير بيتعمل في ميعاد أو بزرار البورد، مش على كل كارت.",
+  "rulePressedBy": "{0} (داسه {1})",
+  "ruleLogOf": "اعرض",
+  "ruleLogAll": "كل القواعد والزراير"
 }

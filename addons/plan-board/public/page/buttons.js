@@ -1,0 +1,128 @@
+import { api, canChange, el, say, t, visitor } from './shared.js';
+import { boardId } from './board.js';
+import { closed, heads, showPanel } from './board-menu.js';
+import { held } from './state.js';
+import { choose, editorHeads, listOptions, moreSections, moreTriggers, reasonSaid, redraw, ruleListeners, zone } from './automation.js';
+import { redraw as redrawCard } from './card.js';
+import { iconPaths } from '../button-icons.mjs';
+
+/** When this area starts: its parts of the Automation panel are added once the panel is (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu-panels', after: ['automation'] };
+
+// A board's buttons (#1393, spec #1365 story 79): card buttons on an open Plan card and board buttons in the board's head,
+// each a name, an icon and the actions of a rule (../../rules.mjs), made by the board's Admins in the Automation panel
+// (automation.js), from nothing or from a template, and pressed by whoever changes the board's cards. A press runs at
+// once, as the button's maker (store/buttons.mjs), and a line of the automation log names who pressed it; one that could
+// not run says so and leads to the log.
+Object.assign(held, { buttons: [], pressing: null });
+
+/** An icon drawn as an SVG element, hidden from screen readers: the button's name says what it does. @param {string} name */
+function iconOf(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', width: '16', height: '16', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor',
+    'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'button-icon', 'data-icon': name })) svg.setAttribute(key, value);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', iconPaths[name] ?? iconPaths.bolt);
+  svg.append(path);
+  return svg;
+}
+
+/** The board's buttons that are on, read again whenever its rules change. */
+async function readButtons() {
+  if (visitor) return;
+  try { held.buttons = (await api('GET', `boards/${boardId}/rules`)).rules.filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped); }
+  catch { held.buttons = []; }
+  drawBoardButtons();
+  if (held.opened) redrawCard();
+}
+ruleListeners.push(readButtons);
+
+/** The templates a new button starts from (the actions need no list): its name, icon and actions. */
+const templates = {
+  card: [
+    { word: 'buttonTemplateDone', icon: 'check', actions: [{ do: 'complete', on: true }, { do: 'dueComplete', on: true }] },
+    { word: 'buttonTemplateOnIt', icon: 'person', actions: [{ do: 'join' }, { do: 'dates', which: 'start', on: 'later', amount: 0, unit: 'minutes' }] },
+    { word: 'buttonTemplateNextWeek', icon: 'calendar', actions: [{ do: 'dates', which: 'due', on: 'nextWeek' }] },
+    { word: 'buttonTemplateCleanUp', icon: 'tag', actions: [{ do: 'remove', what: 'labels' }, { do: 'remove', what: 'members' }] },
+  ],
+  board: [
+    { word: 'buttonTemplateSortDue', icon: 'clock', actions: [{ do: 'sort', by: 'due', order: 'asc' }] },
+    { word: 'buttonTemplateAllDone', icon: 'check', actions: [{ do: 'complete', on: true }] },
+  ],
+};
+
+/** An icon to pick: each a button pressed in turn, the chosen one pressed. */
+const iconPicker = trigger => el('fieldset', { class: 'button-icons' }, el('legend', { text: t('buttonIcon') }),
+  Object.keys(iconPaths).map(name => el('button', { type: 'button', id: `button-icon-${name}`, 'aria-pressed': String(trigger.icon === name), 'aria-label': t(`buttonIcon_${name}`),
+    title: t(`buttonIcon_${name}`), onclick: () => { trigger.icon = name; redraw(); document.getElementById(`button-icon-${name}`)?.focus(); } }, iconOf(name))));
+
+for (const on of ['card', 'board']) {
+  moreTriggers.push({
+    kind: `${on}Button`, word: on === 'card' ? 'ruleTriggerCardButton' : 'ruleTriggerBoardButton',
+    of: trigger => trigger.kind === 'button' && trigger.on === on,
+    fresh: () => ({ kind: 'button', on, icon: 'bolt', zone: zone(), ...on === 'board' ? { list: held.board.lists[0]?.id ?? null } : {} }),
+    said: trigger => on === 'card' ? t('ruleCardButtonSaid') : trigger.list ? t('ruleBoardButtonSaid', held.board.lists.find(list => list.id === trigger.list)?.name ?? '…') : t('ruleBoardButtonReportSaid'),
+    draw: (box, trigger) => {
+      box.append(iconPicker(trigger));
+      // A board button acts on each card of its list, or sorts it; one that only makes reports needs none.
+      if (on === 'board') box.append(choose('rule-list', t('ruleScheduleList'), trigger.list ?? '', [...listOptions(), ['', t('ruleNoList')]], list => { trigger.list = list || null; }));
+      box.append(el('p', { class: 'note', text: t(on === 'card' ? 'buttonCardSaid' : 'buttonBoardSaid') }));
+    },
+  });
+}
+moreSections.push({ section: 'cardButtons', title: 'rulesCardButtons', place: 4, has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'card' },
+  { section: 'boardButtons', title: 'rulesBoardButtons', place: 5, has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'board' });
+
+// A new button is offered its templates: one picked fills its name, icon and actions.
+editorHeads.push(draft => draft.trigger.kind === 'button' && !draft.id && choose('button-template', t('buttonTemplate'), '',
+  [['', t('buttonTemplateNone')], ...templates[draft.trigger.on].map((one, index) => [String(index), t(one.word)])], index => {
+    if (index === '') return;
+    const picked = templates[draft.trigger.on][Number(index)];
+    draft.name = t(picked.word);
+    draft.trigger.icon = picked.icon;
+    draft.actions = structuredClone(picked.actions).map(action => action.do === 'dates' ? { ...action, zone: zone() } : action);
+  }));
+
+/** A press of a button: on the open card for a card button. What it did, or that it could not run and where to read why. */
+async function press(button, card = null) {
+  if (held.pressing) return;
+  held.pressing = button.id;
+  drawBoardButtons();
+  let said, failed = false;
+  try {
+    const ran = await api('POST', `rules/${button.id}/press`, card ? { card: card.id } : {});
+    failed = ran.outcome !== 'done';
+    said = failed ? t('buttonFailed', button.name) : t('buttonRan', button.name);
+  } catch (error) { failed = true; said = error.reason === 'buttonOff' ? reasonSaid('buttonOff') : t('buttonFailed', button.name); }
+  held.pressing = null;
+  held.pressSaid = { said, failed, at: card?.id ?? null };
+  say(said);
+  drawBoardButtons();
+  if (held.opened) redrawCard();
+}
+/** The automation log, from a press that could not run. */
+const toLog = () => { held.ruleDraft = null; showPanel('automation'); setTimeout(() => document.getElementById('rule-activity')?.scrollIntoView(), 300); };
+const pressedSaid = at => held.pressSaid && held.pressSaid.at === at && el('p', { class: 'button-said', role: 'status', 'data-failed': String(held.pressSaid.failed) },
+  held.pressSaid.said, held.pressSaid.failed ? el('button', { type: 'button', class: 'link', id: `button-log-${at ?? 'board'}`, text: t('buttonGoToLog'), onclick: toLog }) : null);
+const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, dir: 'auto',
+  disabled: Boolean(held.pressing), 'aria-busy': String(held.pressing === button.id), onclick }, iconOf(button.trigger.icon), el('span', { text: button.name }));
+
+/** The open card's buttons, under its actions: each pressed on this card. */
+export function drawCardButtons(card, live) {
+  const these = live && !closed ? held.buttons.filter(button => button.trigger.on === 'card') : [];
+  if (!these.length) return null;
+  return el('section', { class: 'card-buttons', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('cardButtons') }),
+    el('div', { class: 'row' }, these.map(button => buttonOf(button, () => press(button, card)))), pressedSaid(card.id));
+}
+
+/** The board's buttons, in its head beside Automation. */
+const boardButtons = el('div', { class: 'board-buttons', role: 'group', 'aria-label': t('rulesBoardButtons') });
+function drawBoardButtons() {
+  const these = canChange && !closed ? held.buttons.filter(button => button.trigger.on === 'board') : [];
+  boardButtons.replaceChildren(...these.map(button => buttonOf(button, () => press(button))), pressedSaid(null) || '');
+  boardButtons.hidden = !these.length;
+}
+heads.push(() => { const automation = document.getElementById('automation-button'); if (automation && !boardButtons.isConnected) automation.before(boardButtons); });
+
+export const start = () => { if (canChange) readButtons(); };
