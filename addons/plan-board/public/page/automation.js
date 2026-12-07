@@ -25,7 +25,7 @@ export const starts = { when: 'menu-panels', after: ['custom-fields'] };
 export const moreTriggers = [], moreActions = [], moreSections = [], ruleListeners = [];
 /** What other areas draw in a group of the directory, { group, draw() }, after its sections (the reports' templates, #1393). */
 export const directoryParts = [];
-Object.assign(held, { rules: null, ruleLogOf: null, ruleLogProblems: false, ruleLogMore: false, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {}, ruleSaving: false });
+Object.assign(held, { rules: null, ruleLogOf: null, ruleLogProblems: false, ruleLogMore: false, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {}, ruleSaving: false, runningNow: null });
 const actionKinds = ['move', 'copy', 'complete', 'dueComplete', 'remove', 'join', 'leave', 'dates', 'sort', 'label', 'member', 'comment', 'mention'];
 export const sortWords = { due: 'ruleSortDue', start: 'ruleSortStart', name: 'ruleSortName', created: 'ruleSortCreated', votes: 'ruleSortVotes', inList: 'ruleSortInList',
   label: 'ruleSortLabel', field: 'ruleSortField', titleDate: 'ruleSortTitleDate' };
@@ -432,9 +432,13 @@ async function turn(rule, enabled) {
 }
 /** A scheduled rule run at once by an Admin, as its schedule would. */
 async function runNow(rule) {
-  // It runs as the press is answered: one that failed or stopped says so, and where to read why.
+  // It runs as the press is answered: one that failed or stopped says so, and where to read why. One at a time from this
+  // page; the server refuses a second while the first runs (buttonRunning).
+  if (held.runningNow) return;
+  held.runningNow = rule.id;
   try { held.menuSaid = t((await api('POST', `rules/${rule.id}/press`, {})).outcome === 'done' ? 'ruleRunQueued' : 'ruleRunFailed'); }
   catch (error) { held.menuSaid = reasonSaid(error.reason); }
+  finally { held.runningNow = null; }
   await readRules();
   document.getElementById(`rule-run-${rule.id}`)?.focus();
 }

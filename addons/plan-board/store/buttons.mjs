@@ -19,7 +19,7 @@ export const buttonsStore=frame=>{
    * A button pressed by `by`, on the card `body.card` names for a card button, or a scheduled rule run now by one of the
    * board's Admins: its run's outcome, done, failed or stopped, with why and what it did; a scheduled rule's next run stays
    * when it was. Refused when the presser may not change the board's cards (403 readOnly; adminOnly for a rule), the board is
-   * closed (409 boardClosed), the button is off or stopped (409 buttonOff, or buttonChanged when it changed as it was pressed), or the card is not one of the board's open
+   * closed (409 boardClosed), the button is off or stopped (409 buttonOff, or buttonChanged when it changed as it was pressed), it is already running on that card (409 buttonRunning), or the card is not one of the board's open
    * cards (404). `origin` is the install's address, which a report's card links its cards at.
    * @param {Asker} by @param {string} ruleId @param {{card?:unknown}} body @param {{origin?:string}} [how]
    */

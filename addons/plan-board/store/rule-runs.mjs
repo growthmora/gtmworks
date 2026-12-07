@@ -156,11 +156,17 @@ export const ruleRunner=({inCompany,words})=>{
   * `pressed` names who pressed a button (#1393), written on its line of the log; `link` the address of a card a report
   * names, or '' (reports.mjs); `onSince` the turn-on the gate let a press through under, so a press the gate let through
   * before the Plan board was turned off runs nothing, even once it is on again (frame.mjs inCompany). The run's outcome is answered: done, failed or stopped, with why and what it did; nothing
-  * when the rule did not run.
+  * when the rule did not run. One run of a rule on a card (or on its list) at a time: a press while that run is going is
+  * refused (409 buttonRunning), not run again after it, so a double press or a second tab copies nothing twice; the
+  * clock's runs wait for it instead.
   * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
   * @returns {Promise<{outcome:'done'|'failed'|'stopped',why:string|null,did:string[]}|undefined>}
   */
  const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,after})=>inCompany({company,onSince},async db=>{
+  // Taken before any other lock, and only here, so it orders nothing against a person's change.
+  const runKey=[`${asked.id}:${card??''}`];
+  if(pressed) { const [free]=await db.query("select pg_try_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext($1)) as free",runKey); if(!free.free) throw new Refused(409,'buttonRunning'); }
+  else await db.query("select pg_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext($1))",runKey);
   const [maker]=await db.query('select r.maker,r.actions,p.role from plan_board.rules r left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.id=$1',[asked.id]);
   if(!maker) return;
   // Every board the rule may move or copy to locked first, in the order a person's move between boards locks them.

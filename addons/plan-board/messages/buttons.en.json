@@ -39,6 +39,7 @@
   "buttonDeleteSure": "Delete button?",
   "buttonDeleteSaid": "Deleting a button is permanent. There is no undo.",
   "buttonChanged": "The button changed while it was pressed. Try again.",
+  "buttonRunning": "This button is already running. Wait for it to finish.",
   "buttonAdd": "Add button",
   "buttonsCardNone": "Add quick actions to your cards with a button.",
   "buttonsBoardNone": "Make multiple board actions happen with a single button."

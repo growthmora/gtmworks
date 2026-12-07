@@ -15,7 +15,7 @@ export const starts = { when: 'menu-panels', after: ['automation'] };
 // once, as the button's maker (store/buttons.mjs), and a line of the automation log names who pressed it; one that could
 // not run says so and leads to the log.
 Object.assign(held, { buttons: [], pressing: null, pressSaid: null });
-Object.assign(reasons, { iconInvalid: 'ruleIncomplete', buttonOff: 'buttonOff', buttonChanged: 'buttonChanged' });
+Object.assign(reasons, { iconInvalid: 'ruleIncomplete', buttonOff: 'buttonOff', buttonChanged: 'buttonChanged', buttonRunning: 'buttonRunning' });
 
 /** An icon drawn as an SVG element, hidden from screen readers: the button's name says what it does. @param {string} name */
 function iconOf(name) {
@@ -102,7 +102,7 @@ async function press(button, card = null) {
     const ran = await api('POST', `rules/${button.id}/press`, card ? { card: card.id } : {});
     failed = ran.outcome !== 'done';
     said = t(failed ? 'buttonFailed' : 'buttonRan');
-  } catch (error) { failed = true; said = ['buttonOff', 'buttonChanged'].includes(error.reason) ? reasonSaid(error.reason) : t('buttonFailed'); }
+  } catch (error) { failed = true; said = ['buttonOff', 'buttonChanged', 'buttonRunning'].includes(error.reason) ? reasonSaid(error.reason) : t('buttonFailed'); }
   held.pressing = null;
   const shown = held.pressSaid = { said, failed, at: card?.id ?? null };
   say(said);

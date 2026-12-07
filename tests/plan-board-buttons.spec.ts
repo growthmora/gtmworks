@@ -1,7 +1,7 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
@@ -107,6 +107,17 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect((await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['sort','complete','complete']});
   expect((await listCards(admin.request,board,ideas)).map(one=>[one.name,one.complete])).toEqual([['Post',false],['Reel',false]]);
   expect((await logOf(admin.request,board))[0]).toMatchObject({rule:sorter.body.id,card:null,outcome:'done',pressedBy:'مدير'});
+  // A press while that button is still running is refused, not run again after it: a double press or a second tab sorts
+  // nothing twice. The run is held here by a session that has its lock, as a running press holds it.
+  const runKey=`hashtext('plan_board.rule_run'),hashtext('${sorter.body.id}:')`;
+  const holder=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qc',`begin; select pg_advisory_xact_lock(${runKey}); select pg_sleep(8); commit;`],{stdio:'ignore'});
+  const held=()=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-tAqc',`select not pg_try_advisory_xact_lock(${runKey})`],{encoding:'utf8'}).trim();
+  await expect.poll(held).toBe('t');
+  const runsBefore=await logOf(admin.request,board);
+  expect(await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).toEqual({status:409,body:{error:'buttonRunning'}});
+  expect(await logOf(admin.request,board)).toEqual(runsBefore);
+  await new Promise(done=>holder.on('exit',done));
+  expect((await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['sort','complete','complete']});
 
   // Reports: a board button with all four, naming no list, makes four cards at the top of Reports, in the maker's words;
   // "My cards" are those the maker was added to.
@@ -142,8 +153,8 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect((await call(member.request,'POST',`rules/${weekly.body.id}/press`,{})).status).toBe(403);
   expect((await call(admin.request,'POST',`rules/${weekly.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['report']});
   expect((await listCards(admin.request,board,reports)).map(one=>one.name).slice(0,3)).toEqual([fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today)]);
-  // The log is read for one rule alone too.
-  expect((await call(admin.request,'GET',`boards/${board}/rules/log?rule=${sorter.body.id}`)).body.map((one:Run)=>one.rule)).toEqual([sorter.body.id]);
+  // The log is read for one rule alone too: its two presses, and not the one refused while it ran.
+  expect((await call(admin.request,'GET',`boards/${board}/rules/log?rule=${sorter.body.id}`)).body.map((one:Run)=>one.rule)).toEqual([sorter.body.id,sorter.body.id]);
   // A report's list moved to another board: the report is not told there, where others may read it; the run fails.
   const away=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Leaving'})).body.id as string;
   const leaving=await make({name:'Leaving report',trigger:{kind:'button',on:'board',icon:'chart',zone:'UTC'},actions:[{do:'report',what:'snapshot',list:away}]});
