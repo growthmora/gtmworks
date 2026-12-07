@@ -35,16 +35,19 @@ export async function GET(request:NextRequest) {
   // The Routines each Agent's profile runs now (#1035): read behind this answer, at most once per 15 seconds, so the poll
   // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
   void refreshCompanyRoutines(company);
-  // The marks of the Agents' projects (#1692), read behind the answer the same way: a project another Member made or
-  // changed shows in this reader's sidebar within the 15-second read and the 5-second poll.
-  void refreshProjectMarks(company);
-  const [faces,chats,waiting,team]=await Promise.all([agentFaceStates(db,company),
-   recentChats(db,company),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null)]);
+  const [faces,chats,waiting,team,writer]=await Promise.all([agentFaceStates(db,company),
+   recentChats(db,company),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null),
+   // Projects are shown to a reader who writes Conversations (lib/conversation-projects.mjs, the same check): only their
+   // poll asks for the projects' marks or is told them (#1692).
+   Promise.resolve(db.rpc('conversation_can_write',{c:company})).then(({data})=>data===true,()=>false)]);
+  // The marks of the Agents' projects (#1692), read behind the answer as the Routines are: a project another Member made
+  // or changed shows in this reader's sidebar within the 15-second read and the 5-second poll.
+  if(writer) void refreshProjectMarks(company);
   // The faces that could not be read are an error: the sidebar keeps what it shows, never idle faces. Chats or a count
   // that could not be read are left out, and the sidebar keeps the ones it shows.
   if(!faces.available) return reply({error:'sidebarUnavailable'},503);
   // Only the marks of the Agents this reader sees are told.
-  const projects=heldProjectMarks(company,Object.keys(faces.states));
+  const projects=writer?heldProjectMarks(company,Object.keys(faces.states)):undefined;
   return reply({agents:faces.states,chats,approvals:waiting,team,projects} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.

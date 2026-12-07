@@ -31,7 +31,7 @@ beforeEach(()=>{
 
 /** The web server's own database: the Company's Agents with a profile (two on the lead's), and whether its Conversations
  * run on the Engine's socket. */
-function service({socket=true}={}) {
+function service({socket=true,flagFails=false}={}) {
  return {
   rpc:(/** @type {string} */ name)=>{
    if(name!=='routine_agents') throw new Error(`unexpected ${name}`);
@@ -41,7 +41,7 @@ function service({socket=true}={}) {
      {company_id:company,agent_id:ads,profile:adsProfile}].filter(row=>filters.every(([column,value])=>/** @type {any} */(row)[column]===value)),error:null})};
    return builder;
   },
-  from:()=>{ /** @type {any} */ const at={select:()=>at,eq:()=>at,maybeSingle:async()=>({data:{conversation_socket:socket},error:null})}; return at; },
+  from:()=>{ /** @type {any} */ const at={select:()=>at,eq:()=>at,maybeSingle:async()=>flagFails?{data:null,error:{message:'companies read refused'}}:{data:{conversation_socket:socket},error:null}}; return at; },
  };
 }
 /** A Member's own session, who writes Conversations and sees the lead Agent. */
@@ -115,4 +115,28 @@ test('a Company whose Conversations are not on the Engine\'s socket asks the Eng
  await refreshProjectMarks(company,{db:service({socket:false})});
  assert.equal(fake.settings.chat.projectsAsked.length,0);
  assert.deepEqual(heldProjectMarks(company,[lead,ads]),{});
+});
+
+test('the next read is 15 seconds after the last one began, however long that read took',async()=>{
+ let clock=Date.now();
+ const start=clock;
+ // The clock moves a second while the read is on its way.
+ await refreshProjectMarks(company,{db:service(),now:()=>(clock+=500)});
+ assert.equal(asked('projects.list'),2);
+ clock=start+15_000+500-1;
+ await refreshProjectMarks(company,{db:service(),now:()=>clock});
+ assert.equal(asked('projects.list'),2,'not before 15 seconds from the start');
+ clock=start+15_000+500;
+ await refreshProjectMarks(company,{db:service(),now:()=>clock});
+ assert.equal(asked('projects.list'),4,'15 seconds after the last read began, not after it ended');
+});
+
+test('a read of the Company\'s socket flag that fails keeps every mark held',async()=>{
+ let now=Date.now();
+ await refreshProjectMarks(company,{db:service(),now:()=>now});
+ const first=heldProjectMarks(company,[lead,ads],now);
+ assert.equal(Object.keys(first).length,2);
+ now+=15_000;
+ await refreshProjectMarks(company,{db:service({flagFails:true}),now:()=>now});
+ assert.deepEqual(heldProjectMarks(company,[lead,ads],now),first);
 });

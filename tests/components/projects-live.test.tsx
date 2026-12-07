@@ -145,3 +145,47 @@ test('a read for a changed mark that fails is tried again, sooner first, until i
  await polled(2, polls);
  expect(reads).toHaveBeenCalledTimes(4);
 });
+
+test('a read asked first that lands last does not put the older list back', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads } = engine({ name: 'Launch', mark: 'm1' });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ const answered = globalThis.fetch;
+ let land: () => void = () => {};
+ const held = new Promise<void>(resolve => { land = resolve; });
+ // The next read answers the list as it is now ('Launch') but lands only after a later read answered the newer one.
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/projects') && reads.mock.calls.length === 1) { const older = await answered(url); await held; return older; }
+  return answered(url);
+ });
+ await screen.getByRole('button', { name: 'Acted' }).click();
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+ state.name = 'Mine'; state.mark = 'm2';
+ await screen.getByRole('button', { name: 'Acted' }).click();
+ await expect.element(screen.getByText('Mine')).toBeVisible();
+ land();
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+ await new Promise(drawn => requestAnimationFrame(drawn));
+ await expect.element(screen.getByText('Mine')).toBeVisible();
+ expect(screen.container.textContent).not.toContain('Launch');
+});
+
+test('a changed mark that lands after the tab went into the background is read only once it shows', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await polled(1, polls);
+ // The poll is asked while the tab shows; its answer, with the new mark, lands once the tab is in the background.
+ state.name = 'Spring launch'; state.mark = 'm2'; state.polled = 'm2';
+ const answered = globalThis.fetch;
+ vi.stubGlobal('fetch', async (url: string) => { const answer = await answered(url); if (url.startsWith('/api/sidebar')) visibility('hidden'); return answer; });
+ await polled(1, polls);
+ await vi.advanceTimersByTimeAsync(30000);
+ expect(reads).toHaveBeenCalledTimes(1);
+ visibility('visible');
+ document.dispatchEvent(new Event('visibilitychange'));
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+});

@@ -46,24 +46,33 @@ async function readProjects(company:string):Promise<Read|null> {
 
 export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
- const refresh=useCallback(async()=>{ const got=await readProjects(company); if(got) setRead(got); },[company]);
+ // Each read is drawn only when it is newer than the one drawn: two on their way at once (a changed mark, a new
+ // Conversation, a person's own act) never put an older list back when the first asked lands last.
+ const issued=useRef(0); const drawnRead=useRef(0);
+ const readInOrder=useCallback(async()=>{
+  const mine=++issued.current; const got=await readProjects(company);
+  if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); }
+  return got;
+ },[company]);
+ const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
  // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
  const polled=useSidebarChats(); const listed=polled?.map(chat=>chat.id).join(',');
  useEffect(()=>{
   // `listed` is what this read follows: only its change matters.
-  let gone=false; void listed;
-  const readNow=()=>{ document.removeEventListener('visibilitychange',shown); void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); }); };
+  void listed;
+  const readNow=()=>{ document.removeEventListener('visibilitychange',shown); void readInOrder(); };
   const shown=()=>{ if(document.visibilityState==='visible') readNow(); };
   if(document.visibilityState==='visible') readNow(); else document.addEventListener('visibilitychange',shown);
-  return ()=>{ gone=true; document.removeEventListener('visibilitychange',shown); };
- },[company,listed]);
+  return ()=>{ document.removeEventListener('visibilitychange',shown); };
+ },[readInOrder,listed]);
  // And again when another Member changed an Agent's projects (#1692): the poll carries a mark of each Agent's projects as
  // the server last read them, and the read carries the mark of what it read. A mark the poll changed that is not the
  // drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act, read at
  // once, leaves the poll's older mark to catch up with no second read. Marks that come before the first read is drawn
  // are compared once it is. A read for a changed mark that fails leaves it pending and is tried again, 5 seconds later
- // and twice as long after each failure, up to a minute: the poll brings the same marks and asks nothing again.
+ // and twice as long after each failure, up to a minute: the poll brings the same marks and asks nothing again. Marks
+ // that land after the tab went into the background wait, still pending, until it shows.
  const marks=useSidebarProjectMarks();
  const told=useRef(marks);
  const [again,setAgain]=useState(0);
@@ -73,16 +82,21 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
   void again;
   const before=told.current;
   if(!marks||marks===before||!read) return;
+  if(document.visibilityState!=='visible') {
+   const shown=()=>{ if(document.visibilityState==='visible') setAgain(count=>count+1); };
+   document.addEventListener('visibilitychange',shown);
+   return ()=>document.removeEventListener('visibilitychange',shown);
+  }
   told.current=marks;
   const agents=read.on?read.agents:[];
   if(!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
-  void readProjects(company).then(got=>{
-   if(got) { failures.current=0; setRead(got); return; }
+  void readInOrder().then(got=>{
+   if(got) { failures.current=0; return; }
    if(told.current===marks) told.current=before;
    clearTimeout(retry.current);
    retry.current=setTimeout(()=>setAgain(count=>count+1),Math.min(5000*2**failures.current++,60000));
   });
- },[marks,read,company,again]);
+ },[marks,read,readInOrder,again]);
  const act=useCallback(async(body:Record<string,unknown>)=>{
   const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;
