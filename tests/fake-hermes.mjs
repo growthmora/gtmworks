@@ -113,7 +113,7 @@ function kanbanBoard() {
   /** @param {string} id @param {string} status */
   move(id,status) {
    const task=tasks.find(found=>found.id===id); if(!task) return;
-   task.status=status; if(status==='done') task.completed_at=++clock;
+   task.status=status; if(status==='done') Object.assign(task,{completed_at:++clock,block_kind:null,block_recurrences:0});
    event(id,'status',{status});
    if(status==='done'&&subscriptions.has(id)) this.told?.(task,/** @type {string} */(subscriptions.get(id)),summaryOf(id));
   },
@@ -322,7 +322,7 @@ function kanbanBoard() {
   reviewerPasses(id,summary) {
    const task=tasks.find(found=>found.id===id); const open=runs.find(run=>run.task_id===id&&run.ended_at==null); if(!task||!open) return;
    Object.assign(open,{status:'done',outcome:'completed',ended_at:++clock,summary});
-   Object.assign(task,{status:'done',completed_at:++clock,claim_lock:null,current_run_id:null,consecutive_failures:0});
+   Object.assign(task,{status:'done',completed_at:++clock,claim_lock:null,current_run_id:null,consecutive_failures:0,block_kind:null,block_recurrences:0});
    event(id,'completed',{summary},open.id);
    if(subscriptions.has(id)) this.told?.(task,/** @type {string} */(subscriptions.get(id)),summary);
   },
