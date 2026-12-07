@@ -12,16 +12,17 @@ import { aboutCard, cardRead, dateOf, iso, nameOf, sameDate } from './rows.mjs';
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 // As many as the reference product holds (#1664): a card's checklists, and a checklist's items. Each path that adds one
 // refuses past them; a card's or a board's copy keeps a source already within them.
-export const mostChecklists=500, mostItems=200;
+export const mostChecklists=500, mostChecklistItems=200;
+/** Each kind's limit, and the reason one more is refused with. */
+const limits=Object.freeze({checklists:{most:mostChecklists,reason:'tooManyChecklists'},items:{most:mostChecklistItems,reason:'checklistFull'}});
 /**
- * Refused when a card already holds `mostChecklists` checklists, or a checklist `mostItems` items: what one more would
- * pass. Its board is locked, so no other write adds one meanwhile. @param {Connection} db @param {'checklists'|'items'} kind @param {string} owner
+ * Refused when a card already holds its most checklists, or a checklist its most items: one more would pass the limit.
+ * Its board is locked, so no other write adds one meanwhile. @param {Connection} db @param {'checklists'|'items'} kind @param {string} owner
  */
 export async function roomFor(db,kind,owner) {
  const {table,owner:column}=ordered[kind];
  const [{count}]=await db.query(`select count(*)::int as count from ${table} where ${column}=$1`,[owner]);
- if(kind==='checklists'&&count>=mostChecklists) throw new Refused(400,'tooManyChecklists');
- if(kind==='items'&&count>=mostItems) throw new Refused(400,'checklistFull');
+ if(count>=limits[kind].most) throw new Refused(400,limits[kind].reason);
 }
 /** A checklist's or an item's position, from a body or after the last of its kind there. @param {Connection} db @param {'checklists'|'items'} kind @param {string} owner @param {unknown} asked */
 async function endOf(db,kind,owner,asked) {

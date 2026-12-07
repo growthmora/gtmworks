@@ -25,7 +25,7 @@ after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const gate={'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'};
 
-/** The whole text frames in `bytes` (the server's frames are unmasked), each parsed, and how many bytes they took. */
+/** The whole text frames in `bytes` (the server's frames are unmasked, of any length), each parsed. */
 function textFrames(bytes) {
  const said=[];
  let at=0;

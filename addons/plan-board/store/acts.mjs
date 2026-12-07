@@ -258,7 +258,7 @@ export const actsStore=({inCompany})=>({
    if(act.act==='checklist') {
     card=await lockedCard(db,by,act.card);
     if(card.mirror_of) throw new Refused(400,'mirrorCard');
-    // Its items are 30 at most, within a checklist's 200; the card's checklists are held to theirs (#1664).
+    // Its items are within a checklist's limit (mostItems here); the card's checklists are held to theirs (#1664).
     await roomFor(db,'checklists',card.id);
     const [{last}]=await db.query('select max(position) as last from plan_board.checklists where card_id=$1',[card.id]);
     const position=last===null?origin:last+step;

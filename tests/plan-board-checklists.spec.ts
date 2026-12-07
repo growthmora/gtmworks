@@ -269,12 +269,10 @@ test('a card holds at most 500 checklists and a checklist 200 items: one more, n
   expect(copied.status).toBe(201);
   expect(copied.body.made.items.length).toBe(200);
   // Its words, in both catalogues.
-  for(const reason of ['tooManyChecklists','checklistFull']) {
-   expect(en[reason],reason).toMatch(/\d+/);
-   expect(ar[reason],reason).toMatch(/\d+/);
+  for(const [language,said] of [['en',en],['ar',ar]] as const) {
+   expect(said.tooManyChecklists,`${language} tooManyChecklists`).toContain('500');
+   expect(said.checklistFull,`${language} checklistFull`).toContain('200');
   }
-  expect([en.tooManyChecklists,ar.tooManyChecklists].every(said=>said.includes('500'))).toBe(true);
-  expect([en.checklistFull,ar.checklistFull].every(said=>said.includes('200'))).toBe(true);
  } finally { await context.close(); }
 });
 
