@@ -155,9 +155,11 @@ test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tal
   const row=(name:string)=>page.getByRole('menuitem',{name:`${name} @${name}`});
   await expect(row(longName)).toBeVisible();
   const measure=(name:string)=>row(name).evaluate(item=>{
+   // The text's own laid-out width, which a cut box does not change: a cut of a fraction of a pixel still draws an ellipsis.
+   const text=(part:HTMLElement)=>{ const range=document.createRange(); range.selectNodeContents(part); return range.getBoundingClientRect().width; };
    const box=(selector:string)=>{ const part=item.querySelector<HTMLElement>(selector)!; const style=getComputedStyle(part);
     return {width:part.getBoundingClientRect().width,lines:Math.round(part.getBoundingClientRect().height/parseFloat(style.lineHeight)),
-     cut:part.scrollWidth>part.clientWidth,ellipsis:style.textOverflow}; };
+     cut:text(part)>part.getBoundingClientRect().width+0.5,ellipsis:style.textOverflow}; };
    return {height:item.getBoundingClientRect().height,name:box('.menu__t'),hint:box('.menu__hint')};
   });
   const [fayeRow,nudgeRow,wrenRow]=[await measure('Faye'),await measure(longName),await measure(middleName)];

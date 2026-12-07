@@ -66,8 +66,9 @@
    way down to its few first letters; the handle, at most 40% of the row and at the row's end, is cut too. The full name
    stays in the row's accessible name and title. */
 .gw .menu__item--agent > .menu__t, .gw .menu__item--agent > .menu__hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gw .menu__item--agent > .menu__t { flex: 0 1 auto; min-width: 0; }
-.gw .menu__item--agent > .menu__hint { flex: 0 100 auto; min-width: 4em; max-width: 40%; margin-inline-start: auto; text-align: end; }
+/* The name never shrinks: it keeps its width up to what the face (20px), the two 10px gaps and the handle's 4em leave. */
+.gw .menu__item--agent > .menu__t { flex: none; max-width: calc(100% - 40px - 4em); }
+.gw .menu__item--agent > .menu__hint { flex: 0 1 auto; min-width: 4em; max-width: 40%; margin-inline-start: auto; text-align: end; }
 .gw .composer__input {
   flex: 1 1 0; min-width: 0; display: block; max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; box-shadow: none;
   padding: 11px 0; margin: 0; font: inherit; field-sizing: content; min-height: 44px; font-size: var(--gw-fs-msg); line-height: 22px; color: var(--gw-text-1);
