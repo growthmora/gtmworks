@@ -1019,6 +1019,17 @@ def _post_tool_call(tool_name="", **kwargs) -> None:
         connections.keep(_home())
 
 
+def _transform_tool_result(tool_name="", result=None, **kwargs):
+    """The connections tool's answer on the Engine's socket, given back its sign-in links (connections.with_links,
+    #1511): the card that held them is one gtmworks does not draw. Any other answer is left as it is."""
+    if tool_name != HANDLED_TOOL:
+        return None
+    try:
+        return connections.with_links(result, _home())
+    except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
+        return None
+
+
 def register(ctx) -> None:
     # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
     ctx.register_system_prompt_section(RULE_SECTION, _rule)
@@ -1030,6 +1041,7 @@ def register(ctx) -> None:
     # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes.
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
+    ctx.register_hook("transform_tool_result", _transform_tool_result)
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     if MAIN_PROFILE.match(_profile()):

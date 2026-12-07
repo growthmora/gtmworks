@@ -135,6 +135,22 @@ export function turnsOf(ctx) {
   const tool=state.tools.get(name);
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
+  // A tool that opens a connection card, as `manage_connections` does on every socket session (#1511; the pinned
+  // Engine's tui_gateway/agent_callbacks.py connection_callback, tools/connectors/run.py): the card is an event, not a
+  // request, and the tool waits until the card's connection.respond settles it, or its deadline passes; its answer then
+  // carries no link (`with_urls_in_result=False`).
+  const card=tool.card?.(args);
+  if(card) {
+   const op=`op-${hex(8)}`;
+   const settled=new Promise(resolve=>{
+    const timer=setTimeout(()=>{ state.cards.delete(op); resolve({settled_by:'deadline'}); },state.cardTimeout);
+    state.cards.set(op,{chat,settle:answer=>{ clearTimeout(timer); state.cards.delete(op); resolve(answer); }});
+   });
+   emit(chat,'connection.request',{op_id:op,seq:1,deadline_at:Date.now()/1000+state.cardTimeout/1000,timeout_seconds:state.cardTimeout/1000,tool_call_id:`call-${hex(6)}`,targets:card.targets});
+   const answer=await settled;
+   if(chat.interrupted) return {stopped:true};
+   return {answer:tool.run(args,{stored:chat.stored,live:chat.live,card:answer})};
+  }
   const gate=tool.approval?.(args);
   // A key allowed for the session (`session`) is not asked again on it; one allowed always is kept in the profile's
   // command_allowlist (tools/approval.py _persist_choice) and is asked in no session of that profile.
