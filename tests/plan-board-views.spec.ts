@@ -130,8 +130,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // The switcher offers the board's views, the Board view shown.
    const switcher=inner.getByRole('group',{name:t.views});
-   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar]);
-   await expect(switcher.getByRole('button',{name:t.viewBoard})).toHaveAttribute('aria-pressed','true');
+   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard]);
+   await expect(switcher.getByRole('button',{name:t.viewBoard,exact:true})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
 
    // ---------- the Table ----------
@@ -292,7 +292,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The board opens again in the Calendar.
    await page.reload();
    await expect(inner.locator('.calendar-view')).toBeVisible();
-   await switcher.getByRole('button',{name:t.viewBoard}).click();
+   await switcher.getByRole('button',{name:t.viewBoard,exact:true}).click();
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
    await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
    // A board with no dates says so in the Calendar.

@@ -13,7 +13,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 type Tile={id:string,data:string,chart:string};
 type Card={id:string,name:string,list:string,start:string|null,due:string|null};
@@ -233,9 +233,9 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await expect(inner.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member,t.tileTitle_label]);
    const rows=async(title:string)=>(await tile(title).locator('tr').allInnerTexts()).map(row=>row.split(/\s+/).filter(Boolean).join(' '));
    await expect.poll(()=>rows(t.tileTitle_list)).toEqual(['Ideas 2','Writing 1']);
-   const managerName=query(`select name from public.people where id='${people.manager}'`).trim();
+   const managerName=query(`select name from public.people where id='${people.manager}'`);
    // Each of the board's members, its Admin with none, then Unassigned.
-   const reviewerName=query(`select name from public.people where id='${people.reviewer}'`).trim();
+   const reviewerName=query(`select name from public.people where id='${people.reviewer}'`);
    await expect(tile(t.tileTitle_member).locator('tr')).toHaveCount(3);
    await expect(tile(t.tileTitle_member).locator('tr',{hasText:managerName}).locator('.tile-count')).toHaveText('1');
    await expect(tile(t.tileTitle_member).locator('tr',{hasText:reviewerName}).locator('.tile-count')).toHaveText('0');
