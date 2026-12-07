@@ -105,3 +105,62 @@ test('a database that fails after the Engine was written gives the Engine its ol
   assert.ok(!calls.some(([name])=>name==='rename_agent'));
  } finally { await fake.close(); }
 });
+
+test('two renames of one Company at once run one after the other, so the Engine and the database end on the same name', async () => {
+ const fake=await serving();
+ try {
+  const {db,calls}=sessions(fake);
+  // The database answers a rename late, as a slow PostgREST call would; the second save must not write the Engine meanwhile.
+  let kept='FAQ Tuesday';
+  const slow={rpc:async(name,args)=>{
+   if(name!=='rename_agent') return db.rpc(name,args);
+   calls.push([name,args]); await new Promise(resolve=>setTimeout(resolve,50)); kept=args.new_name; return {data:args.new_name,error:null};
+  }};
+  const both=await Promise.all([changeAgentName(slow,{company,agent:writer,name:'Docs Desk'}),changeAgentName(slow,{company,agent:writer,name:'Desk Two'})]);
+  assert.deepEqual(both,[{state:'written',name:'Docs Desk'},{state:'written',name:'Desk Two'}]);
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,kept,'the Engine and the database say one name');
+  assert.equal(kept,'Desk Two');
+  const order=calls.filter(([name])=>name==='check_agent_name'||name==='rename_agent').map(([name,args])=>`${name}:${args.new_name}`);
+  assert.deepEqual(order,['check_agent_name:Docs Desk','rename_agent:Docs Desk','check_agent_name:Desk Two','rename_agent:Desk Two']);
+ } finally { await fake.close(); }
+});
+
+test('an Engine answer lost after the write is asked again: the name it holds is kept in the database too', async () => {
+ const fake=await serving();
+ try {
+  fake.settings.agentRenameAnswers=['lose'];
+  const {db,calls}=sessions(fake);
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'Docs Desk'}),{state:'written',name:'Docs Desk'});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'Docs Desk');
+  assert.ok(calls.some(([name,args])=>name==='rename_agent'&&args.new_name==='Docs Desk'));
+ } finally { await fake.close(); }
+});
+
+test('an Engine that never answers gets its old name back; when that is not answered either, the save says the two may differ', async () => {
+ const fake=await serving();
+ try {
+  fake.settings.agentRenameAnswers=['lose','fail'];
+  const {db,calls}=sessions(fake);
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'Docs Desk'}),{state:'unreachable',name:null});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'FAQ Tuesday','the Engine has its old name back');
+  fake.settings.agentRenameAnswers=['lose','fail','fail','fail'];
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'Docs Desk'}),{state:'unsettled',name:null});
+  assert.ok(!calls.some(([name])=>name==='rename_agent'),'the database renamed nothing');
+  // The next save writes both again.
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'Docs Desk'}),{state:'written',name:'Docs Desk'});
+ } finally { await fake.close(); }
+});
+
+test('a database refusal whose give-back the Engine does not answer is said as unsettled, not as the refusal', async () => {
+ const fake=await serving();
+ try {
+  fake.settings.agentRenameAnswers=['ok','fail','fail'];
+  const failing=sessions(fake,{renameFails:true});
+  assert.deepEqual(await changeAgentName(failing.db,{company,agent:writer,name:'Docs Desk'}),{state:'unsettled',name:null});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'Docs Desk');
+  fake.settings.agentRenameAnswers=['ok','fail'];
+  const again=sessions(fake,{renameFails:true});
+  assert.deepEqual(await changeAgentName(again.db,{company,agent:writer,name:'Desk Two'}),{state:'failed',name:null},'a give-back answered on its second try');
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'Docs Desk','the Engine shows the name it had');
+ } finally { await fake.close(); }
+});

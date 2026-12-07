@@ -1,6 +1,5 @@
 import { longestComment } from '../comments.mjs';
 import { uuid } from '../contract.mjs';
-import { largestFile } from '../files.mjs';
 import { Refused } from '../refused.mjs';
 
 // What every route of the Add-on's API reads a request by (#1366, #1373, #1376, #1701): an id in its path, a JSON body or
@@ -39,25 +38,6 @@ export function bodyOf(request,largest=largestBody) {
   request.on('error',reject);
  });
 }
-/**
- * A file's bytes as sent, at most `largestFile`, or a Refused (413) past it, answered at once as bodyOf answers.
- * @param {import('node:http').IncomingMessage} request @returns {Promise<Buffer>}
- */
-export function bytesOf(request) {
- return new Promise((resolve,reject)=>{
-  /** @type {Buffer[]} */
-  const parts=[];
-  let size=0;
-  request.on('data',(/** @type {Buffer} */ part)=>{
-   if(size>largestFile) return;
-   size+=part.length;
-   if(size>largestFile) { parts.length=0; reject(new Refused(413,'fileTooLarge')); } else parts.push(part);
-  });
-  request.on('end',()=>{ if(size<=largestFile) resolve(Buffer.concat(parts)); });
-  request.on('error',reject);
- });
-}
-
 export const id=`(${uuid.source.slice(1,-1)})`;
 /** @typedef {ReturnType<typeof import('../db.mjs').boardStore>} BoardStore */
 /** @typedef {import('../db.mjs').Asker} Asker */

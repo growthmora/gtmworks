@@ -5,6 +5,8 @@ import { postMessageAnswer } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { ConversationMessage } from '@/lib/conversations';
 import { leadingReferences } from '@/lib/reference-text.mjs';
+import { messageTooLong } from '@/lib/message-length.mjs';
+import { useI18n } from '@/lib/i18n-client';
 
 // Regenerate and edit (#1504; design-reference-conversation/6-acting-on-a-message.html, "Regenerate" and "Editing a sent
 // message"): the Conversation run again from one of the person's messages, the Engine's own way (lib/conversation-rerun.ts).
@@ -95,7 +97,10 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  // Cancel and a rerun pressed give the focus back to Edit; a rerun from the keyboard gives it to the composer (design).
  const back=(where:string)=>requestAnimationFrame(()=>document.querySelector<HTMLElement>(where)?.focus());
  const done=()=>{ close(); say(c('messageEditCancelled')); back(`[data-edit="${message.id}"]`); };
- const changed=!!words.trim()&&words.trim()!==shown.trim();
+ // Words past the limit of one message (#1585) say so under the editor, and the rerun is off while they are there.
+ const {t}=useI18n();
+ const tooLong=messageTooLong(words);
+ const changed=!!words.trim()&&words.trim()!==shown.trim()&&!tooLong;
  const send=async(keyboard:boolean)=>{
   if(!changed||sending) return;
   setSending(true);
@@ -111,6 +116,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
     if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(!sending) done(); }
     else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void send(true); }
    }}/>
+  {tooLong&&<p role="alert" className="composer-error">{t('conversationTooLong')}</p>}
   <p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c(later?'messageEditLineLater':'messageEditLine',agent)}</span></p>
   <div className="editbox__acts">
    <button type="button" className="sbtn sbtn--quiet" disabled={sending} onClick={done}>{c('messageEditCancel')}</button>

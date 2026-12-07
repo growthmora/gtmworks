@@ -29,9 +29,10 @@ const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 // of the draft beside it.
 const bodyLimit=600000;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
-// A name refused says why, so the page can say it: empty, too long, like a secret, or another Agent's.
-const nameRefusals:Record<string,string>={empty:'agentNameEmpty',tooLong:'agentNameTooLong',secret:'agentNameSecret',taken:'agentNameTaken'};
-const refusedName=(state:string)=>nameRefusals[state]?reply({error:nameRefusals[state]},state==='taken'?409:400):refused(state);
+// A name refused says why, so the page can say it: empty, too long, like a secret, or another Agent's; and a save the
+// Engine left unanswered, whose name there may differ from gtmworks's until the next save (unsettled).
+const nameRefusals:Record<string,string>={empty:'agentNameEmpty',tooLong:'agentNameTooLong',secret:'agentNameSecret',taken:'agentNameTaken',unsettled:'agentNameUnsettled'};
+const refusedName=(state:string)=>nameRefusals[state]?reply({error:nameRefusals[state]},state==='taken'?409:state==='unsettled'?502:400):refused(state);
 // Each refusal of a field, as the page's answer: a person not allowed or an Agent not theirs, a malformed or too long
 // field or a voice the Engine does not offer, no Engine, or the Engine's own failure.
 const refused=(state:string)=>state==='notOwn'||state==='notAllowed'?reply({error:'agentPageNotAllowed'},403)

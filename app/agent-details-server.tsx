@@ -16,6 +16,7 @@ import { AgentMemoryPart, AgentPermissionsPart, ConversationFilesPart } from '@/
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
+import { AgentActivity } from '@/app/agent-activity';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
@@ -38,18 +39,12 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company)]);
  const recent=latestActivity(rows,feedSince());
 
- const activity=run||recent.length?<ul className="panel-card">
-   {run&&<li className="panel-row dp-now"><span className="panel-row__text">
-    <span className="panel-row__t"><span className="dot dot--working" aria-hidden="true"/>{t('agentWorkingNow')}</span>
-    {/* A Run of the reader's own Conversation is theirs; a teammate's says only that it is a teammate's (#141, #883). */}
-    {!run.my_conversation&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
-    <FeedWhen value={run.started_at} className="panel-row__d"/>
-   </span></li>}
-   {recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
-    <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>
-    <FeedWhen value={row.created_at} className="panel-row__d"/>
-   </span></li>)}
-  </ul>:undefined;
+ // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
+ const activity=<AgentActivity agent={agent} state={faceOf(agent).state} run={run&&{startedAt:run.started_at,mine:Boolean(run.my_conversation)}}
+  recent={recent.length?recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
+   <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>
+   <FeedWhen value={row.created_at} className="panel-row__d"/>
+  </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} slug={slug} agent={agent} writer={writer}/>;

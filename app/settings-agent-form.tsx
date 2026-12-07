@@ -43,7 +43,7 @@ export function AgentName({agent,name}:{agent:string,name:string}) {
 }
 
 // The refusals of a name the server explains (app/api/agent-page/route.ts); any other refusal is the bar's own line.
-const nameRefusals=new Set(['agentNameEmpty','agentNameTooLong','agentNameSecret','agentNameTaken']);
+const nameRefusals=new Set(['agentNameEmpty','agentNameTooLong','agentNameSecret','agentNameTaken','agentNameUnsettled']);
 
 // The Skills section of an Agent's page (#180; design-reference: settingsHTML's Skills, skLearnedHTML and the set-skill
 // handler): the heading counts the switches that are on of all, the rows are the Engine's own order with its description,
