@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 // attachment is not sent; "?" alone in the box opens the quick help with only the commands the person may run; Esc with a
 // list open closes the list and leaves the Turn running, and Esc in the chat stops it; and the typed /steer, /queue,
 // /retry and /undo do what their buttons do, with their notices. The fake Engine answers as the pinned one did
-// (docs/engine-probes/conversation-socket.md, part 13). No step waits a fixed time: a Turn is held at its DELAY until the
+// (docs/engine-probes/conversation-socket.md, part 14). No step waits a fixed time: a Turn is held at its DELAY until the
 // test releases it, and an answer read is waited for by its response.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
