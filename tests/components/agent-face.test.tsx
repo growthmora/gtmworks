@@ -94,6 +94,29 @@ test('the face shows its state, and a Run open in the Conversation being read sh
  await expect.poll(shown).toEqual({ state: 'idle', dot: 'dot dot--idle' });
 });
 
+// #1594: the render that draws done (often with the Run's reply) can take tens of milliseconds on a busy page; the
+// moment is counted from the frame after it, so none of it comes out of the 1600ms a person sees the face done.
+test('done lasts its 1600ms from the frame that shows it, not from when the Run was told ended', async () => {
+ const screen = await render(<Company><Reading agent="lead" open/></Company>);
+ await expect.poll(shown).toEqual({ state: 'thinking', dot: 'dot dot--thinking' });
+ const frames: FrameRequestCallback[] = [];
+ vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ try {
+  await screen.rerender(<Company><Reading agent="lead" open={false}/></Company>);
+  await expect.poll(shown).toEqual({ state: 'done', dot: 'dot dot--done' });
+  // The page is still busy: no frame yet, so however long that takes, the face stays done.
+  await vi.advanceTimersByTimeAsync(1600);
+  expect(shown().state).toBe('done');
+  expect(frames).toHaveLength(1);
+  frames.shift()!(performance.now());
+  await vi.advanceTimersByTimeAsync(1599);
+  expect(shown().state).toBe('done');
+  await vi.advanceTimersByTimeAsync(1);
+  await expect.poll(shown).toEqual({ state: 'idle', dot: 'dot dot--idle' });
+ } finally { vi.restoreAllMocks(); }
+});
+
 test('leaving the Conversation mid-Run forgets the Run: no done marks a Run nobody saw end', async () => {
  const screen = await render(<Company><Reading agent="lead" open/><AgentFace agent="lead" size={56} live/></Company>);
  await expect.poll(() => faceOf('lead', 1).dataset.state).toBe('thinking');
