@@ -39,6 +39,10 @@ export function sessionsOf(ctx) {
   // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
   // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
+  // A person's Turn whose model call fails in a way the Engine does not retry (#1511), as an `ERROR <code> <words>` line of
+  // its text does, without the words in the message: (the turn's text, the live session) → the error surface's code, the
+  // Engine's error words and the text its message.complete says (the error's words when none), or null to run it.
+  failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).

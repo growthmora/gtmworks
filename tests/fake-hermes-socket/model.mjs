@@ -59,5 +59,11 @@ export function planOf(text,fallback='fake reply') {
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
  return {held:delay>=0,holdAfter:lines.includes('HOLD'),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||fallback,think,kept:!lines.includes('UNKEPT'),
-  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
+  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0,fail:failOf(lines.find(line=>line.startsWith('ERROR ')))};
+}
+// An `ERROR <code> <words>` line (#1511): the model call fails in a way the Engine does not retry, and the Turn ends on
+// those words with that code on its error surface, as a provider's refusal of a key, its credit or its model ends one.
+function failOf(line) {
+ const [code,...words]=String(line??'').slice(6).trim().split(' ');
+ return line&&code?{code,error:words.join(' ')||code}:null;
 }

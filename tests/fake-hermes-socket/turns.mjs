@@ -1,6 +1,12 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
 import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
 
+// How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
+const resetIn=words=>{
+ const exact=/\(in (?:(\d+)h )?(\d+)m\)/.exec(String(words)); const rough=/resets in ~(\d+)h/.exec(String(words));
+ return exact?(Number(exact[1]??0)*60+Number(exact[2]))*60:rough?Number(rough[1])*3600:0;
+};
+
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: a turn
 // as the pinned Engine plays one, and the methods that send, steer and stop it.
 
@@ -221,6 +227,12 @@ export function turnsOf(ctx) {
   chat.unhold=null;
   // A turn the Engine's restart cut goes no further: nothing of it is written after the cut.
   if(chat.gone) return;
+  if(answer===undefined&&!chat.interrupted) {
+   const fails=plan.fail??state.failWith?.(text,chat)??null;
+   if(fails) return failedTurn(chat,{code:fails.code,retryable:false,provider:'custom'},{text:fails.text??fails.error,error:fails.error,recoverable:false});
+   const walked=walk(chat);
+   if(walked) return failedTurn(chat,walked.surface,walked.end);
+  }
   if(!chat.interrupted) thinks(plan.think[1]);
   let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
@@ -274,15 +286,20 @@ export function turnsOf(ctx) {
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
  // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
- async function limitedTurn(chat,text,resetsAt) {
+ function limitedTurn(chat,text,resetsAt) {
+  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
+  return failedTurn(chat,{code:'rate_limit',retryable:true,provider:'custom',resets_at:resetsAt},
+   {text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,error:rateLimited,recoverable:true});
+ }
+ // A turn the Engine ended on an error (15.1–15.3): the failed_turn row after the person's, which keeps the error and its
+ // surface, and message.complete with status error naming the person's row. Then the next message waiting runs.
+ async function failedTurn(chat,surfaceOf,{text,error,recoverable}) {
   state.held.delete(chat.live);
   const userRow=chat.userRow;
-  const surface={layer:'provider',code:'rate_limit',retryable:true,provider:'custom',model:chat.model,provider_label:'custom',resets_at:resetsAt};
-  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error:rateLimited,error_surface:surface}});
-  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
-  emit(chat,'message.complete',{text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,
-   usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
-   error:rateLimited,recoverable:true,error_surface:surface});
+  const surface={layer:'provider',...surfaceOf,model:chat.served?.model??chat.model,provider_label:surfaceOf.provider??'custom'};
+  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error,error_surface:surface}});
+  emit(chat,'message.complete',{text,usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
+   error,recoverable,error_surface:surface});
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
   const steer=chat.steers.shift();
@@ -292,6 +309,49 @@ export function turnsOf(ctx) {
   // person's message as its row's words and the words its Turn reads.
   if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
+ }
+
+ // The credential pool walked for a person's Turn, as the Run fake walks it for a Run (tests/fake-hermes.mjs, #621, #622,
+ // #642), since every Company's Conversation runs on the socket (#1511): when the profile's provider has subscription
+ // accounts in the root pool, each switched on and not exhausted is asked in turn (`modelCalls`, a move between two in
+ // `switches`) until one has quota (`answeredOn`); one in `outOfQuota` is marked exhausted. With none left, the profile's
+ // own fallback chain (`fallback_providers`, then `fallback_model`) is walked once, in order (`fallbacks`), and the entry
+ // that answered serves the Turn: its session.info names it. Each record is keyed by the session's stored id (`run`),
+ // which the Conversation's row keeps. Null when a model answered, or the provider has no such account. With nothing left,
+ // the Turn ends on the Engine's rate limit (code rate_limit, the reset its words name) after the model calls it made;
+ // with every account already exhausted it makes none and ends at once on the usage-limit line (#642, measured on a Run;
+ // its code on the socket was not measured, so it is no rate limit's).
+ function walk(chat) {
+  const home=chat.profile==='default'?{config:settings.defaultConfig,provider:settings.defaultConfig?.model?.provider}:settings.profiles.get(chat.profile);
+  const provider=home?.provider; const model=chat.model;
+  const pool=settings.defaultPool??{};
+  const accounts=(pool[provider]||[]).filter(row=>row.auth_type==='oauth');
+  if(!provider||!accounts.length) return null;
+  const session=chat.stored; let called=false;
+  const tryAccounts=(on,onModel,rows,record)=>{
+   let using=null;
+   for(const row of rows) {
+    if(row.off||row.last_status==='exhausted') continue;
+    settings.modelCalls.push({run:session,account:row.id,provider:on,model:onModel}); called=true;
+    if(using&&record) settings.switches.push({id:hex(32),provider:on,from:using.id,to:row.id,at:Date.now()/1000});
+    using=row;
+    if(!settings.outOfQuota.has(row.id)) { settings.answeredOn.set(session,row.id); return true; }
+    row.last_status='exhausted';
+   }
+   return false;
+  };
+  if(tryAccounts(provider,model,accounts,true)) return null;
+  const saved=home?.config||{};
+  const entries=raw=>(Array.isArray(raw)?raw:raw&&typeof raw==='object'?[raw]:[]).filter(entry=>entry?.provider&&entry?.model);
+  for(const entry of [...entries(saved.fallback_providers),...entries(saved.fallback_model)]) {
+   settings.fallbacks.push({run:session,provider:entry.provider,model:entry.model});
+   if(tryAccounts(entry.provider,entry.model,pool[entry.provider]||[],false)) { chat.served={provider:entry.provider,model:entry.model}; return null; }
+  }
+  const words=called?settings.noAccountText:settings.usageLimitText;
+  const resets=resetIn(words);
+  return called
+   ?{surface:{code:'rate_limit',retryable:true,provider,...(resets?{resets_at:Math.ceil(at()+resets)}:{})},end:{text:words,error:'HTTP 429: The usage limit has been reached',recoverable:true}}
+   :{surface:{code:'unknown',retryable:false,provider},end:{text:words,error:words,recoverable:false}};
  }
  return {play};
 }
