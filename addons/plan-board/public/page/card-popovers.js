@@ -1,4 +1,5 @@
 import { api, between, boardPage, el, qrCode, say, t } from './shared.js';
+import { drawLocationPopover } from './map.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, toggleLabel, toggleMember, zone } from './card.js';
@@ -26,6 +27,8 @@ export function drawPopover(card, list) {
     return input;
   };
   const matches = text => text.toLocaleLowerCase().includes(held.search.trim().toLocaleLowerCase());
+  // A card's location (#1389), in its own area.
+  if (held.popover === 'location') return drawLocationPopover(card, shell);
 
   if (held.popover === 'members') {
     const people = held.board.people.filter(person => matches(person.name));

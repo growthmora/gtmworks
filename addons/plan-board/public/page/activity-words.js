@@ -82,6 +82,8 @@ const sentenceKeys = {
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
   // A board brought in from another product's export (#1398).
   'board.imported': 'didBoardImported',
+  // A card's location (#1389).
+  'card.location_set': 'didLocationSet', 'card.location_removed': 'didLocationRemoved',
 };
 /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */
 const labelKinds = ['card.label_added', 'card.label_removed', 'label.created', 'label.changed', 'label.deleted'];
@@ -92,7 +94,7 @@ export function sentenceOf(entry) {
   // A checklist's or an item's entry names the checklist or item (#1374), not the Plan card.
   const ofChecklist = /^(checklist|item)\./.test(entry.kind);
   // An attachment's, a cover's or a sticker's entry (#1375) names its Plan card by the card alone.
-  const ofCardPart = /^card\.(attachment|cover|sticker|field)_/.test(entry.kind);
+  const ofCardPart = /^card\.(attachment|cover|sticker|field|location)_/.test(entry.kind);
   // A board feature's entry (#1386) names the feature; a Custom Field's, the field.
   const ofBoardPart = /^(field|board\.feature)/.test(entry.kind);
   const named = labelKinds.includes(entry.kind) || ofChecklist || ofCardPart || ofBoardPart ? '…' : after.name ?? before.name ?? '…';
@@ -101,6 +103,7 @@ export function sentenceOf(entry) {
   if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
   if (entry.kind === 'board.created' && after.fromTemplate) key = 'didBoardFromTemplate';
   if (entry.kind === 'board.template' && after.template === false) key = 'didBoardUntemplated';
+  if (entry.kind === 'card.created' && after.emailed) key = 'didCardEmailed';
   if (['list.renamed', 'card.renamed', 'board.renamed'].includes(entry.kind)) detail = before.name ?? '';
   else if (entry.kind === 'list.copied') detail = before.name ?? '';
   else if (entry.kind === 'board.visibility') detail = visibilityWord(after.visibility);
@@ -127,6 +130,8 @@ export function sentenceOf(entry) {
     else key = 'didBoardBackgroundImage';
   }
   else if (entry.kind === 'board.imported') detail = after.from ?? '…';
+  else if (entry.kind === 'card.location_set') detail = after.location?.name ?? '…';
+  else if (entry.kind === 'card.location_removed') detail = before.location?.name ?? '…';
   else if (entry.kind === 'board.feature') { key = after.on ? 'didFeatureOn' : 'didFeatureOff'; detail = featureWord(after.feature); }
   else if (entry.kind === 'field.changed') {
     detail = before.name ?? after.name ?? '…';

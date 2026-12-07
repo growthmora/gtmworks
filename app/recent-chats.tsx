@@ -89,8 +89,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  return <>{head}{groupRecents(chats.filter(chat=>!grouped.has(chat.id)),now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
   <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
   <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=><li key={chat.id} className="thread-row">
-   {row(chat,chat.unread&&chat.tasksDone?<span className="thread-item__time thread-item__done" data-tasks-done><span className="sr-only">, </span>{t('conversationTasksDone')}</span>
-    :<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.day)}</time>)}</li>)}</ul>
+   {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.day)}</time>)}</li>)}</ul>
  </div>)}{dialogs}</>;
 }
 
@@ -132,9 +131,12 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
  };
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
+ // Its Agent finished its whole to-do list while it was unread (#1508, B12): the row, in a project or not, says so in its
+ // time's place.
  const row=(chat:Chat,time?:ReactNode)=>{ const here=chat.id===current; return <>
   <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`}>
-   <span className="od-truncate" dir="auto">{chat.title}</span>{time}
+   <span className="od-truncate" dir="auto">{chat.title}</span>
+   {chat.unread&&chat.tasksDone?<span className="thread-item__time thread-item__done" data-tasks-done><span className="sr-only">, </span>{t('conversationTasksDone')}</span>:time}
    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
   </ChatRowLink>
   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)}

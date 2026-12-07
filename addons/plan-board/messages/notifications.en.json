@@ -65,5 +65,12 @@
   "desktopBlocked": "This browser blocks notifications from this site. Allow them in the browser’s site settings, then try again.",
   "desktopUnavailable": "This browser can’t show desktop notifications.",
   "desktopFailed": "Desktop notifications couldn’t be turned on. Try again.",
-  "desktopTurnedOff": "Desktop notifications are off in this browser."
+  "desktopTurnedOff": "Desktop notifications are off in this browser.",
+  "phoneOn": "Allow notifications on this phone",
+  "phoneOff": "Turn off notifications on this phone",
+  "phoneIsOn": "Notifications are on on this phone.",
+  "phoneUnavailable": "This phone’s browser can’t show notifications.",
+  "phoneInstallFirst": "To get notifications on this phone, add the Plan board to your home screen from the browser’s Share menu, then open it from there.",
+  "phoneFailed": "Notifications couldn’t be turned on on this phone. Try again.",
+  "phoneTurnedOff": "Notifications are off on this phone."
 }

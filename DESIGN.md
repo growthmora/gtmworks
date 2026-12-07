@@ -464,7 +464,7 @@ Direction follows the language: the layout mirrors at the inline axis (sidebar, 
 
 ### Named Rules
 
-**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`).
+**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`). A map's ground is the third: the earth is not mirrored in Arabic, so the Plan board's map tiles and pins are placed from its top left (`addons/plan-board/public/map.css`), while its buttons and attribution keep to inline-start and inline-end.
 
 ## Elevation & Depth
 

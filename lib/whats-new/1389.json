@@ -1,0 +1,12 @@
+{
+ "issue": 1389,
+ "date": "2026-12-07",
+ "en": {
+  "title": "A map and Company views on the Plan board",
+  "body": "With the Map turned on for a board, give a card a location by searching for a place or pressing it on the map, see the board's cards as pins on OpenStreetMap in the Map view, street or satellite where your server has it, and add a card where you press the map; Company views show the cards of the boards you pick in one table or calendar."
+ },
+ "ar": {
+  "title": "خريطة وعروض الشركة في بورد الخطة",
+  "body": "لما تشغّل الخريطة على البورد، ادّي أي شغل عليه مكان بإنك تدوّر عليه أو تدوس عليه في الخريطة، وشوف شغل البورد كعلامات على OpenStreetMap في عرض الخريطة، شوارع أو قمر صناعي لو السيرفر بتاعك فيه، وضيف شغل جديد مكان ما تدوس على الخريطة؛ وعروض الشركة بتوريك شغل البوردات اللي تختارها في جدول أو تقويم واحد."
+ }
+}

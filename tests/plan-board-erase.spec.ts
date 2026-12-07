@@ -14,8 +14,9 @@ import { pathToFileURL } from 'node:url';
 // even once the Plan board is installed again. Either way the Company's data is gone, and a reinstall starts empty.
 const rsLearning='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
 const addon='/c/rs-learning/plan/addon';
-const psql=['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1'];
-const query=(sql:string)=>execFileSync('docker',[...psql,'-Atqc',sql],{encoding:'utf8'}).trim();
+/** psql in the lane's database, its session named `name` in pg_stat_activity when given (session). */
+const psql=(name?:string)=>['exec','-i',...(name?['-e',`PGAPPNAME=${name}`]:[]),dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1'];
+const query=(sql:string)=>execFileSync('docker',[...psql(),'-Atqc',sql],{encoding:'utf8'}).trim();
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -26,6 +27,9 @@ async function signedIn(browser:Browser) {
  await signIn(page,'omar@example.com','/c/rs-learning/plan');
  const origin=new URL(page.url()).origin;
  const cookie=(await context.cookies()).map(one=>`${one.name}=${one.value}`).join('; ');
+ // The page is left once signed in: its sidebar reads through the Add-on every few seconds, and such a read waits on the
+ // Company's lock beside the writes these tests line up there (#1895).
+ await page.goto('about:blank');
  return {context,request:page.request,origin,cookie};
 }
 /** One call of the Add-on's API through the gate. */
@@ -73,12 +77,12 @@ function turnOffAndDelete() {
  query(`begin; ${asOmar(deleteData)}; commit;`);
 }
 /**
- * A database session of its own, kept open: `send` runs statements in it, `said` waits until it printed a word, `failed`
- * until it stopped on an error that names one, and `close` ends it, rolling back what it left open, whether the test
- * passed or not.
+ * A database session of its own, kept open and named `name` (its application_name): `send` runs statements in it, `said`
+ * waits until it printed a word, `failed` until it stopped on an error that names one, and `close` ends it, rolling back
+ * what it left open, whether the test passed or not.
  */
-function session() {
- const child=spawn('docker',[...psql,'-At'],{stdio:['pipe','pipe','pipe']});
+function session(name:string) {
+ const child=spawn('docker',[...psql(name),'-At'],{stdio:['pipe','pipe','pipe']});
  let out='', errors='';
  child.stdout.setEncoding('utf8').on('data',part=>{ out+=part; });
  child.stderr.setEncoding('utf8').on('data',part=>{ errors+=part; process.stderr.write(part); });
@@ -90,6 +94,16 @@ function session() {
   close:async()=>{ if(child.exitCode===null) { child.stdin.end('rollback;\n'); await ended; } },
  };
 }
+/**
+ * How many sessions wait for the Company's lock, the key public.delete_addon_data takes alone and every person's
+ * transaction in the Add-on takes shared (addons/plan-board/store/frame.mjs, companyLock): the session named `deleting`
+ * (session), or the Add-on's own connections (`addon`). Only those, on that key: anything else waiting on an advisory
+ * lock at the same moment would change a count of every waiter, and the order these tests prove with it (#1895).
+ */
+const waitingForCompany=(who:'deleting'|'addon')=>Number(query(`select count(*) from pg_locks l join pg_stat_activity a on a.pid=l.pid
+ where l.locktype='advisory' and l.objsubid=1 and not l.granted
+  and ((l.classid::bigint<<32)|l.objid::bigint)=hashtextextended('plan_board company '||'${rsLearning}',0)
+  and ${who==='deleting'?"a.application_name='deleting'":"a.usename='plan_board'"}`));
 /** Whether the Add-on has erased the Company's data (it looks every two seconds, scripts/web.sh). */
 const erased=()=>query(`select erased_at is not null from public.addon_erasures where company_id='${rsLearning}' order by id desc limit 1`)==='t';
 /** The Add-on's store (addons/plan-board/db.mjs), an ES module of the Add-on's own, read as one. */
@@ -141,7 +155,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
 
 test('a write already under way when its data is asked to be deleted is waited for, and erased with the rest; a reinstall starts empty',async({browser})=>{
  const at=await signedIn(browser);
- const holder=session(), deleting=session();
+ const holder=session('holder'), deleting=session('deleting');
  try {
   const board=JSON.parse((await call(at.request,'POST','boards',{name:'Launch'})).text).id as string;
   expect((await call(at.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).status).toBe(201);
@@ -156,7 +170,7 @@ test('a write already under way when its data is asked to be deleted is waited f
   // for the Add-on to erase until it is done.
   query(`begin; ${asOmar(turnOff)}; commit;`);
   deleting.send(`begin; ${asOmar(deleteData)}; commit; select 'asked';`);
-  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where wait_event='advisory'`)),{timeout:10000}).toBe(1);
+  await expect.poll(()=>waitingForCompany('deleting'),{timeout:10000}).toBe(1);
   expect(query(`select count(*) from public.addon_erasures where company_id='${rsLearning}' and erased_at is null`)).toBe('0');
   holder.send('commit;');
   expect((await setting).status()).toBe(200);
@@ -189,7 +203,7 @@ test('a mention of an Agent whose board was deleted before is erased with the re
 
 test('turned off and its data asked to be deleted in one transaction, writes made in between are erased too',async({browser})=>{
  const at=await signedIn(browser);
- const administrator=session();
+ const administrator=session('administrator');
  try {
   // One transaction turns the Plan board off; until it commits, the gate and the Add-on still see it on.
   administrator.send(`begin; ${asOmar(turnOff)}; select 'off';`);
@@ -210,7 +224,7 @@ test('turned off and its data asked to be deleted in one transaction, writes mad
 
 test('installed again while its data\'s deletion waits for a write under way, the request is refused and the new turn-on\'s writes stay',async({browser})=>{
  const at=await signedIn(browser);
- const holder=session(), deleting=session();
+ const holder=session('holder'), deleting=session('deleting');
  try {
   const before=Number(query('select coalesce(max(id),0) from public.addon_erasures'));
   // A write under way for the Company: its lock, taken shared as every person's transaction in the Add-on takes it.
@@ -218,11 +232,12 @@ test('installed again while its data\'s deletion waits for a write under way, th
   await expect.poll(()=>holder.said('held')).toBe(true);
   query(`begin; ${asOmar(turnOff)}; commit;`);
   deleting.send(`begin; ${asOmar(deleteData)}; commit;`);
-  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where wait_event='advisory'`)),{timeout:10000}).toBe(1);
+  await expect.poll(()=>waitingForCompany('deleting'),{timeout:10000}).toBe(1);
   // Installed again meanwhile, and a board made under the new turn-on: it waits behind the request for the lock.
   turnOn();
   const made=call(at.request,'POST','boards',{name:'After the reinstall'});
-  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where wait_event='advisory'`)),{timeout:10000}).toBe(2);
+  await expect.poll(()=>waitingForCompany('addon'),{timeout:10000}).toBe(1);
+  expect(waitingForCompany('deleting')).toBe(1);
   holder.send('commit;');
   await expect.poll(()=>deleting.failed('addonStillOn')).toBe(true);
   expect((await made).status).toBe(201);

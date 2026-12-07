@@ -1,0 +1,6 @@
+{
+ "issue": 1396,
+ "date": "2026-12-06",
+ "en": { "title": "The Plan board by email", "body": "Once your install owner sets a sending service, choose in the Plan board’s bell how often you are emailed your notifications and about which events; once they set a receiving domain, email a Plan card into a board, or a comment into a card, from your own email address." },
+ "ar": { "title": "بورد الخطة بالإيميل", "body": "لما صاحب التثبيت يضبط خدمة إرسال، اختار من جرس بورد الخطة الإشعارات توصلك على الإيميل كل قد إيه وعن أنهي حاجات؛ ولما يضبط دومين استقبال، ابعت بطاقة لبورد أو كومنت على بطاقة من إيميلك انت." }
+}

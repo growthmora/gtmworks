@@ -6,7 +6,7 @@ import { freshLog, nodeOptionsBefore, ownsLog } from './tests/offline.mjs';
 // One log of refusals per run, which every process the run starts writes to; the teardown fails the run naming each.
 // The runner owns its log, unless it inherited one from the process that started it.
 if (!process.env.TEST_WORKER_INDEX && !ownsLog()) freshLog();
-import { appOrigin, lanes, originOf, photosHostOf, serverLogOf } from './tests/lane.mjs';
+import { appOrigin, lanes, mailHostOf, originOf, photosHostOf, receivingDomain, receivingSecret, serverLogOf } from './tests/lane.mjs';
 // One log of the routes every fake Engine of the run was asked for (#842), which the teardown reads for a Card deleted.
 import { routesLog } from './tests/engine-routes.mjs';
 routesLog();
@@ -39,7 +39,7 @@ export default defineConfig({
   // client keeps its connections with no idle limit of its own, and one it sent on just as the server closed it idle
   // (Node's server does so about 6 s on) was reset: `read ECONNRESET`, three times in the Plan board's tests (#1887). A
   // browser sends such a request again; a test's client does not. Each test's contexts close their connections at its end.
-  webServer: Array.from({ length: lanes }, (_, n) => ({ command: `mkdir -p playwright-report && LANE=${n} bash scripts/web.sh production > ${serverLogOf(n)} 2>&1`, url: `${originOf(n)}/sign-in`, reuseExistingServer: false, timeout: 240000, env: { GTMWORKS_BUILD_NODE_OPTIONS: nodeOptionsBefore, KEEP_ALIVE_TIMEOUT: '0', META_ADS_CLIENT_ID: 'e2e-meta-app-id', META_ADS_CLIENT_SECRET: 'e2e-meta-app-secret', PLAN_BOARD_PHOTOS_KEY: 'e2e-photos-key', PLAN_BOARD_PHOTOS_ADDRESS: `http://${photosHostOf(n)}:8645`, PLAN_BOARD_IMPORT_FILES_ADDRESS: `http://${photosHostOf(n)}:8646`, PLAN_BOARD_IMPORT_HOSTS: 'boards.example' } })),
+  webServer: Array.from({ length: lanes }, (_, n) => ({ command: `mkdir -p playwright-report && LANE=${n} bash scripts/web.sh production > ${serverLogOf(n)} 2>&1`, url: `${originOf(n)}/sign-in`, reuseExistingServer: false, timeout: 240000, env: { GTMWORKS_BUILD_NODE_OPTIONS: nodeOptionsBefore, KEEP_ALIVE_TIMEOUT: '0', META_ADS_CLIENT_ID: 'e2e-meta-app-id', META_ADS_CLIENT_SECRET: 'e2e-meta-app-secret', PLAN_BOARD_PHOTOS_KEY: 'e2e-photos-key', PLAN_BOARD_PHOTOS_ADDRESS: `http://${photosHostOf(n)}:8645`, PLAN_BOARD_IMPORT_FILES_ADDRESS: `http://${photosHostOf(n)}:8646`, PLAN_BOARD_IMPORT_HOSTS: 'boards.example', PLAN_BOARD_EMAIL_SMTP: `smtp://${mailHostOf(n)}:2525`, PLAN_BOARD_EMAIL_FROM: 'Plan board <plan@e2e.example.com>', PLAN_BOARD_RECEIVING_DOMAIN: receivingDomain, PLAN_BOARD_RECEIVING_SECRET: receivingSecret, PLAN_BOARD_MAP_TILES: `http://${photosHostOf(n)}:8647/{z}/{x}/{y}.png`, PLAN_BOARD_MAP_ATTRIBUTION: '© OpenStreetMap contributors', PLAN_BOARD_MAP_SATELLITE: `http://${photosHostOf(n)}:8647/sat/{z}/{x}/{y}.png`, PLAN_BOARD_MAP_SATELLITE_ATTRIBUTION: 'Imagery © Lane fake', PLAN_BOARD_MAP_SEARCH: `http://${photosHostOf(n)}:8648` } })),
   // Playwright's own reporters only: CI uploads the HTML report, the GitHub reporter marks failures and flaky tests on
   // the run, and ci.sh asks for the JSON one for the measured budgets the budgets job reads back (#257, #805). The report keeps a folder of its own, since the
   // servers write their logs to playwright-report/.

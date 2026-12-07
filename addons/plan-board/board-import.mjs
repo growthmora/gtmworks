@@ -1,5 +1,6 @@
-import { importSource } from './contract.mjs';
+import { coordinateOf, importSource } from './contract.mjs';
 import { Refused } from './refused.mjs';
+import { locationOf } from './store/map.mjs';
 
 // A board brought in from another board product's export (#1398, spec #1365 stories 99 to 101): the export, a JSON file
 // an Administrator downloads from the board they are leaving, read into what the store writes as a new Plan board
@@ -45,7 +46,7 @@ export const parts=Object.freeze(['people','lists','cards','labels','checklists'
  * A board as an export holds it, ready to be written: each part with the export's own ids, which the store maps to its
  * new rows, and the report so far.
  * @typedef {{name:string,description:string,visibility:string,origin:string|null,
- *  settings:{commenting:string,addingMembers:string,companyEditing:boolean,showComplete:boolean,covers:boolean,agingStyle:string,voting:boolean,calendarSync:boolean,customFields:boolean},
+ *  settings:{commenting:string,addingMembers:string,companyEditing:boolean,showComplete:boolean,covers:boolean,agingStyle:string,voting:boolean,calendarSync:boolean,customFields:boolean,map:boolean},
  *  background:string|null,people:SourcePerson[],labels:Array<{id:string,name:string,colour:string}>,
  *  lists:Array<{id:string,name:string,archived:boolean,colour:string|null,limit:number|null}>,
  *  cards:any[],checklists:Array<{id:string,card:string,name:string,items:Array<{name:string,checked:boolean,member:string|null,due:string|null}>}>,
@@ -54,6 +55,20 @@ export const parts=Object.freeze(['people','lists','cards','labels','checklists'
  */
 
 const isObject=(/** @type {unknown} */ value)=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
+/**
+ * A card's location in the export (#1389): its point, as `coordinates` (an object of latitude and longitude, or the text
+ * "lat,lng"), named by its place's name, else its address, else the point itself; null when it has no point to show.
+ * @param {any} card
+ */
+function locationFrom(card) {
+ const point=isObject(card.coordinates)?[card.coordinates.latitude,card.coordinates.longitude]:typeof card.coordinates==='string'?card.coordinates.split(','):[];
+ const [lat,lng]=point.map(coordinateOf);
+ if(point.length!==2||!Number.isFinite(lat)||!Number.isFinite(lng)) return null;
+ const text=(/** @type {unknown} */ value)=>typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
+ const address=text(card.address).slice(0,500);
+ const name=(text(card.locationName)||address.split(',')[0]?.trim()||`${lat}, ${lng}`).slice(0,200);
+ try { return locationOf({name,address,lat,lng}); } catch { return null; }
+}
 /** An array the export holds, or none. @param {unknown} value @returns {any[]} */
 const arrayOf=value=>Array.isArray(value)?value.filter(isObject):[];
 /** An id the export gives a part: a short string. @param {unknown} value */
@@ -224,7 +239,9 @@ export function readExport(exported) {
   const due=instantOf(one.due);
   if(start&&due&&start>due) { change('cards',name,'startAfterDue'); start=null; }
   const reminder=due&&reminders.includes(one.dueReminder)?one.dueReminder:null;
-  if(one.coordinates||one.locationName||one.address) miss('cards',name,'location',false);
+  // Its location (#1389): its point, named by its place's name or address; one with no point it can be shown at waits.
+  const location=locationFrom(one);
+  if(!location&&(one.coordinates||one.locationName||one.address)) miss('cards',name,'location',false);
   if(arrayOf(one.stickers).length) miss('cards',name,'stickers',false);
   /** @type {{attachment?:string,colour?:string,size:'half'|'full'}|null} */
   let cover=null;
@@ -271,7 +288,7 @@ export function readExport(exported) {
   cards.push({id,list:String(one.idList),name,description:desc.text,start,due,complete:one.dueComplete===true,reminder,
    archived:one.closed===true?instantOf(one.dateLastActivity)??new Date().toISOString():null,template:one.isTemplate===true,
    labels:ids(one.idLabels).filter(label=>labelIds.has(label)),members:ids(one.idMembers).map(member=>/** @type {string} */(person(member))),
-   voters:ids(one.idMembersVoted).map(member=>/** @type {string} */(person(member))),cover,attachments,values});
+   voters:ids(one.idMembersVoted).map(member=>/** @type {string} */(person(member))),cover,attachments,values,location});
   counts.cards.in++;
  }
  const cardIds=new Set(cards.map(card=>card.id));
@@ -322,7 +339,7 @@ export function readExport(exported) {
  return {name:boardName.text||'—',description:description.text,visibility:visibilityOf[/** @type {keyof typeof visibilityOf} */(prefs.permissionLevel)]??'private',origin,
   settings:{commenting:commentingOf[/** @type {keyof typeof commentingOf} */(prefs.comments)]??'members',addingMembers:prefs.invitations==='members'?'members':'admins',
    companyEditing:prefs.selfJoin===true,showComplete:prefs.showCompleteStatus!==false,covers:prefs.cardCovers!==false,agingStyle:prefs.cardAging==='pirate'?'wear':'fade',
-   voting:typeof prefs.voting==='string'?prefs.voting!=='disabled':true,calendarSync:prefs.calendarFeedEnabled===true,customFields:fields.length>0},
+   voting:typeof prefs.voting==='string'?prefs.voting!=='disabled':true,calendarSync:prefs.calendarFeedEnabled===true,customFields:fields.length>0,map:cards.some(card=>card.location)},
   background,people:[...people.values()],labels,lists,cards,checklists,fields,comments,counts,missed,changed};
 }
 

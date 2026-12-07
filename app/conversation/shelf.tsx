@@ -166,14 +166,13 @@ function GoalRow({goal,agent,open,toggle,writer,acting,failed,confirm,setConfirm
     <ul className="schecks">{goal.criteria.map(each=><li key={each.kind}><ShellIcon name="check"/><span dir="auto"><span className="schecks__k">{c(label[each.kind])}: </span>{each.text}</span></li>)}
      {goal.subgoals.map((each,at)=><li key={`sub-${at}`}><ShellIcon name="check"/><span dir="auto"><span className="schecks__k">{c('shelfGoalSubgoal')}: </span>{each}</span></li>)}</ul></>}
    {failed&&<p className="sline sline--fail" role="alert">{c('shelfGoalFailed',agent)}</p>}
-   {writer&&goal.state!=='done'&&(confirm?<div className="sconfirm" role="group"><p>{c('shelfGoalClearAsk',agent)}</p><div className="sacts">
+   {writer&&(confirm?<div className="sconfirm" role="group"><p>{c('shelfGoalClearAsk',agent)}</p><div className="sacts">
      <button type="button" className="sbtn sbtn--danger" disabled={acting} onClick={()=>act('clear')}><ShellIcon name="trash"/>{c('shelfGoalClearYes')}</button>
      <button type="button" className="sbtn" disabled={acting} onClick={()=>setConfirm(false)}>{c('shelfGoalClearNo')}</button></div></div>
     :<div className="sacts">
      {(goal.state==='active'||goal.state==='waiting')&&<button type="button" className="sbtn" disabled={acting} onClick={()=>act('pause')}><ShellIcon name="pause"/>{c('shelfGoalPause')}</button>}
      {(goal.state==='paused'||goal.state==='blocked')&&<button type="button" className="sbtn" disabled={acting} onClick={()=>act('resume')}><ShellIcon name="play"/>{c(goal.state==='blocked'?'shelfGoalTryAgain':'shelfGoalResume')}</button>}
      <button type="button" className="sbtn" disabled={acting} onClick={()=>setConfirm(true)}><ShellIcon name="x"/>{c('shelfGoalClear')}</button></div>)}
-   {writer&&goal.state==='done'&&<div className="sacts"><button type="button" className="sbtn" disabled={acting} onClick={()=>act('clear')}><ShellIcon name="x"/>{c('shelfGoalClear')}</button></div>}
   </div>}
  </li>;
 }
@@ -209,9 +208,10 @@ function ProcessRow({process,agent,now,open,toggle,writer,stopping,stop,dismiss}
   :<button type="button" className="link-btn" aria-label={c('shelfProcessDismissLabel',name)} onClick={dismiss}><ShellIcon name="x"/>{c('shelfProcessDismiss')}</button>:null;
  return <li data-shelf-process={process.state} data-process-command={name}>
   <Head icon={<ShellIcon name="terminal" className="srow__ic"/>} title={name} line={line} open={open} toggle={toggle} label={c(open?'shelfClose':'shelfOpen',name)} end={end&&<span className="srow__end">{end}</span>}/>
+  {/* Shown whether the row is open or not: Stop is in its head. */}
+  {(stopping==='failed'||stopping==='gone')&&<p className="sline sline--fail srow__note" role="alert">{c(stopping==='gone'?'shelfProcessGone':'shelfProcessStopFailed')}</p>}
   {open&&<div className="sbody">
    {running&&process.resumes&&<p className="sbody__m">{c('shelfProcessResumes',agent)}</p>}
-   {(stopping==='failed'||stopping==='gone')&&<p className="sline sline--fail" role="alert">{c(stopping==='gone'?'shelfProcessGone':'shelfProcessStopFailed')}</p>}
    <p className="sbody__h">{c('shelfProcessCommand')}</p><pre className="scode">{process.command}</pre>
    <p className="sbody__h">{c('shelfProcessOutput')}</p>{process.output?<pre className="scode">{process.output}</pre>:<p className="sbody__m">{c('shelfProcessNoOutput')}</p>}
   </div>}
