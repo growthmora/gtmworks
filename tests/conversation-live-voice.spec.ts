@@ -268,7 +268,7 @@ test('a turn that ends with a question, not a reply to say, leaves the conversat
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
-  await expect(page.getByText('Which of the two reels?')).toBeVisible({timeout:30000});
+  await expect(page.locator('.ask1__q',{hasText:'Which of the two reels?'})).toBeVisible({timeout:30000});
   // Nothing is said, and the panel does not wait for a reply that never comes.
   await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
   expect(await playing(page)).toBe(0);
