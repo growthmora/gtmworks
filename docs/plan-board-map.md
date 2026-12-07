@@ -15,7 +15,7 @@ is OpenStreetMap's.
 - **Place search**: OpenStreetMap's Nominatim, `https://nominatim.openstreetmap.org`. Only gtmworks's web server asks
   it (`lib/plan-board-map.mjs`), never a browser and never the Plan board Add-on, as its
   [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks: at most one request a second from the
-  whole install, gtmworks named in its User-Agent, a search only when a person presses Enter or Search (no search as they
+  install's web server (one process, as `docker-compose.install.yml` runs it), gtmworks named in its User-Agent, a search only when a person presses Enter or Search (no search as they
   type), and each answer kept a day so the same search is not asked again. A search past that rate waits its turn; when
   twenty already wait, the person is told the search is busy.
 - **Satellite**: OpenStreetMap has none, so the Map offers street tiles alone until the install names a satellite layer.
@@ -25,13 +25,14 @@ is OpenStreetMap's.
 Each is optional, in `.env.install` on the install's server:
 
 ```
-# Another tile server (its address with {z}, {x} and {y}), and the attribution its terms ask for.
+# Another tile server (its address with {z}, {x} and {y}), and the attribution its terms ask for (both are needed:
+# without the attribution, OpenStreetMap's own tiles are drawn).
 PLAN_BOARD_MAP_TILES=https://tiles.example.com/{z}/{x}/{y}.png
 PLAN_BOARD_MAP_ATTRIBUTION=© Example Tiles, © OpenStreetMap contributors
 # A satellite layer, offered beside the street one, and its attribution (both are needed).
 PLAN_BOARD_MAP_SATELLITE=https://imagery.example.com/{z}/{y}/{x}.jpg
 PLAN_BOARD_MAP_SATELLITE_ATTRIBUTION=Imagery © Example
-# Another place search that answers as Nominatim does, or `off` for none (a location is then set on the map alone).
+# Another place search that answers as Nominatim does, or `off` for none (the Location popover then offers the map alone).
 PLAN_BOARD_MAP_SEARCH=https://nominatim.example.com
 ```
 

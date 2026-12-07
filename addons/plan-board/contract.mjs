@@ -199,14 +199,15 @@ export const placeSearchPath='/api/places';
  * test's fake), or lacks one of its three places. @param {unknown} value
  * @returns {{tiles:string,attribution:string,link:string|null,maxZoom:number}|null}
  */
+/** Whether an address is this machine's own, where a test's fake may answer over plain http. @param {URL} url */
+export const onThisMachine=url=>url.hostname==='localhost'||/^127(\.\d{1,3}){3}$/.test(url.hostname);
 export function mapLayerOf(value) {
  if(!value||typeof value!=='object') return null;
  const layer=/** @type {Record<string,unknown>} */(value);
  if(typeof layer.tiles!=='string'||layer.tiles.length>500||!['{z}','{x}','{y}'].every(part=>String(layer.tiles).includes(part))) return null;
  let url;
  try { url=new URL(layer.tiles.replace(/\{([xyz])\}/g,'0')); } catch { return null; }
- const loopback=url.hostname==='localhost'||/^127(\.\d{1,3}){3}$/.test(url.hostname);
- if(url.username||url.password||!(url.protocol==='https:'||(url.protocol==='http:'&&loopback))) return null;
+ if(url.username||url.password||!(url.protocol==='https:'||(url.protocol==='http:'&&onThisMachine(url)))) return null;
  const attribution=typeof layer.attribution==='string'?layer.attribution.replace(/\s+/g,' ').trim().slice(0,300):'';
  if(!attribution) return null;
  let link=null;
@@ -217,14 +218,14 @@ export function mapLayerOf(value) {
 /**
  * The install's map layers, from the gate's header (JSON in base64url): a street layer always when the header is there,
  * and a satellite one where the install has it; null when the gate named none. @param {string} value
- * @returns {{street:NonNullable<ReturnType<typeof mapLayerOf>>,satellite:ReturnType<typeof mapLayerOf>}|null}
+ * @returns {{street:NonNullable<ReturnType<typeof mapLayerOf>>,satellite:ReturnType<typeof mapLayerOf>,search:boolean}|null}
  */
 export function mapLayersOf(value) {
  if(!value||value.length>4000) return null;
  let said;
  try { said=JSON.parse(Buffer.from(value,'base64url').toString('utf8')); } catch { return null; }
  const street=mapLayerOf(said?.street);
- return street?{street,satellite:mapLayerOf(said?.satellite)}:null;
+ return street?{street,satellite:mapLayerOf(said?.satellite),search:said?.search===true}:null;
 }
 
 // A board brought in from another product's export (#1398, spec #1365 story 99): its attachments' files are at their

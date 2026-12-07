@@ -96,7 +96,7 @@ test('through the gate, a card\'s location is set and taken off while the board 
   expect(await call(member.request,'GET','places?q=museum')).toEqual({status:200,body:{places:[museum]}});
   expect(asked.at(-1)).toMatch(/^place \/search en gtmworks/);
   expect((await call(member.request,'GET','places?lat=30.0444&lng=31.2357')).body.places[0].name).toBe(tahrir.name);
-  expect(await call(member.request,'GET','places')).toEqual({status:400,body:{error:'placeInvalid'}});
+  for(const wrong of ['','lat=30','lat=x&lng=1','lat=91&lng=0','lat=1&lng=181']) expect(await call(member.request,'GET',`places?${wrong}`),wrong).toEqual({status:400,body:{error:'placeInvalid'}});
   expect(await call(viewer.request,'GET','places?q=museum')).toEqual({status:403,body:{error:'readOnly'}});
 
   // Company views: every board the person reads is picked until they pick; another person's private board is never offered.

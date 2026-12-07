@@ -92,10 +92,12 @@ export function drawLocationPopover(card, shell) {
     pickMap.setPins(card.location ? [{ key: card.id, lat: card.location.lat, lng: card.location.lng, label: card.location.name, current: true }] : []);
     if (pickMapOf !== card.id) { pickMapOf = card.id; requestAnimationFrame(() => pickMap.show(card.location ? [card.location] : [])); }
   }
-  return shell(t('location'), form,
+  // An install with no place search offers the map alone.
+  const searched = layers?.search !== false;
+  return shell(t('location'), searched ? form : el('p', { class: 'note', text: t('locationNoSearch') }),
     el('p', { class: 'note', role: 'status', text: held.places.asking ? held.places.said : '' }),
     results,
-    pickMap && el('p', { class: 'note', text: t('locationPickHint') }), pickMap?.element,
+    pickMap && searched && el('p', { class: 'note', text: t('locationPickHint') }), pickMap?.element,
     card.location ? el('button', { type: 'button', class: 'wide', 'data-focus': 'location-remove-popover', text: t('locationRemove'), onclick: () => placeCard(card, null) }) : null);
 }
 let cardOfPicking = null, pickMapOf = null;

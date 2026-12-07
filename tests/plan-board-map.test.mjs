@@ -21,9 +21,11 @@ test('the install\'s map is OpenStreetMap\'s street tiles, with their attributio
  assert.equal(mapLayers({PLAN_BOARD_MAP_TILES:'http://tiles.example/{z}/{x}/{y}.png'}).street.tiles,'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
  assert.equal(mapLayers({PLAN_BOARD_MAP_TILES:'https://tiles.example/{z}/{x}.png'}).street.tiles,'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
  assert.equal(mapLayers({PLAN_BOARD_MAP_SATELLITE:'https://sat.example/{z}/{y}/{x}.jpg'}).satellite,null);
+ // Another's tiles are credited as their terms ask, never as OpenStreetMap's alone: with no attribution of their own they are not drawn.
+ assert.equal(mapLayers({PLAN_BOARD_MAP_TILES:'https://tiles.example/{z}/{x}/{y}.png'}).street.tiles,'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
  assert.equal(mapLayerOf({tiles:'javascript:{z}{x}{y}',attribution:'x'}),null);
  // A test's fake on this machine is plain http.
- assert.equal(mapLayers({PLAN_BOARD_MAP_TILES:'http://127.0.0.140:8648/{z}/{x}/{y}.png'}).street.tiles,'http://127.0.0.140:8648/{z}/{x}/{y}.png');
+ assert.equal(mapLayers({PLAN_BOARD_MAP_TILES:'http://127.0.0.140:8648/{z}/{x}/{y}.png',PLAN_BOARD_MAP_ATTRIBUTION:'Fake'}).street.tiles,'http://127.0.0.140:8648/{z}/{x}/{y}.png');
 });
 
 test('the gate tells the Add-on the map\'s layers, and nothing but the gate\'s key makes it believe them (#1389)',()=>{
@@ -31,6 +33,9 @@ test('the gate tells the Add-on the map\'s layers, and nothing but the gate\'s k
  const told=cameThroughGate(gate({'x-gtmworks-map':mapHeader({})}),key);
  assert.equal(told?.map?.street.tiles,'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
  assert.equal(told?.map?.satellite,null);
+ // Whether places are searched, so the page offers the search only where there is one.
+ assert.equal(told?.map?.search,true);
+ assert.equal(cameThroughGate(gate({'x-gtmworks-map':mapHeader({PLAN_BOARD_MAP_SEARCH:'off'})}),key)?.map?.search,false);
  assert.equal(mapLayersOf('not json'),null);
  assert.equal(mapLayersOf(Buffer.from(JSON.stringify({street:{tiles:'data:{z}{x}{y}',attribution:'x'}})).toString('base64url')),null);
  assert.equal(cameThroughGate(gate({'x-gtmworks-gate':'b'.repeat(64),'x-gtmworks-map':mapHeader({})}),key),null);

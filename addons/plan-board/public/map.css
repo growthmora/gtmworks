@@ -14,6 +14,9 @@
 /* A pin: a round head on a point, standing on the place it marks. */
 .map-pin { position: absolute; top: 0; left: 0; width: 28px; height: 36px; margin: -36px 0 0 -14px; padding: 0; border: 0; background: none; cursor: pointer; }
 .map-pin[hidden] { display: none; }
+/* Pressed by a finger: the pin answers a ring around it, and the map's buttons are a finger's size (DESIGN.md). */
+.map-pin::before { content: ''; position: absolute; inset: -8px; }
+@media (pointer: coarse) { .map-zoom, .map-layer { min-width: 44px; min-height: 44px; } }
 .map-pin:disabled { cursor: default; }
 .map-pin-head { display: block; width: 24px; height: 24px; margin: 0 auto; border: 3px solid var(--pb-surface); border-radius: var(--pb-radius-full) var(--pb-radius-full) var(--pb-radius-full) 0;
   background: var(--pb-colour-red); box-shadow: var(--pb-shadow-card); transform: rotate(-45deg); }
