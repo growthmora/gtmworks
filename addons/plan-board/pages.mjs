@@ -274,7 +274,9 @@ const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#l
  * The search page (#1390): what was searched, in a box to search again, the page's own filters as the reading records
  * them (last updated, a board, closed boards and archived cards, starred boards only, card descriptions, the sort) in
  * the same form, so the page's address holds them; the cards and boards found, which page/search.js reads from the API
- * and draws; and the operators' help, each pressed to add it to the search. In colour-blind mode when the person turned it on.
+ * and draws; the person's saved searches and the button that saves the one the page is on (#1865), which
+ * page/saved-searches.js reads from the API and draws; and the operators' help, each pressed to add it to the search. In
+ * colour-blind mode when the person turned it on.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} q @param {{colourBlind:boolean}} settings
  */
 export function searchPage(at,q,settings) {
@@ -285,17 +287,20 @@ export function searchPage(at,q,settings) {
  return page(at,t('searchTitle'),`${meNav(t,'search')}<main class="home search-page${settings.colourBlind?' colour-blind':''}" id="search-page"><header><h1>${escape(t('searchTitle'))}</h1></header>`
   +`<form class="search-form" id="search-form" role="search" method="get" action="search"><div class="search-row"><label class="visually-hidden" for="search-page-q">${escape(t('search'))}</label>`
   +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPagePlaceholder'))}">`
-  +`<button type="submit" class="primary">${escape(t('search'))}</button></div>`
+  +`<button type="submit" class="primary">${escape(t('search'))}</button>`
+  // Saved searches (#1865): page/saved-searches.js shows the one that fits the search the page is on.
+  +`<button type="button" id="search-save" hidden>${escape(t('savedSearchSave'))}</button><span class="note search-is-saved" id="search-is-saved" tabindex="-1" hidden>${escape(t('savedSearchIsSaved'))}</span></div>`
   +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
   +`${choice('board','searchByBoard',[['','searchFindBoard']])}${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
   // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
   +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
   +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
   +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
+  +`<section class="saved-searches" id="saved-searches" aria-labelledby="saved-searches-title" hidden><h2 id="saved-searches-title">${escape(t('savedSearches'))}</h2><ul id="saved-searches-list"></ul></section>`
   +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results"></div>`
   +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
   +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')
-  +'</dl></details></main>');
+  +'</dl></details></main>',writes(at.role),'saved-searches');
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
