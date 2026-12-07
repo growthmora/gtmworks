@@ -57,6 +57,9 @@
    panel beside it, drawn inside the page, does not, as the reference's #details sits outside the view that fades. */
 .gw .app-content.view-enter > :not(.convo-page), .gw .app-content.view-enter > .convo-page .convo > :not(.details, .dp-scrim) { animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
 .gw .gw-icon { width: 18px; height: 18px; flex: none; display: inline-block; }
+/* Every forward chevron (ShellIcon's `chevron`) points where reading goes on: drawn for right-to-left, turned in a
+   left-to-right page, as the reference swaps chevron for chevronRight (design-reference/app.js, FLIP; #1639). */
+.gw .gw-fwd:dir(ltr) { transform: scaleX(-1); }
 .gw :focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .scrim { display: none; }
 .gw.is-chat .shell { background: var(--gw-bg-chrome); }

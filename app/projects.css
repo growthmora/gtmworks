@@ -104,7 +104,6 @@
 .gw .pk-agent[aria-checked="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .pk-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .gw .pk-crumbs li { display: inline-flex; align-items: center; gap: 2px; color: var(--gw-text-4); }
-[dir="rtl"] .gw .pk-crumbs .gw-icon, [dir="rtl"] .gw .pk-open .gw-icon { transform: scaleX(-1); }
 .gw .pk-crumb { min-height: 28px; padding: 0 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .pk-crumb[aria-current="location"] { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .pk-list { display: grid; gap: 2px; margin: 0; padding: 4px; list-style: none; max-height: 248px; overflow-y: auto; border-radius: var(--gw-r-md); background: var(--gw-bg-subtle); box-shadow: var(--gw-ring-hairline); }
@@ -127,7 +126,6 @@
 .gw .pk-row > .gw-icon:first-child { flex: none; width: 18px; height: 18px; color: var(--gw-text-2); }
 .gw .pk-row[aria-disabled="true"] > .gw-icon:first-child { color: var(--gw-text-4); }
 .gw .pk-crumbs .gw-icon { width: 12px; height: 12px; }
-[dir="rtl"] .gw .pk-crumbs .gw-icon, [dir="rtl"] .gw .pk-open .gw-icon { transform: scaleX(-1); }
 .gw .pk-li > .pk-note { padding: 8px 10px; }
 
 /* the idea: IDEA.md beside the thread, a native modal dialog */
