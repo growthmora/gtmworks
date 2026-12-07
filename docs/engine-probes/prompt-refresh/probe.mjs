@@ -78,14 +78,15 @@ await main(async()=>{
  const refreshed=await refreshPrompts(conn(MAIN));
  const epochs={main:stored(MAIN,S1).epochs,agent:stored(AGENT,S2).epochs};
  say(`question 3: the audience saved as V3 (${v3.state}), then the plugin's route asked through ${short(MAIN)}: ${JSON.stringify({...refreshed,profiles:refreshed.profiles?.map(short)})}; each profile's state.db holds ${JSON.stringify(epochs.main)} and ${JSON.stringify(epochs.agent)}`);
- const b3=await mentions('AUDIENCE-V3');
- await turn(MAIN,S1); await turn(AGENT,S2);
+ // What each Agent's own turn sent the model, counted around that turn alone.
+ const sent=async(profile,session)=>{ const before=await mentions('AUDIENCE-V3'); await turn(profile,session); return await mentions('AUDIENCE-V3')-before; };
+ const sentMain=await sent(MAIN,S1), sentAgent=await sent(AGENT,S2);
  const after={main:version(stored(MAIN,S1).prompt),agent:version(stored(AGENT,S2).prompt)};
- const sentV3=await mentions('AUDIENCE-V3')-b3;
+ const sentV3=`${sentMain} (${short(MAIN)}) and ${sentAgent} (${short(AGENT)})`;
  say(`question 3: the next turn of each Conversation opened before the save stores ${after.main} (${short(MAIN)}) and ${after.agent} (${short(AGENT)}); the model was sent V3 in ${sentV3} of their requests`);
  const profileWide=one=>JSON.stringify(one)===JSON.stringify([['prompt_refresh.epoch','1']]);
  record('question 3',refreshed.state==='refreshed'&&[MAIN,AGENT].every(one=>refreshed.profiles.includes(one))&&!refreshed.profiles.includes(SPACE)
-  &&profileWide(epochs.main)&&profileWide(epochs.agent)&&after.main==='V3'&&after.agent==='V3'&&sentV3>=2,
+  &&profileWide(epochs.main)&&profileWide(epochs.agent)&&after.main==='V3'&&after.agent==='V3'&&sentMain>=1&&sentAgent>=1,
   'one profile-wide epoch in each Agent profile, never the shared space\'s; both Agents\' open Conversations rebuild their prompt with the new text on their next turn');
 
  // --- 4. Once adopted, the prompt is replayed again ----------------------------------------------------------------
