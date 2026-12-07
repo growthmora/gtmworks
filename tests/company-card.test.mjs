@@ -382,8 +382,11 @@ test('a done Card whose every landing the Engine refused reads Archived, Restore
   kanban.event(id,'completed',{summary:'Sent'},run.id);
   // The restore cleared the Agent and moved the Card out; the Engine took neither done nor a park, so it stopped there.
   for(const [kind,payload] of [['archived',null],['assigned',{assignee:null}],['status',{status:'ready'}]]) kanban.event(id,kind,payload);
+  // The clearing a second before the move out, which past midnight would fall on the day before.
+  kanban.events.at(-2).created_at=kanban.events.at(-1).created_at-1;
   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['completed',null],['archived',null],['restored',null],['assigned',null]]);
+  assert.equal(card.activity.at(-1).at,card.activity.at(-2).at,'drawn at its restore\'s time, on its day');
  } finally { await fake.close(); }
 });
 
