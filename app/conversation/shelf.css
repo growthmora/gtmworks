@@ -49,6 +49,7 @@
 .gw .sline { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
 .gw .sline--wait { color: var(--gw-wait-text); }
 .gw .sline--fail { color: var(--gw-danger-text); }
+.gw .srow__note { padding: 0 12px 8px; padding-inline-start: 38px; }
 .gw .schecks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .gw .schecks li { display: flex; align-items: flex-start; gap: 8px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); }
 .gw .schecks li > .gw-icon { margin-top: 2px; color: var(--gw-text-3); }
@@ -77,8 +78,8 @@
   .gw .srow { padding-inline: 4px; }
   .gw .srow__open { min-height: 52px; }
   .gw .sbody { padding-inline: 38px 8px; }
-  .gw .shelf .link-btn, .gw .shelf-pill { position: relative; }
-  .gw .shelf .link-btn::before, .gw .shelf-pill::before { content: ""; position: absolute; inset: -8px 0; }
+  .gw .shelf .link-btn, .gw .shelf-pill, .gw .shelf .sbtn { position: relative; }
+  .gw .shelf .link-btn::before, .gw .shelf-pill::before, .gw .shelf .sbtn::before { content: ""; position: absolute; inset: -8px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gw :is(.shelf, .shelf-pill, .sbody) { animation: none; }
