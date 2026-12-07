@@ -2,7 +2,7 @@ import 'server-only';
 import type { StepDetail } from '../step-detail.mjs';
 import { agentEngine, heldSession } from '../engine/handle.mjs';
 import type { PageMessage } from '../conversation-steps';
-import { pageMessages, readerOf, type Database } from '../conversation-messages';
+import { pageMessages, type Database } from '../conversation-messages';
 import { replyPage } from './speak';
 
 // One Step of a reply opened (#1475, #1753). Where each concern of the Conversation lives: docs/conversation-code.md.
@@ -21,7 +21,7 @@ export async function conversationStep(db:Database,{company,person,conversation,
  if(target.state!=='found') return {state:'notNow'};
  const socket=heldSession(conversation);
  const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
- const reader=await readerOf(db,company,target.engine.profile);
+ const reader={profile:target.engine.profile};
  let shown:PageMessage|undefined;
  for(let offset=0;!shown;offset+=replyPage) {
   const read=await target.engine.sessions.messages(session,{offset,limit:replyPage});

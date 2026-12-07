@@ -19,6 +19,7 @@ const LazyAbout=lazy(()=>import('./settings-agent-form').then(module=>({default:
 const LazySkills=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentSkills})));
 const LazyInstructions=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentInstructions})));
 const LazyInstructionsRead=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentInstructionsReadOnly})));
+const LazyName=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentName})));
 const LazySaveBar=lazy(()=>import('./settings-agent-form').then(module=>({default:module.AgentSaveBar})));
 const LazyVoice=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoice})));
 const LazyVoiceSpeed=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoiceSpeed})));
@@ -45,6 +46,8 @@ export function AgentSkills(props:{agent:string,name:string,slug:string,learning
 export function AgentInstructions(props:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) { return <Suspense fallback={null}><LazyInstructions {...props}/></Suspense>; }
 /** @param {{instructions:string,empty:string}} props */
 export function AgentInstructionsReadOnly(props:{instructions:string,empty:string}) { return <Suspense fallback={null}><LazyInstructionsRead {...props}/></Suspense>; }
+/** @param {{agent:string,name:string}} props */
+export function AgentName(props:{agent:string,name:string}) { return <Suspense fallback={null}><LazyName {...props}/></Suspense>; }
 /** @param {{company:string,agent:string,name:string}} props */
 export function AgentSaveBar(props:{company:string,agent:string,name:string}) { return <Suspense fallback={null}><LazySaveBar {...props}/></Suspense>; }
 /** @param {{company:string,agent:string,personName:string,voice:import('@/lib/agent-voice.mjs').AgentVoice}} props */

@@ -51,7 +51,8 @@ export const eraseStore=({pool})=>({
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select a.company_id,a.file from plan_board.attachments a
       join plan_board.boards b on b.id=a.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       where a.file is not null on conflict do nothing`,[id]);
-     // A board's uploaded background (#1382) goes with it as well.
+     // Its cards' description images (#1719) are listed by their rows' own trigger as they go with their boards below
+     // (0026_description_files.sql). A board's uploaded background (#1382) goes with it as well.
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select b.company_id,b.background_file from plan_board.boards b
       join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       where b.background_file is not null on conflict do nothing`,[id]);

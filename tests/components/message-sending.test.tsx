@@ -9,6 +9,8 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+// The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
+const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 
 // #756: a sent message is drawn in the transcript the moment its person presses Send, with its text and its files, before
 // the send is answered, and the line under the transcript reads "Thinking" from then; a refused send takes the message
@@ -75,7 +77,7 @@ test.each([
  expect(sent.classList.contains('is-sending')).toBe(true);
  expect(sent.querySelector('.file-chip')?.textContent).toBe('brief.png');
  expect(userTurns().at(-1), 'after everything already said').toBe(sent);
- await expect.element(screen.getByRole('status')).toHaveTextContent(thinking);
+ await expect.poll(()=>liveLine()?.textContent).toContain(thinking);
  expect(document.querySelector('.thinking'), 'not the "is working on a reply" line').toBeNull();
  // The box let the message go; the composer has no chip left.
  await expect.element(box).toHaveValue('');
@@ -92,8 +94,8 @@ test('a refused send takes the drawn message out, puts its words and file back i
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
  expect(turnOf('Plan the December campaign')).toHaveLength(0);
  await expect.element(box).toHaveValue('Plan the December campaign');
- expect(document.querySelector('.composer__files .file-chip')?.textContent).toBe('brief.png');
- expect(document.querySelector('[role="status"]'), 'nothing works').toBeNull();
+ expect(document.querySelector('.att-row [data-tile^="f:"]')?.textContent).toContain('brief.png');
+ expect(liveLine(), 'nothing works').toBeNull();
 });
 
 test('the message the session holds takes the drawn one\'s place once read: one bubble, in the same place, no second rise', async () => {
@@ -173,6 +175,48 @@ test('a Run that fails before its send is answered still ends its message, and t
  expect(document.querySelector('[role="status"] .thinking, .thinking'), 'the Agent is not drawn working').toBeNull();
 });
 
+// #1511: the Turn a send started is asked for by its name until a read tells its end: a read whose body drops before any
+// line asks for it again, so a Turn that ends meanwhile is still told by its own end and cause.
+test('a live read cut before its end line asks for the sent Turn by its name again', async () => {
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   reads.push(String(url));
+   // The first read answers, then its body drops; the ones after wait.
+   return reads.length === 1 ? Promise.resolve(new Response(new ReadableStream({ start(controller) { controller.error(new Error('dropped')); } }))) : never();
+  }
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ run: 't-sent' }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return session([before, hello])();
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => reads.length, { timeout: 10000 }).toBeGreaterThan(1);
+ expect(reads.filter(url => url.includes('&turn=t-sent')).length, JSON.stringify(reads)).toBeGreaterThan(1);
+});
+
+// #1511: a Turn queued behind another is still asked for by its name once the other Turn's end is read, so its own end
+// (a failure before any model call included) reaches the page.
+test('the end of a Turn the sent one waited behind leaves the next read asking for the sent Turn by its name', async () => {
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   reads.push(String(url));
+   // The first read tells the end of the Turn the sent one waited behind; the ones after wait.
+   return reads.length === 1 ? Promise.resolve(new Response(`${JSON.stringify({ end: 'ended', run: 't-before' })}\n`)) : never();
+  }
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ run: 't-sent' }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return session([before, hello])();
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => reads.length, { timeout: 10000 }).toBeGreaterThan(1);
+ expect(reads.at(-1), JSON.stringify(reads)).toContain('&turn=t-sent');
+});
+
 // #1896: the box takes a message while the transcript is still on its way (#172), and the transcript's first read of the
 // session can begin before the Engine made it, so it holds nothing of that message. The message is drawn as sent all the
 // same once the transcript arrives, while its Turn runs; a refused one is never drawn, and its words are in the box.
@@ -203,7 +247,7 @@ test.each([
  await expect.element(box).toHaveValue('');
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('aria-busy')).toBeNull();
  expect(turnOf('Plan the December campaign')[0].getAttribute('data-kind')).toBe('sending');
- await expect.element(screen.getByRole('status')).toHaveTextContent('MonaThinking…');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
 });
 
 test('a message sent before the transcript arrives and refused is not drawn once it does, and its words are in the box', async () => {

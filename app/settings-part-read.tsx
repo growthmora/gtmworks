@@ -8,8 +8,10 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 // its turn in one queue of four (lib/settings-part-queue.mjs), so a page cannot fill its Engine's listener. Two places
 // that show the same part share one read. `kept` says the data is a good read, the last one, while a new read runs or
 // after it failed: a good read is kept in this browser's memory for a minute, never in storage, and a part whose read
-// fails shows it and is read again after a pause, longer each time, while it is open.
-export type PartRead<T>={data:T|undefined,readAt:number,state:'reading'|'read'|'failed',kept:boolean};
+// fails shows it and is read again after a pause, longer each time, while it is open. `asked` is the drawing the data
+// was read for (0 when not known: one kept from before this visit): while a newer drawing's read is on its way the last
+// read stays shown, still saying the older one (#1924).
+export type PartRead<T>={data:T|undefined,readAt:number,asked:number,state:'reading'|'read'|'failed',kept:boolean};
 type Answer={data:unknown,readAt:number};
 const kept=new Map<string,{data:unknown,readAt:number,at:number}>();
 const keptFor=60000;
@@ -42,7 +44,7 @@ export const partUrl=(company:string,part:string,with_:Record<string,string|unde
 // `asked` is when the overlay was last drawn on the server: a save that draws it again (router.refresh) reads the part
 // again. `good` says whether an answer is a good read: the shape a part comes back in when the Engine did not answer is
 // a failed read, never one to keep.
-const first=<T,>(url:string):PartRead<T>=>{ const entry=keptOf(url); return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,state:'reading',kept:!!entry}; };
+const first=<T,>(url:string):PartRead<T>=>{ const entry=keptOf(url); return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };
 export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolean):PartRead<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
@@ -58,7 +60,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
   // kept; with none, the part shows what the Engine answered (its own unread line).
   const fail=(answered:T|undefined)=>{
    const entry=keptOf(url);
-   setRead(was=>was.kept?{...was,state:'failed'}:entry?{data:entry.data as T,readAt:entry.readAt,state:'failed',kept:true}:{data:answered,readAt:was.readAt,state:'failed',kept:false});
+   setRead(was=>was.kept?{...was,state:'failed'}:entry?{data:entry.data as T,readAt:entry.readAt,asked:0,state:'failed',kept:true}:{data:answered,readAt:was.readAt,asked:was.asked,state:'failed',kept:false});
    timer=setTimeout(()=>ask(`${asked}:${tries}`),againAfter[Math.min(tries++,againAfter.length-1)]);
   };
   const ask=(round:string)=>{
@@ -66,7 +68,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
    void shared.answer.then(body=>{
     if(stopped) return;
     // Kept under the reader who asked: a read that lands after another person signed in is never theirs.
-    if(body&&good(body.data as T)) { if(readerOf===reader) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()}); setRead({data:body.data as T,readAt:body.readAt,state:'read',kept:true}); return; }
+    if(body&&good(body.data as T)) { if(readerOf===reader) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()}); setRead({data:body.data as T,readAt:body.readAt,asked,state:'read',kept:true}); return; }
     fail(body?.data as T|undefined);
    });
   };

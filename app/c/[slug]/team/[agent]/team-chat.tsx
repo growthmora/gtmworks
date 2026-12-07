@@ -165,7 +165,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    pendingKnown.current.delete(mine.id);
    if(!sent.length) setOpen(false);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   const key=typeof body?.error==='string'&&/^teamChat[A-Za-z]+$/.test(body.error)?body.error:'teamChatFailed';
+   const key=typeof body?.error==='string'&&(/^teamChat[A-Za-z]+$/.test(body.error)||body.error==='conversationTooLong')?body.error:'teamChatFailed';
    return key;
   }
   return null;
