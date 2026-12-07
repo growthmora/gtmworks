@@ -185,7 +185,7 @@ export function planBoardServer({key,store,receiving}) {
   const mine=reading&&/^\/(cards|activity|settings)$/.exec(path);
   if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
   // The search page (#1390): page/search.js reads what it finds from the API.
-  if(reading&&path==='/search'&&at.person&&store.search) return send(searchPage(at,(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'').slice(0,500),await settingsOf(at)));
+  if(reading&&path==='/search'&&at.person&&store.search) return send(searchPage(at,[...(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'')].slice(0,500).join(''),await settingsOf(at)));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);

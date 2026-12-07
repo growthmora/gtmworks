@@ -45,7 +45,9 @@ export function filterOf(value) {
   const at=option.indexOf(':');
   if(at<1) continue;
   const part=option.slice(0,at), one=option.slice(at+1);
-  if(part==='keyword') { try { filter.keyword=decodeURIComponent(one).replace(/\s+/g,' ').trim().slice(0,longestKeyword); } catch { /* a keyword not written as a URI component is left out */ } }
+  if(part==='keyword') { try { filter.keyword=decodeURIComponent(one).replace(/\s+/g,' ').trim();
+   // Cut by code point, so a character outside the BMP is never split in half (#1878).
+   filter.keyword=[...filter.keyword].slice(0,longestKeyword).join(''); } catch { /* a keyword not written as a URI component is left out */ } }
   else if(part==='match') filter.exact=one==='exact';
   else if(part==='member'&&(one==='none'||one==='me'||idPattern.test(one))) add(filter.members,one.toLowerCase());
   else if(part==='label'&&(one==='none'||idPattern.test(one))) add(filter.labels,one.toLowerCase());

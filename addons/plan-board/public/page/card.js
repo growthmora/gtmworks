@@ -16,6 +16,7 @@ import { drawCardFields } from './custom-fields.js';
 import { held } from './state.js';
 import { day, labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
+import { filterOn } from '../card-filter.mjs';
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
@@ -159,7 +160,11 @@ export function redrawFront(card) {
   // open card stays still, so a press that leaves its title still lands on what was pressed.
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
-  if (!was || held.dragging) return;
+  if (held.dragging) return;
+  // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
+  // each list's count and the banner follow (#1876). draw() keeps the focused card.
+  if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
+  if (!was) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));
