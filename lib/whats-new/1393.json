@@ -1,6 +1,12 @@
 {
  "issue": 1393,
  "date": "2026-12-07",
- "en": { "title": "Buttons and reports on a Plan board", "body": "A board’s Admin makes card buttons and board buttons in Automation, each with an icon, from nothing or a template: one press moves, marks, dates or labels Plan cards. Reports of the board (its snapshot, cards due soon, someone’s cards, overdue cards) come as a Plan card on a schedule or a button’s press, and the automation log shows every run and who pressed it." },
- "ar": { "title": "زراير وتقارير في بورد الخطة", "body": "أدمن البورد يعمل زراير للشغل وزراير للبورد من «الأتمتة»، كل واحد بأيقونة، من الأول أو من قالب: دوسة واحدة تنقل الشغل أو تعلّم عليه أو تحط له ميعاد أو ليبل. وتقارير البورد (صورته، والشغل اللي ميعاده قرّب، وشغل حد معيّن، واللي ميعاده فات) بتيجي في البورد في ميعاد أو بدوسة زرار، وسجل الأتمتة بيوريك كل مرة اشتغلت ومين داس." }
+ "en": {
+  "title": "Buttons and reports on a Plan board",
+  "body": "A board’s Admin makes card buttons and board buttons in Automation, each with an icon, from nothing or a template: one press moves, marks, dates or labels Plan cards. Reports of the board (its weekly snapshot, cards due within 7 days, your cards, overdue cards) come as a Plan card on a schedule or a button’s press, and the automation Activity shows every run, who pressed it and whether it went wrong."
+ },
+ "ar": {
+  "title": "زراير وتقارير في بورد الخطة",
+  "body": "أدمن البورد يعمل زراير للشغل وزراير للبورد من «الأتمتة»، كل واحد بأيقونة، من الأول أو من قالب: دوسة واحدة تنقل الشغل أو تعلّم عليه أو تحط له ميعاد أو ليبل. وتقارير البورد (صورته كل أسبوع، والشغل اللي ميعاده خلال ٧ أيام، وشغلك، واللي ميعاده فات) بتيجي في البورد في ميعاد أو بدوسة زرار، ونشاط الأتمتة بيوريك كل مرة اشتغلت ومين داس ولو حصل غلط."
+ }
 }
