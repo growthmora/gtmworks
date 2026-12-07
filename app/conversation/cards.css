@@ -26,6 +26,8 @@
 .gw .ac-seers li + li { border-top: 1px solid var(--gw-border-3); }
 .gw .ac-seers__who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .gw .ac-seers__role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .ac-seers .switch::after { background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-pill); }
+@media (prefers-reduced-motion: reduce) { .gw .ac-seers .switch::after { transition: none; } }
 .gw .ac-seers .set-err { flex-basis: 100%; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw .ac-actions { display: flex; gap: 8px; padding: 14px 16px 16px; }
 .gw :is(.ac-actions, .reply-card .card__actions) .btn {
