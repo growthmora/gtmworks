@@ -158,7 +158,17 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    const answer=await response.json().catch(()=>null);
    if(!isCurrentDraft(stamp)) return;
    const kept=answer?.saved&&typeof answer.saved==='object'?answer.saved as Record<string,unknown>:null;
-   if(!response.ok||!kept) { setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return; }
+   if(!response.ok||!kept) {
+    // A name written before another field was refused is saved: it is committed and drawn everywhere, the rest stays on
+    // the bar with its own line (#2024 review).
+    if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
+     commitDraft({name:kept.name},{name:changed.name},stamp);
+     setFailed('settingsNameSavedRestFailed');
+     router.refresh();
+     return;
+    }
+    setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
+   }
    const patch:Record<string,string>={};
    const sent:Record<string,string>={};
    for(const key of Object.keys(changes)) {

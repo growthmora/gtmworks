@@ -153,3 +153,27 @@ test('a Manager reads Name as a row for an Agent still on the Company\'s shared 
  expect(await refused.json()).toEqual({error:'agentPageNotAllowed'});
  expect(rows(`select name from public.hermes_agents where id='${sharing}'`)[0]?.name).toBe('Old Helper');
 });
+
+test('a name saved beside an About the Engine refuses is drawn at once, and the bar says the rest was not saved',async({page})=>{
+ await agentPage('manager@example.com',page);
+ const overlay=page.getByRole('dialog',{name:'Settings'});
+ const field=overlay.locator('#set-name');
+ await hydrated(field);
+ await hydrated(overlay.locator('#set-desc'));
+ const aboutBefore=fake.settings.profiles.get(profile)?.description;
+ fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;
+ try {
+  await field.fill('Docs Corner');
+  await overlay.locator('#set-desc').fill('Answers the docs questions.');
+  await overlay.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
+  // The name is saved everywhere gtmworks draws it; About stays on the bar to save again.
+  await expect(overlay.locator('.dp-id__name')).toHaveText('Docs Corner');
+  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Corner']);
+  await expect(overlay.locator('#dp-savebar')).toBeVisible();
+  await expect(overlay.locator('#set-desc')).toHaveValue('Answers the docs questions.');
+  expect(nameOf()).toBe('Docs Corner');
+  expect(fake.settings.profiles.get(profile)?.display_name).toBe('Docs Corner');
+  expect(fake.settings.profiles.get(profile)?.description).toBe(aboutBefore);
+ } finally { fake.settings.managedFail=null; }
+});

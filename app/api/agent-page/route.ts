@@ -35,9 +35,10 @@ const nameRefusals:Record<string,string>={empty:'agentNameEmpty',tooLong:'agentN
 const refusedName=(state:string)=>nameRefusals[state]?reply({error:nameRefusals[state]},state==='taken'?409:state==='unsettled'?502:400):refused(state);
 // Each refusal of a field, as the page's answer: a person not allowed or an Agent not theirs, a malformed or too long
 // field or a voice the Engine does not offer, no Engine, or the Engine's own failure.
-const refused=(state:string)=>state==='notOwn'||state==='notAllowed'?reply({error:'agentPageNotAllowed'},403)
- :state==='invalid'||state==='tooLong'||state==='noVoices'||state==='shared'||state==='essential'?reply({error:'agentPageInvalid'},400)
- :state==='noEngine'?reply({error:'agentPageNoEngine'},503):reply({error:'agentPageFailed'},502);
+// `extra` is what was saved before the refusal (the name alone, #2024 review), so the page draws it at once.
+const refused=(state:string,extra:object={})=>state==='notOwn'||state==='notAllowed'?reply({error:'agentPageNotAllowed',...extra},403)
+ :state==='invalid'||state==='tooLong'||state==='noVoices'||state==='shared'||state==='essential'?reply({error:'agentPageInvalid',...extra},400)
+ :state==='noEngine'?reply({error:'agentPageNoEngine',...extra},503):reply({error:'agentPageFailed',...extra},502);
 export async function POST(request:NextRequest) {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user) return reply({error:'agentPageNotAllowed'},401);
@@ -68,43 +69,45 @@ export async function POST(request:NextRequest) {
   skills[name]=value==='on';
  }
  if(!await routeAllowed(db,'app/api/agent-page/route.ts','POST',body.company,user.id)) return reply({error:'agentPageNotAllowed'},403);
+ const saved:Record<string,unknown>={}; let sectionChars:number|undefined;
+ // A field refused after the name was written says the name was saved, so the page draws it everywhere at once.
+ const written=()=>typeof saved.name==='string'?{saved:{name:saved.name}}:{};
  try {
-  const saved:Record<string,unknown>={}; let sectionChars:number|undefined;
   if(agentName!==undefined) {
-   const changed=await changeAgentName(db,{company:body.company,agent:body.agent,name:agentName});
+   const changed=await changeAgentName(db,{company:body.company,agent:body.agent,name:agentName,person:user.id});
    if(changed.state!=='written') return refusedName(changed.state);
    saved.name=changed.name;
   }
   if(about!==undefined) {
    const changed=await changeAgentAbout(db,{company:body.company,agent:body.agent,description:about});
-   if(changed.state!=='written') return refused(changed.state);
+   if(changed.state!=='written') return refused(changed.state,written());
    saved.about=changed.description;
   }
   if(instructions!==undefined) {
    const changed=await changeAgentInstructions(db,{company:body.company,agent:body.agent,instructions});
-   if(changed.state!=='written') return refused(changed.state);
+   if(changed.state!=='written') return refused(changed.state,written());
    saved.instructions=changed.instructions; sectionChars=changed.sectionChars;
   }
   if(effort!==undefined) {
    const changed=await changeAgentEffort(db,{company:body.company,agent:body.agent,effort});
-   if(changed.state!=='written') return refused(changed.state);
+   if(changed.state!=='written') return refused(changed.state,written());
    saved.effort=changed.effort;
   }
   if(voice!==undefined) {
    const changed=await changeAgentVoice(db,{company:body.company,agent:body.agent,voice});
-   if(changed.state!=='written') return refused(changed.state);
+   if(changed.state!=='written') return refused(changed.state,written());
    saved.voice=changed.voice;
   }
   if(archive!==undefined) {
    const changed=await changeAgentArchive(db,{company:body.company,agent:body.agent,archive});
-   if(changed.state!=='written') return refused(changed.state);
+   if(changed.state!=='written') return refused(changed.state,written());
    saved.archive=changed.archive;
   }
   for(const [name,enabled] of Object.entries(skills)) {
    const changed=await changeCompanySkillEnabled(db,{company:body.company,agent:body.agent,name,enabled});
-   if(changed.state!=='changed') return refused(changed.state);
+   if(changed.state!=='changed') return refused(changed.state,written());
    saved[`skill:${name}`]=enabled?'on':'off';
   }
   return reply({saved,...(sectionChars===undefined?{}:{sectionChars})});
- } catch { return reply({error:'agentPageFailed'},500); }
+ } catch { return reply({error:'agentPageFailed',...written()},500); }
 }
