@@ -275,6 +275,49 @@ test('the board\'s Assignee filter offers a Member the Agents they see only, and
  } finally { await context.close(); }
 });
 
+// #1776: the menu took the account menu's `bottom` with its own `top` and was squeezed to a 9-pixel strip, its choices
+// clipped inside it. At a wide and a phone width it shows every choice, each filters the board, and the account menu
+// still opens upwards.
+test('the board\'s Assignee filter opens a menu that shows every choice, at 1440 and 390 wide, and each one filters the board',async({page})=>{
+ const owner='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
+ const adsCard=put({title:'Ads plans the spring sale',status:'todo',assignee:adsProfile});
+ const seoCard=put({title:'Seo writes the guide',status:'todo',assignee:seoProfile});
+ const nobodys=put({title:'Nobody has the newsletter yet',status:'todo'});
+ const mine=put({title:'Omar checks the prices',status:'todo'});
+ const managers=put({title:'The manager books the venue',status:'todo'});
+ await signIn(page,'omar@example.com',board);
+ for(const [card,person] of [[mine,owner],[managers,manager]]) {
+  expect((await page.request.patch('/api/board/cards',{data:{company:rs,card,assignee:`member:${person}`}})).status()).toBe(200);
+ }
+ const ours=[adsCard,seoCard,nobodys,mine,managers];
+ const picks:[string,string[]][]=[['Me',[mine]],['No one',[nobodys]],['Ads',[adsCard]],['مدير',[managers]],['Everyone',ours]];
+ for(const width of [1440,390]) {
+  await page.setViewportSize({width,height:900});
+  await page.goto(board);
+  for(const [choice,shownCards] of picks) {
+   await page.locator('#bf-who').click();
+   const menu=page.getByRole('menu',{name:'Assignee'});
+   await expect(menu).toBeVisible();
+   const {client,scroll}=await menu.evaluate(element=>({client:element.clientHeight,scroll:element.scrollHeight}));
+   expect(client,`the menu at ${width} is ${client}px high`).toBeGreaterThan(100);
+   expect(client).toBe(scroll);
+   const item=menu.getByRole('menuitemradio',{name:choice,exact:true});
+   // The choice's middle is the choice itself, not something drawn over it or clipped away.
+   expect(await item.evaluate(element=>{ const box=element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)); })).toBe(true);
+   await item.click();
+   for(const card of ours) await expect(cardOn(page,card)).toHaveCount(shownCards.includes(card)?1:0);
+  }
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('#btn-me').click();
+ const account=page.locator('#me-menu');
+ await expect(account).toBeVisible();
+ const [menuBox,buttonBox]=[(await account.boundingBox())!,(await page.locator('#btn-me').boundingBox())!];
+ expect(menuBox.y+menuBox.height).toBeLessThanOrEqual(buttonBox.y+4);
+ expect(menuBox.height).toBeGreaterThan(100);
+});
+
 test('a Viewer is offered none of these changes and is refused each on the server, with nothing asked of the Engine',async({page})=>{
  const id=put({title:'Webinar invite',status:'todo',assignee:adsProfile,body:'- [ ] Write it'});
  const other=put({title:'Webinar page',status:'todo'});
