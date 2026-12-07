@@ -3,8 +3,14 @@ import { cardOf, cardWindow, closeCard, drawCard, hovered, myself, openCard, tog
 import { stepViewer } from './attachments.js';
 import { toggleLabelNames } from './lists.js';
 import { openQuick } from './quick-editor.js';
+import { cardShortcut } from './shortcuts.js';
 import { held } from './state.js';
 import { shown } from './filter.js';
+/** Whether a key writes one Latin letter, so it is read as that letter and not by its place. */
+const latin = key => /^\p{Script=Latin}$/u.test(key ?? '');
+
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
 
 // The open card's keys (#1372, #1701): focus kept in it, and the keys that act on the card under the pointer or open.
 export function keepFocusIn(event) {
@@ -32,6 +38,8 @@ export function cardKeys(event, card, list, archived = false) {
   if (held.viewing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); stepViewer(card, (event.key === 'ArrowRight') !== rtl ? 1 : -1); return; }
   if (event.target.closest('input, textarea, select, .popover, .card-history')) return;
   if (event.key === ' ' && canChange && !archived && !card.mirrorOf && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, myself); return; }
+  // The letters and marks that act on a card (#1391, shortcuts.js); Z and Shift+Z are the board's, with a card open too.
+  if (!archived && event.target === event.currentTarget && cardShortcut(event, card, list, { open: true })) { event.preventDefault(); return; }
   const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
   // An archived card is out of its list: the arrows go nowhere from it.
   if (!step || archived) return;
@@ -63,9 +71,13 @@ export function start() {
     const front = event.target.closest?.('[data-card]');
     // `;` shows the labels' names on every card front, or bars alone (#1378). The key's place is read too, so an Arabic
     // keyboard, which writes another letter there, works the same.
-    if (event.key === ';' || (event.code === 'Semicolon' && !event.shiftKey)) { event.preventDefault(); toggleLabelNames(); return; }
+    // By its place only on a keyboard that writes no Latin letter there (Arabic): on AZERTY that key is M.
+    if (event.key === ';' || (event.code === 'Semicolon' && !event.shiftKey && !latin(event.key))) { event.preventDefault(); toggleLabelNames(); return; }
     // E opens the quick editor of the card front with focus or under the pointer (#1378).
-    if ((event.key === 'e' || event.key === 'E' || event.code === 'KeyE') && !event.shiftKey && canChange) {
+    if ((event.key === 'e' || event.key === 'E' || (event.code === 'KeyE' && !latin(event.key))) && !event.shiftKey && canChange) {
+      // With cards selected together, E goes to what is done with them (#1391, as the reading records).
+      const together = held.selected?.length ? document.querySelector('.bulk-bar button') : null;
+      if (together) { event.preventDefault(); together.focus(); return; }
       const found = cardOf(front?.dataset.card ?? hovered);
       if (!found || found.card.id.startsWith('pending-')) return;
       event.preventDefault();

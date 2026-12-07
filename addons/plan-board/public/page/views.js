@@ -9,6 +9,9 @@ import { drawDashboard, leaveDashboard } from './dashboard.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
 
+/** When this area starts: its switcher goes after the board's tools, and it draws with the board's head after the filter's (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu', after: ['filter'] };
+
 // A board's views (#1387, spec #1365 stories 68 to 70): the switcher in the board's head, and the Table or Calendar
 // view drawn in the board's place from the same read, every change anyone makes drawn in it as on the board. The view a
 // person leaves a board in is theirs alone, saved with them (store/views.mjs), so the board opens in it again on any

@@ -6,6 +6,9 @@ import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { held } from './state.js';
 
+/** When this area starts: once the board menu is there, after the filter, as the page has always set them going (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu', after: ['filter'] };
+
 // Plan cards selected together (#1378, spec #1365 story 35): a Member presses a card front with Shift (or presses Shift
 // and Enter on it) to select it, up to 20 cards of the board, and a bar along the board's foot moves, copies, labels,
 // marks complete or not, or archives them all at once, in one write the store makes in one transaction

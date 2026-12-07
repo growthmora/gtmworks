@@ -15,6 +15,10 @@ import { drawCardFields } from './custom-fields.js';
 import { held } from './state.js';
 import { day, labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
+import { filterOn } from '../card-filter.mjs';
+
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
@@ -158,7 +162,11 @@ export function redrawFront(card) {
   // keyboard where it was; the open card stays still, so a press that leaves its title still lands on what was pressed.
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
-  if (!was || held.dragging) return;
+  if (held.dragging) return;
+  // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
+  // each list's count and the banner follow (#1876). draw() keeps the focused card.
+  if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
+  if (!was) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));
@@ -389,7 +397,7 @@ function setTemplate(card) {
   saveCard(card, '', 'PATCH', { template: card.template });
 }
 /** The person's vote on the card, given or taken back. */
-function vote(card) {
+export function vote(card) {
   const on = !card.voters.includes(myself);
   card.voters = on ? [...card.voters, myself] : card.voters.filter(one => one !== myself);
   draw();

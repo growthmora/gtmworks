@@ -1,0 +1,492 @@
+import { test, expect, freshSeed } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+// #1391 (spec #1365 story 77): the Plan board's keyboard shortcuts, among them undo (Z), redo (Shift+Z) and repeat (R),
+// read from the activity record. First at the Add-on's HTTP interface through gtmworks's gate (each an activity entry,
+// marked as an undo or a redo and naming the act it reverses), then as a person sees it in the browser, in English and in
+// Arabic right to left: every shortcut does what it says, and the shortcuts list opens with ? and names every one.
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const catalogues=cataloguesOf('addons/plan-board/messages');
+const en=catalogues.en;
+const ar=catalogues.ar;
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+/** One value read from the lane's database. */
+const cell=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-Atc',sql],{encoding:'utf8'}).trim();
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string) {
+ const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage();
+ await signIn(page,email,frame);
+ return {context,page};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text?JSON.parse(text):null};
+}
+type Entry={id:number,kind:string,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null,undo:string|null,reverses:number|null};
+type Card={id:string,name:string,list:string,labels:string[],members:string[],voters:string[],watching?:boolean,due:string|null,reminder:number|null,complete?:boolean,attachments?:{url:string}[]};
+type Read={lastChange:number,lists:{id:string,name:string,cards:Card[]}[],archivedCards:Card[],labels:{id:string,name:string,colour:string}[]};
+const contents=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Read;
+const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
+const cardIn=(read:Read,id:string)=>read.lists.flatMap(list=>list.cards.map(card=>({...card,listName:list.name}))).find(card=>card.id===id);
+
+test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again and R repeats it on another card, each an activity entry (#1391)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const other=await signedIn(browser,'manager@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Undo'})).body.id as string;
+  const elsewhere=(await call(request,'POST','boards',{name:'Undo elsewhere'})).body.id as string;
+  const since=(await contents(request,board)).lastChange;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body.id as string;
+  const two=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Two'})).body.id as string;
+  const three=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Three'})).body.id as string;
+  const away=(await call(request,'POST',`lists/${(await call(request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id}/cards`,{name:'Away'})).body.id as string;
+  const [green]=(await contents(request,board)).labels;
+  const undo=()=>call(request,'POST',`boards/${board}/undo`,{since});
+  const redo=()=>call(request,'POST',`boards/${board}/redo`,{since});
+
+  // Nothing of the person's undone yet: making lists and cards is not undone, so there is nothing to undo or redo.
+  expect(await undo()).toEqual({status:409,body:{error:'nothingToUndo'}});
+  expect(await redo()).toEqual({status:409,body:{error:'nothingToRedo'}});
+  // Refused: no page's first change, a card of another board to repeat on, and a person who only reads the board.
+  expect(await call(request,'POST',`boards/${board}/undo`,{})).toEqual({status:400,body:{error:'sinceInvalid'}});
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:away})).status).toBe(400);
+  expect(await call(viewer.page.request,'POST',`boards/${board}/undo`,{since})).toEqual({status:403,body:{error:'readOnly'}});
+
+  await call(request,'PATCH',`cards/${one}`,{name:'One renamed'});
+  await call(request,'POST',`cards/${one}/labels`,{label:green.id});
+  await call(request,'PATCH',`cards/${one}`,{list:doing,position:5});
+  // Z: the move, then the label, each undone in turn, its entries marked as an undo naming the act they reverse.
+  expect(await undo()).toEqual({status:200,body:{act:'undo',entries:1}});
+  expect(cardIn(await contents(request,board),one)?.list).toBe(ideas);
+  const moved=(await activity(request,board)).find(entry=>entry.kind==='card.moved'&&entry.undo===null);
+  expect((await activity(request,board))[0]).toMatchObject({kind:'card.moved',card:one,before:{list:doing},after:{list:ideas},undo:'undo',reverses:moved?.id});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
+  const [labelUndone]=await activity(request,board);
+  // Shift+Z: the label put back, as a redo naming the undo it reverses; Z again takes it off again.
+  expect(await redo()).toEqual({status:200,body:{act:'redo',entries:1}});
+  expect(cardIn(await contents(request,board),one)?.labels).toEqual([green.id]);
+  const [redone]=await activity(request,board);
+  expect(redone).toMatchObject({kind:'card.label_added',undo:'redo',reverses:labelUndone.id});
+  expect((await undo()).body.act).toBe('undo');
+  expect((await activity(request,board))[0]).toMatchObject({kind:'card.label_removed',undo:'undo',reverses:redone.id});
+  // The rename undone, then nothing left to undo; Shift+Z makes the newest undo again, the rename.
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),one)?.name).toBe('One');
+  expect(await undo()).toEqual({status:409,body:{error:'nothingToUndo'}});
+  expect((await redo()).body.act).toBe('redo');
+  expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
+  // A new act of the person's leaves nothing to redo, one Z does not undo too (a card added).
+  await call(request,'POST',`cards/${one}/labels`,{label:green.id});
+  expect(await redo()).toEqual({status:409,body:{error:'nothingToRedo'}});
+  expect((await undo()).body.act).toBe('undo');
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'Five'});
+  expect(await redo()).toEqual({status:409,body:{error:'nothingToRedo'}});
+  await call(request,'POST',`cards/${one}/labels`,{label:green.id});
+  // Another person's acts are their own: Z undoes the person's, never theirs.
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  await call(other.page.request,'PATCH',`cards/${two}`,{name:'Two by Manager'});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),two)?.name).toBe('Two by Manager');
+  expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
+  // A title the person gave that someone changed since is theirs: Z passes over it, to the act before, rather than
+  // write over it.
+  await call(request,'POST',`cards/${three}/labels`,{label:green.id});
+  await call(request,'PATCH',`cards/${three}`,{name:'Three by Reviewer'});
+  await call(other.page.request,'PATCH',`cards/${three}`,{name:'Three by Manager'});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)).toMatchObject({name:'Three by Manager',labels:[]});
+
+  // R: the newest act done again to another card, as an act of its own (unmarked), which Z undoes in turn.
+  await call(request,'POST',`cards/${one}/labels`,{label:green.id});
+  expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).toEqual({status:200,body:{act:'repeat',entries:1}});
+  expect(cardIn(await contents(request,board),two)?.labels).toEqual([green.id]);
+  expect((await activity(request,board))[0]).toMatchObject({kind:'card.label_added',card:two,undo:null,reverses:null});
+  // The card has it already: nothing to repeat, and no older act in its place.
+  expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).toEqual({status:409,body:{error:'nothingToRepeat'}});
+  // A newer act R does not repeat (a rename) is the last act: nothing to repeat, never the label before it.
+  await call(request,'PATCH',`cards/${one}`,{name:'One, once more'});
+  expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:three})).toEqual({status:409,body:{error:'nothingToRepeat'}});
+  expect(cardIn(await contents(request,board),three)?.labels).toEqual([]);
+  expect((await undo()).body).toEqual({act:'undo',entries:1});
+  // The dates popover's save is one act: repeated on another card whole, and undone whole.
+  await call(request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-04-01T09:00:00.000Z',repeat:null,reminder:15}});
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).body).toEqual({act:'repeat',entries:2});
+  expect(cardIn(await contents(request,board),two)).toMatchObject({due:'2027-04-01T09:00:00.000Z',reminder:15});
+  expect((await undo()).body).toEqual({act:'undo',entries:2});
+  expect(cardIn(await contents(request,board),two)).toMatchObject({due:null,reminder:null});
+  // A move repeated goes to the end of the same list; archiving, watching and voting are undone too.
+  await call(request,'PATCH',`cards/${one}`,{list:doing,position:1});
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).status).toBe(200);
+  expect((await contents(request,board)).lists[1].cards.map(card=>card.name)).toEqual(['One renamed','Two by Manager']);
+  await call(request,'PATCH',`cards/${two}`,{archived:true});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),two)).toBeDefined();
+  await call(request,'PUT',`cards/${two}/vote`);
+  await call(request,'PUT',`cards/${two}/watch`,{watching:true});
+  expect((await undo()).body.act).toBe('undo');
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),two)).toMatchObject({voters:[],watching:false});
+  // A move repeated on a card already in that list but not last puts it last; already last, there is nothing to repeat.
+  await call(request,'POST',`lists/${doing}/cards`,{name:'Four'});
+  await call(request,'PATCH',`cards/${one}`,{list:ideas,position:1});
+  await call(request,'PATCH',`cards/${one}`,{list:doing,position:0.25});
+  expect((await contents(request,board)).lists[1].cards.map(card=>card.name)).toEqual(['One renamed','Two by Manager','Four']);
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).status).toBe(200);
+  expect((await contents(request,board)).lists[1].cards.map(card=>card.name)).toEqual(['One renamed','Four','Two by Manager']);
+  expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).toEqual({status:409,body:{error:'nothingToRepeat'}});
+  // A repeat taken off goes back to the zone it was set in, and a due date changed gives back the card's being done.
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:'weekly',reminder:null,zone:'America/New_York'}});
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${three}'`)).toBe('weekly America/New_York');
+  // R gives another card a repeat in the zone it was set in, as its entry recorded it, though someone has taken it off
+  // the first card since.
+  await call(request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-05-10T09:00:00.000Z',repeat:'weekly',reminder:null,zone:'America/New_York'}});
+  await call(other.page.request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-05-10T09:00:00.000Z',repeat:null,reminder:null}});
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).status).toBe(200);
+  expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${two}'`)).toBe('weekly America/New_York');
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
+  await call(request,'PATCH',`cards/${three}`,{complete:true,due:'2027-05-03T09:00:00.000Z'});
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-06-01T09:00:00.000Z',repeat:null,reminder:null}});
+  expect(cardIn(await contents(request,board),three)?.complete).toBe(false);
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)).toMatchObject({due:'2027-05-03T09:00:00.000Z',complete:true});
+  // A move to a private board takes off the members who do not read it; undone, those who read this board are back,
+  // on the card and on its checklist items.
+  const hidden=(await call(request,'POST','boards',{name:'Undo private',visibility:'private'})).body.id as string;
+  const hiddenList=(await call(request,'POST',`boards/${hidden}/lists`,{name:'Inside'})).body.id as string;
+  expect((await call(request,'POST',`cards/${three}/members`,{person:manager})).body.members).toEqual([manager]);
+  const steps=(await call(request,'POST',`cards/${three}/checklists`,{name:'Steps'})).body.made.id as string;
+  const item=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${item}`,{member:manager})).status).toBe(200);
+  await call(request,'PATCH',`cards/${three}`,{board:hidden,list:hiddenList,position:1});
+  expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
+  expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
+  // Made again, the move takes them off once more; undone again, they are back once more.
+  expect((await redo()).body.act).toBe('redo');
+  expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect(cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
+  expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
+  // Someone who no longer reads the board when the move is undone is not put back, on the card or its items.
+  expect((await redo()).body.act).toBe('redo');
+  expect((await call(request,'PATCH',`boards/${board}`,{visibility:'private'})).status).toBe(200);
+  expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)?.members).toEqual([]);
+  expect(cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
+  expect((await call(request,'PATCH',`boards/${board}`,{visibility:'company'})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  // Acts made before the page's first read are not the page's to undo.
+  const later=(await contents(request,board)).lastChange;
+  expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
+  // A cover of an image deleted since is not put back: the act is passed over, never an error.
+  await call(request,'PUT',`cards/${two}/cover`,{colour:'teal'});
+  query(`update plan_board.activity set before='{"cover":{"attachment":"70000000-0000-4000-8000-00000000dead","colour":null,"size":"half"}}' where id=(select max(id) from plan_board.activity where card_id='${two}' and kind='card.cover_changed')`);
+  expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
+ } finally { await Promise.all([context.close(),other.context.close(),viewer.context.close()]); }
+});
+
+const inside=(page:Page)=>page.frameLocator('iframe');
+const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and repeats with Z, Shift+Z and R, and opens the shortcuts list with ?, in ${language==='en'?'English':'Arabic'} (#1391)`,async({browser})=>{
+  test.setTimeout(300_000);
+  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const request=page.request;
+  try {
+   const board=(await call(request,'POST','boards',{name:`Keys ${language}`})).body.id as string;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+   const ids:Record<string,string>={};
+   for(const name of ['One','Two','Three']) ids[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+   const [green,yellow]=(await contents(request,board)).labels;
+   const other={name:`Elsewhere ${language} ${Date.now()}`,id:''};
+   other.id=(await call(request,'POST','boards',{name:other.name})).body.id;
+   const read=()=>contents(request,board);
+   const card=async(name:string)=>cardIn(await read(),ids[name]);
+   /** A key pressed on another keyboard: what it writes and where it is, sent to what has the focus. */
+   const azerty=(key:string,code:string,shiftKey=false)=>inner.locator('body').evaluate((_,[key,code,shiftKey])=>(document.activeElement??document).dispatchEvent(new KeyboardEvent('keydown',{key:key as string,code:code as string,shiftKey:Boolean(shiftKey),bubbles:true,cancelable:true})),[key,code,shiftKey] as const);
+   await page.goto(`${frame}/b/${board}`);
+   const inner=inside(page);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   const status=inner.locator('#status');
+   const one=frontOf(inner,ids.One), two=frontOf(inner,ids.Two), three=frontOf(inner,ids.Three);
+   await expect(one).toBeVisible();
+
+   // ? opens the list of every shortcut, in the person's language, and ? or Escape closes it.
+   await one.focus();
+   await page.keyboard.press('?');
+   const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
+   await expect(list).toBeVisible();
+   // The reading's shortcuts, in its order; F, /, Q and X come with the board's filter's keys (#1877).
+   const rows=['shortcutSelect','shortcutArrows','shortcutCardBacks','shortcutCopy','shortcutCut','shortcutPasteText','shortcutPasteLink','shortcutBoardMenu',
+    'shortcutBoards','shortcutArchive','shortcutDates','shortcutChecklist','shortcutQuickEdit','shortcutEscape','shortcutComment','shortcutOpen','shortcutLabels',
+    'shortcutLabelNumber','shortcutLabelNames','shortcutMembers','shortcutNewCard','shortcutMoveBeside','shortcutMoveTop','shortcutWatch','shortcutSpace',
+    'shortcutTitle','shortcutVote','shortcutHelp','shortcutMention','shortcutUndo','shortcutRedo','shortcutRepeat','shortcutScroll'];
+   await expect(list.locator('dd')).toHaveText(rows.map(said=>t[said]));
+   await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-${language}.png`)});
+   await page.keyboard.press('Escape');
+   await expect(list).toBeHidden();
+
+   // J and K go down and up the list, as the arrows do.
+   await one.focus();
+   await page.keyboard.press('j');
+   await expect(two).toBeFocused();
+   await page.keyboard.press('k');
+   await expect(one).toBeFocused();
+   // 1 and 2 put the board's green and yellow labels on the card; 1 again takes the green off. A change of the person's
+   // own that Z undoes offers to undo it.
+   expect([green.colour,yellow.colour]).toEqual(['green','yellow']);
+   await page.keyboard.press('1');
+   const flag=inner.locator('.undo-flag');
+   await expect(flag).toBeVisible();
+   await expect(flag).toContainText(t.pressZToUndo);
+   await expect(flag.getByRole('button',{name:t.undo})).toBeVisible();
+   await page.keyboard.press('2');
+   await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+   await page.keyboard.press('1');
+   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
+   // Z undoes the last change (the label taken off), Shift+Z makes it again, each said on the page.
+   await page.keyboard.press('z');
+   await expect(status).toHaveText(t.undone);
+   await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+   // The undo is never offered to undo, and the notice for the act it undid is gone.
+   await expect(flag).toBeHidden();
+   await expect(one.locator('.label-bar')).toHaveCount(2);
+   await page.keyboard.press('Shift+Z');
+   await expect(status).toHaveText(t.redone);
+   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
+   await expect(one.locator('.label-bar')).toHaveCount(1);
+   // R does the last change again on another card: the second label taken off One and put back, then R on Two puts it
+   // there too; pressed again, Two has it already and there is nothing to repeat.
+   await one.focus();
+   await page.keyboard.press('2');
+   await expect.poll(async()=>(await card('One'))?.labels).toEqual([]);
+   await page.keyboard.press('2');
+   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
+   await two.focus();
+   await page.keyboard.press('r');
+   await expect(status).toHaveText(t.repeated);
+   await expect.poll(async()=>(await card('Two'))?.labels).toEqual([yellow.id]);
+   await expect(two.locator('.label-bar')).toHaveCount(1);
+   await page.keyboard.press('r');
+   await expect(status).toHaveText(t.nothingToRepeat);
+   // `.` moves the card to the end of the list on its right and `,` on its left; with Shift, `>` and `<`, to its top. The
+   // list after Ideas is on its right in English and on its left in Arabic, read right to left.
+   const [after,before,afterTop,beforeTop]=language==='en'?['.',',','>','<']:[',','.','<','>'];
+   await page.keyboard.press(after);
+   await expect.poll(async()=>(await card('Two'))?.listName).toBe('Doing');
+   const doingBox=await inner.locator(`[data-list="${doing}"]`).boundingBox(), ideasBox=await inner.locator(`[data-list="${ideas}"]`).boundingBox();
+   if(!doingBox||!ideasBox) throw new Error('A list has no box on the page.');
+   if(language==='en') expect(doingBox.x).toBeGreaterThan(ideasBox.x); else expect(doingBox.x).toBeLessThan(ideasBox.x);
+   await expect(two).toBeFocused();
+   await page.keyboard.press(before);
+   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','Three','Two']);
+   await three.focus();
+   await page.keyboard.press(after);
+   await expect.poll(async()=>(await card('Three'))?.listName).toBe('Doing');
+   await two.focus();
+   await page.keyboard.press(afterTop);
+   await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Two','Three']);
+   await page.keyboard.press(beforeTop);
+   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['Two','One']);
+   // S watches the card, and again stops.
+   await three.focus();
+   await page.keyboard.press('s');
+   await expect.poll(async()=>(await card('Three'))?.watching).toBe(true);
+   await page.keyboard.press('s');
+   await expect.poll(async()=>(await card('Three'))?.watching).toBe(false);
+   // V votes for the card, and takes the vote back.
+   await three.focus();
+   await page.keyboard.press('v');
+   await expect.poll(async()=>(await card('Three'))?.voters).toEqual([reviewer]);
+   await page.keyboard.press('v');
+   await expect.poll(async()=>(await card('Three'))?.voters).toEqual([]);
+   // D, L and M open the card with its dates, labels and members; T with its title to type over.
+   const opened=inner.locator('.card-window');
+   for(const [key,name] of [['d',t.dates],['l',t.labels],['m',t.members]] as const) {
+    await three.focus();
+    await page.keyboard.press(key);
+    await expect(opened.getByRole('dialog',{name})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(opened.getByRole('dialog',{name})).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(opened).toBeHidden();
+   }
+   await three.focus();
+   await page.keyboard.press('t');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toBeFocused();
+   await page.keyboard.type('Third');
+   await page.keyboard.press('Enter');
+   await expect.poll(async()=>(await card('Three'))?.name).toBe('Third');
+   // The keys work on the open card too: M opens its members, and Z undoes the rename from there.
+   await page.keyboard.press('m');
+   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await page.keyboard.press('z');
+   await expect.poll(async()=>(await card('Three'))?.name).toBe('Three');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Three');
+   await page.keyboard.press('Escape');
+   await expect(opened).toBeHidden();
+   // N opens the composer after the card, which adds the next card there.
+   await one.focus();
+   await page.keyboard.press('n');
+   const composer=inner.locator('.composer textarea');
+   await expect(composer).toBeFocused();
+   await composer.fill('After One');
+   // Shift+Enter adds the card and opens it once saved.
+   await composer.press('Shift+Enter');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('After One');
+   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['Two','One','After One']);
+   // With a card open, K and J go to the previous and next card of its list.
+   await opened.focus();
+   await page.keyboard.press('k');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
+   await page.keyboard.press('j');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('After One');
+   // `-` opens the open card's checklist popover.
+   await page.keyboard.press('-');
+   await expect(opened.getByRole('dialog',{name:t.addChecklist})).toBeVisible();
+   await page.keyboard.press('Escape');
+   // On AZERTY, M is where `;` is on others and `-` where 6 is: each is the key it writes.
+   await opened.focus();
+   await azerty('m','Semicolon');
+   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await opened.focus();
+   await azerty('-','Digit6');
+   await expect(opened.getByRole('dialog',{name:t.addChecklist})).toBeVisible();
+   await expect.poll(async()=>(await read()).lists[0].cards.find(one=>one.name==='After One')?.labels).toEqual([]);
+   await page.keyboard.press('Escape');
+   await page.keyboard.press('Escape');
+   await expect(opened).toBeHidden();
+   // C archives the card; Z sends it back.
+   await one.focus();
+   await page.keyboard.press('c');
+   await expect.poll(async()=>(await read()).archivedCards.map(one=>one.name)).toEqual(['One']);
+   await expect(one).toBeHidden();
+   await page.keyboard.press('z');
+   await expect.poll(async()=>(await card('One'))?.name).toBe('One');
+   await expect(one).toBeVisible();
+   // A letter is the one on the key: on an AZERTY keyboard Z is where W is on others, and still undoes.
+   await one.focus();
+   await page.keyboard.press('c');
+   await expect(one).toBeHidden();
+   await azerty('z','KeyW');
+   await expect(one).toBeVisible();
+   // On AZERTY `,` is where M is on others: it moves the card, and opens no members.
+   await one.focus();
+   await azerty(after,'KeyM');
+   await expect.poll(async()=>(await card('One'))?.listName).toBe('Doing');
+   await expect(inner.getByRole('dialog',{name:t.members})).toHaveCount(0);
+   await page.keyboard.press('z');
+   await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
+   // On AZERTY `.` is typed with Shift: it is still `.`, to the end of the list on its right, not `>` to its top.
+   if(language==='en') {
+    await one.focus();
+    await azerty('.','Comma',true);
+    await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name).at(-1)).toBe('One');
+    await page.keyboard.press('z');
+    await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
+   }
+   // ] opens the board menu and closes it, from inside it too.
+   await page.keyboard.press(']');
+   const menu=inner.getByRole('dialog',{name:t.boardMenu});
+   await expect(menu).toBeVisible();
+   await menu.getByRole('button').first().focus();
+   await page.keyboard.press(']');
+   await expect(menu).toBeHidden();
+   // Everyone on the board sees the shortcuts' changes: they are in its activity, the undo and redo marked so.
+   const entries=await activity(request,board);
+   expect(entries.filter(entry=>entry.undo==='undo').length).toBeGreaterThanOrEqual(3);
+   expect(entries.some(entry=>entry.undo==='redo')).toBe(true);
+   // Ctrl+C and Ctrl+V copy the card under the pointer into the list under it; Ctrl+X and Ctrl+V move it there.
+   const blur=()=>inner.locator('body').evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
+   const doingList=inner.locator(`[data-list="${doing}"] .list-head`), ideasList=inner.locator(`[data-list="${ideas}"] .list-head`);
+   await blur();
+   await two.hover();
+   await page.keyboard.press('Control+c');
+   await expect(status).toHaveText(t.cardCopied);
+   await doingList.hover();
+   await page.keyboard.press('Control+v');
+   await expect(status).toHaveText(t.cardPasted);
+   await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Three','Two']);
+   await two.hover();
+   await page.keyboard.press('Control+x');
+   await expect(status).toHaveText(t.cardCut);
+   await doingList.hover();
+   await page.keyboard.press('Control+v');
+   await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name)).toEqual(['Three','Two','Two']);
+   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','After One']);
+   // Text copied elsewhere is pasted as a new card in the list under the pointer.
+   await inner.locator('body').evaluate(()=>navigator.clipboard.writeText('Pasted idea'));
+   await ideasList.hover();
+   await page.keyboard.press('Control+v');
+   await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','After One','Pasted idea']);
+   // A link pasted into the open card is attached to it.
+   await inner.locator('body').evaluate(()=>navigator.clipboard.writeText('https://example.com/brief'));
+   await one.focus();
+   await page.keyboard.press('Enter');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
+   await opened.focus();
+   await page.keyboard.press('Control+v');
+   await expect(status).toHaveText(t.linkAttached);
+   await expect.poll(async()=>(await card('One'))?.attachments?.map(one=>one.url)).toEqual(['https://example.com/brief']);
+   await page.keyboard.press('Escape');
+   await expect(opened).toBeHidden();
+   // Under the board's filter (#1390), J and K go past the cards it hides, on the board and on the open card.
+   const pasted=(await read()).lists[0].cards.find(one=>one.name==='Pasted idea')?.id as string;
+   for(const id of [ids.One,pasted]) await call(request,'PATCH',`cards/${id}`,{description:'Kept in view'});
+   await page.goto(`${frame}/b/${board}?filter=keyword:kept`);
+   await expect(inner.locator('#canvas li.card')).toHaveCount(2);
+   await one.focus();
+   await page.keyboard.press('j');
+   await expect(frontOf(inner,pasted)).toBeFocused();
+   await page.keyboard.press('k');
+   await expect(one).toBeFocused();
+   await page.keyboard.press('Enter');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
+   await opened.focus();
+   await page.keyboard.press('j');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Pasted idea');
+   await page.keyboard.press('Escape');
+   await expect(opened).toBeHidden();
+   // B finds a board by its name, and Enter opens it.
+   await blur();
+   await page.keyboard.press('b');
+   const finder=inner.getByRole('dialog',{name:t.findBoard});
+   await expect(finder).toBeVisible();
+   await page.keyboard.type(other.name);
+   await expect(finder.getByRole('option')).toHaveCount(1);
+   await page.screenshot({path:test.info().outputPath(`plan-board-board-finder-${language}.png`)});
+   await page.keyboard.press('Enter');
+   // The board found opens in the frame, and gtmworks's address follows it once the frame's page has loaded (its load
+   // event, plan-frame.tsx).
+   await expect(inner.locator('#board-name')).toHaveText(other.name);
+   await page.frame({url:new RegExp(`/b/${other.id}$`)})?.waitForLoadState('load');
+   await expect(page).toHaveURL(new RegExp(`/b/${other.id}$`));
+  } finally { await context.close(); }
+ });
+}

@@ -112,14 +112,16 @@ const themes=new Set(['light','dark','device']);
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
- * the card open, #1644), the board's read, the page's own files (its Markdown reader among them, #1376, and the module that says what kind of
- * card a name makes, #1378), the images its Plan cards' descriptions show (#1373), gtmworks's own stickers (#1375), and a file of a public board (an attachment, a
- * cover or a person's sticker on it, #1375), which the Add-on serves a visitor for a public board alone. The page's own
- * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens. And
+ * the card open, #1644), the board's read, the page's own files, the images its Plan cards' descriptions show (#1373),
+ * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
+ * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
+ * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
+ * of public/ and the modules of its areas under page/ (#1701); each ships in public/ and holds no data, and a path of
+ * that shape that is no such file is the missing page. And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|card-filter\\.mjs|folded\\.mjs|timeline\\.mjs|tiles\\.mjs|app\\.css|filter\\.css|fronts\\.css|fields\\.css|views\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

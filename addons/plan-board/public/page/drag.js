@@ -4,6 +4,9 @@ import { draw, warnPast } from './lists.js';
 import { placeListAt } from './list-menu.js';
 import { held } from './state.js';
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // Dragging a list or a Plan card, and moving through a wide board (#1368, #1701).
 export function startDrag(event, source, kind) {
   if (event.button !== 0 || event.pointerType === 'touch') return;
@@ -84,12 +87,12 @@ function dropCard(source) {
   const index = order.indexOf(id);
   const target = listOf(to);
   const others = target.cards.filter(one => one.id !== id);
-  let before = others.find(one => one.id === order[index - 1]);
-  const after = others.find(one => one.id === order[index + 1]);
+  const drawnBefore = others.find(one => one.id === order[index - 1]);
+  const drawnAfter = others.find(one => one.id === order[index + 1]);
   // With the board's filter on (#1390) the fronts are some of the list's cards: the card lands right after the one drawn
   // before it, or right before the one drawn after it; dropped where no other front is drawn, at the list's end.
-  if (!before && !after) before = others.at(-1);
-  moveCardTo(card, target, before ? others.indexOf(before) + 1 : others.indexOf(after));
+  // Saved between its neighbours in the whole list, hidden ones too, so a reload keeps its place (moveCardTo, #1878).
+  moveCardTo(card, target, drawnBefore ? others.indexOf(drawnBefore) + 1 : drawnAfter ? others.indexOf(drawnAfter) : others.length);
 }
 /**
  * A Plan card moved to the place `index` among the other cards of a list of its board (#1368), drawn there at once and
