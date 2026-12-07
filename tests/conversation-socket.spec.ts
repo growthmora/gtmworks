@@ -6,7 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { readFileSync } from 'node:fs';
 
-// #1473 (ADR 0046): with its Company's switch on, a private Conversation's message is a Turn on the Engine's own chat
+// #1473 (ADR 0046): a private Conversation's message is a Turn on the Engine's own chat
 // socket, which gtmworks's web server holds, not a Run. The reply and each Step show live and stay after a reload; the
 // Turn goes on with the page closed, and a page opened again, or a second tab, reads the Steps so far and the rest live.
 // The page reaches no socket: it names a Conversation and an act, and another Member's request is refused. The
@@ -31,7 +31,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -347,29 +346,6 @@ test('archiving a Conversation while its Turn runs names that work in the one co
  await expect.poll(()=>liveOf(stored).running,{timeout:20000}).toBe(false);
 });
 
-test('a Run still open when the switch is turned on is followed and stopped as a Run until it ends',async({page})=>{
- test.setTimeout(120000);
- const conversation=fresh();
- query(`update public.companies set conversation_socket=false where id='${company}'`);
- fake.settings.liveHold=true;
- try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
-  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
-  await send(page,'Write the plan');
-  await expect.poll(()=>(list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs as string[]|null)?.length??0,{timeout:20000}).toBe(1);
-  const run=fake.settings.runs.at(-1)!;
-  query(`update public.companies set conversation_socket=true where id='${company}'`);
-  await open(page,conversation);
-  await page.getByRole('button',{name:'Stop Ads'}).click({timeout:20000});
-  await expect.poll(()=>run.stopped,{timeout:20000}).toBe(true);
-  await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:20000}).toEqual([]);
- } finally {
-  query(`update public.companies set conversation_socket=true where id='${company}'`);
-  fake.settings.liveHold=false;
-  for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
- }
-});
-
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
@@ -608,7 +584,7 @@ test('thinking the Engine did not keep shows live, and no empty block is left af
 
 test('while a Turn runs its Agent\'s face works for everyone who sees it, and the list reads it Running, then Waiting on you while it asks',async({page,browser})=>{
  test.setTimeout(120000);
- // As tests/agent-details.spec.ts and tests/all-conversations.spec.ts prove for a Run the row holds.
+ // tests/agent-details.spec.ts and tests/all-conversations.spec.ts read the same open Turn on their own pages (#1511).
  const conversation=fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -647,32 +623,32 @@ test('the usage the Engine counted shows under the Conversation once its Turn en
  // #1549: while the first Turn runs, the line counts how long it has run, and no usage line reads 0.
  await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
  const time=page.locator('.activity .activity__time');
- await expect(time).toHaveText(/^0:0[1-9]$/,{timeout:20000});
+ const seconds=async()=>{ const read=/^(\d+):(\d\d)$/.exec(await time.textContent({timeout:1000}).catch(()=>'')??''); return read?Number(read[1])*60+Number(read[2]):-1; };
+ await expect.poll(seconds,{timeout:20000}).toBeGreaterThanOrEqual(1);
  await expect(page.locator('[data-usage]')).toHaveCount(0);
- // Opened again mid-Turn, it counts on from the Turn's start, not from 0.
- await expect(time).toHaveText('0:03',{timeout:20000});
+ // It counts on, and opened again mid-Turn it counts from the Turn's start, not from 0: the first time drawn after the
+ // reload is no less than the last one drawn before it.
+ await expect.poll(seconds,{timeout:20000}).toBeGreaterThanOrEqual(3);
+ const before=await seconds();
  await page.reload();
- await expect(time).toHaveText(/^0:0[3-9]$/,{timeout:20000});
+ await expect(time).toBeVisible({timeout:20000});
+ expect(await seconds()).toBeGreaterThanOrEqual(before);
  await expect(page.locator('[data-usage]')).toHaveCount(0);
  fake.settings.chat.release(liveOf(storedOf(conversation)).live);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/counted/,{timeout:20000});
  await expect(page.locator('[data-usage]')).toHaveText('1,212 tokens used (1,200 in, 12 out)',{timeout:20000});
 });
 
-test('a Conversation a Run made before the switch takes its next Turn on the socket and shows its whole history, migrated nowhere',async({page})=>{
+test('a Conversation whose session the Engine already holds takes its next Turn on the socket and shows its whole history, migrated nowhere',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
- query(`update public.companies set conversation_socket=false where id='${company}'`);
- let session='';
- try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
-  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
-  await send(page,'Write the plan');
-  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Write the plan/,{timeout:20000});
-  session=storedOf(conversation);
- } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
+ // A Conversation made before #1511, when a Run carried its messages: its row names a session the Engine keeps, with
+ // the history that Run left.
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Write the plan',timestamp:1},{role:'assistant',content:'Reply to: Write the plan',finish_reason:'stop',timestamp:2}]});
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText([/Reply to: Write the plan/],{timeout:20000});
  const runs=fake.settings.runs.length;
- await page.reload();
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY on the socket now');
  const replies=page.locator('.msg[data-author=agent]');

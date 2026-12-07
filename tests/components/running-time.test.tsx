@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { ConversationTurns } from '@/app/conversation-thread';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
+import { onThisClock } from '@/app/conversation/engine-run';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveRun } from '@/app/run-activity';
@@ -97,4 +98,17 @@ test('a page opened 40 seconds into a Turn shows about 40 seconds, not 0', async
  const screen = await render(<LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open/></ConversationView></div></LanguageProvider>);
  await expect.element(screen.getByText('Make me an Agent for the ads')).toBeVisible();
  await expect.poll(() => time()?.textContent).toMatch(/^0:4[01]$/);
+});
+
+// The views a Turn's live read sends arrive late by a varying delay: the start the page holds is the earliest reading of
+// the same start, so the count never goes back; a start the server names anew (a retry began it again) is counted anew.
+test('a view that arrives late does not move a running start forward, and a new start is counted anew', () => {
+ const first = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 5000 }, ran: 10_000, began: 1 }, null, 100_000);
+ expect([first.since, first.now?.since]).toEqual([90_000, 95_000]);
+ const late = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 6000 }, ran: 11_000, began: 1 }, first, 103_000);
+ expect([late.since, late.now?.since]).toEqual([90_000, 95_000]);
+ const sooner = onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, began: 1 }, late, 103_500);
+ expect(sooner.since).toBe(89_500);
+ const again = onThisClock({ run: 'run_1', steps: [], now: null, ran: 1000, began: 2 }, sooner, 200_000);
+ expect(again.since).toBe(199_000);
 });

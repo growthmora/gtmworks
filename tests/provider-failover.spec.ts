@@ -10,7 +10,8 @@ import { signIn } from './sign-in';
 // person gets one reply and no word of the move; the Engine was asked once per account and the second never; the
 // Company's log holds one entry by gtmworks naming both accounts, and Settings shows the first out of quota. The next
 // message runs on the third alone and logs nothing; once every account switched on has run out, a request fails and
-// logs no move: an exhausted account alone is no move.
+// logs no move: an exhausted account alone is no move. Each message is a Turn on the Engine's chat socket (#1511), whose
+// model calls the fake records by the Conversation's Engine session.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=<T,>(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as T[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -47,7 +48,9 @@ const providerRows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAl
 const moves=()=>rows<{actor_kind:string,actor_id:string|null,details:Record<string,string>}>(
  `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='provider_switched' order by id`);
 const field=(page:Page)=>page.locator('.composer__input');
-const callsOf=(run:string)=>fake.settings.modelCalls.filter(call=>call.run===run).map(call=>call.account);
+const callsOf=(session:string)=>fake.settings.modelCalls.filter(call=>call.run===session).map(call=>call.account);
+// The Engine session the Conversation the page shows keeps.
+const sessionOf=(page:Page)=>String(rows<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${page.url().split('/').at(-1)}'`)[0]?.hermes_session_id);
 
 test('one request goes on on the next account switched on: one reply, no word of it in the chat, one entry in the log', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
@@ -60,18 +63,17 @@ test('one request goes on on the next account switched on: one reply, no word of
   .toEqual([['c0dex1',false],['c0dex2',true],['c0dex3',false]]);
  await testInfo.attach('providers-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
- const before=fake.settings.runs.length;
  await page.goto(`/c/rs-learning/chat/${lead}`);
  await field(page).fill('Plan the launch');
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
  const conversation=page.url().split('/').at(-1)!;
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Plan the launch'})).toHaveCount(1,{timeout:30000});
- // One request: one Run, which asked the first account, then the third, and never the switched-off second.
- expect(fake.settings.runs.length).toBe(before+1);
- const run=fake.settings.runs.at(-1)!.id;
- expect(callsOf(run)).toEqual(['c0dex1','c0dex3']);
- expect(fake.settings.answeredOn.get(run)).toBe('c0dex3');
+ // One request: one Turn, which asked the first account, then the third, and never the switched-off second.
+ expect(fake.settings.chat.prompts.filter(prompt=>prompt==='Plan the launch')).toHaveLength(1);
+ const session=sessionOf(page);
+ expect(callsOf(session)).toEqual(['c0dex1','c0dex3']);
+ expect(fake.settings.answeredOn.get(session)).toBe('c0dex3');
  expect(fake.settings.switches.map(move=>[move.from,move.to])).toEqual([['c0dex1','c0dex3']]);
  // After Lead's greeting the chat holds the person's message and the one reply, and nothing about the move.
  await expect(page.locator('.turn--user')).toHaveCount(1);
@@ -79,7 +81,6 @@ test('one request goes on on the next account switched on: one reply, no word of
  const said=await page.locator('main').innerText();
  for(const word of ['ChatGPT','quota','account','c0dex']) expect(said).not.toContain(word);
  // The Conversation's Engine session holds the same: the message and the one reply (#883).
- const session=String(rows<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
  const held=fake.settings.sessions.get(session)!.messages.filter(message=>message.role==='user'||message.role==='assistant').map(message=>[message.role,message.content]);
  expect(held.slice(held.findIndex(([,content])=>content==='Plan the launch'))).toEqual([['user','Plan the launch'],['assistant','Reply to: Plan the launch']]);
  await testInfo.attach('chat-one-reply',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
@@ -110,19 +111,17 @@ test('the next request runs on the account that answered and logs nothing; one w
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Write the teaser'})).toHaveCount(1,{timeout:30000});
- expect(callsOf(fake.settings.runs.at(-1)!.id)).toEqual(['c0dex3']);
+ expect(callsOf(sessionOf(page))).toEqual(['c0dex3']);
  // Now the third runs out too, and the second is still off: the request fails, and the Engine recorded no move.
  fake.settings.outOfQuota.add('c0dex3');
- const before=fake.settings.runs.length;
  await page.goto(`/c/rs-learning/chat/${lead}`);
  await field(page).fill('Draft the email');
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
- await expect.poll(()=>fake.settings.runs.length,{timeout:30000}).toBe(before+1);
- const failed=fake.settings.runs.at(-1)!.id;
- // The Run ended out of access (#622), with no reply: the chat says so, read from the Engine's Run (#883).
- await expect(page.locator('[data-outcome=no-access]')).toBeVisible({timeout:30000});
- expect(callsOf(failed)).toEqual(['c0dex3']);
+ // The Turn ended on the Engine's rate limit with every account run out, with no reply: the chat says it is sent again
+ // at the reset the Engine named, as a rate limit's Turn is (#1493, #1511; a Run said "out of access", #622).
+ await expect(page.locator('[data-outcome=retry-at]')).toBeVisible({timeout:30000});
+ await expect.poll(()=>callsOf(sessionOf(page)),{timeout:15000}).toEqual(['c0dex3']);
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Draft the email'})).toHaveCount(0);
  expect(fake.settings.switches).toHaveLength(1);
  // A worker pass later, the log still holds the one move. (This lane's fake Engine serves every Company, so it is not

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chooseTurn, openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
+import { add } from '../lib/engine/turns/events.mjs';
 import { fake, connection, until, read, ended, liveOf, onTheFakeEngine, asking, guarded } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
@@ -171,6 +172,33 @@ test('a Turn played keeps when it began and when each Step started, and a reader
  await ended(conversation);
  // A Step's end carries no start: the page stops counting it.
  assert.ok(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').every(event=>!('at' in event.step)));
+});
+
+// #1549: a Turn of more Steps than the holder keeps loses its oldest Steps, never its start, so a reader joining late is
+// still told how long it has run.
+test('a long Turn whose oldest events are let go keeps its start while it is open',()=>{
+ const chat={events:[],n:0,readers:new Set(),listeners:new Set(),turn:'t-long'};
+ add(chat,{turn:'t-long',kind:'turn',at:1000});
+ for(let i=0;i<2100;i++) add(chat,{turn:'t-long',kind:'step',step:{call:`c${i}`,tool:'terminal',preview:null,state:'started',at:2000+i}});
+ assert.ok(chat.events.length<=2001,`${chat.events.length} kept`);
+ assert.deepEqual([chat.events[0].kind,chat.events[0].at],['turn',1000]);
+ assert.equal(chat.events[1].step.call,'c100','the oldest Steps are let go');
+});
+
+// #1549: a reader that opened before its Turn began is sent a view with the Turn's time as it begins, so a Turn of
+// words alone counts its time too.
+test('a reader that opens before its Turn begins is told how long it has run once it begins, with no Step',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const stop=new AbortController();
+ await sendTurn({conversation,text:'DELAY 1\nREPLY words only'});
+ const views=[];
+ for await(const line of turnLines(conversation,stop.signal)) { if('run' in line&&'steps' in line) views.push(line); if(views.at(-1)?.ran!==undefined) break; }
+ stop.abort();
+ assert.equal(views.at(-1).steps.length+(views.at(-1).now?1:0),0,'no Step');
+ assert.equal(typeof views.at(-1).began,'number','the start it names');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
 });
 
 test('a Turn and Steps heard only in a playback after the socket dropped keep no start, which this process cannot know',async()=>{

@@ -3,8 +3,6 @@
   "conversationQueued": "It’ll read this after the current reply",
   "conversationNotSent": "Not sent",
   "conversationNoReply": "No reply",
-  "conversationTurnLost": "{0} lost this reply when the Engine restarted. Discard it, and {0} goes on with the messages you sent after it.",
-  "conversationDiscard": "Discard",
   "conversationNoRefresh": "Couldn’t refresh. Showing what was last read.",
   "conversationEngineSummary": "The Engine’s summary of earlier messages",
   "conversationImage": "Image {0}",

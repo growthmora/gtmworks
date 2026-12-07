@@ -1,6 +1,6 @@
 // CI runs this on stdin inside the installed web container, after one backup of an install with two Companies was
 // restored into an empty install and after an update moved every Engine to another image (#386, ADR 0018). It proves
-// every Company came back on its own Engine: a Run on each Company's main Agent gets a reply, and the code word the job
+// every Company came back on its own Engine: a Turn on each Company's main Agent (#1511) gets a reply, and the code word the job
 // wrote in that Company's own Engine before the backup is in that Company's own requests and in no other Company's.
 // Every Company that has a main Agent is checked; a Company made straight in the database (the job's persistence probes)
 // has no Agent and is left alone, and one with a main Agent and no readable Engine fails the check (lib/engine-targets.mjs).
@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
-const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const { engineOf }=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const { companyProfile }=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
@@ -116,8 +116,8 @@ try {
   const conversation=randomUUID();
   const send={person:user.id,company:target.company,conversation,sendKey:randomUUID(),agent:target.agent,message:mode==='sandbox'?`SANDBOX-RUN ${file}: مرحباً، اكتب عنواناً قصيراً.`:'مرحباً، اكتب عنواناً قصيراً.'};
   // A profile the worker has not confirmed yet is none the Engine handle offers: the send is refused with nothing
-  // started, so the same send (the same key, so the same Run) is made again until it is ready (#282).
-  const sent=await until(`${target.name} ready for a run`,async()=>{ const result=await startConversationRun(owner,service,send); return result.state==='started'?result:null; },180);
+  // started, so the same send (the same key, so the same Turn) is made again until it is ready (#282).
+  const sent=await until(`${target.name} ready for a Turn`,async()=>{ const result=await startConversationTurn(owner,service,send); return result.state==='started'?result:null; },180);
   assert.equal(sent.conversation,conversation);
   const answer=await until(`a reply in ${target.name}`,async()=>sessionReply(owner,conversation,reply),240);
   assert.ok(answer.body.includes(reply),answer.body);
@@ -138,3 +138,5 @@ try {
  }
  writeProof({step:'engines',state:'answered',count:targets.length,companies:targets.map(target=>target.name)});
 } finally { model.close(); model.closeAllConnections(); }
+// The socket this process holds for the Turns would keep it alive (#1511).
+process.exit(0);
