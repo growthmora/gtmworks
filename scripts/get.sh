@@ -437,7 +437,8 @@ check_backup_space() {
 }
 take_backup() {
   check_backup_space
-  run_installer backup "$dir/backups" > "$stage/backup.log" 2>&1 || { cat "$stage/backup.log" >&2; return 1; }
+  # It returns 75 when the installer could not take its lock (#1596), and 1 for any other failure.
+  run_installer backup "$dir/backups" > "$stage/backup.log" 2>&1 || { status=$?; cat "$stage/backup.log" >&2; [ "$status" -eq 75 ] || status=1; return "$status"; }
   grep -v '^Backup: ' "$stage/backup.log" || true
   archive_made=$(sed -n 's/^Backup: //p' "$stage/backup.log" | tail -n 1)
   [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
@@ -617,7 +618,7 @@ update_to() {
   archive=
   if [ "$backup" = yes ]; then
     say 'Backing up before the update...'
-    take_backup || fail 'The backup failed, so nothing was updated.'
+    take_backup || { status=$?; say 'The backup failed, so nothing was updated.' >&2; exit "$status"; }
     archive=$archive_made
     say "Backup: $archive"
   fi
@@ -636,6 +637,15 @@ update_to() {
   place_release "$stage"
   if run_installer update; then :; else
     status=$?
+    if [ "$status" -eq 75 ]; then
+      # The installer could not take its lock, so it changed nothing: the previous release's files go back as they were,
+      # and the update exits 75 too, so the updater asks it again on its next run (#1596).
+      cp "$stage/previous-compose.yml" docker-compose.install.yml
+      cp "$stage/previous-install.sh" install.sh
+      drop_pending
+      say "Another install step held the install lock, so nothing was updated: gtmworks ${previous:-(the previous release)} keeps serving. Run gtmworks update again once it finishes." >&2
+      exit 75
+    fi
     say "The update to $target failed (exit $status)." >&2
     now=$(database_migrations) || now='(unreadable)'
     if [ "$now" = "$applied" ]; then
@@ -912,6 +922,10 @@ updates() {
       [ "${1#*-}" = off ] || value=true
       sql="insert into public.install_updates($column) values($value) on conflict (singleton) do update set $column=excluded.$column;";;
     ignore) sql="update public.install_updates set state='idle', changed_at=now() where state='requested';";;
+    # An update that met the install lock held by another install step changed nothing (#1596): a requested one is asked
+    # again, and an automatic one is due again.
+    requested) sql="update public.install_updates set state='requested', changed_at=now(), auto_checked_at=null where state='updating';";;
+    due) sql="update public.install_updates set auto_checked_at=null;";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
     updated|failed|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now();";;
@@ -928,11 +942,15 @@ running_version() {
 # An Administrator's install or update of an Add-on (#1367, ADR 0045), asked on the Add-ons page: the web app recorded it
 # in public.install_addons, and the updater carries it out, as it does Update now. working while the installer builds or
 # pulls its image and starts it; then done with the version that runs, current when an update found that version running
-# already, or failed. A request still marked working belongs to an updater the machine stopped: it is asked again.
+# already, or failed once the installer ran under its lock and failed. A request still marked working belongs to an
+# updater the machine stopped: it is asked again. An installer that could not take its lock (exit 75) deployed nothing,
+# so the request is requested again and waits for the next run (#1596).
 addon_sql() {
   printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=${2:-}" -v "version=${3:-}"
 }
 addon_requests() {
+  # A person's own update or install holds the update lock: every request waits for the next run, as an update does.
+  flock -n "$update_lock" true || return 0
   # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
   addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
     and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
@@ -944,8 +962,14 @@ addon_requests() {
     log=$dir/.gtmworks-addon.log
     ( umask 077; : > "$log" )
     say "The updater installs the $addon Add-on; its output is in $log."
-    if run_installer addon "$addon" >> "$log" 2>&1 \
-      && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    status=0
+    run_installer addon "$addon" >> "$log" 2>&1 || status=$?
+    if [ "$status" -eq 75 ]; then
+      addon_sql "update public.install_addons set state='requested', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
+      say "Another install step holds the install lock: the $addon Add-on waits for the next run of the updater."
+      return 0
+    fi
+    if [ "$status" -eq 0 ] && now=$(tail -n 1 "$log") && printf '%s\n' "$now" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
       if [ "$now" = "$was" ]; then outcome=current; else outcome=done; fi
       addon_sql "update public.install_addons set state='$outcome', version=:'version', changed_at=now() where addon=:'addon';" "$addon" "$now" > /dev/null || true
       say "The $addon Add-on runs, version $now."
@@ -991,7 +1015,15 @@ ROW
   # The update's output can hold the one-time setup link while first run is open: the log is the install user's alone.
   ( umask 077; : > "$log" )
   say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
-  if sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1; then
+  status=0
+  sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596).
+  if [ "$status" -eq 75 ]; then
+    if [ "$why" = request ]; then updates requested > /dev/null || true; else updates due > /dev/null || true; fi
+    say 'Another install step holds the install lock: the update waits for the next run of the updater.'
+    return 0
+  fi
+  if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
       # A request that finds nothing newer is recorded as `current`, with the version still running, so the Owner is told
       # they are already on the newest instead of the offer coming back (#468).
