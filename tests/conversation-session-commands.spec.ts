@@ -36,15 +36,15 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=(person:string)=>{
+const fresh=(person:string,session:string|null=null)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',${session?`'${session}'`:'null'})`);
  return conversation;
 };
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
 // The polls read the database without blocking this worker, which also serves the fake Engine (#1930, #1229): a
-// synchronous query stays in the fixtures' setup.
+// synchronous query only writes a test's rows before its page reads from the fake.
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
 const running=async(conversation:string)=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } };
 const release=async(conversation:string)=>fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
@@ -261,10 +261,9 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
 test('after /undo, scrolling back while the cut is still being read skips no row (#1930)',async({page})=>{
  test.setTimeout(150000);
  // 150 turns on the session, the person scrolled back a page: the older pages' cursor is past the newest page's.
- const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ const session=`gtmworks-${randomUUID()}`; const conversation=fresh(omar,session);
  const start=Math.floor(Date.now()/1000)-100000;
  const messages=Array.from({length:150},(_,n)=>[{role:'user',content:`Message ${n}`,timestamp:start+n*2},{role:'assistant',content:`Reply ${n}`,finish_reason:'stop',timestamp:start+n*2+1}]).flat();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
@@ -273,33 +272,29 @@ test('after /undo, scrolling back while the cut is still being read skips no row
  await expect(drawn.getByText('Reply 149',{exact:true})).toBeVisible({timeout:20000});
  await scrollBack();
  await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible({timeout:20000});
- // The cut's own read is held, and so is any older page asked while it is: an older read asked then counts from the
- // cursor before the cut.
- let holding=true; const gates=new Map<string,()=>void>();
- const gate=(name:string)=>new Promise<void>(resolve=>gates.set(name,resolve));
- const cutHeld=gate('cut'); const olderHeld=gate('older');
- const cutReads:string[]=[]; const olderWhileOwed:string[]=[];
+ // The cut's own read is held, and so is any older page read meanwhile: one read from the cursor before the cut counts
+ // rows the cut took.
+ const hold=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open}; };
+ const cut=hold(); const older=hold();
+ let cutAsked=false; const olderOffsets:string[]=[];
  await page.route(url=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read',async route=>{
   const offset=new URL(route.request().url()).searchParams.get('offset')??'';
-  if(holding&&offset==='0') { cutReads.push(offset); await cutHeld; }
-  else if(holding) { olderWhileOwed.push(offset); await olderHeld; }
+  if(offset==='0') { cutAsked=true; await cut.held; } else { olderOffsets.push(offset); await older.held; }
   await route.continue();
  });
  await run(page,'/undo');
  await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
- await expect.poll(()=>cutReads.length,{timeout:20000}).toBeGreaterThan(0);
+ await expect.poll(()=>cutAsked,{timeout:20000}).toBe(true);
  await scrollBack();
- // The cut's read lands and its page is drawn; only then whatever older read was asked meanwhile.
- gates.get('cut')!();
+ // The cut's read lands and its page is drawn; only then whatever older read was asked.
+ cut.open();
  await expect(drawn.getByText('Reply 149',{exact:true})).toHaveCount(0,{timeout:20000});
  await expect(drawn.getByText('Message 101',{exact:true})).toHaveCount(0,{timeout:20000});
  await expect(drawn.getByText('Reply 148',{exact:true})).toBeVisible();
- holding=false; gates.get('older')!();
- // Read from the cut page's cursor: the rows just before it are drawn, none skipped.
- await expect(async()=>{
-  await scrollBack();
-  await expect(drawn.getByText('Reply 123',{exact:true})).toBeVisible({timeout:2000});
- }).toPass({timeout:30000});
- for(const n of [99,100,110,123,124]) await expect(drawn.getByText(`Message ${n}`,{exact:true})).toHaveCount(1);
- expect(olderWhileOwed,'no older page is read while the cut is owed').toEqual([]);
+ older.open();
+ // The scroll asked while the cut was owed is read from the cut page's cursor once it lands: the rows just before that
+ // page are drawn with no second scroll, none skipped and none twice.
+ await expect(drawn.getByText('Reply 123',{exact:true})).toBeVisible({timeout:20000});
+ for(let n=99;n<=148;n++) await expect(drawn.getByText(`Message ${n}`,{exact:true})).toHaveCount(1);
+ expect(olderOffsets,'no older page is read from the cursor before the cut').toEqual(['50']);
 });
