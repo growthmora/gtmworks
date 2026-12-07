@@ -262,6 +262,8 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .visibility-button, .ask-button { font-size: var(--pb-fs-sm); }
 /* The visibility control stays on top of the open Share dialog where the two meet, as its menu does, so it is always pressed. */
 .visibility-button { position: relative; z-index: 8; }
+/* On a phone the Share dialog and the board menu cover the board's head, so there the control stays under them, as the rest of the head does (#1397). */
+@media (max-width: 640px) { .visibility-button { z-index: auto; } }
 .visibility-menu { position: absolute; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-start: 0; z-index: 8; display: grid; width: min(320px, 90vw); padding: var(--pb-space-xs); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 .visibility-menu[hidden] { display: none; }
 .visibility-menu button { display: grid; gap: 2px; border: 0; background: none; text-align: start; padding: var(--pb-space-sm); }

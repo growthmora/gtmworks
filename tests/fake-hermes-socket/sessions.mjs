@@ -29,7 +29,7 @@ export function sessionsOf(ctx) {
   commands:[...knownCommands],
   // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
   // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
-  ran:/** @type {{method:string,name:string,arg:string}[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
+  ran:/** @type {{method:string,name:string,arg:string}[]} */([]),completed:/** @type {string[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
   // The profile's own quick commands (config.yaml quick_commands), listed in the category "User commands".
   quick:/** @type {Map<string,string>} */(new Map()),
   // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's

@@ -20,13 +20,19 @@ export function nameOf(value,longest) {
 export const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
 /** An instant as the API sends it, written in SQL: ISO 8601 in UTC to the millisecond, as Date#toISOString writes it. @param {string} column */
 const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/** A Plan card's location's columns (#1389, store/map.mjs), set together or none: what a copy of a card carries with it. */
+export const locationColumns='location_name,location_address,location_lat,location_lng';
+/** A Plan card `c`'s location as the page reads it, or null. */
+const locationRead="case when c.location_lat is null then null else json_build_object('name',c.location_name,'address',c.location_address,'lat',c.location_lat,'lng',c.location_lng) end as location";
 // A Plan card as the page draws it: its place, its name, its dates, the people and labels on it (#1372), its
 // description (#1373), its checklists in their order, each with its items in theirs, ticked or not, with an item's own
 // member and due date (#1374), and its attachments, newest first, its cover and the stickers on its front, in the order
 // they were placed (#1375). With its number on the board, whether it is a template, the card it mirrors and who voted on
 // it (#1379). With how many comments it has, for its front's badge (#1378). With its value of each of its board's Custom
 // Fields, by the field's id (#1386): a text, a number written as text, a date, true for a ticked checkbox, or an option's id.
+// With its location, or null (#1389, store/map.mjs).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
+ ${locationRead},
  c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
  (select count(*)::int from plan_board.comments k where k.card_id=c.id) as comments,
  coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,
@@ -53,13 +59,14 @@ export const attachmentOf=row=>({...row,size:row.size===null?null:Number(row.siz
 export const cardOf=card=>({...card,start:iso(card.start),due:iso(card.due),attachments:(card.attachments??[]).map(attachmentOf)});
 /**
  * The cards of a board as the person sees them, each mirror card with the card it shows (#1379): that card's name, its
- * labels, its due date and where it is, read live, when the person reads that card's board; and nothing of it but that it
+ * labels, its due date, its location (#1389) and where it is, read live, when the person reads that card's board; and nothing of it but that it
  * is hidden when they do not. @param {Connection} db @param {Asker} by @param {any[]} cards
  */
 export async function mirrored(db,by,cards) {
  const shown=[...new Set(cards.filter(card=>card.mirrorOf).map(card=>card.mirrorOf))];
  if(!shown.length) return cards;
  const sources=await db.query(`select c.id,c.board_id as board,b.name as "boardName",c.name,c.number,c.due_at as due,c.complete,c.archived_at is not null as archived,
+  ${locationRead},
   coalesce((select json_agg(json_build_object('name',l.name,'colour',l.colour) order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'[]') as labels
   from plan_board.cards c join plan_board.boards b on b.id=c.board_id where c.id=any($1::uuid[])`,[shown]);
  /** @type {Map<string,boolean>} */

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { backgroundOf, followTurns, openTurn, openTurns, readAgents, readCommands, runCommand, runSide, sendTurn, stoppableTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { backgroundOf, completeCommand, followTurns, openTurn, openTurns, readAgents, readCommands, runCommand, runSide, sendTurn, stoppableTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). "/"
@@ -49,12 +49,46 @@ test('a Skill run gives the message its Turn sends, a built-in its words, and th
  fake.settings.chat.outputs.set('history','Your conversation so far');
  assert.deepEqual(await runCommand({conversation,name:'/history',arg:''}),{state:'output',output:'Your conversation so far'});
  assert.equal((await runCommand({conversation,name:'/plan',arg:'a launch week'})).state,'send');
- assert.deepEqual(await runCommand({conversation,name:'/queue',arg:'',dispatch:true}),{state:'refused',message:'usage: /queue <prompt>'});
+ assert.deepEqual(await runCommand({conversation,name:'/queue',arg:'',dispatch:true}),{state:'refused',message:'usage: /queue <prompt>',code:4004});
  // A command whose answer is lost on the socket may have run: it is `unknown`, never `unreachable`, so it is not run again.
  fake.settings.chat.dropOnCommand=true;
  const ranBefore=fake.settings.chat.ran.length;
  assert.deepEqual(await runCommand({conversation,name:'/title',arg:'Launch week'}),{state:'unknown'});
  assert.equal(fake.settings.chat.ran.length,ranBefore+1);
+});
+
+// #1509: what can follow a typed command, as the Engine completes it (docs/engine-probes/conversation-socket.md
+// section 20), on the profile before the Conversation's session opens and on its session after.
+test('the words after a command complete as the Engine completes them, before and after the session opens',async()=>{
+ const conversation=randomUUID();
+ const before=await completeCommand(connection,{conversation,text:'/personality '});
+ assert.equal(before.state,'read');
+ assert.equal(before.from,13);
+ assert.deepEqual(before.items.slice(0,2),[{text:'none',description:'clear personality overlay'},{text:'helpful',description:'You are a helpful, friendly AI assistant…'}]);
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const narrowed=await completeCommand(connection,{conversation,text:'/skills ap'});
+ assert.deepEqual(narrowed,{state:'read',items:[{text:'approve',description:''},{text:'approval',description:''}],from:8});
+ assert.deepEqual(await completeCommand(connection,{conversation,text:'/goal '}),{state:'read',items:[],from:6});
+});
+
+// #1509: /undo as the Engine runs it (21.10, 21.18, 21.26 to 21.30): refused while a Turn runs, with its code; else the
+// session's last turns taken back, the message put back in the box, and the Engine's notice of what it took.
+test('/undo takes back the last turns, puts the message back, and is refused with its code while a Turn runs',async()=>{
+ const conversation=randomUUID();
+ const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ assert.deepEqual(await runCommand({conversation,name:'/undo',arg:''}),{state:'refused',message:'no user messages to undo',code:4018});
+ await sendTurn({conversation,text:'REPLY first answer'});
+ await ended(conversation);
+ await sendTurn({conversation,text:'DELAY 4\nREPLY second answer'});
+ const live=await until(()=>liveOf(opened.session),'the live session');
+ await until(()=>fake.settings.chat.held.has(live.live),'the Turn to be held');
+ const busy=await runCommand({conversation,name:'/undo',arg:''});
+ assert.equal(busy.state,'refused');
+ assert.equal(busy.code,4009);
+ fake.settings.chat.release(live.live);
+ await ended(conversation,2);
+ assert.deepEqual(await runCommand({conversation,name:'/undo',arg:''}),{state:'prefill',text:'DELAY 4\nREPLY second answer',notice:'↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message.'});
+ assert.deepEqual(await runCommand({conversation,name:'/undo',arg:'9'}),{state:'prefill',text:'REPLY first answer',notice:'↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message.'});
 });
 
 // #1502: Hermes's own side tasks and read-outs, as Hermes Desktop runs them (docs/engine-probes/conversation-socket.md

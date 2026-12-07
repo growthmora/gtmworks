@@ -97,7 +97,10 @@ export function turnsOf(ctx) {
   // A background command (20.1) and the to-do list (20.15, reached through tool_call by its name) are the shelf's.
   if(name==='terminal'&&args?.background===true) return {answer:ctx.startProcess(chat,args)};
   if(name==='todo_list') return {answer:ctx.writeTodos(chat,args)};
-  if(name==='tool_call'&&typeof args?.name==='string') return runTool(chat,args.name,args.arguments??{});
+  if(name==='tool_call'&&typeof args?.name==='string') {
+   if(args.name==='terminal') return {answer:{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}};
+   return runTool(chat,args.name,args.arguments??{});
+  }
   if(name==='tool_call'&&Array.isArray(args?.calls)) {
    const names=args.calls.map(entry=>String(entry?.name??''));
    if(names.includes('terminal')) return {answer:{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}};

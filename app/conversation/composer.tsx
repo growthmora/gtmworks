@@ -32,7 +32,9 @@ import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/
 // words that name no command (`words`) go as a message, as they were typed.
 const commandRefusals={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden'} as const;
 export type Agents=Extract<CommandSaid,{kind:'agents'}>;
-type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string}
+type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
+ // #1509: a command the Engine runs once the reply ends, and an /undo with nothing to take back.
+ |{state:'busy'|'nothing',name:string}
  |{state:'started',name:string,run?:string,queued?:boolean,row?:number,notice?:string}
  // Hermes's own commands of #1502, worded here in the reader's language (lib/conversation-commands.mjs).
  |{state:'whoami',name:string,role:string}|{state:'needsWords',name:string}|{state:'background',name:string,conversation:string}|{state:'side',name:string,asked:string,answer:string|null}
@@ -45,11 +47,21 @@ function saidOf(answer:CommandAnswer):CommandSaid|null {
  case 'background': return {kind:'background',conversation:answer.conversation};
  case 'side': return {kind:'side',asked:answer.asked,answer:answer.answer};
  case 'agents': return {kind:'agents',agents:answer.agents,processes:answer.processes};
+ case 'busy': return {kind:'busy'};
+ case 'nothing': return {kind:'nothing'};
  default: return null;
  }
 }
 function slashSource(company:string,conversation:string,agent:string|null):SlashSource {
- return {read:async()=>{
+ return {complete:async typed=>{
+  // What can follow the command typed (#1509): asked of gtmworks, which asks the Engine and filters it for the Role.
+  try {
+   // In the body, never the address: the words are not sent yet.
+   const response=await fetch('/api/conversation-commands',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,...(agent?{agent}:{}),intent:'complete',text:typed})});
+   if(!response.ok) return null;
+   return await response.json() as {items:{text:string,description:string}[],from:number};
+  } catch { return null; }
+ },read:async()=>{
   try {
    const response=await fetch(`/api/conversation-commands?${new URLSearchParams({company,conversation,...(agent?{agent}:{})})}`,{cache:'no-store'});
    if(!response.ok) return null;
@@ -78,12 +90,25 @@ async function runCommand(body:{company:string,conversation:string,agent?:string
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
 // `steer` (#1499): the words sent into the Turn the page follows while it runs; a failure is the line the box shows.
-export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>,steer?:(text:string)=>Promise<string|null>};
+// `retry` (#1509): Regenerate on the person's last message, as typed /retry runs it ('nothing': none to run again;
+// 'busy': one sent here the Engine has not written yet); `undone`: the session lost turns to /undo, so the page reads it again.
+export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>,steer?:(text:string)=>Promise<string|null>,
+ retry?:()=>Promise<'nothing'|'busy'|null>,undone?:()=>void};
 // The Conversation's Turn as the queue above the box reads it (#1500): `busy` while a Turn runs, a sent message waits its
 // Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
 // retry, #1493). `person` is whose browser keeps the queue.
 export type QueueTurn={busy:boolean,held:boolean,person:string};
 const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed);
+// The typed session commands the page runs as their buttons do (#1509, B59; Hermes Desktop's slash-session-commands.ts):
+// /steer and /queue (and their aliases /s and /q) on the page's steer and queue, /retry as Regenerate on the last message. /undo is
+// the Engine's own (lib/conversation-commands.mjs). A preview is a message's first 50 characters, as Desktop clips it.
+const sessionCommand=(typed:string)=>{
+ const found=/^\/(steer|s|queue|q|retry)(?:\s+([\s\S]*))?$/i.exec(typed);
+ if(!found) return null;
+ const name=found[1].toLowerCase();
+ return {name:({q:'/queue',s:'/steer'} as Record<string,string>)[name]??`/${name}`,words:(found[2]??'').trim()};
+};
+const previewOf=(text:string)=>`${text.slice(0,50)}${text.length>50?'…':''}`;
 // Both the box's own ref and the composer's: Edit puts a queued message in the box and leaves the box's words aside.
 function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandle>) {
  return (handle:MessageBoxHandle|null)=>{
@@ -209,7 +234,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {turn&&<ShelfPanel company={company} conversation={conversation.id} agent={conversation.agent_name} agentId={conversation.agent_id} person={turn.person} busy={turn.busy} writer={writer}/>}
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
-  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
+  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} escStops={!record?.asking} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
    editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={conversation.id} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
    const typed=message.trim();
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
@@ -222,8 +247,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     change(queue=>queue.entries.some(each=>each.id===id)?queueActs.edit(queue,id,typed):queueActs.add(queue,typed));
     return {fill:aside};
    }
-   // While the Turn waits on its question, the box's words answer it (#138): Send keeps its name, never queued.
-   if(steer?.answer&&!files.length&&!links.length&&!chats.length) return await steer.answer(message);
+   // While the Turn waits on its question, the box's words answer it (#138): Send keeps its name, never queued. A typed
+   // session command is never the answer to a question (#1509): it does what its button does.
+   if(steer?.answer&&!files.length&&!links.length&&!chats.length&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before.
    if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed)) {
@@ -234,11 +260,41 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
    if(!files.length&&!links.length&&!chats.length&&isCommand(typed)) {
     const after=record?.messages.at(-1)?.id??null;
+    const session=queueing?sessionCommand(typed):null;
+    if(session) {
+     const note=(said:CommandSaid)=>addCommandNote(conversation.id,{name:session.name,output:'',after,said});
+     const {name,words}=session;
+     if(name==='/retry'&&steer?.retry) {
+      const ran=await steer.retry();
+      if(ran) note({kind:ran});
+      return null;
+     }
+     if(name==='/steer'&&!words) { note({kind:'needsWords'}); return null; }
+     // Into the running Turn as Steer sends it; with none running to steer, the words wait as the next message (and
+     // with one running that takes no steer, a Turn waiting on the person's answer, they wait in the queue).
+     if(name==='/steer'&&steer?.steer&&!steer.answer) {
+      const failure=await steer.steer(words);
+      if(failure) return failure;
+      note({kind:'steerQueued',preview:previewOf(words)});
+      return null;
+     }
+     if(name==='/queue'&&!words) { note({kind:'queueCount',count:queue.entries.length}); return null; }
+     if(name!=='/retry') {
+      change(queue=>queueActs.add(queue,words));
+      note({kind:name==='/steer'&&!queueing?.busy?'steerNext':'queued',preview:previewOf(words)});
+      return null;
+     }
+    }
     const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
     if(answer.state==='refused') return {blocked:t(commandRefusals[answer.who]??'commandRefusedHidden',answer.name),name:answer.name};
     if(answer.state==='output') { addCommandNote(conversation.id,{name:answer.name,output:answer.output,after}); return null; }
-    if(answer.state==='prefill') return {fill:answer.text};
+    // /undo (#1509): the session lost its last turns, so the page reads it again; the message taken back is in the box.
+    if(answer.state==='prefill') {
+     if(answer.turns||answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice??'',after,...(answer.turns?{said:{kind:'undid',turns:answer.turns}}:{})});
+     steer?.undone?.();
+     return {fill:answer.text};
+    }
     const said=saidOf(answer);
     if(said&&'name' in answer) {
      addCommandNote(conversation.id,{name:answer.name,output:'',after,said});

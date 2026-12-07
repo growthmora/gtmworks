@@ -11,6 +11,7 @@ import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
+import { attachedCommandRefusal } from '@/lib/conversation-commands.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
 import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
@@ -75,6 +76,10 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  // request it goes in: refused here, with one line saying why, and nothing is stored or sent.
  const problem=turnFilesProblem(chosen,body.message);
  if(problem) return refuse(turnFileRefusal(problem),400);
+ // A command with an attachment is not sent (#1509, A39): a command never goes with a file, a link or a linked
+ // Conversation. The box says why before it sends; this is its check.
+ const commandRefusal=!rerun&&(chosen.length||links.length||chats.length)?await attachedCommandRefusal(db,{company,conversation:body.conversation as string,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message}):null;
+ if(commandRefusal) return refuse(commandRefusal.error,commandRefusal.status);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;

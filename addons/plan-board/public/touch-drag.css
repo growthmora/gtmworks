@@ -1,0 +1,13 @@
+/* A finger on the Plan board (#1397), beside page/touch-drag.js: a long press picks a list, a Plan card, a calendar's card,
+   a checklist or its item up, so it selects no text and opens no phone menu; the board's keyboard hint is left out; and
+   the small controls are a finger's size. A narrow screen's own rules are in each area's look. */
+@media (pointer: coarse) {
+  .card, .list-head, .expand, .cal-card, .checklist-head, .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .hint#shortcuts-hint { display: none; }
+  .list-menu-button { width: 44px; height: 44px; }
+  .item-handle { min-width: 24px; padding-block: var(--pb-space-xs); font-size: var(--pb-fs-sm); text-align: center; }
+}
+
+/* A checklist or its item carried by a finger follows it over the open card (app.css: the card's backdrop stands above
+   the board's ghosts); like every ghost, it is never what the finger is over. */
+.ghost.over-card { z-index: 30; }

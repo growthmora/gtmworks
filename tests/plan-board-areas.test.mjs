@@ -137,10 +137,10 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  assert.deepEqual([...panelsAtStart].sort(),['board-background','board-export','custom-fields','features']);
  for(const name of [...panelsAtStart,'sharing']) assert.ok(at(name)<at('board-menu'),`${name} before the board menu`);
  assert.ok(at('features')<at('custom-fields'),'Custom Fields\' item follows Board features\'');
- // Templates, collections and the calendar link add theirs while they are read, in that order; page/areas.js reads
- // every area before page/start.js starts any.
+ // Templates, collections, the calendar link and Email-to-board (#1396) add theirs while they are read, in that order;
+ // page/areas.js reads every area before page/start.js starts any.
  const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
- assert.deepEqual(panelsWhileRead,['templates','collections','calendar']);
+ assert.deepEqual(panelsWhileRead,['templates','collections','calendar','board-email']);
  // (Static imports, so the page's later scripts, page/split.js and app.js, still run after every area has started.)
  assert.doesNotMatch(source('start'),/\bawait\b|import\(/,'page/start.js reads its areas by static imports alone');
  // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the
@@ -170,14 +170,14 @@ test('a page area that says a moment that is not one, starts after no area or a 
  } finally { rmSync(copy,{recursive:true,force:true}); }
 });
 
-test('a visitor is passed the page\'s own files by the rule they are served by, and no API route but a board\'s read and its files (#1829)',async()=>{
+test('a visitor is passed the page\'s own files by the rule they are served by, and no API route but a board\'s read, its Dashboard and its files (#1829, #1388)',async()=>{
  const own=[...readdirSync(`${root}/public`).filter(name=>/^[a-z-]+\.(?:css|js|mjs)$/.test(name)).map(name=>`/${name}`),...readdirSync(page).map(name=>`/page/${name}`)];
  assert.ok(own.length>40,`${own.length} files`);
  for(const path of own) assert.ok(visitorPath.test(path),path);
  const routes=(await areaRoutes()).flatMap(area=>area.value.map(route=>/** @type {string} */(pathOf(route[1]))));
  assert.ok(routes.length>100,`${routes.length} routes`);
  const passed=[...new Set(routes.filter(path=>visitorPath.test(path)))].sort();
- assert.deepEqual(passed,[`/api/boards/${sample}`],'a visitor reaches a public board\'s read alone of the API\'s routes');
+ assert.deepEqual(passed,[`/api/boards/${sample}`,`/api/boards/${sample}/dashboard`],'a visitor reaches a public board\'s read and its Dashboard (#1388) alone of the API\'s routes');
  assert.ok(visitorPath.test(`/api/files/${sample}`),'and its files');
  for(const path of ['/../app.css','/page/../app.mjs','/a/b.css','/page/a/b.js','/routes/boards.mjs','/store/frame.mjs','/migrations/0001.sql','/messages/board.en.json',
   '/.css','/a.b.css','/app.css/x','/app.json','/page/start.mjs','/stickers/a/b.svg',`/api/boards/${sample}/members`,`/api/boards/${sample}/export.csv`,'/api/me','/api/photos'])

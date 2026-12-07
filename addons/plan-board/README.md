@@ -68,6 +68,7 @@ new area named by the rule adds no row.
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`) | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js` |
+| A board's Timeline (bars by scale and group, dragged to move dates, Add) and Dashboard (its tiles, their counts), two of its views (`views.js`) | `dashboard.mjs` (the tiles; their words `../public/tiles.mjs`, read by the page too) | `dashboard.mjs` | `timeline.js` (its reckoning `../timeline.mjs`), `dashboard.js`; their look `../views.css` |
 | A board's print, JSON and CSV export, and its link's QR code | (the board's read; `../export.mjs`) | `board-export.mjs` | `board-export.js` |
 | Board templates and the gallery (the boards page lists them, `../pages.mjs`) | `templates.mjs` | `templates.mjs` | `templates.js` |
 | Board collections (the boards page's filter and list, `../pages.mjs`) | `collections.mjs` | `collections.mjs` | `collections.js` |
@@ -79,6 +80,7 @@ new area named by the rule adds no row.
 | A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
 | The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
+| Email: a person's email notifications, sent by the install's sending service; Email-to-board and each person's card address, messages taken in | `email.mjs` (the notifications to send are marked by `notifications.mjs`) | `email.mjs`; a message received at `../app.mjs` (`emailInPath`, read by `../mail-in.mjs`); sent by `../mail-out.mjs` over `../smtp.mjs`; the gate's side `lib/plan-board-email.mjs` | `email-notifications.js` (in the bell), `board-email.js` |
 | Search across the boards a person reads: what was typed read into terms (`../search-query.mjs`), the box at the top of a person's pages and the search page with its operators' help | `search.mjs` | `search.mjs` | `search.js` (its look `../search.css`); the page is `../pages.mjs` |
 | A person's own pages: Home's recently viewed and starred boards, their cards, their activity and their settings (colour-blind friendly mode) | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`); Home and the pages are `../pages.mjs` |
 | An activity entry told as a sentence, a label's chip and a card's dates, read by a board and by a person's own pages | | | `activity-words.js`, `front-parts.js` |

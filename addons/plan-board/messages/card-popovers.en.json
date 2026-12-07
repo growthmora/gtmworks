@@ -32,6 +32,6 @@
   "printCard": "Print",
   "cardLink": "Link to this card",
   "cardNumber": "Card number: #{0}",
-  "cardEmail": "Email address of this card",
-  "cardEmailSaid": "Email sent to this address becomes a comment on this card."
+  "cardEmail": "Email for this card",
+  "cardEmailSaid": "Emails sent to this address will appear as a comment by you on the card."
 }

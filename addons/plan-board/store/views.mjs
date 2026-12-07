@@ -2,14 +2,15 @@ import { visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { notFound, readBoard } from './access.mjs';
 
-// A board's views (#1387, spec #1365 stories 68 to 70): the Board, Table and Calendar views a person switches a board
-// between, and the one they last left it in, theirs alone (plan_board.board_views.view), so the board opens in it again on
-// any device. Each view draws the board's own read (page/views.js); none keeps anything of its own.
+// A board's views (#1387, #1388, spec #1365 stories 68 to 72): the Board, Table, Calendar, Timeline and Dashboard views
+// a person switches a board between, and the one they last left it in, theirs alone (plan_board.board_views.view), so
+// the board opens in it again on any device. Each view draws the board's own read (page/views.js); only the Dashboard
+// keeps something of its own, the board's tiles (store/dashboard.mjs).
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
 /** The views a board is switched between, in the switcher's order; the first is the one a board opens in until another is chosen. */
-export const views=Object.freeze(/** @type {const} */(['board','table','calendar']));
+export const views=Object.freeze(/** @type {const} */(['board','table','calendar','timeline','dashboard','map']));
 
 /** The view the person last left a board in. @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board */
 export async function viewOf(db,by,board) {
