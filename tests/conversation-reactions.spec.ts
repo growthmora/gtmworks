@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +12,9 @@ import { signIn } from './sign-in';
 // recorded. The Agent's own reaction, which the Engine keeps on the person's message, shows with its face and cannot
 // be pressed. Another Member cannot react in someone else's Conversation, and a Company whose Turns are not on the socket
 // shows what the Engine keeps and offers no React. No step waits a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+// Every read and write of the database here leaves this worker free: the fake Engine answers from its own process, and a
+// blocking call while the page has a request open to it starves that request (#1752, as #1229 and #1404).
+const query=(sql:string)=>promisify(execFile)('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -24,8 +27,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await query(`do $$ begin
   update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -36,22 +39,19 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake.close(); });
 
 type Row={id:number,role:string,content:string,display_metadata?:{reactions?:{emoji:string,author:string}[]}};
-// The fake Engine answers from this worker's own process, so the session is read without blocking it: a blocking read
-// while the page's reaction is on its way to the fake starves that write, and the page goes back to the one before
-// (#1752, as #1229 and #1404).
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
 const rowsOf=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation)) as {messages:Row[]}).messages;
 const replyRow=async(conversation:string)=>(await rowsOf(conversation)).findLast(row=>row.role==='assistant'&&!!row.content)!;
 const held=(row:Row)=>(row.display_metadata?.reactions??[]).map(({emoji,author})=>`${author} ${emoji}`);
-const fresh=()=>{
+const fresh=async()=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  return conversation;
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 // A Conversation with one Turn ended, its reply on the page.
 async function answered(page:Page) {
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'Write three subject lines.\nREPLY Here are the three subject lines.');
@@ -179,7 +179,7 @@ test('where a Company\'s Turns are not on the socket, what the Engine keeps show
  answer.display_metadata={...answer.display_metadata,reactions:[{emoji:'✅',author:'user'}]};
  const person=(await rowsOf(conversation)).find(row=>row.role==='user')!;
  person.display_metadata={...person.display_metadata,reactions:[{emoji:'👍',author:'agent'}]};
- query(`update public.companies set conversation_socket=false where id='${company}'`);
+ await query(`update public.companies set conversation_socket=false where id='${company}'`);
  try {
   await page.reload();
   await expect(page.locator('.msg[data-author=person]').getByRole('img',{name:'Ads reacted: Good'})).toBeVisible({timeout:20000});
@@ -187,5 +187,5 @@ test('where a Company\'s Turns are not on the socket, what the Engine keeps show
   await expect(reply.getByRole('img',{name:'Your reaction: Done'})).toBeVisible();
   await expect(reply.locator('[data-mine]')).toHaveCount(0);
   await expect(reply.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
- } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
+ } finally { await query(`update public.companies set conversation_socket=true where id='${company}'`); }
 });
