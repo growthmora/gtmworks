@@ -120,7 +120,8 @@ test('Undo empties the box; an image the browser no longer holds is named and th
  await openConversation(page,conversation);
  await box(page).fill('The new can shot');
  await page.locator('input[type=file]').setInputFiles({name:'can-shot.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
- await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
+ // An existing Conversation's box takes any file, drawn as its tile (#1494, #1511).
+ await expect(page.locator('.composer .att').filter({hasText:'can-shot.png'})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('gtmworks:unsent'))).toContain('can-shot.png');
  // The image itself is in the browser's database, its write finished, before the page goes (CodeRabbit on #1575).
  await expect.poll(()=>page.evaluate(()=>new Promise<string[]>(done=>{
@@ -137,7 +138,7 @@ test('Undo empties the box; an image the browser no longer holds is named and th
  }))).toEqual(['can-shot.png']);
  // The image itself comes back with a reload.
  await page.reload(); await ready(page);
- await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
+ await expect(page.locator('.composer .att').filter({hasText:'can-shot.png'})).toBeVisible();
  // The browser lets its stored files go: the words come back, and the image is named.
  await page.evaluate(()=>new Promise(done=>{ const gone=indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess=gone.onerror=gone.onblocked=()=>done(null); }));
  await page.reload(); await ready(page);
