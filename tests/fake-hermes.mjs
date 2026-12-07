@@ -553,7 +553,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The management listener (Hermes's dashboard, a second port): its profiles, and the status it answers with when
   // not 200. A profile made through it has its own Run API key, none until /api/env sets it, as in the pinned release.
   managementStatus:200,profiles:/** @type {Map<string,{soul:string,provider:string,model:string,key:string|null,config:any,credentials:Record<string,string>,display_name?:string|null,description?:string,description_auto?:boolean,bot_title?:string|null,env?:Record<string,string>}>} */(new Map()),failStep:/** @type {''|'model'|'env'|'config'} */(''),modelWriteDelay:0,
-  managementRequests:/** @type {{method?:string,path?:string,authorization?:string,range?:string,body:any}[]} */([]),
+  // `prefix` is the dashboard gate's x-forwarded-prefix: set only on what an Owner's Hermes dashboard sent on (lib/engine-dashboard.mjs).
+  managementRequests:/** @type {{method?:string,path?:string,authorization?:string,range?:string,prefix?:string|string[],body:any}[]} */([]),
   // gtmworks's plugin (#884; #1056): a file `/api/files/upload` writes lands in `files` and `fileBytes` as the Engine's
   // managed files routes write it (web_routers/files.py upload_managed_file). `bundledPlugin` says the plugin arrives with
   // the install, mounted read-only where the Engine scans its bundled plugins and enabled by the managed configuration
@@ -1773,7 +1774,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const chunks=/** @type {Buffer[]} */([]); request.on('data',chunk=>{chunks.push(chunk);}); request.on('end',async()=>{
    const bytes=Buffer.concat(chunks); const raw=bytes.toString('utf8');
    let body=null; try { body=raw?JSON.parse(raw):null; } catch { body=null; }
-   settings.managementRequests.push({method:request.method,path:request.url,authorization:request.headers.authorization,range:request.headers.range,body});
+   settings.managementRequests.push({method:request.method,path:request.url,authorization:request.headers.authorization,range:request.headers.range,prefix:request.headers['x-forwarded-prefix'],body});
    const url=new URL(request.url,'http://management');
    // The vendor's redirect reaches Hermes's OAuth callback with no session token; it answers with its own page.
    const callback=url.pathname.match(/^\/api\/mcp\/oauth\/callback\/([^/]+)$/);
