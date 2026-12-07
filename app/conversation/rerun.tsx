@@ -18,6 +18,8 @@ type Text=(key:string,...values:unknown[])=>string;
 export type Rerunning={row:number,body?:string};
 /** The Conversation's acts on a message, as ConversationTurns offers them. */
 export type Rerun={regenerate:(asked:ConversationMessage)=>void,edit:(asked:ConversationMessage,words:string)=>Promise<boolean>};
+/** Typed /retry (#1509): Regenerate on the person's last message, as its button runs it; true once the Engine took it. */
+export type Retry=(asked:ConversationMessage)=>Promise<boolean>;
 
 // The record drawn while a rerun is on its way: the messages after the one run again are gone from the Conversation, and
 // an edited one shows its new words, until a read of the session holds the new row.
@@ -65,7 +67,7 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
   cut(); follow(); refresh();
   return true;
  };
- return {rerunning,rerun:{regenerate:asked=>void run(asked),edit:(asked,words)=>run(asked,words)} satisfies Rerun};
+ return {rerunning,retry:(asked=>run(asked)) satisfies Retry,rerun:{regenerate:asked=>void run(asked),edit:(asked,words)=>run(asked,words)} satisfies Rerun};
 }
 
 /** Regenerate under the latest reply: its icon and its name. */

@@ -12,6 +12,7 @@ import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { answerConversationTurn, answerEngineRun, discardLostTurn, permitConversationTurn, permitEngineRun, steerConversationTurn, stopConversationTurn, stopEngineRun, turnNamed } from '@/lib/conversation-steer';
 import { turnsOnSocket } from '@/lib/conversation-start.mjs';
+import { namesCommand } from '@/lib/conversation-commands.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
 import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
@@ -79,6 +80,9 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  const turnProblem=socket?turnFilesProblem(chosen,body.message):null;
  const problem=socket?null:conversationFilesProblem(chosen,body.message);
  if(turnProblem||problem) return refuse(turnProblem?turnFileRefusal(turnProblem):fileRefusal(problem!),400);
+ // A command with an attachment is not sent (#1509, A39): its words name a command or a Skill the person could run, and
+ // a command never goes with a file, a link or a linked Conversation. The box says why before it sends; this is its check.
+ if(socket&&!rerun&&(chosen.length||links.length||chats.length)&&await namesCommand(db,{company,conversation:body.conversation as string,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message})) return refuse('commandWithAttachment',400);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;

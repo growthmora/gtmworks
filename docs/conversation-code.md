@@ -64,6 +64,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
 | The lines in the thread: stopped, a rate limit, a retry, cut; a turn queued | `notes.tsx` | `notes.css` |
 | A command's answer in the thread | `command-line.tsx` | |
+| The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The queue above the box: its panel, and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |

@@ -28,6 +28,7 @@ import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDr
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
 import { ChatDropLayer, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
+import { QuickHelp } from '@/app/conversation/quick-help';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -123,7 +124,10 @@ type Command={command:string,label:string,agent?:string};
 // restart and nothing the person may not run reaches the page. Each name begins with "/".
 type SlashEntry={name:string,description:string,usage?:number};
 export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
-export type SlashSource={read:()=>Promise<SlashList|null>};
+// `complete` (#1509, A38): what can follow the command typed at the start of the message, the Engine's own completion of
+// the words up to the caret, as gtmworks filtered it for the person's Role; `from` is where a picked one takes their place.
+export type CommandArgument={text:string,description:string};
+export type SlashSource={read:()=>Promise<SlashList|null>,complete?:(typed:string)=>Promise<{items:CommandArgument[],from:number}|null>};
 // "@" in a private Conversation (#1501; design-reference-conversation: 2-commands-skills-search, "“@” and references"):
 // the files, folders and images of one folder of the Agent's own work folder, and its tools, read from gtmworks each time
 // "@" opens on a folder (`ReferenceSource`), and a link typed after the "@". A reference picked is a chip at the box's
@@ -139,7 +143,8 @@ export type ReferenceSource={read:(folder:string)=>Promise<ReferenceList|null>};
 export type Sent=string|null|{accepted:Accepted|null}|{blocked:string,name:string}|{fill:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 // `entry`: one of the Engine's commands or Skills (#1490), `q` the letters typed after "/", marked in its code.
-export type Suggestion={kind:'agents'|'commands'|'used'|'skills'|'files'|'folders'|'links'|'images'|'tools',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string,reference?:Reference};
+// `argument`: what can follow a command (#1509), offered once its name and a space are typed.
+export type Suggestion={kind:'agents'|'commands'|'used'|'skills'|'files'|'folders'|'links'|'images'|'tools'|'args',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string,reference?:Reference,argument?:CommandArgument};
 // "@"'s references (#1501): Files, Folders, Links, Images and Tools, in that order; the two newest of each while nothing is
 // typed after the "@", then every one with a word of its name that starts with what is typed. What is typed up to its
 // last "/" names the folder listed (`@plans/` lists plans), and an address typed after the "@" is the one link.
@@ -186,7 +191,7 @@ function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{t
   ...skills.filter(each=>!used.includes(each)).map(entry('skills')),
  ];
 }
-const sectionLabels={agents:'plusCallAgent',used:'slashMostUsed',commands:'plusCommands',skills:'slashSkills',files:'referenceFiles',folders:'referenceFolders',links:'referenceLinks',images:'referenceImages',tools:'referenceTools'} as const;
+const sectionLabels={args:'slashArgumentsFoot',agents:'plusCallAgent',used:'slashMostUsed',commands:'plusCommands',skills:'slashSkills',files:'referenceFiles',folders:'referenceFolders',links:'referenceLinks',images:'referenceImages',tools:'referenceTools'} as const;
 // The letters typed after "/" marked at the start of the code (design-reference-conversation: hl).
 function marked(code:string,q:string) {
  return q?<>{'/'}<mark className="hl">{code.slice(1,1+q.length)}</mark>{code.slice(1+q.length)}</>:code;
@@ -195,7 +200,9 @@ function marked(code:string,q:string) {
 // field keeps the keyboard and points at it with aria-activedescendant.
 // The "/" list of a private Conversation (`slash`, #1490) is the wider one, with the line when nothing starts with the
 // typed letters and the keys at its foot (design-reference-conversation: .menu.sugg, .menu__empty, .menu__foot).
-function MentionPop({listId,label,items,index,pick,slash,references}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void,slash?:{q:string},references?:boolean}) {
+// After a command (#1509; design-reference-conversation: .menu__syn): the command over what can follow it, and a foot
+// that says one can be picked or other words written.
+function MentionPop({listId,label,items,index,pick,slash,references,after}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void,slash?:{q:string},references?:boolean,after?:string}) {
  const {t}=useI18n();
  // Each Agent's state as the sidebar last read it (app/sidebar-live), else the one it was listed with.
  const stateOf=useAgentStates();
@@ -203,7 +210,7 @@ function MentionPop({listId,label,items,index,pick,slash,references}:{listId:str
  useEffect(()=>{ document.getElementById(`${listId}-${index}`)?.scrollIntoView({block:'nearest'}); },[listId,index]);
  const rows:ReactNode[]=[]; let section:Suggestion['kind']|undefined;
  items.forEach((item,at)=>{
-  if(item.kind!==section) rows.push(<div key={`label-${at}`} className="menu__label">{t(sectionLabels[item.kind])}</div>);
+  if(item.kind!==section&&item.kind!=='args') rows.push(<div key={`label-${at}`} className="menu__label">{t(sectionLabels[item.kind])}</div>);
   section=item.kind;
   const status=item.agent&&(stateOf(item.agent.id)??item.agent.status);
   rows.push(<button key={`${item.kind}-${at}`} type="button" className="menu__item" role="option" id={`${listId}-${at}`} aria-selected={at===index} tabIndex={-1}
@@ -213,12 +220,17 @@ function MentionPop({listId,label,items,index,pick,slash,references}:{listId:str
    {item.command&&<><ShellIcon name="slash"/><span className="menu__t">{t(item.command.label,item.command.agent)}</span><span className="menu__hint menu__code">{item.command.command}</span></>}
    {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
     <span className="menu__t"><span dir="auto">{item.entry.description||item.entry.name}</span></span><span className="menu__hint menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></>}
+   {item.argument&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name="slash"/></span>
+    <span className="menu__t"><span dir="ltr">{item.argument.text}</span>{item.argument.description&&<span className="menu__d" dir="auto">{item.argument.description}</span>}</span></>}
    {item.reference&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={referenceIcons[item.reference.kind]}/></span>
     <span className="menu__t"><bdi dir="auto">{referenceName(item.reference)}</bdi><span className="menu__d">{item.reference.kind==='url'?t('referenceLinkFetch')
      :item.reference.kind==='tool'?<bdi dir="auto">{item.reference.description||item.reference.value}</bdi>:<bdi dir="ltr">{item.reference.value}{item.reference.kind==='folder'?'/':''}</bdi>}</span></span></>}
   </button>);
  });
  // The tip at the foot of "@" (#1501): what "@" adds, and that typing narrows it.
+ if(after) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashArguments',after)} data-arguments={after}>
+  <div className="menu__syn" aria-hidden="true"><span className="menu__code" dir="ltr">{after}</span></div>{rows}
+  <div className="menu__foot" aria-hidden="true"><span>{t('slashArgumentsFoot')}</span></div></div>;
  if(references) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('referenceLabel')}>{rows}<div className="menu__foot"><span>{t('referenceTip')}</span></div></div>;
  if(!slash) return <div className="menu" role="listbox" id={listId} aria-label={label}>{rows}</div>;
  return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashLabel')}>
@@ -241,7 +253,8 @@ const typing=/^(insertText|insertCompositionText|insertLineBreak|insertParagraph
 // sent messages as they were then: one sent meanwhile does not move the walk.
 type Walk={at:number,held:string,list:readonly string[]};
 const notWalking:Walk={at:-1,held:'',list:[]};
-type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number};
+// `after`: the list is what can follow that command (#1509).
+type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number,after?:string};
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
 const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'attachTypeRefused':problem==='count'?'attachCountRefused':problem==='size'?'attachSizeRefused':'attachRequestRefused';
@@ -258,7 +271,11 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // queued message is in the box (design-reference-conversation: 3-steer-queue-shelf, "Editing queued message"): the line
 // inside the top of the box says so, with Cancel, and Send is Save, a check.
 export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,linkChats,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,linkChats?:string,ref?:Ref<MessageBoxHandle>}) {
+// `escStops` (#1509, A42): Esc stops the running Turn (`stop`), as Stop does, pressed in the box with no list or help
+// open and nothing being edited, or anywhere in the chat outside a field while no menu or dialog covers it. Off where
+// the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
+// person's answer, which Esc must never throw away.
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -279,6 +296,11 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // #1490: the list "/" read last (each opening reads it again), the Skill chosen as a chip, and the command refused.
  const [slashList,setSlashList]=useState<SlashList|null>(null); const slashRead=useRef(false); const slashReads=useRef(0);
  const [chips,setChips]=useState<string[]>([]); const [blocked,setBlocked]=useState<{name:string,line:string}|null>(null);
+ // #1509: the arguments asked for last (each change asks again, a moment after the last key, and only the latest answer
+ // is drawn), and the "?" quick help closed while the "?" stays in the box.
+ const argumentReads=useRef(0); const argumentTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ useEffect(()=>()=>clearTimeout(argumentTimer.current),[]);
+ const [helpShut,setHelpShut]=useState(false);
  // #1501: the references picked from "@", in the order picked, and the folder "@" read last with what it holds; a folder
  // is read once each time "@" opens on it. They are sent after a Skill's chip and before the words.
  const [references,setReferences]=useState<Reference[]>([]);
@@ -355,6 +377,17 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
  // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
  const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!stillBlocked&&!readingFiles;
+ // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
+ // (read again each time it opens). Closed, it stays closed while the "?" stays; any other words let it open again.
+ const helping=!!slash&&text==='?'&&!helpShut&&!busy&&!editing;
+ const [helpText,setHelpText]=useState(text);
+ if(helpText!==text) { setHelpText(text); if(text!=='?') setHelpShut(false); }
+ useEffect(()=>{
+  if(!helping||!slash) return;
+  let current=true;
+  void slash.read().then(fresh=>{ if(current&&fresh) setSlashList(fresh); });
+  return ()=>{ current=false; };
+ },[helping]); // eslint-disable-line react-hooks/exhaustive-deps -- read once each time it opens
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
@@ -542,7 +575,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const token=atReference??plain;
   if(!token||token.type!=='/') slashRead.current=false;
   if(!atReference) referenceRead.current=null;
-  if(!token) { setList(null); return; }
+  argumentReads.current++; clearTimeout(argumentTimer.current);
+  if(!token) { const asking=askArguments(value,at,known); setList(current=>asking&&current?.after?current:null); return; }
   if(atReference) {
    const folder=referenceFolder(atReference.q);
    if(folder!==null&&referenceRead.current!==folder) {
@@ -575,11 +609,33 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(!items.length&&!engine) { setList(null); return; }
   setPlusOpen(false); setList({token,items,index:0});
  }
+ // What can follow the command at the start of the message (#1509; design-reference-conversation: "Arguments"): once
+ // its name and a space are typed, the words up to the caret are completed by the Engine, as gtmworks filters it for
+ // the person's Role; the list opens on what it offers, and a picked one takes the place of the words typed after the
+ // command's. Only a command of the list "/" gave (a Skill's chip, words before it, take none). Whether it asked.
+ function askArguments(value:string,at:number,known:SlashList|null):boolean {
+  const complete=slash?.complete; if(!complete||chips.length) return false;
+  const typed=value.slice(0,at);
+  const found=/^\/[\w][\w.-]*(?=\s)/.exec(typed); if(!found) return false;
+  const name=found[0].toLowerCase();
+  if(known&&!known.commands.some(entry=>entry.name.toLowerCase()===name)) return false;
+  const read=argumentReads.current;
+  argumentTimer.current=setTimeout(()=>{ void complete(typed).then(answer=>{
+   const box=field.current;
+   if(read!==argumentReads.current||!box||box.value.slice(0,box.selectionStart??0)!==typed) return;
+   if(!answer||!answer.items.length) { setList(current=>current?.after?null:current); return; }
+   setPlusOpen(false);
+   setList({token:{type:'args',q:typed.slice(answer.from),start:answer.from,end:typed.length},after:found[0],index:0,
+    items:answer.items.map(argument=>({kind:'args' as const,insert:`${argument.text} `,argument}))});
+  }); },120);
+  return true;
+ }
  // design-reference: pickPop. The chosen entry takes the token's place, one space after, and the list closes.
  function pickEntry(at:number) {
   if(!list) return;
   const chosen=list.items[at]; if(!chosen) return;
-  const next=insertToken(text,list.token,chosen.insert);
+  // An argument takes the words from where the Engine said, up to the caret as it is now.
+  const next=insertToken(text,list.after?{...list.token,end:Math.max(list.token.start,field.current?.selectionStart??list.token.end)}:list.token,chosen.insert);
   // A reference leaves its chip in the box in place of the token (#1501); the next "@" reads its folder again.
   if(chosen.reference) { const picked=chosen.reference; setReferences(current=>[...current.filter(each=>each.kind!==picked.kind||each.value!==picked.value),picked]); referenceRead.current=null; }
   // A Skill leaves its chip in the box in place of the token (#1490): one Skill to a message.
@@ -597,6 +653,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
   }
   if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
+  // Esc closes the quick help and keeps the "?" (#1509); with nothing open it leaves a queued message being edited, as
+  // its Cancel does, or stops the running Turn, as Stop does (A42).
+  if(event.key==='Escape'&&!event.nativeEvent.isComposing) {
+   if(helping) { event.preventDefault(); event.stopPropagation(); setHelpShut(true); return; }
+   if(editing) { event.preventDefault(); event.stopPropagation(); editing.leave(); return; }
+   if(stop&&escStops&&!busy) { event.preventDefault(); event.stopPropagation(); void halt(stop); return; }
+  }
   // Backspace at the very start of the words takes the Skill's chip out (design-reference-conversation/NOTES.md).
   // References go first, one at a time, the last picked first (#1501).
   if(event.key==='Backspace'&&references.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); dropReference(references.at(-1)!); return; }
@@ -784,6 +847,26 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   setBusy(false);
   if(failure) setError(failure);
  }
+ // Esc in the chat stops the running Turn (#1509, A42; Hermes Desktop's use-composer-esc-cancel.ts): pressed while the
+ // focus is in the chat but in no field (the box's own Esc is typeKeys'), with no menu, list or dialog open over it, and
+ // not already taken by what has the focus.
+ const escaped=useRef<(event:globalThis.KeyboardEvent)=>void>(()=>{});
+ escaped.current=event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||!stop||!escStops||busy) return;
+  const active=document.activeElement as HTMLElement|null;
+  if(active&&(['INPUT','TEXTAREA','SELECT'].includes(active.tagName)||active.isContentEditable)) return;
+  const chat=box.current?.closest('.chat');
+  if(active&&active!==document.body&&!chat?.contains(active)) return;
+  if(!box.current||box.current.closest('[inert]')) return;
+  const covered=[...document.querySelectorAll('dialog[open],[role="dialog"],[role="menu"],[role="listbox"],[aria-modal="true"]')].some(over=>over.getClientRects().length>0);
+  if(covered) return;
+  event.preventDefault();
+  void halt(stop);
+ };
+ useEffect(()=>{
+  const heard=(event:globalThis.KeyboardEvent)=>escaped.current(event);
+  window.addEventListener('keydown',heard); return ()=>window.removeEventListener('keydown',heard);
+ },[]);
  // The words steered into the running Turn leave the box once the Engine took them; refused, they stay, with the reason.
  async function steerWords() {
   if(!steer||!steerable||busy||flying.current||reading.current) return;
@@ -836,7 +919,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    {linking.chats.map(chat=>{ const id=`c:${chat.id}`; return <div key={id} data-tile={id} className="att-slot"><LinkedChatTile chat={chat} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>{ if(opened===id) setOpened(null); linking.remove(chat.id); touched(); field.current?.focus(); }}/></div>; })}</div>
   :files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={attachAny?undefined:imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
-  {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)}/>}
+  {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)} after={list.after}/>}
+  {helping&&!list&&!dictation.recording&&<QuickHelp id={`${listId}-help`} commands={slashList?.commands??null} close={()=>{ setHelpShut(true); field.current?.focus(); }}
+   pick={name=>{ put(`${name} `,name.length+1); }}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { setList(null); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
     link={attachAny&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined}/>}

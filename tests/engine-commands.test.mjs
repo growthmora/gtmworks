@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { commandRoles, commandsFor, typedCommand, writesMessage } from '../lib/engine-commands.mjs';
+import { argumentsFor, commandRoles, commandsFor, typedCommand, writesMessage } from '../lib/engine-commands.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
 // (docs/engine-probes/conversation-socket/commands.json, written by docs/engine-probes/conversation-socket/run.sh): run
@@ -146,4 +146,31 @@ test('/pet, /hatch and /battery are hidden for everyone, each with its reason', 
   assert.deepEqual(typedCommand('owner',`${name} on`,catalogue),{kind:'refused',name,who:'nobody'},name);
  }
  assert.deepEqual(typedCommand('owner','/generate-pet a cat',catalogue),{kind:'refused',name:'/hatch',who:'nobody'});
+});
+
+// #1509 (A38): arguments after a command, as the Engine completes them, only for a command the Role runs, and only each
+// one that leaves a command the Role still runs.
+const completed={
+ '/personality ':{items:[{text:'none',description:'clear personality overlay'},{text:'creative',description:'You are a creative assistant.'}],from:13},
+ '/skills ':{items:['search','browse','install','pending','approve','approval'].map(text=>({text,description:''})),from:8},
+ '/reasoning ':{items:['low','high'].map(text=>({text,description:''})),from:11},
+ '/cron ':{items:['list','add'].map(text=>({text,description:''})),from:6},
+ '/help ':{items:[{text:'session',description:''}],from:6},
+ '/launch-report ':{items:[{text:'/brand-voice-check',description:''}],from:15},
+};
+const offered={
+ viewer:{'/personality ':[],'/skills ':[],'/reasoning ':[],'/cron ':[],'/help ':[],'/launch-report ':[]},
+ contributor:{'/personality ':[],'/skills ':['search','browse'],'/reasoning ':[],'/cron ':[],'/help ':[],'/launch-report ':[]},
+ manager:{'/personality ':['none','creative'],'/skills ':['search','browse','install','pending','approve'],'/reasoning ':[],'/cron ':['list','add'],'/help ':[],'/launch-report ':[]},
+ owner:{'/personality ':['none','creative'],'/skills ':['search','browse','install','pending','approve'],'/reasoning ':[],'/cron ':['list','add'],'/help ':[],'/launch-report ':[]},
+};
+for(const role of roles) {
+ test(`a ${role}: the arguments offered after each command`, () => {
+  for(const [typed,answer] of Object.entries(completed)) assert.deepEqual(argumentsFor(role,typed,catalogue,answer).map(item=>item.text),offered[role][typed],`${role} ${typed}`);
+ });
+}
+test('arguments are offered only after the command at the start, from where its words begin', () => {
+ assert.deepEqual(argumentsFor('owner','/skills',catalogue,completed['/skills ']),[]);
+ assert.deepEqual(argumentsFor('owner','/skills ',catalogue,{...completed['/skills '],from:3}),[]);
+ assert.deepEqual(argumentsFor('owner','/skills ap',catalogue,{items:[{text:'approve',description:''},{text:'approve',description:''},{text:'two words',description:''}],from:8}).map(item=>item.text),['approve']);
 });

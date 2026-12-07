@@ -4,11 +4,12 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
+import { conversationArguments, conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // "/" in a private Conversation (#1490, ADR 0046 items 5 and 6). GET: the commands and Skills this person may run there,
-// already filtered by their Role (lib/conversation-commands.mjs); the page never gets the Engine's whole catalogue. POST:
+// already filtered by their Role (lib/conversation-commands.mjs), or, given `text`, what can follow the command typed
+// (#1509), filtered the same way; the page never gets the Engine's whole catalogue. POST:
 // a message that begins with "/", run as a command or a Skill when it is one this person may run, refused with who can
 // run it when it is not, or answered `words` when it names no command, which the page then sends as a message. The page
 // names the Conversation and what was typed, never a method or a frame. Only the Conversation's own person: its row is
@@ -24,10 +25,17 @@ export async function GET(request:NextRequest) {
   if(!user) return reply({error:'conversationNotAllowed'},401);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const conversation=params.get('conversation'); const agent=params.get('agent');
-  if(!isUuid(company)||!isUuid(conversation)||agent!==null&&!isUuid(agent)) return reply({error:'conversationFailed'},400);
+  // `text` (#1509): the message up to the caret, a command and the words after it; the answer is what can follow it.
+  const text=params.get('text');
+  if(!isUuid(company)||!isUuid(conversation)||agent!==null&&!isUuid(agent)||text!==null&&text.length>2000) return reply({error:'conversationFailed'},400);
   const allowed=await routePermission(db,file,'GET',company,user.id);
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
+  if(text!==null) {
+   const completed=await conversationArguments(db,{company,conversation,person:user.id,...(agent?{agent}:{}),text});
+   if(completed.state!=='listed') return reply({error:completed.error},completed.status);
+   return reply({items:completed.items,from:completed.from});
+  }
   const listed=await conversationCommands(db,{company,conversation,person:user.id,...(agent?{agent}:{})});
   if(listed.state!=='listed') return reply({error:listed.error},listed.status);
   return reply({commands:listed.commands,skills:listed.skills,plugins:listed.plugins});

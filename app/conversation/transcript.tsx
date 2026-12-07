@@ -222,10 +222,25 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
+ // Typed /retry and /undo (#1509): /retry runs Regenerate on the person's last message, which the Engine wrote (`row`);
+ // one sent here it has not written yet waits for the reply. /undo cut the session, so it is read again, and the messages
+ // sent here that it still draws on their own are let go, as a rerun's cut lets them go.
+ const lastAsked=[...drawnRecord.messages].reverse().find(message=>message.author==='person');
+ const session=useMemo(():Steer|undefined=>writer?{
+  retry:async()=>{
+   if(!lastAsked) return 'nothing';
+   if(lastAsked.row===undefined) return 'busy';
+   await rerunning.retry(lastAsked);
+   return null;
+  },
+  undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.refresh(); },
+ }:undefined,[writer,lastAsked,rerunning.retry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const steer=useMemo(():Steer|undefined=>{
-  if(!writer||!followed) return undefined;
+  if(!writer||!followed) return session;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
-  return {
+  return {...session,
+   // A typed /retry waits for the running Turn, as the Engine refuses one then (probe 20.19).
+   ...(run.working&&session?{retry:async()=>'busy' as const}:{}),
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.
@@ -249,7 +264,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     } catch { return 'conversationFailed'; }
    }}:{}),
   };
- },[writer,followed,run.working,run.view,run.retry,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[writer,followed,run.working,run.view,run.retry,waiting,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.

@@ -1021,3 +1021,50 @@ the server checks the Conversation is the person's own and with an Agent they ma
 Agent's profile and the session the Conversation's row holds (`lib/conversation-links.mjs`). The link heads the message
 as a line of its own, as a link's `@url:` does (#1494). The Agent's reach is Hermes's: any profile's session it can name
 it can read, which is written on #1505 for Omar.
+
+# 13. A command's arguments, and the typed session commands (#1509)
+
+Run on 2026-12-07, as Hermes Desktop completes what follows a command and runs `/steer`, `/queue`, `/undo` and `/retry`
+(`apps/desktop/src/app/chat/composer/hooks/use-slash-completions.ts`,
+`app/session/hooks/use-prompt-actions/slash-session-commands.ts`). `sh docs/engine-probes/conversation-socket/session-commands.sh`
+runs it on the throwaway Engine of the pinned image with the fake model:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+20.1 complete.slash {text: "/personality "} answers: 15 items, replace_from 13; none (command, "clear personality overlay"), helpful (command, "You are a helpful, friendly AI assistant…"), …
+20.2 complete.slash {text: "/skills "} answers: 10 items, replace_from 8; search (command), browse (command), inspect (command), install (command), audit (command), pending (command), approve (command), reject (command)
+20.3 complete.slash {text: "/skills ap"} answers: 2 items, replace_from 8; approve (command), approval (command)
+20.4 complete.slash {text: "/reasoning "} answers: 15 items, replace_from 11; none (command), minimal (command), low (command), medium (command), high (command), xhigh (command), max (command), ultra (command)
+20.5 complete.slash {text: "/resume "} answers: 0 items, replace_from 8;
+20.6 complete.slash {text: "/goal "} answers: 0 items, replace_from 6;
+20.7 complete.slash {text: "/undo "} answers: 0 items, replace_from 6;
+20.8 the built-ins whose arguments complete: 37 of 98: /save (3), /handoff (1), /worktree (3), /snapshot (2), /journey (3), /queue (6), /heartbeat (4), /egress (1), /context (1), /model (2), /codex-runtime (2), /personality (15), /battery (3), /timestamps (3), /focus (3), /footer (3), /approvals (3), /reasoning (15), /fast (10), /skin (9), /indicator (4), /voice (4), /wake (3), /busy (4), /autoprune (4), /diff (3), /debug (2), /tools (3), /skills (10), /memory (4), /pet (4), /cron (8), /suggestions (4), /curator (8), /kanban (30), /browser (3), /plugins (2)
+20.9 complete.slash {text: "/launch "} answers: 0 items, replace_from 8;
+20.10 slash.exec {command: "/undo"} answers: error 4018: no user messages to undo
+20.11 slash.exec {command: "/retry"} answers: error 4018: no previous user message to retry
+20.12 slash.exec {command: "/steer"} answers: error 4004: usage: /steer <prompt>
+20.13 slash.exec {command: "/queue"} answers: error 4004: usage: /queue <prompt>
+20.14 slash.exec {command: "/steer turn left now"} answers: type send; type, message, notice; message "turn left now"; notice "No agent running; sent as next turn: turn left now"
+20.16 slash.exec {command: "/steer turn left now"} answers: type exec; type, output; message ""
+20.17 slash.exec {command: "/queue after this one"} answers: type send; type, message; message "after this one"
+20.18 slash.exec {command: "/undo"} answers: error 4009: session busy — Hermes is still replying. Stop the current reply first (Stop button, or Ctrl+C in a terminal), then run /undo.
+20.19 slash.exec {command: "/retry"} answers: error 4009: session busy — Hermes is still replying. Stop the current reply first (Stop button, or Ctrl+C in a terminal), then run /retry.
+20.22 slash.exec {command: "/retry"} answers: type send; type, message; message "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not too…"
+20.23 the session holds after /retry, before its message is sent: user "probe <id> | REPLY first answer", assistant "first answer", user "probe <id> second ask | REPLY second ans…", assistant "second answer", user "probe <id> third ask | DELAY 4 | CALL sk…"
+20.26 slash.exec {command: "/undo"} answers: type prefill; type, message, notice; message "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not too…"; notice "↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message."
+20.28 slash.exec {command: "/undo 9"} answers: type prefill; type, message, notice; message "probe <id> | REPLY first answer"; notice "↶ Undid 3 turns (7 message(s)). Edit and resubmit, or send a new message."
+20.30 slash.exec {command: "/undo two"} answers: error 4004: undo: invalid count 'two' — use /undo or /undo N
+```
+
+So `complete.slash` completes the words after a command as it completes the command, with `replace_from` where they
+start (20.1–20.4); a command's arguments are offered only where the commands gate says the person's Role may run the
+command they would make (`argumentsFor` in `lib/engine-commands.mjs`). `/resume`, `/goal` and a command a plugin adds
+complete nothing (20.5, 20.6, 20.9).
+
+The four typed commands do what their buttons do. `/steer` and `/queue` on the socket only hand the words back to be sent
+(20.14, 20.17), and a steer the Engine takes while a Turn runs answers nothing to show (20.16): gtmworks steers through the
+page's own steer (#1499) and queues in the browser's queue (#1500), with its own notices. `/retry` rewinds to the last
+user row the session holds, which after a steer is the steer's wrapped words, not what the person asked (20.22, 20.23):
+gtmworks runs it as Regenerate does on the person's last message (#1504). `/undo` runs on the Engine with `slash.exec`,
+refused while a Turn runs (20.18) or with nothing to take back (20.10); it answers the last message taken back and its
+notice (20.26, 20.28), which the box takes back into itself and the thread says in gtmworks's words.
