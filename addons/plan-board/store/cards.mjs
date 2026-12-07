@@ -91,6 +91,7 @@ export async function changeOne(db,by,cardId,body) {
  // A move to another board (#1379) locks both boards, always in the same order, as a list's move does; a board to move
  // to that the person does not read is no board they may name. A move naming the board the card is on locks that board.
  const to=body.board===undefined||body.board===null?null:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():undefined;
+ const archived=field==='archived'?'any':false;
  let card;
  if(to) {
   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(cardId),by.company]);
@@ -102,9 +103,9 @@ export async function changeOne(db,by,cardId,body) {
    }
   } else await lockedBoard(db,by,found.board);
   // Moved to another board by someone else between the read above and the lock: the page reads the board again (#1769).
-  card=await lockedCard(db,by,cardId,{board:found.board});
+  card=await lockedCard(db,by,cardId,{board:found.board,archived});
  }
- card??=await lockedCard(db,by,cardId,{archived:field==='archived'?'any':false});
+ card??=await lockedCard(db,by,cardId,{archived});
  if(asked.length!==1||((body.list!==undefined||body.board!==undefined)&&field!=='position')||(body.due!==undefined&&field!=='complete')) throw new Refused(400,'oneChange');
  if(to===undefined) throw new Refused(400,'boardInvalid');
  // A mirror card shows another card: its name, dates, description and template are that card's, never its own.

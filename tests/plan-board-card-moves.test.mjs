@@ -15,21 +15,18 @@ const cardId='00000000-0000-4000-8000-0000000000cd';
 const listOnB='00000000-0000-4000-8000-0000000000b1';
 
 /**
- * A connection whose card is on A at its first read and on B after; the person is a Member of every board. Every
- * statement is kept, so a write would be seen.
+ * A connection whose card is on A at its first read and on B after; the person is a Member of every board. Any other
+ * statement, a write among them, fails the test.
  */
 function racedConnection() {
- /** @type {string[]} */
- const statements=[];
  /** @type {string[]} */
  const locked=[];
  let cardReads=0;
  const db={
-  statements,locked,changes:[],turns:new Map(),mirrors:new Set(),notes:[],mailing:false,
+  locked,changes:[],turns:new Map(),mirrors:new Set(),notes:[],mailing:false,
   took:(/** @type {string} */ board)=>{ locked.push(board); },
   gaveBack:()=>{},
   query:async(/** @type {string} */ text,/** @type {unknown[]} */ values=[])=>{
-   statements.push(text);
    if(text.startsWith('select c.board_id as board from plan_board.cards')) return [{board:cardReads++===0?A:B}];
    if(text.includes('from plan_board.boards b where b.id=$1 and b.company_id=$2')) return [{id:values[0]}];
    if(text.includes('b.drawer_of as "drawerOf"')) return [{id:values[0],name:'Board',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
@@ -48,7 +45,6 @@ for(const [branch,to] of [['the board first read',A],['another board',C]]) {
  test(`a move naming ${branch}, whose card was moved to another board between the first read and the lock, is refused 409 changed and changes nothing (#1769)`,async()=>{
   const db=racedConnection();
   await assert.rejects(changeOne(/** @type {any} */(db),by,cardId,{board:to,list:'00000000-0000-4000-8000-0000000000a1',position:1}),{status:409,reason:'changed'});
-  assert.ok(!db.statements.some(text=>/^\s*(update|insert|delete)\b/i.test(text)),'nothing is written');
   assert.ok(!db.locked.includes(B),'the board the card was moved to is not taken for a change the person never asked on it');
  });
 }
