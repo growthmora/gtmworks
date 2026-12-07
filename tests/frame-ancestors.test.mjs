@@ -21,6 +21,7 @@ const routes={
  '/no-reason':(response)=>response.writeHead(200,undefined,{'Content-Type':'text/plain'}).end('no-reason'),
  '/opened':(response)=>response.writeHead(200,{'Content-Security-Policy':'frame-ancestors *','X-Frame-Options':'ALLOWALL'}).end('opened'),
  '/denied':(response)=>response.writeHead(200,{'X-Frame-Options':'DENY'}).end('denied'),
+ '/passed-on':(response)=>response.writeHead(200,{'Content-Security-Policy':"default-src 'none'; sandbox, frame-ancestors 'self'"}).end('passed-on'),
 };
 for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board Add-on',addon]]) {
  test(`${name}: every response refuses frames from another site and keeps a route's own policy`,async()=>{
@@ -52,6 +53,8 @@ for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board 
    const denied=await fetch(`${at}/denied`);
    assert.equal(denied.headers.get('x-frame-options'),'DENY');
    assert.equal(denied.headers.get('content-security-policy'),"frame-ancestors 'none'");
+   // An answer passed on that already refuses (the Add-on's, through the gate) is not given the refusal twice.
+   assert.equal((await fetch(`${at}/passed-on`)).headers.get('content-security-policy'),"default-src 'none'; sandbox, frame-ancestors 'self'");
   } finally { server.close(); }
  });
 }
