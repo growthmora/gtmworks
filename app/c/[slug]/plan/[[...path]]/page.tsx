@@ -26,6 +26,8 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 // card's address goes to sign-in or the missing page as before.
 // A Guest of the Company (#1371) has no Role there, so no Shell: no Conversations, no Agents, no settings. Every address of
 // the Plan board is the Add-on's page alone for them, which shows them the boards they are on and their cards, and nothing else.
+/** The pages of the Plan board's root a Guest opens through the frame, one path segment each (#1390, #1389, #1867). */
+const guestPages=new Set(['search','views','cards','activity','settings']);
 export default async function PlanBoardPage({params,searchParams}:{params:Promise<{slug:string,path?:string[]}>,searchParams:Promise<Record<string,string|string[]|undefined>>}) {
  const {slug,path=[]}=await params;
  const query=new URLSearchParams(Object.entries(await searchParams).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();
@@ -41,8 +43,10 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
   const guestOf=await companyByAddress(db,slug);
   if(guestOf?.guest&&await planBoardOn(db,guestOf.id)) {
    // Their boards' list, their search (#1390), which finds only what is on their boards, their Company views (#1389),
-   // which show only their boards, and a board they are on or a Plan card of one; any other address is the missing page, as inside.
-   const theirs=path.length===0||(path.length===1&&(path[0]==='search'||path[0]==='views'))||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
+   // which show only their boards, their own pages (#1395, #1867): Your cards, Your activity and Settings, each of only
+   // the boards they are on, as the Add-on judges, and a board they are on or a Plan card of one; any other address is
+   // the missing page, as inside.
+   const theirs=path.length===0||(path.length===1&&guestPages.has(path[0]))||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
    if(!theirs) notFound();
    return alone();
   }
