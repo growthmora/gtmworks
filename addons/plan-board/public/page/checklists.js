@@ -1,3 +1,4 @@
+import { drawPopoverAct } from './acts.js';
 import { between, canChange, el, say, t } from './shared.js';
 import { saved } from './changes.js';
 import { warnPast } from './lists.js';
@@ -297,7 +298,8 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add(); } });
     queueMicrotask(() => name.select());
     return shell(t('addChecklist'), el('label', { class: 'field' }, t('checklistTitle'), name), el('label', { class: 'field' }, t('copyItemsFrom'), copy),
-      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addChecklistButton'), onclick: add })));
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addChecklistButton'), onclick: add })),
+      drawPopoverAct(card, 'checklist', close));
   }
   if (held.popover === 'delete-checklist' && checklist) {
     const remove = () => {
