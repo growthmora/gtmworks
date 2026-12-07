@@ -79,10 +79,10 @@ export function planBoardServer({key,store}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
- /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
  // A board opened, or a card on it, is the latest of the person's recently viewed boards (#1395). Only a note for Home:
  // a failure to write it is logged and the board still opens.
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
+ /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /**
   * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a

@@ -359,6 +359,6 @@ export function cameThroughGate(headers,key) {
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }
 /**
- * Who a request that came through the gate is for: what cameThroughGate read, never null (the pages take it, pages.mjs).
+ * Who a request that came through the gate is for: what cameThroughGate read, never null, as app.mjs and pages.mjs take it.
  * @typedef {NonNullable<ReturnType<typeof cameThroughGate>>} GateAt
  */
