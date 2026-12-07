@@ -63,7 +63,8 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid',
   // Board features and Custom Fields (#1386).
-  featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong' };
+  featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong',
+  nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat' };
 export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
 
 // ---------- one board ----------

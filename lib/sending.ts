@@ -13,8 +13,11 @@ import { reportWait } from './waits';
 // stores the message at all (#1101), so it stays drawn as the person's (`ended`) and the Agent is not shown working on
 // it any more. What the Engine accepted is kept in this tab's sessionStorage, as the last read of a Conversation is
 // (app/c/[slug]/conversations/[id]/conversation.tsx): a reload shows the words the Engine dropped.
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true};
-export type Accepted={run?:string,queued?:boolean,row?:number};
+// After a reload (#1500) a send the Engine queued behind another Turn is still drawn as waiting its turn (`kept`): it is
+// ended only by its own Run's end, a Stop that let it go, or a live read that finds no Turn open (`settle`).
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true,kept?:true};
+// `again` (#1500): the server had taken this send already, and answered the Turn it started then.
+export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
 export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>boolean;
 // The messages this tab sent to one Conversation, as it keeps them: every accepted send, until a read of the session
@@ -25,7 +28,7 @@ function remembered(conversation:string|undefined):Sending[] {
  try {
   const raw=sessionStorage.getItem(keptAt(conversation)); if(!raw) return [];
   const held=JSON.parse(raw) as Sending[];
-  return Array.isArray(held)?held.filter(sending=>Number.isSafeInteger(sending?.id)&&typeof sending.body==='string'&&typeof sending.key==='string'&&(typeof sending.run==='string'||sending.handed===true)).map(sending=>({...sending,posting:false,queued:undefined,ended:true})):[];
+  return Array.isArray(held)?held.filter(sending=>Number.isSafeInteger(sending?.id)&&typeof sending.body==='string'&&typeof sending.key==='string'&&(typeof sending.run==='string'||sending.handed===true)).map(sending=>sending.queued===true&&!sending.ended&&typeof sending.run==='string'?{...sending,posting:false,kept:true as const}:{...sending,posting:false,queued:undefined,ended:true as const}):[];
  } catch { return []; }
 }
 // In a Conversation (`place`), the time from the press until the message is drawn is reported once (#762).
@@ -33,7 +36,8 @@ function remembered(conversation:string|undefined):Sending[] {
 // (#1855) lets go of the messages kept under a Run the Engine never began, from the list as it is now.
 // `end` (#1101) marks the messages a Run of this page carried as ended: whatever the Engine kept or dropped, they are the
 // person's, never the Agent working, once their Run is over; a send answered after its Run's end is ended as it is answered.
-export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void} {
+// `settle` (#1500) ends the queued sends a reload kept once no Turn is open: the Engine holds none of them any more.
+export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void,settle:()=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
@@ -106,7 +110,10 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
    const id=++sent;
    change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[...files],at:new Date().toISOString(),posting:false,handed:true as const,...(run?{run}:{})}]);
   };
-  return {start,reading,release,unbegun,end,claim,handed};
+  const settle=()=>{
+   change(current=>current.some(sending=>sending.kept&&!sending.ended)?current.map(sending=>sending.kept&&!sending.ended?{...sending,queued:undefined,ended:true as const}:sending):current);
+  };
+  return {start,reading,release,unbegun,end,claim,handed,settle};
  });
  const company=place?.company;
  useEffect(()=>{

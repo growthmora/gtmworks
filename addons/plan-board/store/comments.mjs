@@ -119,6 +119,17 @@ export async function commentOne(db,by,cardId,body) {
  return commentRead(db,made.id);
 }
 
+/** The person watching a Plan card or not, in the transaction given (undo and repeat, #1391). @param {Connection} db @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body */
+export async function watchOne(db,by,cardId,body) {
+ const card=await lockedCard(db,by,cardId,{may:'read'});
+ if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
+ const changed=body.watching
+  ?await db.query('insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning card_id',[by.company,card.board,card.id,by.person])
+  :await db.query('delete from plan_board.card_watchers where card_id=$1 and person_id=$2 returning card_id',[card.id,by.person]);
+ if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:body.watching?'card.watched':'card.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
+ return {id:card.id,watching:body.watching};
+}
+
 /** @param {StoreFrame} frame */
 export const commentsStore=({inCompany})=>({
 
@@ -198,13 +209,5 @@ export const commentsStore=({inCompany})=>({
    * The person watches a Plan card, or stops (#1376): anyone signed in who reads its board, for themselves alone. The
    * same as it is writes nothing. @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body
    */
-  watchCard:(by,cardId,body)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId,{may:'read'});
-   if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
-   const changed=body.watching
-    ?await db.query('insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning card_id',[by.company,card.board,card.id,by.person])
-    :await db.query('delete from plan_board.card_watchers where card_id=$1 and person_id=$2 returning card_id',[card.id,by.person]);
-   if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:body.watching?'card.watched':'card.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
-   return {id:card.id,watching:body.watching};
-  }),
+  watchCard:(by,cardId,body)=>inCompany(by,db=>watchOne(db,by,cardId,body)),
 });
