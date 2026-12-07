@@ -107,9 +107,9 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(rows).toHaveCount(2);
  await expect(rows.nth(0).locator('.panel-row__t')).toHaveText('Working now');
  // The Turn is of the reader's own Conversation, so no teammate's request is named; what it asked is the Engine's. The
- // row names no time: the server holds the Turn and keeps no start of it (#1511).
+ // row names when the Turn the server holds began, as it named a Run's start (#1606, #1511).
  await expect(rows.nth(0)).not.toContainText('teammate');
- await expect(rows.nth(0).locator('time')).toHaveCount(0);
+ await expect(rows.nth(0).locator('time')).toHaveCount(1);
  await expect(rows.nth(1).locator('.panel-row__t')).toHaveText('عمر added the agent “Meta Ads”');
  await expect(panel).not.toContainText('changed the agent');
 

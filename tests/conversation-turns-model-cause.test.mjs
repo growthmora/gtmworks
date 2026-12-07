@@ -100,3 +100,17 @@ test('a usage-limit end replayed after a reconnect tells no reset, since when it
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  assert.deepEqual([end.outcome,end.cause,end.resetsAt],['failed','access',undefined]);
 });
+
+// #1511: a Turn that fails before its send is answered (a refusal with no model call) is told by its own end, read by its
+// name, with the person's row, so the page offers Try again on that message.
+test('a Turn that ended before its send was answered names the person\'s row in its end',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.answerAfterTurn=true;
+ try {
+  const sent=await sendTurn({conversation,text:'ERROR server_error The model service failed.'});
+  assert.ok(Number.isSafeInteger(sent.row),'the send names its row');
+  const end=await endOf(conversation,sent.turn);
+  assert.deepEqual([end.outcome,end.row],['failed',sent.row]);
+ } finally { fake.settings.chat.answerAfterTurn=false; }
+});

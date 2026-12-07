@@ -423,7 +423,10 @@ export function turnCalls(ctx) {
    }
    const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
    if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,read,undefined,images); return true; }
-   ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
+   const answer=()=>ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
+   // A test may have the answer come once the turn has ended (#1511), as a busy Engine's can after a turn that fails at once.
+   if(state.answerAfterTurn) { state.answerAfterTurn=false; void play(chat,read,undefined,images).then(answer); return true; }
+   answer();
    void play(chat,read,undefined,images);
    return true;
   }],
