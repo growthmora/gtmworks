@@ -176,12 +176,17 @@ const transform=calls=>{
 };
 
 test('a sign-in answer with no link gets each waiting sign-in\'s link back, with the Run API\'s own note', () => {
- const settled=JSON.stringify({status:'settled',targets:[{name:'check-app',state:'initiated'},{name:'done-app',state:'connected'},{name:'other-app',state:'initiated'}],note:'Settled once'});
+ // Continue settles the operation: the Engine marks every target not yet resolved not_connected (v0.23.0
+ // tools/connectors/operation.py settle), though its sign-in still waits for the person.
+ const settled=JSON.stringify({status:'settled',settled_by:'continue',targets:[{name:'check-app',kind:'mcp',action:'authorize',state:'not_connected'},{name:'done-app',kind:'mcp',action:'authorize',state:'connected'},{name:'other-app',kind:'mcp',action:'authorize',state:'not_connected'}],note:'Settled once'});
  const [given]=transform([['manage_connections',settled]]);
  const answer=JSON.parse(given);
  assert.equal(answer.status,'initiated');
  assert.deepEqual(answer.targets.map(target=>target.connect_url??null),['https://vendor.example/authorize?state=new',null,null]);
  assert.match(answer.note,/Show any connect_url to the user/);
+ // A sign-in still waiting is initiated, as on the Run API, so the page's read keeps it for the vendor's way back
+ // (lib/company-apps.mjs noteToolSignIns); the others keep the Engine's state.
+ assert.deepEqual(answer.targets.map(target=>target.state),['initiated','connected','not_connected']);
 });
 
 test('an answer that has its link already, another tool\'s, and one with no waiting sign-in are left as they are', () => {

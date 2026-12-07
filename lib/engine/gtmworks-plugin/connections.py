@@ -162,6 +162,9 @@ def with_links(result, home: str) -> str | None:
     for target in targets:
         if isinstance(target, dict) and isinstance(target.get("name"), str) and target["name"] in links:
             target["connect_url"] = links[target["name"]]
+            # Continue settled the operation and marked this target not_connected (operation.py settle), but its
+            # sign-in still waits for the person: it is initiated, as the Run API says, so gtmworks keeps it.
+            target["state"] = "initiated"
             given = True
     if not given:
         return None
