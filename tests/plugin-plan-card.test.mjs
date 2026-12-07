@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
-import importlib.util, json, os, pathlib, sqlite3, sys, tempfile, threading, types
+import importlib.util, json, os, pathlib, sqlite3, sys, tempfile, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 plugin = pathlib.Path(sys.argv[1])
@@ -36,12 +36,21 @@ def stub(name, **values):
     sys.modules[name] = module
 stub('plugins')
 stub('plugins.plugin_storage', plugin_db=lambda name: store)
+# The Engine's data: the profile the Run is on, and another Company's profile beside it.
+profiles = base / 'data' / 'profiles'
+(profiles / 'co-own' / 'images').mkdir(parents=True)
+(profiles / 'co-other' / 'images').mkdir(parents=True)
+stub('hermes_constants', get_hermes_home=lambda: profiles / 'co-own')
 
 GRANT = 'G' * 43
 BOARD = '70000000-0000-4000-8000-000000000001'
 CARD = '71000000-0000-4000-8000-000000000001'
 MENTION = '72000000-0000-4000-8000-000000000001'
 COMMENT = '73000000-0000-4000-8000-000000000001'
+ACT_GRANT = 'H' * 43
+PNG = bytes.fromhex('89504e470d0a1a0a') + b'the image'
+(work / 'ag-x' / 'cover.png').write_bytes(PNG)
+(work / 'ag-x' / 'not-an-image.png').write_text('the Engine key', encoding='utf-8')
 asked = []
 ended = {'now': False}
 # Set to a file's path: while gtmworks writes the comment, that file is put back as a link out of the work folder.
@@ -63,8 +72,21 @@ class Route(BaseHTTPRequestHandler):
         asked.append({'method': self.command, 'path': self.path, 'auth': self.headers.get('Authorization'),
                       'type': self.headers.get('Content-Type'), 'name': self.headers.get('X-Plan-Board-Upload'),
                       'body': body.decode('utf-8', 'replace') if self.command == 'POST' else None})
-        if self.headers.get('Authorization') != 'Bearer ' + GRANT or ended['now']:
+        if self.headers.get('Authorization') not in ('Bearer ' + GRANT, 'Bearer ' + ACT_GRANT) or ended['now']:
             return self.answer(403, {'error': 'runEnded'})
+        # An AI act's Run (#1385): a card made from an image reads its list and the image, and hands its suggestion.
+        if self.headers.get('Authorization') == 'Bearer ' + ACT_GRANT:
+            if self.path == '/api/plan-board/agent/card?board=' + BOARD:
+                return self.answer(200, {'act': 'card', 'list': {'id': CARD, 'name': 'Ideas'}, 'image': {'type': 'image/png'}})
+            if self.path == '/api/plan-board/agent/image':
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/png')
+                self.send_header('Content-Length', str(len(PNG)))
+                self.end_headers()
+                self.wfile.write(PNG)
+                return
+            if self.path in ('/api/plan-board/agent/suggestion', '/api/plan-board/agent/suggestion/image'):
+                return self.answer(201, {'act': MENTION})
         if self.path == '/api/plan-board/agent/card?board=' + BOARD:
             return self.answer(200, {'card': {'id': CARD, 'name': 'Launch post'}, 'mentionedIn': COMMENT})
         if self.path == '/api/plan-board/agent/board?board=' + BOARD:
@@ -131,7 +153,42 @@ said['after_end_on_route'] = call(plan.read_card, {}, 'plan-mention-1')
 ended['now'] = False
 said['ended'] = plan.end('plan-mention-1')
 said['after_end'] = call(plan.read_card, {}, 'plan-mention-1')
-said['asked'] = asked
+said['asked'] = list(asked)
+# An AI act (#1385): its card read saves the image a card is made from for the vision tool, and its suggestion is handed
+# as words or as an image file the Agent made; anything that is not an image is never sent.
+plan.give('plan-act-1', ACT_GRANT, BOARD, CARD, MENTION)
+before = len(asked)
+read = call(plan.read_card, {}, 'plan-act-1')
+said['act_read'] = {'act': read.get('act'), 'path': read['image'].get('path'), 'saved': pathlib.Path(read['image']['path']).read_bytes() == PNG}
+said['act_summary'] = call(plan.suggest, {'summary': 'Where it stands.'}, 'plan-act-1')
+said['act_two'] = call(plan.suggest, {'summary': 'x', 'checklist': {'name': 'y', 'items': ['z']}}, 'plan-act-1')
+said['act_cover'] = call(plan.suggest, {'image': '/work/ag-x/cover.png'}, 'plan-act-1')
+(profiles / 'co-own' / 'images' / 'made.png').write_bytes(PNG)
+(profiles / 'co-other' / 'images' / 'theirs.png').write_bytes(PNG)
+(pathlib.Path(tempfile.gettempdir()) / 'shared-scratch.png').write_bytes(PNG)
+said['act_own_profile'] = call(plan.suggest, {'image': str(profiles / 'co-own' / 'images' / 'made.png')}, 'plan-act-1')
+said['act_other_profile'] = call(plan.suggest, {'image': str(profiles / 'co-other' / 'images' / 'theirs.png')}, 'plan-act-1')
+said['act_scratch'] = call(plan.suggest, {'image': str(pathlib.Path(tempfile.gettempdir()) / 'shared-scratch.png')}, 'plan-act-1')
+said['act_not_image'] = call(plan.suggest, {'image': '/work/ag-x/not-an-image.png'}, 'plan-act-1')
+said['act_outside'] = call(plan.suggest, {'image': str(base / 'secret.txt')}, 'plan-act-1')
+said['act_no_grant'] = call(plan.suggest, {'summary': 'x'}, 'plan-mention-2')
+# The image saved for the vision tool goes with the Run: when it ends, or, for a Run that never ended, once a grant
+# would have lasted; another Run's image stays.
+other = pathlib.Path(read['image']['path']).with_name('73000000-0000-4000-8000-000000000001.png')
+other.write_bytes(PNG)
+# A Run that keeps its grant by using it keeps its image, however old the file: a later grant's sweep leaves it.
+os.utime(read['image']['path'], (time.time() - plan.LONGEST_SECONDS - 1,) * 2)
+plan.give('plan-act-3', ACT_GRANT, BOARD, CARD, '74000000-0000-4000-8000-000000000001')
+said['held_image_kept'] = pathlib.Path(read['image']['path']).exists()
+plan.end('plan-act-3')
+said['act_ended'] = plan.end('plan-act-1')
+said['act_image_gone'] = not pathlib.Path(read['image']['path']).exists()
+said['other_image_kept'] = other.exists()
+os.utime(other, (time.time() - plan.LONGEST_SECONDS - 1,) * 2)
+plan.give('plan-act-2', ACT_GRANT, BOARD, CARD, MENTION)
+said['left_image_gone'] = not other.exists()
+plan.end('plan-act-2')
+said['act_asked'] = [{'path': one['path'], 'type': one['type'], 'name': one['name'], 'body': one['body']} for one in asked[before:]]
 
 class Ctx:
     def __init__(self):
@@ -200,9 +257,29 @@ test('a file outside the work folder, behind a link anywhere on its way, a folde
  assert.equal(said.asked.filter(one=>one.path==='/api/plan-board/agent/comments'&&JSON.parse(one.body).body==='Done').length,0);
 });
 
-test('the plugin offers every Agent the three tools alone, none that moves, changes, archives or joins a card (#1384)',()=>{
+test('an AI act\'s Run reads the image a card is made from and hands its suggestion as words or as an image it made, never another file (#1385)',()=>{
  const said=run();
- assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']]]);
+ assert.equal(said.act_read.act,'card');
+ assert.match(said.act_read.path,/gtmworks-plan-images\/72000000-0000-4000-8000-000000000001\.png$/);
+ assert.equal(said.act_read.saved,true,'the image is saved for the Agent\'s vision tool');
+ assert.deepEqual(said.act_summary,{success:true,suggested:'summary'});
+ assert.deepEqual([said.act_two.success,said.act_two.error],[false,'Give exactly one of summary, checklist, card or image: the one the act asks for.']);
+ assert.deepEqual(said.act_cover,{success:true,suggested:'image'});
+ assert.deepEqual(said.act_own_profile,{success:true,suggested:'image'},'an image the image tool made in the Run\'s own profile is handed');
+ for(const refused of [said.act_not_image,said.act_outside,said.act_other_profile,said.act_scratch]) assert.match(refused.error,/is not a PNG, JPEG, GIF or WebP image of at most 10 MB you made/);
+ assert.match(said.act_no_grant.error,/only in the Run/);
+ const sent=said.act_asked.filter(one=>one.path.startsWith('/api/plan-board/agent/suggestion'));
+ assert.deepEqual(sent.map(one=>[one.path,one.type,one.name]),[['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion/image','image/png','cover.png'],['/api/plan-board/agent/suggestion/image','image/png','made.png']]);
+ assert.deepEqual(JSON.parse(sent[0].body),{summary:'Where it stands.',board:'70000000-0000-4000-8000-000000000001'});
+ assert.ok(!said.act_asked.some(one=>one.body?.includes('the Engine key')),'nothing that is not an image left the Engine');
+ assert.deepEqual([said.act_ended,said.act_image_gone,said.other_image_kept],[1,true,true],'the image of a Run that ended is gone, another Run\'s stays');
+ assert.equal(said.held_image_kept,true,'an old image whose Run still holds its grant is kept');
+ assert.equal(said.left_image_gone,true,'an image a Run left behind is gone once a grant would have lasted');
+});
+
+test('the plugin offers every Agent the four tools alone, none that moves, changes, archives or joins a card (#1384, #1385)',()=>{
+ const said=run();
+ assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']],['gtmworks_plan_suggest','gtmworks',['card','checklist','image','summary']]]);
  const init=readFileSync(join(plugin,'__init__.py'),'utf8');
  // Registered before the main Agent's own tools, so every profile has them.
  assert.ok(init.indexOf('plan.register(ctx)')<init.indexOf('if MAIN_PROFILE.match(_profile()):'));
@@ -210,5 +287,5 @@ test('the plugin offers every Agent the three tools alone, none that moves, chan
  assert.match(api,/@router\.post\("\/plan-grants"\)/);
  assert.match(api,/@router\.delete\("\/plan-grants"\)/);
  const yaml=readFileSync(join(plugin,'plugin.yaml'),'utf8');
- for(const tool of ['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment']) assert.match(yaml,new RegExp(`- ${tool}$`,'m'));
+ for(const tool of ['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest']) assert.match(yaml,new RegExp(`- ${tool}$`,'m'));
 });

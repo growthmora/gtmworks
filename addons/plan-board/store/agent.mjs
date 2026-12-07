@@ -36,6 +36,22 @@ function sameBoard(mention,board) {
  if(board!==undefined&&board!==null&&board!==''&&(typeof board!=='string'||board.toLowerCase()!==mention.board)) throw new Refused(403,'otherBoard');
 }
 
+/**
+ * A Plan card as an Agent's tool reads it, as the person it acts for reads it (#1384; an AI act's too, #1385): the card as
+ * the page draws it, its board's and its list's names, the names of its labels and its people, and its comments newest
+ * first. Only while it is still on the board the Run was asked on. @param {Connection} db @param {Asker} by
+ * @param {string} board @param {string} cardId
+ */
+export async function cardForAgent(db,by,board,cardId) {
+ const access=await readBoard(db,by,board);
+ const [found]=await db.query('select c.id,l.name as list from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and c.board_id=$2',[cardId,board]);
+ if(!found) throw notFound();
+ const card=await cardRead(db,found.id);
+ const labels=await db.query('select id,name,colour from plan_board.labels where id=any($1::uuid[])',[card.labels]);
+ const people=await db.query('select person_id as id,name from plan_board.people where person_id=any($1::uuid[])',[card.members]);
+ return {board:{id:access.id,name:access.name},list:found.list,card,labels,people,comments:await commentsOn(db,card.id)};
+}
+
 /** @param {StoreFrame} frame */
 export const agentStore=({inCompany})=>({
 
@@ -56,13 +72,7 @@ export const agentStore=({inCompany})=>({
   agentCard:(by,{board}={})=>inCompany(by,async db=>{
    const mention=await mentionOf(db,by);
    sameBoard(mention,board);
-   const access=await readBoard(db,by,mention.board);
-   const [found]=await db.query('select c.id,l.name as list from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and c.board_id=$2',[mention.card,mention.board]);
-   if(!found) throw notFound();
-   const card=await cardRead(db,found.id);
-   const labels=await db.query('select id,name,colour from plan_board.labels where id=any($1::uuid[])',[card.labels]);
-   const people=await db.query('select person_id as id,name from plan_board.people where person_id=any($1::uuid[])',[card.members]);
-   return {board:{id:access.id,name:access.name},list:found.list,card,labels,people,comments:await commentsOn(db,card.id),mentionedIn:mention.comment};
+   return {...await cardForAgent(db,by,mention.board,mention.card),mentionedIn:mention.comment};
   },{snapshot:true}),
 
   /** The mention, for the route that reads its board through the board's own read. @param {Asker} by @param {{board?:unknown}} [asked] */

@@ -32,6 +32,8 @@ test('a board\'s background is uploaded only to its own path, and a visitor read
  assert.ok(!uploadPath.test(`/api/boards/${board}/background/x`));
  assert.ok(!uploadPath.test('/api/boards/nope/background'));
  assert.ok(visitorPath.test('/backgrounds.css'));
+ assert.ok(visitorPath.test('/assets/0123456789abcdef/backgrounds.css'),'under the files\' name too (#1887)');
+ assert.ok(!visitorPath.test('/assets/nothing/backgrounds.css'));
  assert.ok(!visitorPath.test(`/api/boards/${board}/export.csv`),'a visitor exports nothing');
  assert.ok(!visitorPath.test('/api/photos'),'a visitor searches no photos');
 });

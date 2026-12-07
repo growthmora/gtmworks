@@ -8316,6 +8316,48 @@ end $$;
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
 
 --
+-- Name: plan_board_act_granted(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_act_granted(asked text) RETURNS TABLE(act uuid, kind text, company_id uuid, slug text, board_id uuid, agent_id uuid, person_id uuid, role text, language text, theme text, turned_on timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select n.id, n.act, n.company_id, c.slug, n.board_id, n.agent_id, n.person_id, m.role::text, p.language, p.theme, o.changed_at
+ from public.plan_board_acts n
+ join public.companies c on c.id=n.company_id
+ join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
+ join public.people p on p.id=n.person_id
+ join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
+  and (o.changed_at is null or n.asked_at>=o.changed_at)
+ join public.install_addons i on i.addon=o.addon and i.version is not null
+ where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
+  and n.ended_at is null and n.withdrawn_at is null and n.agent_id is not null;
+$_$;
+
+ALTER FUNCTION public.plan_board_act_granted(asked text) OWNER TO postgres;
+
+--
+-- Name: plan_board_act_work(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_act_work(after uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid, company_id uuid, act text, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, list_id uuid, prompt text, session text, run text, input text, started_at timestamp with time zone, asked_at timestamp with time zone, profile text, allowed boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select n.id, n.company_id, n.act, coalesce(n.agent_id, a.id), n.person_id, n.board_id, n.card_id, n.list_id, n.prompt, n.session, n.run, n.input, n.started_at,
+  n.asked_at, coalesce(n.profile, a.profile),
+  n.withdrawn_at is null and a.id is not null
+   and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
+   and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
+    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
+ from public.plan_board_acts n left join public.hermes_agents a on a.company_id=n.company_id and a.is_default
+ where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
+$$;
+
+ALTER FUNCTION public.plan_board_act_work(after uuid) OWNER TO postgres;
+
+--
 -- Name: plan_board_end_guest(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13740,6 +13782,50 @@ CREATE TABLE public.note_runs (
 ALTER TABLE public.note_runs OWNER TO postgres;
 
 --
+-- Name: plan_board_acts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.plan_board_acts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    board_id uuid NOT NULL,
+    card_id uuid,
+    list_id uuid,
+    act text NOT NULL,
+    person_id uuid NOT NULL,
+    agent_id uuid,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    session text,
+    run text,
+    grant_hash text,
+    prompt text,
+    input text,
+    profile text,
+    started_at timestamp with time zone,
+    withdrawn_at timestamp with time zone,
+    ended_at timestamp with time zone,
+    outcome text,
+    CONSTRAINT plan_board_acts_act_check CHECK ((act = ANY (ARRAY['summary'::text, 'checklist'::text, 'cover'::text, 'card'::text]))),
+    CONSTRAINT plan_board_acts_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
+    CONSTRAINT plan_board_acts_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT plan_board_acts_input_check CHECK (((length(input) >= 1) AND (length(input) <= 6000))),
+    CONSTRAINT plan_board_acts_outcome_check CHECK ((outcome = ANY (ARRAY['completed'::text, 'failed'::text, 'refused'::text, 'noModel'::text]))),
+    CONSTRAINT plan_board_acts_profile_check CHECK ((profile ~ '^[a-zA-Z0-9_-]{1,100}$'::text)),
+    CONSTRAINT plan_board_acts_prompt_check CHECK (((length(prompt) >= 1) AND (length(prompt) <= 1000))),
+    CONSTRAINT plan_board_acts_run_check CHECK ((run ~ '^[\w.:-]{1,200}$'::text)),
+    CONSTRAINT plan_board_acts_session_check CHECK ((session ~ '^[A-Za-z0-9_.:-]{1,200}$'::text)),
+    CONSTRAINT plan_board_acts_where CHECK (
+CASE
+    WHEN (act = 'card'::text) THEN ((card_id IS NULL) AND (list_id IS NOT NULL))
+    ELSE ((card_id IS NOT NULL) AND (list_id IS NULL))
+END)
+);
+
+ALTER TABLE ONLY public.plan_board_acts FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE public.plan_board_acts OWNER TO postgres;
+
+--
 -- Name: plan_board_file_drops; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14873,6 +14959,20 @@ ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_pkey PRIMARY KEY (id);
 
 --
+-- Name: plan_board_acts plan_board_acts_grant_hash_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_acts
+    ADD CONSTRAINT plan_board_acts_grant_hash_key UNIQUE (grant_hash);
+
+--
+-- Name: plan_board_acts plan_board_acts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_acts
+    ADD CONSTRAINT plan_board_acts_pkey PRIMARY KEY (id);
+
+--
 -- Name: plan_board_file_drops plan_board_file_drops_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15335,6 +15435,24 @@ CREATE INDEX note_runs_connection ON public.note_runs USING btree (connection_id
 --
 
 CREATE INDEX note_runs_open ON public.note_runs USING btree (note_id) WHERE (outcome IS NULL);
+
+--
+-- Name: plan_board_acts_card; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_acts_card ON public.plan_board_acts USING btree (card_id, asked_at) WHERE (card_id IS NOT NULL);
+
+--
+-- Name: plan_board_acts_open; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_acts_open ON public.plan_board_acts USING btree (asked_at) WHERE (ended_at IS NULL);
+
+--
+-- Name: plan_board_acts_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_acts_person ON public.plan_board_acts USING btree (person_id, asked_at);
 
 --
 -- Name: plan_board_file_drops_asked; Type: INDEX; Schema: public; Owner: postgres
@@ -16846,6 +16964,27 @@ ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id);
 
 --
+-- Name: plan_board_acts plan_board_acts_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_acts
+    ADD CONSTRAINT plan_board_acts_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE SET NULL;
+
+--
+-- Name: plan_board_acts plan_board_acts_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_acts
+    ADD CONSTRAINT plan_board_acts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: plan_board_acts plan_board_acts_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_acts
+    ADD CONSTRAINT plan_board_acts_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: plan_board_file_drops plan_board_file_drops_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17918,6 +18057,18 @@ CREATE POLICY permission_read ON public.role_permissions FOR SELECT TO authentic
 --
 
 CREATE POLICY person_read ON public.people FOR SELECT TO authenticated USING ((id = ( SELECT auth.uid() AS uid)));
+
+--
+-- Name: plan_board_acts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.plan_board_acts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: plan_board_acts plan_board_acts_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY plan_board_acts_plan_board ON public.plan_board_acts TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
 -- Name: plan_board_file_drops; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -20725,6 +20876,20 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION plan_board_act_granted(asked text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_act_granted(asked text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_act_granted(asked text) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_act_work(after uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_act_work(after uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_act_work(after uuid) TO service_role;
+
+--
 -- Name: FUNCTION plan_board_end_guest(c uuid, guest uuid, administrator uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22423,6 +22588,19 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
+
+--
+-- Name: TABLE plan_board_acts; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,UPDATE ON TABLE public.plan_board_acts TO service_role;
+GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_acts TO plan_board;
+
+--
+-- Name: COLUMN plan_board_acts.withdrawn_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(withdrawn_at) ON TABLE public.plan_board_acts TO plan_board;
 
 --
 -- Name: TABLE plan_board_file_drops; Type: ACL; Schema: public; Owner: postgres

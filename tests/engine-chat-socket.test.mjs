@@ -740,3 +740,55 @@ test('19. regenerate and edit cut the session before the person\'s row and go on
  line('19.10','the session holds after it',shape(await storedMessages(c.stored_session_id)));
  await socket.close();
 });
+
+// #1508, the probe's section 13 (lines 20.x): the shelf above the box, as Hermes Desktop's status stack reads it.
+test('20. a background process, the goal and the to-do list answer as the pinned Engine did', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const made=await create(socket);
+ const short=JSON.stringify({command:'sleep 4; echo built; exit 3',background:true,notify_on_complete:true});
+ const long=JSON.stringify({command:'sleep 600',background:true});
+ const {complete}=await turn(socket,made.session_id,`CALL terminal ${short}\nCALL terminal ${long}\nREPLY started two`);
+ assert.equal(complete.text,'started two');
+ const spawned=socket.events.filter(event=>event.session_id===made.session_id&&event.type==='tool.complete').map(event=>event.payload.result);
+ const listed=(await socket.must('process.list',{session_id:made.session_id})).processes;
+ assert.deepEqual(listed.map(row=>[row.command,row.status,row.exit_code,row.notify_on_complete]),[['sleep 4; echo built; exit 3','running',undefined,true],['sleep 600','running',undefined,undefined]],'20.2');
+ assert.ok(listed.every(row=>spawned.some(result=>result.session_id===row.session_id)),'20.2: a row is named by the id terminal answered');
+ const before=completes(socket,made.session_id).length;
+ fake.settings.chat.endProcess('sleep 4; echo built; exit 3',3);
+ assert.deepEqual((await socket.must('process.list',{session_id:made.session_id})).processes.map(row=>[row.status,row.exit_code,row.completion_reason]).at(0),['exited',3,'exited'],'20.3');
+ await waitTurn(socket,made.session_id,before);
+ assert.match(socket.events.find(event=>event.session_id===made.session_id&&event.type==='status.update').payload.text,/^Background Process Failed \(exit 3\)/,'20.4');
+ const kill=listed[1].session_id;
+ const killed=await socket.must('process.kill',{session_id:made.session_id,process_id:kill});
+ assert.deepEqual([killed.status,killed.termination_source],['killed','process.kill'],'20.5');
+ assert.deepEqual((await socket.must('process.list',{session_id:made.session_id})).processes.map(row=>[row.status,row.exit_code,row.completion_reason]).at(1),['exited',-15,'killed'],'20.5');
+ assert.equal((await socket.must('process.kill',{session_id:made.session_id,process_id:kill})).status,'already_exited','20.5');
+ const other=await create(socket);
+ assert.equal((await socket.call('process.kill',{session_id:other.session_id,process_id:kill})).error.code,4044,'20.6');
+ assert.deepEqual((await socket.must('process.list',{session_id:other.session_id})).processes,[],'20.6');
+ assert.equal((await socket.call('process.list',{session_id:'nope'})).error.code,4001,'20.6');
+
+ assert.deepEqual((await socket.must('session.control.read',{session_id:other.session_id})).control.goal,null,'20.8');
+ const set=await socket.must('command.dispatch',{session_id:other.session_id,name:'goal',arg:'Write three posts\nverify: three posts saved\nconstraints: no prices'});
+ assert.deepEqual([set.type,set.message],['send','Write three posts'],'20.8');
+ const goal=(await socket.must('session.control.read',{session_id:other.session_id})).control.goal;
+ assert.deepEqual([goal.title,goal.status,goal.turns_used,goal.max_turns,goal.contract],['Write three posts','active',0,20,{outcome:'',verification:'three posts saved',constraints:'no prices',boundaries:'',stop_when:''}],'20.9');
+ const paused=await socket.must('session.control',{session_id:other.session_id,action:'goal.pause'});
+ assert.deepEqual([paused.control.goal.status,paused.control.goal.paused_reason],['paused','user-paused'],'20.11');
+ assert.equal((await socket.must('session.control',{session_id:other.session_id,action:'goal.resume'})).control.goal.status,'active','20.12');
+ assert.equal((await socket.call('session.control',{session_id:other.session_id,action:'goal.unknown'})).error.code,4004,'20.13');
+ const cleared=await socket.must('session.control',{session_id:other.session_id,action:'goal.clear'});
+ assert.deepEqual([cleared.control.goal,cleared.dispatch.output],[null,'✓ Goal cleared.'],'20.13');
+ assert.equal(socket.events.filter(event=>event.session_id===other.session_id&&event.type==='session.control.update').at(-1).payload.control.goal,null,'20.13');
+
+ const items=[{id:'1',content:'Draft the posts',status:'completed'},{id:'2',content:'Pick the images',status:'in_progress'},{id:'3',content:'Schedule them',status:'pending'}];
+ const listing=await create(socket);
+ await turn(socket,listing.session_id,`CALL tool_call ${JSON.stringify({name:'todo_list',arguments:{todos:items}})}\nREPLY planned`);
+ const todos=socket.events.filter(event=>event.session_id===listing.session_id&&event.type==='todo.updated').map(event=>event.payload);
+ assert.deepEqual(todos,[{todos:items,revision:1}],'20.15');
+ const again=openSocket(); await again.ready;
+ const resumed=await again.must('session.resume',{session_id:listing.stored_session_id,profile:PROFILE});
+ assert.deepEqual(resumed.todo_state,{todos:items,revision:1},'20.17');
+ assert.equal((await create(again)).todo_state,undefined,'20.17');
+ await again.close(); await socket.close();
+});

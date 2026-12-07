@@ -1,4 +1,5 @@
 import { uuid } from '../contract.mjs';
+import { withdrawMovedActs } from './acts.mjs';
 import { isZone, nextDue, reminders, repeats } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
@@ -182,6 +183,8 @@ export async function changeOne(db,by,cardId,body) {
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
    and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
    returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
+  // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
+  if(board!==card.board) await withdrawMovedActs(db,{card:card.id});
   await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,board,target,position]);
   await labelsThere(db,by,board,labelled);
   // Who was taken off it and its items is kept with the move, so undoing it puts back those who read this board (#1391).
@@ -203,8 +206,9 @@ export async function changeOne(db,by,cardId,body) {
  * A new Plan card in an open list: at its end (the default), at its top, or at the position between two of its cards
  * that the composer below a card sends. Added on a day of the Calendar view (#1387), with its due date (`due`, an
  * instant with its offset), written in the card's one entry as a card made from a checklist item's is. In the transaction
- * it is given: a card emailed into a board (#1396) is made and given its description in one, and its activity says it was
- * emailed (`emailed`).
+ * it is given (addCard, below): a card emailed into a board (#1396) is made and given its description in one, and its
+ * activity says it was emailed (`emailed`); an AI act's card the person adds (#1385) is made in the transaction that
+ * decides it.
  * @param {Connection} db @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown}} body
  * @param {{emailed?:boolean}} [how]
  */
