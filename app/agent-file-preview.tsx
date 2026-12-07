@@ -5,6 +5,7 @@ import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { csvRows } from '@/lib/file-preview.mjs';
+import { directionOf } from '@/lib/bidi';
 import { PreviewDialog } from '@/app/preview-dialog';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { toast } from '@/app/toast';
@@ -12,7 +13,7 @@ import './shell.css';
 
 // One file of an Agent's Library, read-only (#195; design-reference: openPreview, previewBodyHTML, the #preview close
 // handler, closeDlg, toast): its name over the Agent's name, when it was saved and its size, and a body that is a raster
-// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table, or its icon and a
+// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table in its own direction, or its icon and a
 // Download. The Engine reads the text and says whether more follows; the picture is drawn through the download route,
 // which serves inline only the raster types. A vector image or a page is never drawn. The foot says it is read-only and
 // carries Download, which is where the keyboard starts. It opens in the one preview dialog (app/preview-dialog), and
@@ -23,7 +24,7 @@ type Body={kind:'image'|'text'|'table'|'none',type:string,byteSize:number,trunca
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
 export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
- const {t}=useI18n();
+ const {t,language}=useI18n();
  const [read,setRead]=useState<Read>({state:'loading'});
  const downloadButton=useRef<HTMLAnchorElement>(null);
 
@@ -43,8 +44,11 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
  if(read.state==='failed') content=<p className="pv-note">{t(read.stopped?'workSandboxNotRunning':'agentFilePreviewUnreadable')}</p>;
  else if(body?.kind==='image') content=<figure className="pv-fig"><img className="pv-img" src={download} alt={file.name}/></figure>;
  else if(body?.kind==='table'&&body.text!==null) {
+  // The table runs in its content's own direction, whatever the interface's (#1605): the first strong letter of its
+  // header row, or of its first row where there is no header, so the first column sits at the start side and the
+  // sideways scroll starts there. A table with no letter at all keeps the interface's direction.
   const rows=csvRows(body.text);
-  content=<div className="table-wrap"><table className="table">
+  content=<div className="table-wrap" dir={directionOf((rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr')}><table className="table">
    {rows.length>1?<thead><tr>{rows[0].map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
    <tbody>{(rows.length>1?rows.slice(1):rows).map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody>
   </table></div>;

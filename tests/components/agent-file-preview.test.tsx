@@ -24,6 +24,7 @@ const rows: Row[] = [
  { name: 'notes.md', isFolder: false, size: script.length, time: at, files: null, latest: null },
  { name: 'long.txt', isFolder: false, size: 614400, time: at, files: null, latest: null },
  { name: 'q3.csv', isFolder: false, size: 26, time: at, files: null, latest: null },
+ { name: 'posts.csv', isFolder: false, size: 160, time: at, files: null, latest: null },
  { name: 'shot.png', isFolder: false, size: 4096, time: at, files: null, latest: null },
  { name: 'logo.svg', isFolder: false, size: 29, time: at, files: null, latest: null },
  { name: 'kept.md', isFolder: false, size: 12, time: at, files: null, latest: null },
@@ -33,6 +34,7 @@ const bodies: Record<string, Body> = {
  'notes.md': { name: 'notes.md', kind: 'text', type: 'text/markdown', byteSize: script.length, truncated: false, text: script },
  'long.txt': { name: 'long.txt', kind: 'text', type: 'text/plain', byteSize: 614400, truncated: true, text: 'a'.repeat(512 * 1024) },
  'q3.csv': { name: 'q3.csv', kind: 'table', type: 'text/csv', byteSize: 26, truncated: false, text: 'name,spend\nA,10\nB,20\n' },
+ 'posts.csv': { name: 'posts.csv', kind: 'table', type: 'text/csv', byteSize: 160, truncated: false, text: '\uFEFFالتاريخ,اليوم,المنصة,الفكرة,الكابشن\n2026-12-05,السبت,LinkedIn,Excel في أسبوعين,"أول درس: الجداول، من غير ما تحفظ ولا معادلة."\n' },
  'shot.png': { name: 'shot.png', kind: 'image', type: 'image/png', byteSize: 4096, truncated: false, text: null },
  'logo.svg': { name: 'logo.svg', kind: 'none', type: 'image/svg+xml', byteSize: 29, truncated: false, text: null },
 };
@@ -172,6 +174,36 @@ test('a CSV is drawn as a table of its first rows', async () => {
  expect([...table!.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['name', 'spend']);
  expect([...table!.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent))).toEqual([['A', '10'], ['B', '20']]);
  await expect.element(screen.getByRole('link', { name: 'Download' })).toBeVisible();
+});
+
+// Direction follows the chosen language; content keeps its own (#1605): the table runs in the direction of its header's
+// first letter, whatever the interface, so its first column is at the start side and the sideways scroll starts there.
+const columnsFromRight = () => {
+ const cells = [...dialog()!.querySelectorAll('table th')].map(cell => cell.getBoundingClientRect());
+ return cells.every((cell, at) => at === 0 || cell.right <= cells[at - 1].left + 1);
+};
+test('an Arabic CSV is a right-to-left table in the English interface, its first column at the right', async () => {
+ engine();
+ const screen = await drawn('en');
+ await open(screen, 'posts.csv');
+ await expect.poll(() => dialog()!.querySelectorAll('table th').length).toBe(5);
+ const table = dialog()!.querySelector('table')!;
+ expect(getComputedStyle(table).direction).toBe('rtl');
+ expect([...table.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['التاريخ', 'اليوم', 'المنصة', 'الفكرة', 'الكابشن']);
+ expect(columnsFromRight()).toBe(true);
+ const wrap = table.closest('.table-wrap')!.getBoundingClientRect(), first = table.querySelector('th')!.getBoundingClientRect();
+ expect(Math.abs(first.right - wrap.right)).toBeLessThanOrEqual(1);
+});
+
+test('an English CSV is a left-to-right table in the Arabic interface', async () => {
+ engine();
+ const screen = await drawn('ar');
+ await open(screen, 'q3.csv');
+ await expect.poll(() => dialog()!.querySelectorAll('table th').length).toBe(2);
+ const table = dialog()!.querySelector('table')!;
+ expect(getComputedStyle(table).direction).toBe('ltr');
+ const [name, spend] = [...table.querySelectorAll('th')].map(cell => cell.getBoundingClientRect());
+ expect(name.right).toBeLessThanOrEqual(spend.left + 1);
 });
 
 test('Download in the dialog saves the same file as the row\'s button, with the reference\'s toast', async () => {
