@@ -81,3 +81,31 @@ test('a comment draws no HTML and loads no picture', async () => {
  expect(note().textContent).toContain('<b>hi</b>');
  expect(note().textContent).toContain('the chart');
 });
+
+// #1883: a Card whose Agent asked the same again is handed by the Engine to a person (`block_loop_detected`, in triage):
+// the board read names it a question in Waiting on you, and its window asks the latest blocked Run's question with the
+// answer box, which sends an answer, and its Activity says in words that it was asked again and waits for a person.
+test.each([['en', 'Asked the same again: it waits for a person'], ['ar', 'سأل نفس السؤال تاني: مستني حد يرد']] as const)('in the %s interface a Card asked again shows its question, the answer box, and the hand-over in its Activity', async (language, line) => {
+ const id = `t_${String(++made).padStart(8, '0')}`;
+ const posted: unknown[] = [];
+ const card: CompanyCard = { ...cardOf(id, [], [{ id: 3, kind: 'blocked', at: null, agent: ads }, { id: 9, kind: 'block_loop_detected', at: null, agent: ads }]),
+  column: 'waiting', symbol: { kind: 'question' }, question: 'Here is the draft with your two hooks. OK?' };
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (url.startsWith('/api/board/card?')) return new Response(JSON.stringify({ card }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (url === '/api/board/card/comments') { posted.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+ });
+ const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
+  <CardWindow company={company} id={id} seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+ </div></LooksProvider></LanguageProvider>);
+ await expect.poll(() => screen.container.querySelector('.cw-call__q')?.textContent).toBe('Here is the draft with your two hooks. OK?');
+ const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans');
+ expect(box).not.toBeNull();
+ await screen.getByRole('textbox').first().fill('Approved.');
+ expect(box?.value, 'the answer box is the one filled').toBe('Approved.');
+ (screen.container.querySelector('.cw-call__acts button') as HTMLButtonElement).click();
+ await expect.poll(() => posted).toEqual([{ company, card: id, body: 'Approved.', answer: true }]);
+ const tab = screen.container.querySelectorAll<HTMLElement>('[role="tab"]')[1];
+ tab.click();
+ await expect.poll(() => screen.container.querySelector('[data-event="block_loop_detected"]')?.textContent ?? '').toContain(line);
+});

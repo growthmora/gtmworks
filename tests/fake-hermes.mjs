@@ -117,6 +117,20 @@ function kanbanBoard() {
    event(id,'status',{status});
    if(status==='done'&&subscriptions.has(id)) this.told?.(task,/** @type {string} */(subscriptions.get(id)),summaryOf(id));
   },
+  // An Agent's kanban_block from its open Run (#1883; kanban_db.py block_task and _route_block): the Run ends `blocked`
+  // with the reason as its summary, and a block of the same kind as the last one (an unblock between) counts again; at
+  // BLOCK_RECURRENCE_LIMIT (2) the Card goes to `triage` for a human with `block_loop_detected`, else to `blocked`.
+  // `block_kind` and `block_recurrences` survive an unblock; only completing the Card clears them.
+  /** @param {string} id @param {{reason:string,kind?:string|null}} block */
+  block(id,{reason,kind=null}) {
+   const task=tasks.find(found=>found.id===id); if(!task) return;
+   const recurrences=task.block_kind===kind&&task.block_recurrences>0?task.block_recurrences+1:1;
+   const loop=recurrences>=2;
+   const open=runs.find(run=>run.task_id===id&&run.ended_at==null)??this.run(id,{profile:task.assignee});
+   Object.assign(open,{status:'blocked',outcome:'blocked',summary:reason,ended_at:++clock});
+   Object.assign(task,{status:loop?'triage':'blocked',block_kind:kind,block_recurrences:recurrences,claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+   event(id,loop?'block_loop_detected':'blocked',{reason,kind,recurrences,source_status:'running',...loop?{limit:2}:{}},open.id);
+  },
   /** @param {Record<string,any>} fields */
   task(fields) {
    const at=++clock;
@@ -221,7 +235,7 @@ function kanbanBoard() {
     if(task.status!=='review'&&!summary?.trim()&&!result?.trim()&&!task.result?.trim()) return {code:400,detail:'completion needs a summary or a result'};
     const closing=open??this.run(id,{status:'done',profile:task.assignee});
     Object.assign(closing,{status:'done',outcome:'completed',summary:summary??result,ended_at:++clock});
-    Object.assign(task,{status:'done',result,completed_at:clock,claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+    Object.assign(task,{status:'done',result,completed_at:clock,claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null,block_kind:null,block_recurrences:0});
     event(id,'completed',null,closing.id);
    } else return {code:400,detail:`unknown status: ${status}`};
    // Cards that waited for this one go on once it is done or archived (recompute_ready).

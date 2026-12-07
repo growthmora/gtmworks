@@ -45,6 +45,7 @@
   "evClaimed": "Started working",
   "evCompleted": "Finished",
   "evBlocked": "Stopped on a question",
+  "evBlockLoop": "Asked the same again: it waits for a person",
   "evUnblocked": "Going on again",
   "evCommented": "Commented",
   "evReviewRequested": "Handed in for review",
