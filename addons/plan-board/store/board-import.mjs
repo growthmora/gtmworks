@@ -108,8 +108,8 @@ export const boardImportStore=({inCompany})=>({
    const visibility=read.visibility==='public'?'company':read.visibility;
    if(visibility!==read.visibility) changed.push({part:'board',name:read.name,why:'notPublic'});
    const [board]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,description,commenting,adding_members,company_editing,show_complete,covers,
-    aging_style,voting,calendar_sync,custom_fields,background_colour) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
-   [company,name,me,visibility,read.description,s.commenting,s.addingMembers,s.companyEditing,s.showComplete,s.covers,s.agingStyle,s.voting,s.calendarSync,s.customFields,read.background]);
+    aging_style,voting,calendar_sync,custom_fields,map,background_colour) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
+   [company,name,me,visibility,read.description,s.commenting,s.addingMembers,s.companyEditing,s.showComplete,s.covers,s.agingStyle,s.voting,s.calendarSync,s.customFields,s.map,read.background]);
    db.took(board.id);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[company,board.id,me]);
    await recordActivity(db,by,{board:board.id,kind:'board.imported',after:{name,from:read.name}});
@@ -171,7 +171,8 @@ export const boardImportStore=({inCompany})=>({
     placed.set(card.list,at+1);
     return {id:cardId.get(card.id),company_id:company,board_id:board.id,list_id:listId.get(card.list),name:card.name,position:origin+at*step,archived_at:card.archived,
      start_at:card.start,due_at:card.due,complete:card.complete,reminder:card.reminder,description:card.description,template:card.template,
-     cover_colour:card.cover?.colour??null,cover_size:card.cover?.size??'half',created_by:me};
+     cover_colour:card.cover?.colour??null,cover_size:card.cover?.size??'half',created_by:me,
+     location_name:card.location?.name??null,location_address:card.location?.address??null,location_lat:card.location?.lat??null,location_lng:card.location?.lng??null};
    });
    // In the export's order, so each takes the board's next number in it (0013_card_actions.sql's trigger).
    await insertRows(db,'cards',cards);

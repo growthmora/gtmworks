@@ -8,8 +8,12 @@ import { useSyncExternalStore } from 'react';
 // Hermes's own commands of #1502 answer in a shape the line words in the reader's language (`said`): the person's Role
 // for /whoami, the Conversation a /bg runs in, a /btw's question and its answer (null: none came before the
 // wait ended, and none will show), what runs beside the Conversation for /agents, and the words a /bg or /btw needs after it.
+// The typed session commands of #1509 say what they did as their buttons' notices: a steer sent into the running Turn
+// (`steerQueued`) or, with none running, waiting as the next message (`steerNext`); a message queued, or the queue's count;
+// the turns /undo took back; and a command the Engine runs only once the reply ends (`busy`), or with nothing to act on.
 export type CommandSaid={kind:'whoami',role:string}|{kind:'background',conversation:string}|{kind:'side',asked:string,answer:string|null}
- |{kind:'agents',agents:{goal:string,status:string,tools:number,depth:number}[],processes:{command:string}[]}|{kind:'needsWords'};
+ |{kind:'agents',agents:{goal:string,status:string,tools:number,depth:number}[],processes:{command:string}[]}|{kind:'needsWords'}
+ |{kind:'steerQueued'|'steerNext'|'queued',preview:string}|{kind:'queueCount',count:number}|{kind:'undid',turns:number}|{kind:'busy'|'nothing'};
 export type CommandNote={key:string,name:string,output:string,after:string|number|null,said?:CommandSaid};
 const notes=new Map<string,readonly CommandNote[]>();
 const listeners=new Set<()=>void>();

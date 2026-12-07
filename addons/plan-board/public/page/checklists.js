@@ -4,6 +4,7 @@ import { saved } from './changes.js';
 import { warnPast } from './lists.js';
 import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, when } from './card.js';
 import { held } from './state.js';
+import { fingerDrag } from './touch-drag.js';
 
 // The open card's checklists and their items (#1374, #1701).
 // Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
@@ -18,6 +19,38 @@ export const forgetChecklists = () => { held.addingItem = null; held.editingItem
 const hiddenKey = 'plan-board:hide-checked';
 const hidden = new Set((() => { try { const kept = JSON.parse(localStorage.getItem(hiddenKey) || '[]'); return Array.isArray(kept) ? kept : []; } catch { return []; } })());
 const keepHidden = () => { try { localStorage.setItem(hiddenKey, JSON.stringify([...hidden].slice(-500))); } catch { /* kept for this page alone */ } };
+/**
+ * A checklist dragged and let go over `over`, an element of the open card, at the height `y`: before or after the
+ * checklist it is over. Let go over itself, or over no checklist, it stays where it is.
+ */
+function dropChecklistOver(card, carried, over, y) {
+  // A checklist added just before it was dragged may have been saved since, under its own id (#1887).
+  const dragged = savedId(carried);
+  const section = over?.closest('section.checklist');
+  if (!section || section.dataset.checklist === dragged) return;
+  const checklist = card.checklists.find(one => one.id === section.dataset.checklist);
+  if (!checklist) return;
+  const box = section.getBoundingClientRect();
+  const others = card.checklists.filter(one => one.id !== dragged);
+  moveChecklist(card, dragged, others.indexOf(checklist) + (y > box.top + box.height / 2 ? 1 : 0));
+}
+/**
+ * A checklist's item dragged and let go over `over` at the height `y`: before or after the item it is over, in that
+ * item's checklist, or at the end of a checklist let go over none of its items. Over itself, or no checklist, it stays.
+ */
+function dropItemOver(card, dragged, over, y) {
+  const section = over?.closest('section.checklist');
+  const checklist = section && card.checklists.find(one => one.id === section.dataset.checklist);
+  if (!checklist) return;
+  const others = checklist.items.filter(one => one.id !== dragged);
+  const row = over.closest('.item[data-item]');
+  if (!row) { moveItem(card, dragged, checklist.id, others.length); return; }
+  if (row.dataset.item === dragged) return;
+  const item = checklist.items.find(one => one.id === row.dataset.item);
+  if (!item) return;
+  const box = row.getBoundingClientRect();
+  moveItem(card, dragged, checklist.id, others.indexOf(item) + (y > box.top + box.height / 2 ? 1 : 0));
+}
 /** What is being dragged in the open card: a checklist or an item. */
 let draggedChecklist = null, draggedItem = null;
 const checklistsSave = (card, path, method, body, options = {}) => saveCard(card, path, method, body, { front: true, ...options });
@@ -81,22 +114,17 @@ function drawChecklist(card, checklist) {
     section.addEventListener('drop', event => {
       if (draggedChecklist) {
         event.preventDefault();
-        // A checklist added just before it was dragged may have been saved since, under its own id (#1887).
-        draggedChecklist = savedId(draggedChecklist);
-        // Dropped on itself, it stays where it is.
-        if (draggedChecklist === checklist.id) { draggedChecklist = null; return; }
-        const box = section.getBoundingClientRect();
-        const others = card.checklists.filter(one => one.id !== draggedChecklist);
-        const index = others.indexOf(checklist) + (event.clientY > box.top + box.height / 2 ? 1 : 0);
-        moveChecklist(card, draggedChecklist, index);
+        dropChecklistOver(card, draggedChecklist, section, event.clientY);
         draggedChecklist = null;
       } else if (draggedItem && event.target.closest('.item') === null) {
         // Dropped on a checklist but on none of its items: at its end.
         event.preventDefault();
-        moveItem(card, draggedItem, checklist.id, checklist.items.filter(one => one.id !== draggedItem).length);
+        dropItemOver(card, draggedItem, section, event.clientY);
         draggedItem = null;
       }
     });
+    // A finger carries it by its head (#1397).
+    fingerDrag(head, (over, y) => dropChecklistOver(card, checklist.id, over, y));
     head.addEventListener('keydown', event => {
       if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.target.closest('input')) return;
       event.preventDefault();
@@ -163,12 +191,11 @@ function drawItem(card, checklist, item) {
       if (!draggedItem) return;
       event.preventDefault();
       event.stopPropagation();
-      if (draggedItem === item.id) { draggedItem = null; return; }
-      const box = row.getBoundingClientRect();
-      const others = checklist.items.filter(one => one.id !== draggedItem);
-      moveItem(card, draggedItem, checklist.id, others.indexOf(item) + (event.clientY > box.top + box.height / 2 ? 1 : 0));
+      dropItemOver(card, draggedItem, row, event.clientY);
       draggedItem = null;
     });
+    // A finger carries it held still on it (#1397).
+    fingerDrag(row, (over, y) => dropItemOver(card, item.id, over, y));
     row.addEventListener('keydown', event => {
       if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.target.closest('textarea')) return;
       event.preventDefault();

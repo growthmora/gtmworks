@@ -45,6 +45,10 @@ export const gateHeaders=Object.freeze({
  receiving:'x-gtmworks-receiving',
  // On a message received (`emailInPath`): the addresses the install's mail service says it was delivered to.
  mailTo:'x-gtmworks-mail-to',
+ // The install's map (#1389): the tiles a board's Map view and a card's location are drawn from, street and, where the
+ // install has one, satellite, each with its attribution (`mapLayersOf`), as JSON in base64url. The places a location is
+ // searched in are the gate's to ask (`placeSearchPath`); the Add-on is never told where.
+ map:'x-gtmworks-map',
 });
 /**
  * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
@@ -72,7 +76,7 @@ export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0022_board_import.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0025_automation_kinds.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -92,7 +96,7 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
  'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
  'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared',
- 'board.imported','rule.made','rule.changed','rule.deleted','rule.stopped']);
+ 'board.imported','card.location_set','card.location_removed','rule.made','rule.changed','rule.deleted','rule.stopped']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -193,6 +197,49 @@ export function photoOf(value) {
  return id&&by&&image&&thumb&&link&&byLink?{id,image,thumb,link,by,byLink}:null;
 }
 
+// The install's map (#1389, spec #1365 stories 49 and 73): OpenStreetMap's tiles and its place search (Nominatim) unless
+// the install names other addresses (lib/plan-board-map.mjs). The browser draws the tiles from the address the gate passes
+// in `gateHeaders.map`, crediting each layer as its terms ask; a place is searched through the gate, which answers it
+// itself at `placeSearchPath` within the search's usage limits, so the Add-on and the page never reach it.
+/** The path the gate answers a search of places at (`q`, a search, or `lat` and `lng`, the place at a point). */
+export const placeSearchPath='/api/places';
+/**
+ * A map layer as the gate passes it: its tiles' address, with {z}, {x} and {y}; its attribution and the page that says
+ * it, the deepest zoom it has. Null for anything else: an address that is not https (or http on this machine alone, a
+ * test's fake), or lacks one of its three places. @param {unknown} value
+ * @returns {{tiles:string,attribution:string,link:string|null,maxZoom:number}|null}
+ */
+/** A coordinate as another service writes it, a number or a number's text; NaN for anything else, missing or blank (Number would make those 0). @param {unknown} value */
+export const coordinateOf=value=>typeof value==='number'||(typeof value==='string'&&value.trim()!=='')?Number(value):NaN;
+/** Whether an address is this machine's own, where a test's fake may answer over plain http. @param {URL} url */
+export const onThisMachine=url=>url.hostname==='localhost'||/^127(\.\d{1,3}){3}$/.test(url.hostname);
+export function mapLayerOf(value) {
+ if(!value||typeof value!=='object') return null;
+ const layer=/** @type {Record<string,unknown>} */(value);
+ if(typeof layer.tiles!=='string'||layer.tiles.length>500||!['{z}','{x}','{y}'].every(part=>String(layer.tiles).includes(part))) return null;
+ let url;
+ try { url=new URL(layer.tiles.replace(/\{([xyz])\}/g,'0')); } catch { return null; }
+ if(url.username||url.password||!(url.protocol==='https:'||(url.protocol==='http:'&&onThisMachine(url)))) return null;
+ const attribution=typeof layer.attribution==='string'?layer.attribution.replace(/\s+/g,' ').trim().slice(0,300):'';
+ if(!attribution) return null;
+ let link=null;
+ if(typeof layer.link==='string') { try { const at=new URL(layer.link); if(at.protocol==='https:') link=at.href; } catch { /* no link */ } }
+ const maxZoom=Number.isInteger(layer.maxZoom)&&Number(layer.maxZoom)>=1&&Number(layer.maxZoom)<=22?Number(layer.maxZoom):19;
+ return {tiles:layer.tiles,attribution,link,maxZoom};
+}
+/**
+ * The install's map layers, from the gate's header (JSON in base64url): a street layer always when the header is there,
+ * and a satellite one where the install has it; null when the gate named none. @param {string} value
+ * @returns {{street:NonNullable<ReturnType<typeof mapLayerOf>>,satellite:ReturnType<typeof mapLayerOf>,search:boolean}|null}
+ */
+export function mapLayersOf(value) {
+ if(!value||value.length>4000) return null;
+ let said;
+ try { said=JSON.parse(Buffer.from(value,'base64url').toString('utf8')); } catch { return null; }
+ const street=mapLayerOf(said?.street);
+ return street?{street,satellite:mapLayerOf(said?.satellite),search:said?.search===true}:null;
+}
+
 // A board brought in from another product's export (#1398, spec #1365 story 99): its attachments' files are at their
 // source, which hands them only to whoever gives a key and a token of an account there. The Company's Administrator gives
 // them on the import page, once; the page sends them with each file's request to the gate, in `importHeaders.key` and
@@ -287,11 +334,12 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
+ * `map` the install's map layers or null (#1389),
  * and `origin` the install's address or '' when the gate named none (#1382). `receiving` is the domain the install
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -307,6 +355,6 @@ export function cameThroughGate(headers,key) {
  if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
+  photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

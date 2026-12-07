@@ -230,8 +230,35 @@
 .gw .turn--note[data-kind="command"] .turn-note > .gw-icon { margin-top: 2px; }
 .gw .turn-note .menu__code { color: var(--gw-text-1); }
 .gw .turn-note__out { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What can follow a command (#1509; design-reference-conversation: .menu__syn): the command and what to write over the
+   arguments the Engine offers. The "?" quick help (.menu.qhelp, .hrow): what "/", "@" and "?" do, the Role's commands,
+   and the keys, which a phone leaves out. */
+.gw .menu__syn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 10px 4px; font-size: var(--gw-fs-sm); line-height: 1.5; }
+.gw .menu__syn .menu__code { color: var(--gw-text-1); unicode-bidi: isolate; }
+.gw .composer .menu.qhelp { width: 540px; max-height: min(560px, 62vh); overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 8px; }
+.gw .qhelp__head { display: flex; align-items: center; gap: 8px; padding-block: 2px; padding-inline: 10px 0; }
+.gw .qhelp__t { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .qhelp .ibtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--gw-r-full); color: var(--gw-text-2); flex: none; }
+@media (hover: hover) { .gw .qhelp .ibtn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .qhelp__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.gw .qhelp__sec { display: grid; align-content: start; min-width: 0; }
+.gw .hrow {
+  display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 10px;
+  border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); text-align: start;
+}
+.gw .hrow > .menu__code { font-size: var(--gw-fs-xs); color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw button.hrow:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+@media (hover: hover) { .gw button.hrow:hover { background: var(--gw-bg-hover); } }
+.gw .qhelp__note { margin: 4px 10px 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .qhelp .narrow-only { display: none; }
 @media (max-width: 767px) {
   .gw .composer .menu.sugg { inset-inline: 0; width: auto; max-height: min(540px, 62vh); }
+  .gw .composer .menu.qhelp { inset-inline: 0; width: auto; }
+  .gw .qhelp__cols { grid-template-columns: minmax(0, 1fr); }
+  .gw .hrow { min-height: 44px; }
+  .gw .qhelp .ibtn { width: 44px; height: 44px; }
+  .gw .qhelp .wide-only { display: none; }
+  .gw .qhelp .narrow-only { display: block; }
   .gw .rchip { height: 32px; position: relative; }
   .gw .rchip__x { position: relative; width: 28px; height: 28px; }
   .gw .rchip__x::before { content: ""; position: absolute; inset: -8px; }
