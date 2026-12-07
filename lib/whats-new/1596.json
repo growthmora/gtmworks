@@ -1,6 +1,6 @@
 {
  "issue": 1596,
  "date": "2026-12-07",
- "en": { "title": "An Add-on or update asked while another install runs waits its turn", "body": "When an Administrator asks for an Add-on or for Update now while another install step on the server is still running, the request now waits and runs on the updater's next check instead of showing that it failed." },
- "ar": { "title": "الإضافة أو التحديث اللي اتطلب وفيه تثبيت شغال بيستنى دوره", "body": "لما الأدمن يطلب إضافة أو يدوس تحديث دلوقتي وفيه خطوة تثبيت تانية لسه شغالة على السيرفر، الطلب بقى بيستنى ويتنفّذ في المراجعة الجاية للمحدّث بدل ما يظهر إنه فشل." }
+ "en": { "title": "An Add-on or update asked while another install runs waits its turn", "body": "From the update after this one, when an Administrator asks for an Add-on or for Update now while another install step on the server is still running, the request waits and runs on one of the updater's next checks once that step finishes, instead of showing that it failed." },
+ "ar": { "title": "الإضافة أو التحديث اللي اتطلب وفيه تثبيت شغال بيستنى دوره", "body": "من التحديث اللي بعد ده، لما الأدمن يطلب إضافة أو يدوس تحديث دلوقتي وفيه خطوة تثبيت تانية لسه شغالة على السيرفر، الطلب بيستنى ويتنفّذ في مراجعة من المراجعات الجاية للمحدّث بعد ما الخطوة دي تخلص، بدل ما يظهر إنه فشل." }
 }

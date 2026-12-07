@@ -57,6 +57,8 @@ sandbox_image=@SANDBOX@
 # restore accepts .engines/* (each Engine's key, #385)
 # restore accepts engines|engines/* (each Company's Engine data, #386)
 op=\${1:-install}
+# The step that holds the lock migrated the database before this run met it (#1596).
+[ -z "\${HOLDER_MIGRATES:-}" ] || [ "$op" != update ] || cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"
 ${lockBlock}[ ! -f .install-restore ] || printf 'held\\n' >> "$RESTORE_LOG"
 printf '%s %s\\n' "\${release_image##*:}" "$*" >> "$INSTALLER_LOG"
 case "$op" in
@@ -1638,11 +1640,14 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
  assert.deepEqual(m.updates(),['read ','checked ','due ']);
  assert.equal(m.row(),'button=t auto=t state=idle due=t');
  unchanged('automatic');
- // The update itself meets the lock (no backup before it): the update exits 75 with the previous release's files back.
+ // The update itself meets the lock (no backup before it), with the schema unchanged: the previous release's files go
+ // back, putting them back meets the lock too, and the update exits 75 so it is asked again.
  m.clear();
  const direct=m.gtmworks(['update','--no-backup'],{extra});
  assert.equal(direct.status,75,direct.stdout+direct.stderr);
- assert.match(direct.stderr,/^Another install step held the install lock, so nothing was updated: gtmworks v1\.2\.3 keeps serving\. Run gtmworks update again once it finishes\.$/m);
+ assert.match(direct.stderr,/^Another install step held the install lock, so the update to v1\.10\.0 did not run\.$/m);
+ assert.match(direct.stderr,/^The previous release's files are back; another install step still holds the install lock\. Run gtmworks update again once it finishes\.$/m);
+ assert.doesNotMatch(direct.stderr,/keeps serving/);
  unchanged('gtmworks update');
  // The next run with the lock free updates.
  await install.release();
@@ -1650,6 +1655,19 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater'],{extra}));
  assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
+});
+
+test('an update that meets the install lock after the step holding it migrated the database fails (exit 1), not asked again (#1596)', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ await holdLock(t,join(m.dir,'.install.lock'));
+ m.clear();
+ const run=m.gtmworks(['update','--no-backup'],{extra:{INSTALL_LOCK_WAIT:'1',HOLDER_MIGRATES:'1'}});
+ assert.equal(run.status,1,run.stdout+run.stderr);
+ // The schema is no longer the one the previous release served on: its files never go back over it.
+ assert.match(run.stderr,/Its migrations may have been applied before it failed, so this install stays on v1\.10\.0: run gtmworks install to finish it\./);
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,'v1.10.0/install.sh'),'utf8'));
 });
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {

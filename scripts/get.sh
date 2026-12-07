@@ -614,8 +614,8 @@ previous_files_back() {
   cp "$stage/previous-install.sh" install.sh
   drop_pending
 }
-# An installer that could not take its lock (exit 75) changed nothing: the update exits 75 too, so the updater asks it
-# again on its next run instead of recording it failed (#1596).
+# The backup before the update could not take the install lock (exit 75): nothing was placed or run, so the update exits
+# 75 too, and the updater asks it again on its next run instead of recording it failed (#1596).
 install_lock_held() {
   say "Another install step held the install lock, so nothing was updated: gtmworks ${previous:-(the previous release)} keeps serving. Run gtmworks update again once it finishes." >&2
   exit 75
@@ -648,24 +648,33 @@ update_to() {
   place_release "$stage"
   if run_installer update; then :; else
     status=$?
-    # The installer could not take its lock, so it changed nothing: the previous release's files go back as they were.
-    if [ "$status" -eq 75 ]; then previous_files_back; install_lock_held; fi
-    say "The update to $target failed (exit $status)." >&2
+    # 75: this update's installer could not take its lock and ran nothing, but the step that held the lock may have run
+    # on the files this update placed. What it left is judged as any failure's is, and the update keeps 75, so the updater
+    # asks it again (#1596), only while the previous release's files are back on the schema it was serving on.
+    if [ "$status" -eq 75 ]; then say "Another install step held the install lock, so the update to $target did not run." >&2
+    else say "The update to $target failed (exit $status)." >&2; fi
     now=$(database_migrations) || now='(unreadable)'
     if [ "$now" = "$applied" ]; then
       # Its migrations rolled back, so the previous release's files go back with the schema it was serving on.
       previous_files_back
-      if run_installer update > "$stage/return.log" 2>&1; then
+      returned=0
+      run_installer update > "$stage/return.log" 2>&1 || returned=$?
+      if [ "$returned" -eq 0 ]; then
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
+      elif [ "$returned" -eq 75 ] && [ "$status" -eq 75 ]; then
+        cat "$stage/return.log" >&2
+        say "The previous release's files are back; another install step still holds the install lock. Run gtmworks update again once it finishes." >&2
       else
         cat "$stage/return.log" >&2
         say "Putting the previous release's files back did not finish: run gtmworks install." >&2
+        [ "$status" -ne 75 ] || status=1
       fi
     else
       # Its migrations may have run, so the data may now be $target's: the install is recorded as $target, and a repair
       # (gtmworks install) finishes $target rather than putting back a release older than the data.
       record_target "$target"
       say "Its migrations may have been applied before it failed, so this install stays on $target: run gtmworks install to finish it." >&2
+      [ "$status" -ne 75 ] || status=1
     fi
     [ -z "$archive" ] || say "Backup: $archive" >&2
     exit "$status"
@@ -1021,9 +1030,13 @@ ROW
   sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
   # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596).
   if [ "$status" -eq 75 ]; then
-    if [ "$why" = request ]; then updates requested > /dev/null || true; else updates due > /dev/null || true; fi
-    say 'Another install step holds the install lock: the update waits for the next run of the updater.'
-    return 0
+    if [ "$why" = request ]; then step=requested; else step=due; fi
+    if updates "$step" > /dev/null; then
+      say 'Another install step holds the install lock: the update waits for the next run of the updater.'
+      return 0
+    fi
+    say "Another install step holds the install lock, and the updater could not record that the update waits: see $log." >&2
+    return 1
   fi
   if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
