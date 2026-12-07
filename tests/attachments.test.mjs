@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachedLink, attachmentHeaders, engineImagePath, imageMarkerWords, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
+import { attachedLink, attachmentHeaders, engineImagePath, imageMarkerRefusal, imageMarkerWords, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
 
 test('a raster image is shown in the page; any other type is downloaded as opaque bytes', () => {
  for(const type of ['image/png','image/jpeg','image/gif','image/webp']) {
@@ -139,4 +139,5 @@ test('words whose last line is an image marker the reader takes are refused; the
  for(const words of ['Plan the December campaign','',`@image:${staged}\nwhat is this?`,'Look\n@image:/opt/data/secrets.png','Look\n@image:/opt/data/profiles/co-1/images/upload_x.svg',
   `Look\n@image:/opt/data/profiles/co-1/images/../images/upload_x.png`,'Look at [screenshot] here','Look\n [screenshot]','@file:/opt/a.txt\n\nhi'])
   assert.equal(imageMarkerWords(words),false,JSON.stringify(words));
+ assert.equal(imageMarkerRefusal,'conversationImageMarkerRefused');
 });

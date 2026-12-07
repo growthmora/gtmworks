@@ -8,7 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
-import { engineImagePath, imageHintLine as imageHint, imageRefLine as socketImage, pastedContent, referencePattern, referenceValue, screenshotLine as imageMarker } from './attachments.mjs';
+import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
@@ -91,7 +91,7 @@ export type Reader={profile:string,socket:boolean};
 export const readerOf=async(db:Database,company:string,profile:string):Promise<Reader>=>({profile,socket:await turnsOnSocket(db,company).catch(()=>false)});
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
- for(let found=socketImage.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
+ for(let found=imageRefLine.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
  let head=0;
  for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { const session=found[1]?null:linkedSession(found[0]);
   if(!found[1]&&!session) break;
@@ -111,8 +111,8 @@ export function messageParts(message:SessionMessage|undefined,profile:string,soc
  const sent=socket?socketParts(text):null;
  if(sent) return {body:sent.body,paths:[],images:sent.images,refs:sent.refs};
  const lines=text.split('\n'); let markers=0; const images:string[]=[];
- while(lines.length&&imageMarker.test(lines.at(-1)!)) { lines.pop(); markers++; }
- for(let hint=imageHint.exec(lines.at(-1)??'');hint;hint=imageHint.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
+ while(lines.length&&screenshotLine.test(lines.at(-1)!)) { lines.pop(); markers++; }
+ for(let hint=imageHintLine.exec(lines.at(-1)??'');hint;hint=imageHintLine.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
  if(!images.length||markers!==images.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[],refs:[]};
  lines.pop();
  const body=lines.join('\n');
