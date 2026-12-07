@@ -799,8 +799,10 @@ test('20. a background process, the goal and the to-do list answer as the pinned
 // try waits as a dropped socket's does.
 test('a socket the Engine refuses ends once, and its next try waits the dropped socket\'s delay (#1687)',{timeout:10000},async()=>{
  const link=linkOf({address:fake.address,managementAddress:fake.managementAddress,key:'a-wrong-key'});
- // A Conversation of the Engine with a Turn open: the holder tries the socket again for it.
- link.byLive.set('a-live-session',{turn:{},waiting:[],attached:true});
+ // A Conversation of the Engine with a Turn open, so the holder tries the socket again for it. Each time the holder lets
+ // a socket go it marks the Conversation detached: the marks count the lets-go.
+ let letGo=0;
+ link.byLive.set('a-live-session',{turn:{},waiting:[],get attached() { return true; },set attached(value) { if(value===false) letGo++; }});
  try {
   const started=Date.now();
   const opened=ready(link);
@@ -809,12 +811,13 @@ test('a socket the Engine refuses ends once, and its next try waits the dropped 
   refused.addEventListener('error',()=>{ errors++; });
   // Node's WebSocket errs on the refusal and never says it closed: the holder is done with it then, as with a drop.
   assert.equal(await opened,false);
-  assert.equal(link.failures,1,'the refusal told once');
+  assert.equal(letGo,1,'the refused socket let go once');
   assert.ok(link.timer,'a next try is waiting');
-  // The next try is refused too: it comes only after the dropped socket's wait, and the first socket errs no more.
-  await until(()=>link.failures>=2,'the next try');
+  // The next try is refused too: it comes only after the dropped socket's first wait (500 ms), before its second.
+  await until(()=>letGo>=2,'the next try');
   const waited=Date.now()-started;
-  assert.ok(waited>=450&&waited<1000,`the next try waited ${waited} ms`);
-  assert.ok(errors>=1&&errors<=2,`the refused socket erred ${errors} times`);
+  assert.ok(waited>=450&&waited<1500,`the next try waited ${waited} ms`);
+  assert.equal(link.failures,2,'each refusal told once');
+  assert.ok(errors>=1&&errors<=2,`the refused socket erred ${errors} times, not in a loop`);
  } finally { forgetTurns(); }
 });
