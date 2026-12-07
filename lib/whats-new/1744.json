@@ -1,0 +1,6 @@
+{
+ "issue": 1744,
+ "date": "2026-12-07",
+ "en": { "title": "New card tells you when only the answer was lost", "body": "When the connection drops after you press Add card, New card no longer says the card wasn’t added: it says the answer was lost and pressing Add card again won’t add it twice, and if you changed the card before trying again it says the card was already added and opens it for you to change." },
+ "ar": { "title": "«بطاقة جديدة» بتقولك لو الرد بس هو اللي ضاع", "body": "لو النت قطع بعد ما تدوس «ضيف البطاقة»، «بطاقة جديدة» مبقتش تقول إن البطاقة متضافتش: بتقول إن الرد ضاع وإنك لو دوست «ضيف البطاقة» تاني مش هتتضاف مرتين، ولو غيّرت في البطاقة قبل ما تجرّب تاني بتقولك إنها اتضافت خلاص وبتفتحها لك عشان تعدّلها." }
+}

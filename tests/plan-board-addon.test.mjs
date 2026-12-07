@@ -637,6 +637,35 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
  } finally { own.closeAllConnections(); own.close(); }
 });
 
+test('a Guest\'s request for a file of the page runs neither arrival, at its own address or under the assets name; a page or the API runs both, first (#1772)',async()=>{
+ const asked=[];
+ const arrivingStore={...store,
+  arrived:async by=>{ asked.push(['arrived',by.role]); return []; },
+  importedArrived:async by=>{ asked.push(['importedArrived',by.role]); },
+ };
+ const own=planBoardServer({key,store:arrivingStore});
+ const ownPort=port+1500;
+ await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
+ try {
+  const guest=gate({'x-gtmworks-role':'guest'});
+  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/app.css','/qr.mjs','/sw.js']) {
+   for(const address of [path,`/${assetsPath}${path}`]) {
+    const served=await at(address,guest);
+    assert.equal(served.status,200,address);
+    await served.arrayBuffer();
+   }
+  }
+  assert.deepEqual(asked,[],'no file of the page runs an arrival');
+  // The boards' page and the API still run both, the Guest's arrival first: a Guest's first board request settles their boards.
+  for(const path of ['/','/api/me']) {
+   asked.length=0;
+   await (await at(path,guest)).arrayBuffer();
+   assert.deepEqual(asked.slice(0,2),[['arrived','guest'],['importedArrived','guest']],path);
+  }
+ } finally { own.closeAllConnections(); own.close(); }
+});
+
 test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{
  const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
  // As Postgres writes a timestamptz through the gate's client, to the microsecond.

@@ -16,6 +16,7 @@ import { AgentMemoryPart, AgentPermissionsPart, ConversationFilesPart } from '@/
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
+import { AgentActivity } from '@/app/agent-activity';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { openTurnsOf } from '@/lib/open-turns.mjs';
 
@@ -31,28 +32,26 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  const stateRead=agentFaceStates(db,company);
  // The Turns this server holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation; the
  // rows read with the reader's session name only theirs, so a teammate's Turn says only that it is a teammate's.
- const open=openTurnsOf(company).filter(turn=>turn.agent===agent).map(turn=>turn.conversation);
+ const turns=openTurnsOf(company).filter(turn=>turn.agent===agent);
+ const open=turns.map(turn=>turn.conversation);
  const [{t,language},name,role,{data:logRows,count},{data:mine}]=await Promise.all([getI18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
   open.length?db.from('conversations').select('id').eq('company_id',company).in('id',open):Promise.resolve({data:[]}),
  ]);
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];
- const turn=open.length?{mine:!!mine?.length}:null;
+ // The earliest of its open Turns gives the row its start (#1606).
+ const since=Math.min(...turns.map(turn=>turn.since??Infinity));
+ const run=open.length?{startedAt:Number.isFinite(since)?new Date(since).toISOString():undefined,mine:!!mine?.length}:undefined;
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company)]);
  const recent=latestActivity(rows,feedSince());
 
- const activity=turn||recent.length?<ul className="panel-card">
-   {turn&&<li className="panel-row dp-now"><span className="panel-row__text">
-    <span className="panel-row__t"><span className="dot dot--working" aria-hidden="true"/>{t('agentWorkingNow')}</span>
-    {/* A Turn of the reader's own Conversation is theirs; a teammate's says only that it is a teammate's (#141, #883). */}
-    {!turn.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
-   </span></li>}
-   {recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
-    <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>
-    <FeedWhen value={row.created_at} className="panel-row__d"/>
-   </span></li>)}
-  </ul>:undefined;
+ // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
+ const activity=<AgentActivity agent={agent} state={faceOf(agent).state} run={run}
+  recent={recent.length?recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
+   <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>
+   <FeedWhen value={row.created_at} className="panel-row__d"/>
+  </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} slug={slug} agent={agent} writer={writer}/>;
