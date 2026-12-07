@@ -1,0 +1,6 @@
+{
+ "issue": 1586,
+ "date": "2026-12-07",
+ "en": { "title": "An empty file is called empty, not too large", "body": "A file of 0 bytes picked, dropped or pasted into a chat, such as a photo your phone has not finished downloading, now says the file is empty and to pick it again once it has downloaded, instead of saying it is too large." },
+ "ar": { "title": "الملف الفاضي بيتقال عليه فاضي، مش كبير", "body": "الملف اللي حجمه صفر لما تختاره أو تسحبه أو تلزقه في الشات، زي صورة موبايلك لسه مخلصش تحميلها، بقى بيقول إن الملف فاضي وتختاره تاني لما يخلص تحميل، بدل ما يقول إنه كبير." }
+}
