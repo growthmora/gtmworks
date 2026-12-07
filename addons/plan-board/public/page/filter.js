@@ -17,9 +17,13 @@ import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, 
 /** The filter on now, from the board's address. */
 Object.assign(held, { filter: filterOf(new URLSearchParams(location.search).get('filter')) });
 let panelOpen = false;
+/** The cards shown under the filter when the board was last drawn, to see when time has changed them. */
+let drawn = '';
+const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.cards).filter(card => shown(card)).map(card => card.id).join();
 
 /** Whether a Plan card is shown under the board's filter. */
-export const shown = card => shownBy(card, held.filter, {
+// A mirror card is named by the card it shows (#1379), so the keyword reads that name (#1878).
+export const shown = card => shownBy(card.name == null && card.mirror?.name ? { ...card, name: card.mirror.name } : card, held.filter, {
   me: visitor ? null : myself, labelName: id => { const label = held.board?.labels.find(one => one.id === id); return label ? labelText(label) : ''; },
   personName: id => personOf(id).name,
 });
@@ -145,8 +149,16 @@ export function start() {
   button.after(panel);
   boardPage.querySelector('.board-head').after(banner);
   // Drawn with the board's head, each time the board is drawn.
-  heads.push(() => { drawState(); if (panelOpen && !panel.contains(document.activeElement)) { drawPanel(); } });
+  heads.push(() => { drawn = shownNow(); drawState(); if (panelOpen && !panel.contains(document.activeElement)) { drawPanel(); } });
   drawState();
+  // A due-date or activity filter changes what it shows as time passes: each minute the board is drawn again when the
+  // cards it shows are no longer those drawn, so the fronts, the counts and the arrows agree (#1878).
+  setInterval(() => {
+    // Not while a card or list is dragged or a list renamed: a later minute draws it (#1888).
+    if (!held.board || held.dragging || held.renaming != null || !(held.filter.due.length || held.filter.active.length)) return;
+    // The open card's window is left as it is: a title being written there is the person's (#1888).
+    if (shownNow() !== drawn) draw(undefined, { keepCard: true });
+  }, 60_000);
   // Back and forward reach an address with its own filter.
   addEventListener('popstate', () => {
     const was = filterValue(held.filter), now = filterOf(new URLSearchParams(location.search).get('filter'));

@@ -131,7 +131,9 @@ test('through the gate, the search finds cards and boards with every operator, A
   // What is not understood is said back, and finds nothing of itself; a search too long is refused.
   expect((await search(member.request,'reel due:tomorrow')).search.unknown).toEqual(['due:tomorrow']);
   expect(await call(member.request,'GET',`search?q=${'a'.repeat(501)}`)).toEqual({status:400,body:{error:'searchTooLong'}});
-  expect(await search(member.request,'')).toEqual({search:{terms:[],sort:'edited',unknown:[]},cards:[],boards:[]});
+  expect(await search(member.request,'')).toEqual({search:{terms:[],sort:'edited',unknown:[]},cards:[],boards:[],most:200});
+ // Past the most cards a search gives, a larger limit is not given more, and the answer says the most (#1878).
+ expect(((await call(member.request,'GET','search?q=reel&limit=500')).body as {most:number}).most).toBe(200);
   expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)).toEqual([{n:4}]);
  } finally { await Promise.all([owner,member,viewer].map(one=>one.context.close())); }
 });
@@ -172,6 +174,8 @@ for(const language of ['en','ar'] as const) {
    const complete=await make(other,`Finished ${language}`);
    await call(request,'PATCH',`cards/${complete}`,{complete:true});
    const plain=await make(other,`إعلانُ ${language}`);
+   const shut=(await call(request,'POST','boards',{name:`Shut ${language}`})).body.id as string;
+   await call(request,'PATCH',`boards/${shut}`,{closed:true});
 
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
@@ -198,6 +202,52 @@ for(const language of ['en','ar'] as const) {
    const banner=inner.locator('#filter-banner');
    await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','4'));
    await expect.poll(()=>filterInAddress(page)).toBe(`keyword:${encodeURIComponent('اعلان')}`);
+   // A card changed in place follows the filter (#1876): renamed out of the keyword in the quick editor, it is hidden
+   // and the banner follows; found again by its new name and renamed back, it leaves that filter in turn.
+   const rename=async(from:string,to:string)=>{
+    await names.filter({hasText:from}).first().locator('xpath=ancestor::*[@data-card][1]').focus();
+    await page.keyboard.press('e');
+    const quick=inner.getByRole('dialog',{name:fill(t.quickEditor,from)});
+    await quick.getByRole('textbox',{name:t.cardTitle}).fill(to);
+    await quick.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+    await expect(quick).toBeHidden();
+   };
+   await rename(`إعلانُ ${language}`,`Plain ${language}`);
+   await expect(fronts).toHaveCount(0);
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'0','4'));
+   await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('plain');
+   await expect(names).toHaveText([`Plain ${language}`]);
+   await rename(`Plain ${language}`,`إعلانُ ${language}`);
+   await expect(fronts).toHaveCount(0);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatches,'0')]);
+   // Renamed back into the keyword in its card window, the hidden card is shown again at once, with its list's count.
+   await page.goto(`${frame}/c/${plain}?filter=keyword:plain`);
+   const opened=inner.locator('.card-window');
+   const titleSave=()=>page.waitForResponse(answer=>answer.url().endsWith(`/cards/${plain}`)&&answer.request().method()==='PATCH');
+   const titleSaved=titleSave();
+   await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain ${language}`);
+   await opened.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+   await expect(names).toHaveText([`Plain ${language}`]);
+   // Its answer draws the card window again: the next title is written in the window drawn then.
+   await titleSaved;
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatch,'1')]);
+   // A title written and left for a button of the card window: the board follows, and the window is not drawn over the
+   // press (#1888), so the button opens what it offers.
+   const againSaved=titleSave();
+   await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain again ${language}`);
+   await opened.getByRole('button',{name:t.addMembers}).click();
+   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
+   await expect(names).toHaveText([`Plain again ${language}`]);
+   await againSaved;
+   await opened.getByRole('dialog',{name:t.members}).press('Escape');
+   await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain ${language}`);
+   await opened.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+   await expect(names).toHaveText([`Plain ${language}`]);
+   await opened.press('Escape');
+   await rename(`Plain ${language}`,`إعلانُ ${language}`);
+   await expect(fronts).toHaveCount(0);
+   await button.click();
+   await expect(panel).toBeVisible();
    await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('');
    // Labels: Any match shows a card with either, Exact match a card with both; each part narrows the others.
    await panel.getByRole('checkbox',{name:`Urgent ${language}`}).check();
@@ -253,6 +303,11 @@ for(const language of ['en','ar'] as const) {
    await expect(banner).toBeHidden();
    await expect(inner.locator('#status')).toHaveText(t.filterCleared);
    await expect.poll(()=>filterInAddress(page)).toBe(null);
+   // A collapsed list says how many of its cards match too (#1878).
+   await call(request,'PATCH',`lists/${other}`,{collapsed:true});
+   await page.goto(`${frame}/b/${board}?filter=complete:yes`);
+   await expect(inner.locator('.list.collapsed .filter-list-count')).toHaveText(fill(t.filterListMatch,'1'));
+   await call(request,'PATCH',`lists/${other}`,{collapsed:false});
 
    // Search: the box at the top offers what it finds as the person types, and Enter opens the search page.
    const box=inner.getByRole('searchbox',{name:t.search}).first();
@@ -260,6 +315,23 @@ for(const language of ['en','ar'] as const) {
    const offered=inner.locator('#search-suggestions');
    await expect(offered.locator('.search-card-name')).toHaveText([`Mine late ${language}`]);
    await expect(offered.getByRole('link',{name:t.searchAll})).toBeVisible();
+   // Escape from an offered card closes them, back in the box, and the focus coming back does not open them (#1878).
+   await box.press('ArrowDown');
+   await expect(offered.locator('.search-card-name')).toBeFocused();
+   await page.keyboard.press('Escape');
+   await expect(box).toBeFocused();
+   await expect(offered).toBeHidden();
+   // A click away after Escape does not undo it: back in the box, still closed (#1888).
+   await inner.locator('h1').first().click();
+   await box.focus();
+   await expect(offered).toBeHidden();
+   // Something else typed and left before it was looked up is looked up when the box has the focus again (#1888).
+   await box.fill(`labelled ${language}`);
+   await inner.locator('h1').first().click();
+   await box.focus();
+   await expect(offered.locator('.search-card-name')).toHaveText([`Labelled ${language}`]);
+   await box.fill(`mine ${language}`);
+   await expect(offered.locator('.search-card-name')).toHaveText([`Mine late ${language}`]);
    await box.press('Enter');
    await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
    await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/search`);
@@ -289,6 +361,9 @@ for(const language of ['en','ar'] as const) {
    await closedToo.check();
    await expect(inner.locator('#search-cards .search-archived')).toHaveText([t.searchArchivedBadge]);
    await expect.poll(()=>new URL(page.url()).searchParams.get('closed')).toBe('1');
+   // The board filter offers closed boards too (#1878).
+   await expect(inner.locator('#search-board optgroup')).toHaveAttribute('label',t.searchClosedBadge);
+   await expect(inner.locator('#search-board optgroup option')).toContainText([`Shut ${language}`]);
    await expect(inner.locator('#search-page-q')).toHaveValue(`list:done اعلان ${language}`);
    // Starred boards only: this board is not starred, so nothing; Clear all filters brings the card back without them.
    await inner.locator('#search-starred').check();
@@ -301,6 +376,64 @@ for(const language of ['en','ar'] as const) {
    // Its link opens the card on its board.
    await inner.locator('#search-cards .search-card-name').click();
    await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/c/${plain}`);
+  } finally {
+   query(`update public.people set language='en' where id='${person}'`);
+   await context.close();
+  }
+ });
+
+ test(`a Member's filter keeps a dropped card's place, finds a mirror by its title and follows the time, in ${language==='en'?'English':'Arabic'} (#1878)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${person}'`);
+  const {context,page,request}=await signedIn(browser,email);
+  try {
+   const make=async(at:string,name:string)=>(await call(request,'POST',`lists/${at}/cards`,{name})).body.id as string;
+   // The card a mirror shows, on a board of its own.
+   const first=(await call(request,'POST','boards',{name:`Source ${language}`})).body.id as string;
+   const source=await make((await call(request,'POST',`boards/${first}/lists`,{name:`Shown ${language}`})).body.id as string,`Mine late ${language}`);
+   const inner=inside(page);
+   const fronts=inner.locator('#canvas .card');
+   const names=fronts.locator('.card-title-text');
+   // A card dropped between two shown cards keeps that place among the hidden ones after a reload, and a mirror is
+   // found by the title it shows.
+   const second=(await call(request,'POST','boards',{name:`Drop ${language}`})).body.id as string;
+   const from=(await call(request,'POST',`boards/${second}/lists`,{name:`From ${language}`})).body.id as string;
+   const into=(await call(request,'POST',`boards/${second}/lists`,{name:`Into ${language}`})).body.id as string;
+   const order:string[]=[];
+   for(const name of ['keep one','hide one','hide two','keep two']) order.push(await make(into,name));
+   const moved=await make(from,'keep moved');
+   await call(request,'POST',`cards/${source}/mirror`,{board:second,list:from,position:1});
+   await page.goto(`${frame}/b/${second}?filter=keyword:keep`);
+   await expect(names).toHaveText(['keep moved','keep one','keep two']);
+   const target=(await fronts.filter({hasText:'keep two'}).boundingBox())!;
+   const start=(await fronts.filter({hasText:'keep moved'}).boundingBox())!;
+   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+   await page.mouse.down();
+   for(let step=1;step<=12;step++) await page.mouse.move(start.x+start.width/2+(target.x+target.width/2-start.x-start.width/2)*step/12,start.y+start.height/2+(target.y+4-start.y-start.height/2)*step/12);
+   await page.mouse.up();
+   await expect(names).toHaveText(['keep one','keep moved','keep two']);
+   const held=async()=>{ const read=(await call(request,'GET',`boards/${second}`)).body as {lists:Array<{id:string,cards:Array<{id:string}>}>}; return read.lists.find(one=>one.id===into)!.cards.map(card=>card.id); };
+   await expect.poll(held).toEqual([order[0],moved,order[1],order[2],order[3]]);
+   await page.goto(`${frame}/b/${second}?filter=keyword:${encodeURIComponent(`mine late ${language}`)}`);
+   await expect(fronts).toHaveCount(1);
+   await expect(fronts.first()).toContainText(`Mine late ${language}`);
+   // A due-date filter follows the time: a card falling due while the board is open is shown within the minute (#1878).
+   const soon=await make(into,'due soon');
+   await call(request,'PATCH',`cards/${soon}`,due(inHours(1/60)));
+   // The board's live socket is kept, as its heartbeats keep it in real time: its hello says a long beat, so the clock
+   // moved on does not take it as silent and read the board again.
+   await page.routeWebSocket(/\/live\?/,socket=>{
+    const server=socket.connectToServer();
+    server.onMessage(message=>{
+     let read:{kind?:string,beat?:number}|null=null;
+     try { read=JSON.parse(String(message)); } catch { /* not ours to read */ }
+     socket.send(read?.kind==='hello'?JSON.stringify({...read,beat:3600000}):message);
+    });
+   });
+   await page.clock.install();
+   await page.goto(`${frame}/b/${second}?filter=due:overdue`);
+   await expect(inner.locator('#filter-banner p')).toHaveText(fill(t.filterShowing,'0','7'));
+   await page.clock.fastForward('02:00');
+   await expect(names).toHaveText(['due soon']);
   } finally {
    query(`update public.people set language='en' where id='${person}'`);
    await context.close();
