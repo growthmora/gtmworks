@@ -325,7 +325,10 @@ for(const language of ['en','ar'] as const) {
    await bell.getByRole('button',{name:t.phoneOff}).tap();
    await expect(bell.getByText(t.phoneTurnedOff)).toBeVisible();
    expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
-  } finally { await context.close(); }
+  } finally {
+   query(`update public.people set language='en' where id='${people.manager}'`);
+   await context.close();
+  }
  });
 }
 
