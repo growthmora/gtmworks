@@ -21,6 +21,7 @@ export function locationBadge(card) {
 
 /** A card's location set, as a place found or a point named, or taken off (null); drawn at once, then saved. */
 function placeCard(card, location) {
+  picking++;
   card.location = location;
   held.popover = null;
   held.places = { q: '', found: null, asking: false, said: '' };
@@ -28,6 +29,9 @@ function placeCard(card, location) {
   say(location ? t('locationSetTo', location.name) : t('locationRemoved'));
   cardWindow.querySelector('[data-focus="location-action"]')?.focus();
 }
+
+/** Each press of the popover's map, a place chosen or removed, and the popover opened or closed, so a press whose place search answers late is let go. */
+let picking = 0;
 
 // The open card's map and the popover's: one each, kept while the card is drawn again, so their place and zoom stay.
 let cardMap = null, pickMap = null, cardMapOf = null;
@@ -52,7 +56,7 @@ export function drawCardLocation(card, live) {
 }
 /** The Location button among the card's actions, while the board has the Map on. */
 export const locationAction = () => el('button', { type: 'button', 'data-focus': 'location-action', 'data-feature': 'map', hidden: !mapOn(), 'aria-haspopup': 'dialog',
-  'aria-expanded': String(held.popover === 'location'), text: t('location'), onclick: () => { held.popover = held.popover === 'location' ? null : 'location'; drawCard(); } });
+  'aria-expanded': String(held.popover === 'location'), text: t('location'), onclick: () => { picking++; held.popover = held.popover === 'location' ? null : 'location'; drawCard(); } });
 
 /** Places asked of the install's place search through the gate: by words, or the place at a point. */
 async function ask(query) {
@@ -70,7 +74,10 @@ async function ask(query) {
 /** A point pressed on the popover's map: named by the place search when it can be, by its point when not. */
 async function pressed(card, point) {
   const lat = Math.round(point.lat * 1e6) / 1e6, lng = Math.round(point.lng * 1e6) / 1e6;
+  const mine = ++picking;
   const places = await ask({ lat: String(lat), lng: String(lng) });
+  // Chosen, removed, closed or pressed again meanwhile: this point is no longer the one asked for.
+  if (mine !== picking || held.popover !== 'location' || cardOfPicking !== card) return;
   const named = places?.[0];
   placeCard(card, { name: named?.name ?? t('locationPoint', lat.toFixed(5), lng.toFixed(5)), address: named?.address ?? '', lat, lng });
 }
