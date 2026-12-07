@@ -10,7 +10,7 @@ import { hydrated } from './hydrated';
 // list follows, so after a reload the page, the sidebar, the chat's title, the "+" menu and the "@" list all say the new
 // name, and the Activity log has one line naming the Manager, the old name and the new one. A name that is empty, too
 // long, like a secret or another Agent's is refused with a message and changes nothing. A Contributor and a Viewer read
-// Name as a row, and the server refuses their rename.
+// Name as a row, and the server refuses their rename; so does a Manager for an Agent still on the Company's shared profile.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -19,6 +19,8 @@ const contributor='20000000-0000-0000-0000-000000000003';
 const viewer='20000000-0000-0000-0000-000000000004';
 const agent=randomUUID();
 const other=randomUUID();
+// An Agent still on the Company's shared profile: its rename would rename the Company's profile, so it is never offered.
+const sharing=randomUUID();
 const profile=`ag-${agent.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.describe.configure({mode:'serial'});
@@ -33,11 +35,12 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${agent}','${company}','${randomUUID()}','FAQ Tuesday','Answers questions',false,'${profile}'),
-   ('${other}','${company}','${randomUUID()}','Writer','Writes posts',false,'ag-${other.replaceAll('-','')}');
+   ('${other}','${company}','${randomUUID()}','Writer','Writes posts',false,'ag-${other.replaceAll('-','')}'),
+   ('${sharing}','${company}','${randomUUID()}','Old Helper','Helps',false,'co-'||replace('${company}','-',''));
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown the Agent, so the Contributor's refusal is their Role's, not an Agent they cannot see.
-  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${viewer}','${agent}'),('${company}','${manager}','${other}');
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${viewer}','${agent}'),('${company}','${manager}','${other}'),('${company}','${manager}','${sharing}');
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -130,4 +133,16 @@ for(const [role,email] of [['Contributor','reviewer@example.com'],['Viewer','vie
  expect(await refused.json()).toEqual({error:'agentPageNotAllowed'});
  expect(fake.settings.profiles.get(profile)?.display_name).toBe('Docs Desk');
  expect(nameOf()).toBe('Docs Desk');
+});
+
+test('a Manager reads Name as a row for an Agent still on the Company\'s shared profile, whose rename the server refuses',async({page})=>{
+ await signIn(page,'manager@example.com',`/c/rs-learning/settings?agent=${sharing}`);
+ const overlay=page.getByRole('dialog',{name:'Settings'});
+ // About's read, which says whether the profile is the Agent's own, has landed: it too is read-only here.
+ await expect(overlay.locator('#set-about')).toBeVisible();
+ await expect(overlay.locator('#set-name-val')).toHaveText('Old Helper · @old helper');
+ await expect(overlay.locator('#set-name')).toHaveCount(0);
+ const refused=await page.request.post('/api/agent-page',{data:{company,agent:sharing,changes:{name:'New Helper'}}});
+ expect(refused.status()).toBe(403);
+ expect(rows(`select name from public.hermes_agents where id='${sharing}'`)[0]?.name).toBe('Old Helper');
 });

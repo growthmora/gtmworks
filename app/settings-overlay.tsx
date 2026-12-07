@@ -24,8 +24,8 @@ import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
 import { ModelsParts } from './settings-models-parts';
-import { MemberNote, AgentName, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
-import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
+import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
+import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
@@ -258,11 +258,11 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsAgentsRO')}</span></p>}
     <Group id="set-h-identity" title={t('settingsGroupIdentity')}>
      {/* The name is the Agent's profile's name to show, written by gtmworks's plugin with Hermes's own function, the
-         profile id kept (#1569): the Owner and the Managers change it with the bar, every other Role reads it. The pinned
+         profile id kept (#1569): the Owner and the Managers change it with the bar on the Agent's own profile, every other
+         Role reads it, as does anyone for an Agent still on the Company's shared profile. The pinned
          Engine has no way to write a named profile's role (#161), so Role stays the reference's read-only row. */}
      <ul className="panel-card">
-      {canManage?<AgentName agent={agent.id} name={agent.name}/>
-       :<li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsName')}</span><span className="panel-row__d ro-val" id="set-name-val"><bdi>{agent.name}</bdi> · <bdi dir="ltr">{handle}</bdi></span></span></li>}
+      <NamePart company={company} agent={agent.id} name={agent.name} handle={handle} canManage={canManage} asked={readAt}/>
       <LookRow agent={{id:agent.id,name:agent.name}}/>
       <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsRole')}</span><span className="panel-row__d ro-val" id="set-role-val">{agent.speciality?<bdi>{agent.speciality}</bdi>:'—'}</span></span></li>
       {mainRow}
