@@ -156,6 +156,9 @@ for (const width of [390, 1440]) test(`at ${width} a Business line menu of many 
  await pick.click();
  const menu = screen.getByRole('menu', { name: 'Business line' });
  await expect.poll(() => inside(menu.element())).toBe(true);
+ // At its button's end on a wide screen, at its start on a phone (app/new-card.css).
+ const side = () => { const at = menu.element().getBoundingClientRect(), button = pick.element().getBoundingClientRect(); return width > 599 ? Math.round(at.right - button.right) : Math.round(at.left - button.left); };
+ await expect.poll(side).toBe(0);
  const last = screen.getByRole('menuitemradio', { name: 'Whole company' });
  await expect.element(last).toHaveFocus();
  await expect.element(last).toBeInViewport({ ratio: 1 });
