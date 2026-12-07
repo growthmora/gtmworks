@@ -33,13 +33,16 @@ const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line)
 // A view says how long its Turn and its call made now have run (#1549): counted on from here on this page's clock, so the
 // page and the server need not agree on the time, and a page opened mid-Turn counts from the Turn's start.
 // The same start read again (the same Turn's `began`, the same call) arrives sooner or later: a line's delay only makes
-// it read later, so the earliest reading is held, and the count never goes back.
+// it read later, so the earliest reading is held, and the count never goes back. Each call's start is held by its name
+// (`calls`) for as long as the Turn's start is, so a view that names no call made now (a read opened again) forgets none.
 const steady=(held:number|undefined,ran:number|undefined,at:number)=>ran===undefined?undefined:held!==undefined?Math.min(held,at-ran):at-ran;
 export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveRun=>{
  const same=before?.run===view.run&&before.began===view.began?before:null;
  const since=steady(same?.since,view.ran,at);
- const nowSince=steady(same?.now&&view.now&&same.now.call===view.now.call?same.now.since:undefined,view.now?.ran,at);
- return {...view,...(since!==undefined?{since}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
+ const call=view.now?.call;
+ const nowSince=steady(call?same?.calls?.[call]:undefined,view.now?.ran,at);
+ const calls=call&&nowSince!==undefined?{...same?.calls,[call]:nowSince}:same?.calls;
+ return {...view,...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
 };
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
 // first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).

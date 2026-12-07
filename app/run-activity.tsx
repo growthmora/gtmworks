@@ -22,9 +22,10 @@ import type { Thought } from '@/lib/conversations';
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
 // (`ended`), and also when the stream is cut, refused or never answers, until the reply lands (#763).
 // On the Engine's socket (#1549) it says when its Turn began (`since`) and when the call made now started (its `since`), on
-// the page's own clock, and once its end was read, when that was (`until`), which stops the count.
+// the page's own clock, and once its end was read, when that was (`until`), which stops the count; `calls` holds each
+// call's start by its name, so a view read again that names no call made now forgets none.
 type OnClock={since?:number};
-export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnClock)|null,ended?:true,until?:number}&OnClock;
+export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnClock)|null,ended?:true,until?:number,calls?:Record<string,number>}&OnClock;
 
 // The reply that lands after live steps were drawn takes their place (#646): the turn it is drawn in does not rise in
 // again, and its list is drawn open if the person opened the live one. `newest` is the newest reply now. A Run whose

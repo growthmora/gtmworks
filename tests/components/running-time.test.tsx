@@ -102,13 +102,16 @@ test('a page opened 40 seconds into a Turn shows about 40 seconds, not 0', async
 
 // The views a Turn's live read sends arrive late by a varying delay: the start the page holds is the earliest reading of
 // the same start, so the count never goes back; a start the server names anew (a retry began it again) is counted anew.
-test('a view that arrives late does not move a running start forward, and a new start is counted anew', () => {
+test('a view that arrives late does not move a running start forward, nor the start of a call after a view with none, and a new start is counted anew', () => {
  const first = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 5000 }, ran: 10_000, began: 1 }, null, 100_000);
  expect([first.since, first.now?.since]).toEqual([90_000, 95_000]);
  const late = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 6000 }, ran: 11_000, began: 1 }, first, 103_000);
  expect([late.since, late.now?.since]).toEqual([90_000, 95_000]);
  const sooner = onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, began: 1 }, late, 103_500);
  expect(sooner.since).toBe(89_500);
+ // A read opened again names no call made now first, then the same call, late: its start is still the one held.
+ const back = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 8000 }, ran: 16_000, began: 1 }, sooner, 106_000);
+ expect([back.since, back.now?.since]).toEqual([89_500, 95_000]);
  const again = onThisClock({ run: 'run_1', steps: [], now: null, ran: 1000, began: 2 }, sooner, 200_000);
  expect(again.since).toBe(199_000);
 });

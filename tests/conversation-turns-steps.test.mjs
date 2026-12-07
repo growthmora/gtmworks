@@ -201,6 +201,25 @@ test('a reader that opens before its Turn begins is told how long it has run onc
  await ended(conversation);
 });
 
+// CodeRabbit (#2026): a Turn the Engine begins while a socket that came back asks what it missed is heard live on that
+// socket, held until the missed events are in: it keeps when it was heard, though the playback names it too.
+test('a Turn begun live while the missed events are asked for keeps its start',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY gone'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===first.turn),'the first Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>!liveOf(session).running,'the first Turn to end');
+ fake.settings.chat.beforeReplay=chat=>fake.settings.chat.begin(chat,'DELAY 1\nREPLY still here');
+ await until(()=>turnEvents(conversation,0).filter(event=>event.kind==='turn').length===2,'the second Turn to begin');
+ const second=turnEvents(conversation,0).filter(event=>event.kind==='turn')[1];
+ assert.equal(typeof second.at,'number','the time it was heard');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+});
+
 test('a Turn and Steps heard only in a playback after the socket dropped keep no start, which this process cannot know',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
