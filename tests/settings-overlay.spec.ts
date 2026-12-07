@@ -212,9 +212,10 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   await expect(rows.nth(1)).toContainText('Ads agent');
   await rows.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
-  // The Owner changes Name with the bar (#1569); Role is the reference's read-only row: the Engine writes none (#161).
-  await expect(overlay.locator('#set-name')).toHaveValue('Ads');
-  await expect(overlay.locator('#set-name-hint')).toContainText('@ads');
+  // Name is changed with the bar on an Agent's own profile once the Engine is read, as About is (#1569); with the Engine's
+  // About unread here it is a row. Role is the reference's read-only row: the Engine writes none (#161).
+  await expect(overlay.locator('#set-name-val')).toHaveText('Ads · @ads');
+  await expect(overlay.locator('#set-name')).toHaveCount(0);
   await expect(overlay.locator('#set-role-val')).toHaveText('Ads agent');
   // The Memory tab (#193) is a real tab with its own address; with no Engine profile to read it says so.
   await overlay.locator('#sov-tab-memory').click();
@@ -398,10 +399,10 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   await expect(overlay.locator('.sov-ag')).toHaveCount(2);
   await shows('agents',view.agents);
   await page.goto(`/c/rs-learning/settings?agent=${ads}`);
-  // A Manager and up changes Name (#1569); every other Role reads it as a row.
-  if(view.readOnly) await expect(overlay.locator('#set-name-val')).toHaveText('Ads · @ads');
-  else await expect(overlay.locator('#set-name')).toHaveValue('Ads');
-  await expect(overlay.locator(view.readOnly?'#set-name':'#set-name-val')).toHaveCount(0);
+  // Name is a field for a Manager and up only once the Engine says the profile is the Agent's own (#1569,
+  // agent-rename.spec.ts); no Engine answers here, so every Role reads it as a row, as it reads About.
+  await expect(overlay.locator('#set-name-val')).toHaveText('Ads · @ads');
+  await expect(overlay.locator('#set-name')).toHaveCount(0);
   // Pause and Delete are in Advanced, closed until opened (#615).
   await expect(overlay.locator('#set-advanced')).not.toHaveAttribute('open');
   await overlay.locator('#set-g-advanced').click();

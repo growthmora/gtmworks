@@ -35,12 +35,11 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${agent}','${company}','${randomUUID()}','FAQ Tuesday','Answers questions',false,'${profile}'),
-   ('${other}','${company}','${randomUUID()}','Writer','Writes posts',false,'ag-${other.replaceAll('-','')}'),
-   ('${sharing}','${company}','${randomUUID()}','Old Helper','Helps',false,'co-'||replace('${company}','-',''));
+   ('${other}','${company}','${randomUUID()}','Writer','Writes posts',false,'ag-${other.replaceAll('-','')}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown the Agent, so the Contributor's refusal is their Role's, not an Agent they cannot see.
-  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${viewer}','${agent}'),('${company}','${manager}','${other}'),('${company}','${manager}','${sharing}');
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${viewer}','${agent}'),('${company}','${manager}','${other}');
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -136,6 +135,13 @@ for(const [role,email] of [['Contributor','reviewer@example.com'],['Viewer','vie
 });
 
 test('a Manager reads Name as a row for an Agent still on the Company\'s shared profile, whose rename the server refuses',async({page})=>{
+ // The shared profile is kept by the Agent on it first (company_profile_keeper); the one after it is not on its own.
+ query(`do $$ begin
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,created_at) values
+   ('${randomUUID()}','${company}','${randomUUID()}','Keeper','Keeps the profile',false,'co-'||replace('${company}','-',''),'2000-01-01'),
+   ('${sharing}','${company}','${randomUUID()}','Old Helper','Helps',false,'co-'||replace('${company}','-',''),now());
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${sharing}');
+ end $$;`);
  await signIn(page,'manager@example.com',`/c/rs-learning/settings?agent=${sharing}`);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  // About's read, which says whether the profile is the Agent's own, has landed: it too is read-only here.
@@ -144,5 +150,6 @@ test('a Manager reads Name as a row for an Agent still on the Company\'s shared 
  await expect(overlay.locator('#set-name')).toHaveCount(0);
  const refused=await page.request.post('/api/agent-page',{data:{company,agent:sharing,changes:{name:'New Helper'}}});
  expect(refused.status()).toBe(403);
+ expect(await refused.json()).toEqual({error:'agentPageNotAllowed'});
  expect(rows(`select name from public.hermes_agents where id='${sharing}'`)[0]?.name).toBe('Old Helper');
 });
