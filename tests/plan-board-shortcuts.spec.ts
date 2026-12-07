@@ -240,11 +240,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('?');
    const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
    await expect(list).toBeVisible();
-   // The reading's shortcuts, in its order; F, /, Q and X come with the board's filter's keys (#1877).
+   // The reading's shortcuts, in its order, the board's filter's and search's F, /, Q and X among them (#1877).
    const rows=['shortcutSelect','shortcutArrows','shortcutCardBacks','shortcutCopy','shortcutCut','shortcutPasteText','shortcutPasteLink','shortcutBoardMenu',
-    'shortcutBoards','shortcutArchive','shortcutDates','shortcutChecklist','shortcutQuickEdit','shortcutEscape','shortcutComment','shortcutOpen','shortcutLabels',
-    'shortcutLabelNumber','shortcutLabelNames','shortcutMembers','shortcutNewCard','shortcutMoveBeside','shortcutMoveTop','shortcutWatch','shortcutSpace',
-    'shortcutTitle','shortcutVote','shortcutHelp','shortcutMention','shortcutUndo','shortcutRedo','shortcutRepeat','shortcutScroll'];
+    'shortcutBoards','shortcutSearch','shortcutArchive','shortcutDates','shortcutChecklist','shortcutQuickEdit','shortcutEscape','shortcutComment','shortcutOpen',
+    'shortcutFilter','shortcutLabels','shortcutLabelNumber','shortcutLabelNames','shortcutMembers','shortcutNewCard','shortcutMoveBeside','shortcutMoveTop',
+    'shortcutMine','shortcutWatch','shortcutSpace','shortcutTitle','shortcutVote','shortcutClearFilters','shortcutHelp','shortcutMention','shortcutUndo',
+    'shortcutRedo','shortcutRepeat','shortcutScroll'];
    await expect(list.locator('dd')).toHaveText(rows.map(said=>t[said]));
    await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-${language}.png`)});
    await page.keyboard.press('Escape');
@@ -473,6 +474,66 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Pasted idea');
    await page.keyboard.press('Escape');
    await expect(opened).toBeHidden();
+   // F, /, Q and X: the board's filter and search (#1877), each on an Arabic keyboard by its place, as it writes another
+   // letter there. While the focus is in an input, a textarea or the description editor, none of them does anything.
+   const key=(latin:string,arabic:string,code:string)=>language==='en'?page.keyboard.press(latin):azerty(arabic,code);
+   /** The key sent to what has the focus as it would come from the person's keyboard, writing nothing there. */
+   const sent=(latin:string,arabic:string,code:string)=>azerty(language==='en'?latin:arabic,code);
+   const filterButton=inner.locator('#filter-button'), filterPanel=inner.locator('#filter-panel'), keyword=inner.locator('#filter-keyword');
+   const searchBox=inner.locator('#search-q'), mine=filterPanel.getByRole('checkbox',{name:t.filterAssignedToMe,exact:true});
+   const fronts=inner.locator('#canvas li.card'), every=(await read()).lists.flatMap(list=>list.cards).length;
+   await expect(filterButton).toHaveAttribute('title',t.filterApplied);
+   // X clears every filter on, and the Filter button's tooltip names F.
+   await blur();
+   await key('x','ء','KeyX');
+   await expect(status).toHaveText(t.filterCleared);
+   await expect(fronts).toHaveCount(every);
+   await expect(filterButton).toHaveAttribute('title',t.boardFilterTitle);
+   expect(t.boardFilterTitle).toContain('(F)');
+   // F opens the filter with its keyword box focused; there the keys are typed, and open, toggle and clear nothing.
+   await key('f','ب','KeyF');
+   await expect(filterPanel).toBeVisible();
+   await expect(keyword).toBeFocused();
+   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['/','ظ','Slash'],['f','ب','KeyF']]) await sent(latin,arabic,code);
+   await expect(keyword).toBeFocused();
+   await expect(mine).not.toBeChecked();
+   await page.keyboard.press('Escape');
+   await expect(filterPanel).toBeHidden();
+   // `/` puts the focus in the search box in the header; there F opens no filter.
+   await blur();
+   await key('/','ظ','Slash');
+   await expect(searchBox).toBeFocused();
+   await sent('f','ب','KeyF');
+   await expect(filterPanel).toBeHidden();
+   await expect(searchBox).toBeFocused();
+   // Q shows only the cards the person is a member of, and says so; again, every card.
+   expect((await call(request,'POST',`cards/${ids.Three}/members`,{person:reviewer})).status).toBe(200);
+   await blur();
+   await key('q','ض','KeyQ');
+   await expect(status).toHaveText(t.filterMine);
+   await expect(fronts).toHaveCount(1);
+   await expect(three).toBeVisible();
+   await key('q','ض','KeyQ');
+   await expect(status).toHaveText(t.filterCleared);
+   await expect(fronts).toHaveCount(every);
+   // In the open card's description editor, Q, X, F and / do nothing either.
+   await key('q','ض','KeyQ');
+   await expect(fronts).toHaveCount(1);
+   await three.focus();
+   await page.keyboard.press('Enter');
+   await opened.getByRole('button',{name:t.addDescription}).click();
+   const description=opened.getByRole('textbox',{name:t.description});
+   await expect(description).toBeFocused();
+   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) await sent(latin,arabic,code);
+   await expect(description).toBeFocused();
+   await page.keyboard.press('Escape');
+   await page.keyboard.press('Escape');
+   await expect(opened).toBeHidden();
+   await expect(filterPanel).toBeHidden();
+   await expect(fronts).toHaveCount(1);
+   await blur();
+   await key('x','ء','KeyX');
+   await expect(fronts).toHaveCount(every);
    // B finds a board by its name, and Enter opens it.
    await blur();
    await page.keyboard.press('b');
