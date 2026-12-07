@@ -14,8 +14,8 @@ export async function signIn(page:Page,email:string,path:string,password=seededP
   await expect.poll(outcome,{timeout:15000}).not.toBe('waiting');
   const result=await outcome();
   // Sign-in opens the next page as a new document (app/sign-in/form.tsx), whose address is in place before the page has
-  // arrived (#1952): a read made then finds no page yet, and a link pressed then is not yet the app's, so it loads a
-  // whole new document. The page is used once it has loaded, its scripts run with it.
+  // arrived (#1952): a read made then finds no page yet. The page is used once its document has loaded; a press that needs
+  // the app's own handlers also waits for them with hydrated() (tests/hydrated.ts).
   if(result==='signed in') { await page.waitForLoadState('load'); return; }
   if(result==='wrong') throw new Error(`Sign-in refused for ${email}: wrong email or password`);
   if(attempt>=20) throw new Error(`Sign-in for ${email} still rate limited after ${attempt} attempts`);

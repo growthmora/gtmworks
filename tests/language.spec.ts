@@ -143,15 +143,15 @@ test('English default, account language across sessions/devices, automatic conte
     // runner's fallback face, about 15% wider, where a short title can fill its day.
     const chip=await link.evaluate(async node=>{
      // Only its own face: the next family is next/font's fallback, a local face the runner may not have.
-     const face=getComputedStyle(node);
-     const loaded=await document.fonts.load(`${face.fontStyle} ${face.fontWeight} ${face.fontSize} ${face.fontFamily.split(',')[0]}`,node.textContent!);
+     const drawn=getComputedStyle(node);
+     const loaded=await document.fonts.load(`${drawn.fontStyle} ${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily.split(',')[0]}`,node.textContent!);
      const rect=node.getBoundingClientRect();
      const day=node.parentElement!;
      const cell=day.getBoundingClientRect();
      const style=getComputedStyle(day);
      const left=cell.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
      const right=cell.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
-     const edge=getComputedStyle(node).direction==='rtl'?'right':'left';
+     const edge=drawn.direction==='rtl'?'right':'left';
      return {faces:loaded.length,distance:Math.abs(rect[edge]-(edge==='right'?right:left)),width:rect.width,available:right-left,overflow:node.scrollWidth-node.clientWidth};
     });
     expect(chip.faces,'the chip\'s own face loaded for its text').toBeGreaterThan(0);

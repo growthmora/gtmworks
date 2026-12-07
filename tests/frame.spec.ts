@@ -255,7 +255,7 @@ test('an account menu opened while the next page is still arriving stays open wh
  await page.route(board,hold);
  try {
   const shell=await page.locator('.shell').elementHandle();
-  // Pressed once the app has it (#1952): pressed before, the browser loads the board as a whole new document, which
+  // Pressed once hydrated (#1952): pressed before, the browser loads the board as a whole new document, which
   // the hold above never sees, and the test waits out its time.
   const boardLink=page.locator('.sidebar a[href="/c/rs-learning/work/board"]').first();
   await hydrated(boardLink);
