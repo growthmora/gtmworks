@@ -126,7 +126,7 @@ type SlashEntry={name:string,description:string,usage?:number};
 export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
 // `complete` (#1509, A38): what can follow the command typed at the start of the message, the Engine's own completion of
 // the words up to the caret, as gtmworks filtered it for the person's Role; `from` is where a picked one takes their place.
-export type CommandArgument={text:string,description:string};
+type CommandArgument={text:string,description:string};
 export type SlashSource={read:()=>Promise<SlashList|null>,complete?:(typed:string)=>Promise<{items:CommandArgument[],from:number}|null>};
 // "@" in a private Conversation (#1501; design-reference-conversation: 2-commands-skills-search, "“@” and references"):
 // the files, folders and images of one folder of the Agent's own work folder, and its tools, read from gtmworks each time

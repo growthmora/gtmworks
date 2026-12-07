@@ -19,7 +19,7 @@ export type Rerunning={row:number,body?:string};
 /** The Conversation's acts on a message, as ConversationTurns offers them. */
 export type Rerun={regenerate:(asked:ConversationMessage)=>void,edit:(asked:ConversationMessage,words:string)=>Promise<boolean>};
 /** Typed /retry (#1509): Regenerate on the person's last message, as its button runs it; true once the Engine took it. */
-export type Retry=(asked:ConversationMessage)=>Promise<boolean>;
+type Retry=(asked:ConversationMessage)=>Promise<boolean>;
 
 // The record drawn while a rerun is on its way: the messages after the one run again are gone from the Conversation, and
 // an edited one shows its new words, until a read of the session holds the new row.
