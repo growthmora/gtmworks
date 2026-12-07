@@ -13,9 +13,9 @@ import './shell.css';
 
 // One file of an Agent's Library, read-only (#195; design-reference: openPreview, previewBodyHTML, the #preview close
 // handler, closeDlg, toast): its name over the Agent's name, when it was saved and its size, and a body that is a raster
-// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table in its own direction, or its icon and a
-// Download. The Engine reads the text and says whether more follows; the picture is drawn through the download route,
-// which serves inline only the raster types. A vector image or a page is never drawn. The foot says it is read-only and
+// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table in its own direction
+// (#1605), or its icon and a Download. The Engine reads the text and says whether more follows; the picture is drawn
+// through the download route, which serves inline only the raster types. A vector image or a page is never drawn. The foot says it is read-only and
 // carries Download, which is where the keyboard starts. It opens in the one preview dialog (app/preview-dialog), and
 // closing it hands the keyboard back to the file's row. A generated image or video is read by
 // its own Library root (#353, #1141), and the work folder by none.
@@ -48,7 +48,8 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
   // header row, or of its first row where there is no header, so the first column sits at the start side and the
   // sideways scroll starts there. A table with no letter at all keeps the interface's direction.
   const rows=csvRows(body.text);
-  content=<div className="table-wrap" dir={directionOf((rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr')}><table className="table">
+  const tableDirection=directionOf((rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr');
+  content=<div className="table-wrap" dir={tableDirection}><table className="table">
    {rows.length>1?<thead><tr>{rows[0].map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
    <tbody>{(rows.length>1?rows.slice(1):rows).map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody>
   </table></div>;
