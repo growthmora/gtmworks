@@ -553,7 +553,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The management listener (Hermes's dashboard, a second port): its profiles, and the status it answers with when
   // not 200. A profile made through it has its own Run API key, none until /api/env sets it, as in the pinned release.
   managementStatus:200,profiles:/** @type {Map<string,{soul:string,provider:string,model:string,key:string|null,config:any,credentials:Record<string,string>,display_name?:string|null,description?:string,description_auto?:boolean,bot_title?:string|null,env?:Record<string,string>}>} */(new Map()),failStep:/** @type {''|'model'|'env'|'config'} */(''),modelWriteDelay:0,
-  // `prefix` is the dashboard gate's x-forwarded-prefix: set only on what an Owner's Hermes dashboard sent on (lib/engine-dashboard.mjs).
+  // `prefix` is the dashboard gate's x-forwarded-prefix, which it sets on every page and API request of an Owner's Hermes
+  // dashboard it sends on (lib/engine-dashboard.mjs); gtmworks's own calls to the listener carry none.
   managementRequests:/** @type {{method?:string,path?:string,authorization?:string,range?:string,prefix?:string|string[],body:any}[]} */([]),
   // gtmworks's plugin (#884; #1056): a file `/api/files/upload` writes lands in `files` and `fileBytes` as the Engine's
   // managed files routes write it (web_routers/files.py upload_managed_file). `bundledPlugin` says the plugin arrives with
