@@ -5,6 +5,7 @@ import { pageNamed } from './routes/requests.mjs';
 
 // The board's live socket (#1369, #1701).
 /** @typedef {import('./routes/requests.mjs').BoardStore} BoardStore */
+/** @typedef {import('./store/frame.mjs').Watcher} Watcher @typedef {import('./store/frame.mjs').Change} Change */
 /**
  * The board's live socket on the Add-on's server, for what came through gtmworks's gate with the install's key.
  * @param {import('node:http').Server} server @param {{key:string,store:Pick<BoardStore,'boards'|'board'|'make'>&Partial<BoardStore>}} options
@@ -49,9 +50,25 @@ export function liveSocket(server,{key,store}) {
    const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
    // A Guest is settled on their boards before a socket opens, as before a page is answered.
    if(at.role===guest&&store.arrived) await store.arrived(by);
-   const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(by,boardAsked):null;
-   if(boardAsked!==null&&!board?.reads) return refuse(socket,404);
-   if(socket.destroyed) return;
+   if(boardAsked!==null&&!uuid.test(boardAsked)) return refuse(socket,404);
+   // A board's socket watches before it reads the board (#1770): a change committed before the watch is in the read, and
+   // one after it is held until the read is in, so a role changed while it reads is never missed. A change that may have
+   // been missed closes the socket, so its page reads the board again.
+   /** @type {Change[]} */
+   const heldChanges=[];
+   /** @type {Required<Watcher>} */
+   let watcher={change:change=>heldChanges.push(change),lost:()=>socket.destroy(),mirror:()=>{}};
+   const unwatch=boardAsked===null?()=>{}:/** @type {BoardStore} */(store).watch(boardAsked,{
+    change:change=>watcher.change(change),
+    lost:()=>watcher.lost(),
+    // A card a mirror on this board shows was changed (#1379): the page reads the board again, which shows it as it is
+    // now to whoever may see it. One before the hello is in the board the page reads after it.
+    mirror:()=>watcher.mirror(),
+   });
+   let board;
+   try { board=boardAsked===null?null:await store.board(by,boardAsked); } catch(error) { unwatch(); throw error; }
+   if(boardAsked!==null&&!board?.reads) { unwatch(); return refuse(socket,404); }
+   if(socket.destroyed) { unwatch(); return; }
    const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
    // A socket that would fall more than `largestBehind` behind is closed: its page opens another and reads the board.
@@ -61,22 +78,21 @@ export function liveSocket(server,{key,store}) {
     if(socket.writableLength+framed.length>largestBehind) { socket.destroy(); return; }
     socket.write(framed);
    };
-   // Watched before the hello, so no change made after it is missed; one that may have been (a commit whose answer was
-   // lost) closes the socket, so its page reads the board again.
    // The board's invite link and its requests to join are its Admins' alone (#1370), so is each change of them. A change
    // that may narrow who reads the board, or what they may do on it, closes the socket once it is sent: the page opens
    // another, and is let in, and told its role, as it is now.
-   const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,{
-    change:({entry,page,spreadOut})=>{
-     if(adminsAlone.includes(entry.kind)&&board.role!=='admin') return;
+   let closing=false;
+   const close=()=>{ closing=true; if(!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8]))); };
+   /** @type {Required<Watcher>} */
+   const live={
+    change:(/** @type {Change} */ {entry,page,spreadOut})=>{
+     if(closing||adminsAlone.includes(entry.kind)&&board?.role!=='admin') return;
      send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})});
-     if(narrowing.has(entry.kind)&&!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8])));
+     if(narrowing.has(entry.kind)) close();
     },
     lost:()=>socket.destroy(),
-    // A card a mirror on this board shows was changed (#1379): the page reads the board again, which shows it as it is
-    // now to whoever may see it.
-    mirror:()=>send({kind:'mirror'}),
-   }):()=>{};
+    mirror:()=>{ if(!closing) send({kind:'mirror'}); },
+   };
    // /live alone carries the person's notifications (#1377), each once it is committed, to their page's bell; it beats too.
    const unnotice=!board&&store.noticed?store.noticed(by,({company:_,person:__,...notification})=>send({kind:'notification',notification})):()=>{};
    const beat=board||store.noticed?setInterval(()=>send({kind:'beat'}),beatEvery):null;
@@ -84,6 +100,13 @@ export function liveSocket(server,{key,store}) {
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
    // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
    send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery}:{kind:'hello',role:at.role,...(store.noticed?{beat:beatEvery}:{})});
+   // What was held while the board was read: one that may narrow what the person may do closes the socket after the hello,
+   // as the role read may be one they no longer have (the page opens another and is told its role as it is now); the others
+   // are sent, filtered by the role read, and every later change as it comes.
+   watcher=live;
+   if(heldChanges.some(change=>narrowing.has(change.entry.kind))) close();
+   else for(const change of heldChanges) live.change(change);
+   heldChanges.length=0;
    // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
    // nothing else is read. A frame larger than `largestFrame` closes the socket with 1009 (too big).
    const reader=frameReader(largestFrame);

@@ -219,6 +219,28 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
+test('a board\'s socket watches before it reads the board: a demotion committed while it reads closes it after its hello, before it sends an Admin\'s change under the old role; one committed otherwise is sent as it comes (#1770)',{timeout:10000},async()=>{
+ const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-07T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'أدمن'},board:plan.id},page:null});
+ const kinds=frames=>frames.map(frame=>frame.entry?.kind??frame.kind);
+ const read=store.board;
+ // The store hands the board's watchers `during` while the socket's board read is in flight: committed after the read
+ // took the person's role (Admin) and before it answered.
+ const readWhile=during=>{ store.board=async(by,id)=>{ const board=await read(by,id); for(const change of during) watching.get(id)?.change(change); return board; }; };
+ try {
+  for(const kind of ['member.role','member.removed']) {
+   readWhile([entry(1,kind)]);
+   assert.deepEqual(kinds(await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(2,'link.made'),entry(3,'join.asked')])),['hello'],kind);
+  }
+  // A change in that window that narrows nothing is sent after the hello, filtered by the role read, then every later one.
+  readWhile([entry(4,'link.made'),entry(5,'card.created')]);
+  assert.deepEqual(kinds(await watched(gate(),plan.id,[entry(6,'card.renamed')])),['hello','card.created','card.renamed']);
+  readWhile([entry(4,'link.made'),entry(5,'card.created')]);
+  assert.deepEqual(kinds(await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(6,'join.asked')])),['hello','link.made','card.created','join.asked']);
+ } finally { store.board=read; }
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(watching.size,0);
+});
+
 test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376, #1379)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
