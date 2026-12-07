@@ -180,6 +180,17 @@ test('a board\'s socket opens for a board of the person\'s Company alone, says h
  assert.equal(watching.size,0);
 });
 
+/** Whether the Add-on sent a close frame among the bytes read. @param {Buffer} bytes */
+function closeSent(bytes) {
+ for(let at=0;at+2<=bytes.length;) {
+  let length=bytes[at+1]&0x7f, head=2;
+  if(length===126) { if(at+4>bytes.length) break; length=bytes.readUInt16BE(at+2); head=4; }
+  if((bytes[at]&0x0f)===8) return true;
+  at+=head+length;
+ }
+ return false;
+}
+
 /** The text frames a board's socket sends until it closes, the store handed `changes` once it said hello. */
 function watched(headers,board,changes) {
  return new Promise((resolve,reject)=>{
@@ -188,7 +199,8 @@ function watched(headers,board,changes) {
    let got=early, handed=false;
    const read=()=>{ if(!handed&&textFrames(got).length>=1) { handed=true; for(const change of changes) watching.get(board)?.change(change); } };
    socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
-   socket.on('close',()=>resolve(textFrames(got)));
+   // `closed`: the Add-on itself sent a close frame, rather than the socket ending here after a second.
+   socket.on('close',()=>resolve(Object.assign(textFrames(got),{closed:closeSent(got)})));
    setTimeout(()=>socket.end(),1000);
    read();
   });
@@ -229,16 +241,33 @@ test('a board\'s socket watches before it reads the board: a demotion committed 
  try {
   for(const kind of ['member.role','member.removed']) {
    readWhile([entry(1,kind)]);
-   assert.deepEqual(kinds(await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(2,'link.made'),entry(3,'join.asked')])),['hello'],kind);
+   const frames=await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(2,'link.made'),entry(3,'join.asked')]);
+   assert.deepEqual(kinds(frames),['hello'],kind);
+   assert.equal(frames.closed,true,`${kind}: the Add-on closes the socket, so the page opens another`);
   }
   // A change in that window that narrows nothing is sent after the hello, filtered by the role read, then every later one.
   readWhile([entry(4,'link.made'),entry(5,'card.created')]);
-  assert.deepEqual(kinds(await watched(gate(),plan.id,[entry(6,'card.renamed')])),['hello','card.created','card.renamed']);
+  const viewer=await watched(gate(),plan.id,[entry(6,'card.renamed')]);
+  assert.deepEqual(kinds(viewer),['hello','card.created','card.renamed']);
+  assert.equal(viewer.closed,false,'nothing narrowed: the socket stays open');
   readWhile([entry(4,'link.made'),entry(5,'card.created')]);
   assert.deepEqual(kinds(await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(6,'join.asked')])),['hello','link.made','card.created','join.asked']);
  } finally { store.board=read; }
  await new Promise(resolve=>setTimeout(resolve,100));
  assert.equal(watching.size,0);
+ // A page that goes while its board is still read is watched no more from then, not once the read ends.
+ let answer=()=>{};
+ store.board=async(by,id)=>{ await new Promise(resolve=>{ answer=resolve; }); return read(by,id); };
+ try {
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('error',()=>{});
+  asked.end();
+  for(let wait=0;!watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
+  assert.ok(watching.has(plan.id),'watched while it is read');
+  asked.destroy();
+  for(let wait=0;watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(watching.size,0,'unwatched once the page went, its read still waiting');
+ } finally { answer(); store.board=read; }
 });
 
 test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376, #1379)',async()=>{

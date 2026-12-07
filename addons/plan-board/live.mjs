@@ -58,7 +58,7 @@ export function liveSocket(server,{key,store}) {
    let held=[];
    /** @type {(change:Change)=>void} */
    let carry=()=>{};
-   const unwatch=boardAsked===null?()=>{}:/** @type {BoardStore} */(store).watch(boardAsked,{
+   const watching=boardAsked===null?()=>{}:/** @type {BoardStore} */(store).watch(boardAsked,{
     change:change=>{ if(held) held.push(change); else carry(change); },
     // A change that may have been missed (a commit whose answer was lost) closes the socket, so its page reads the board again.
     lost:()=>socket.destroy(),
@@ -66,6 +66,10 @@ export function liveSocket(server,{key,store}) {
     // now to whoever may see it. One before the hello is in the board the page reads after it.
     mirror:()=>{ if(!held) send({kind:'mirror'}); },
    });
+   // Unwatched once, whichever comes first: the socket closing (even while the board is read) or the read refusing it.
+   let watched=true;
+   const unwatch=()=>{ if(watched) { watched=false; watching(); } };
+   socket.once('close',unwatch);
    let board;
    try { board=boardAsked===null?null:await store.board(by,boardAsked); } catch(error) { unwatch(); throw error; }
    if(boardAsked!==null&&!board?.reads||socket.destroyed) { unwatch(); return socket.destroyed?undefined:refuse(socket,404); }
