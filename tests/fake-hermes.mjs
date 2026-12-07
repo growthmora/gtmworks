@@ -732,6 +732,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
   skills:/** @type {Map<string,Map<string,string>>} */(new Map()),skillLocks:/** @type {Set<string>} */(new Set()),skillsOff:/** @type {Set<string>} */(new Set()),skillLockFail:false,lineSkillRemoveFail:false,
+  // #1923: each refresh of the Agent profiles' stored prompts, by the profiles it reached; promptRefreshFail answers 500.
+  promptRefreshes:/** @type {string[][]} */([]),promptRefreshFail:false,
   // Skills whose rewrite the Engine refuses, by name, as a disk that fills mid-change does.
   skillWriteFail:/** @type {Set<string>} */(new Set()),
   // Skills whose rewrite the Engine keeps but answers as failed, as a write whose answer is lost on the way back.
@@ -1959,6 +1961,18 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const removed=settings.skills.get(space)?.delete(`line-${slug}`)??false;
     if(removed) settings.skillLocks.delete(`${space}:line-${slug}`);
     return send(response,200,{ok:true,space,slug,removed});
+   }
+   // #1923: every Agent profile's open sessions asked to rebuild their stored prompt, as the plugin's route records the
+   // Engine's own profile-wide refresh epoch in each (gtmworks-plugin/prompts.py): an empty body or `{}` only.
+   if(url.pathname==='/api/plugins/gtmworks/prompt-refreshes') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    if(body!==null&&body!==undefined&&!(typeof body==='object'&&!Array.isArray(body)&&!Object.keys(body).length)) return send(response,422,{detail:'only a refresh of every Agent profile\'s sessions is asked, with nothing named'});
+    if(settings.promptRefreshFail) return send(response,500,{detail:'Internal Server Error'});
+    const reached=[...settings.profiles.keys()].filter(name=>/^(co|ag)-[0-9a-f]{32}$/.test(name));
+    settings.promptRefreshes.push(reached);
+    return send(response,200,{ok:true,profiles:reached.map(profile=>({profile,epoch:settings.promptRefreshes.length}))});
    }
    // #1263: a file uploaded, a folder made and a file or an empty folder deleted in a profile's own folder of the work
    // folder, as the plugin's routes answer (gtmworks-plugin/library.py), on the same entries `/api/files` lists under

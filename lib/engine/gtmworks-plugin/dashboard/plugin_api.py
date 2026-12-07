@@ -9,16 +9,20 @@ Engine's own callback route does not know; and, for one profile, its hub Skills 
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer; and, for one profile, a file
 uploaded, a folder made and a file or an empty folder deleted in its own folder of the Company's work folder, in the work
 sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only; and, for any Agent's
-profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py). Only the hub check
+profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); and a
+refresh of the stored system prompt of every Agent profile's open sessions, so a Company knowledge edit reaches them on
+their next turn (#1923, prompts.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import pathlib
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 # The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
 def _beside(name: str):
@@ -36,6 +40,7 @@ lines = _beside("lines")
 hub = _beside("hub")
 library = _beside("library")
 plan = _beside("plan")
+prompts = _beside("prompts")
 
 router = APIRouter()
 
@@ -226,6 +231,22 @@ async def library_remove(target: str = Query(min_length=1, max_length=64), name:
         return {"ok": True, **await library.remove(target, folder, name)}
     except Exception as error:
         raise _library_refusal(error)
+
+
+# Every Agent profile's open sessions rebuild their system prompt once, on their next turn (#1923, prompts.py): the
+# Engine's own profile-wide refresh epoch, recorded in each. The body is empty or `{}`; anything named in it is refused.
+@router.post("/prompt-refreshes")
+async def prompt_refresh(request: Request):
+    raw = await request.body()
+    try:
+        asked = json.loads(raw) if raw.strip() else None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="the body is empty or {}") from None
+    try:
+        # Each profile's state.db is written off the event loop, as a plain route of the dashboard runs.
+        return {"ok": True, "profiles": await run_in_threadpool(prompts.refresh, asked)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 class Restart(BaseModel):

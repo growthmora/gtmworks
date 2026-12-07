@@ -1,0 +1,6 @@
+{
+ "issue": 1923,
+ "date": "2026-12-07",
+ "en": { "title": "A company knowledge edit reaches the chats already open", "body": "When you save a page of the company knowledge, every agent reads the new version from its next message, in the chats already open too, not only in new ones." },
+ "ar": { "title": "تعديل معرفة الشركة بيوصل للمحادثات المفتوحة", "body": "لما تحفظ صفحة من معرفة الشركة، كل وكيل بيقرا النسخة الجديدة من رسالته الجاية، حتى في المحادثات المفتوحة، مش في الجديدة بس." }
+}
