@@ -2053,7 +2053,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const session=url.searchParams.get('session');
     const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit'))||200,500));
     const after=url.searchParams.get('after');
-    const all=[...settings.settingActs].map((act,index)=>({...act,seq:act.seq??index+1})).filter(act=>!session||act.session===session);
+    // #1568: an act an Agent's own save kept names the profile whose store holds it (`held`); the team tools' acts are the
+    // main Agent's, read on any profile as before.
+    const all=[...settings.settingActs].map((act,index)=>({...act,seq:act.seq??index+1})).filter(act=>(!act.held||act.held===named)&&(!session||act.session===session))
+     .map(act=>{ const answered={...act}; delete answered.held; return answered; });
     // #1134: a reader behind the newest page asks with `after` and reads the acts in the order they were kept.
     if(after!==null) return send(response,200,{acts:all.filter(act=>act.seq>Number(after)).sort((one,other)=>one.seq-other.seq).slice(0,limit)});
     return send(response,200,{acts:all.sort((one,other)=>other.at-one.at||other.seq-one.seq).slice(0,limit)});

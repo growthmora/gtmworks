@@ -92,3 +92,42 @@ test('the log\'s day headings and times the server drew in UTC read in the reade
   } finally { act(() => root.unmount()); host.remove(); }
  }
 });
+
+// #1568 (ADR 0046): an Agent's own save is a line under the Agent's name and face: the Skill it learned, improved or
+// removed, or that it updated one of its memory stores, which never shows a note.
+test('an Agent\'s own Skill and memory saves read under the Agent, in English and Arabic', async () => {
+ const agent = '30000000-0000-0000-0000-000000001568';
+ const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
+ const save = (id: number, action: string, details: Record<string, string>) => ({ id, created_at: '2026-12-04T23:07:54Z', actor_kind: 'agent', actor_id: agent,
+  actor_name: 'Lead', subject: 'agent', agent_id: agent, action, details: { agent_name: 'Lead', act: 'a'.repeat(32), ...details }, body: null, source: 'hermes_agent_audit', source_id: id });
+ const rows = [
+  save(1, 'agent_skill_learned', { skill: 'faq-tuesday' }),
+  save(2, 'agent_skill_improved', { skill: 'gtmworks-agents-and-routines' }),
+  save(3, 'agent_skill_removed', { skill: 'old-hashtags' }),
+  save(4, 'agent_memory_saved', { store: 'memory' }),
+  save(5, 'agent_memory_saved', { store: 'user' }),
+ ];
+ const lines = async (language: 'en' | 'ar') => {
+  const screen = await render(<LanguageProvider language={language}>{rows.map(row => <div className="lg-row" key={row.id}>
+   <LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language}/></div>)}</LanguageProvider>);
+  await expect.element(screen.getByText('Lead').first()).toBeVisible();
+  const read = [...document.querySelectorAll('.lg-line')].map(line => line.textContent);
+  expect(document.querySelectorAll('.lg-face').length, 'each line wears the Agent\'s face').toBe(rows.length);
+  await screen.unmount();
+  return read;
+ };
+ expect(await lines('en')).toEqual([
+  'Lead learned the skill “faq-tuesday”',
+  'Lead improved the skill “gtmworks-agents-and-routines”',
+  'Lead removed the skill “old-hashtags”',
+  'Lead updated its own memory notes',
+  'Lead updated its notes about the people it works with',
+ ]);
+ expect(await lines('ar')).toEqual([
+  'Lead اتعلّم مهارة «faq-tuesday»',
+  'Lead حسّن مهارة «gtmworks-agents-and-routines»',
+  'Lead شال مهارة «old-hashtags»',
+  'Lead حدّث ملاحظات ذاكرته',
+  'Lead حدّث ملاحظاته عن الناس اللي بيشتغل معاهم',
+ ]);
+});
