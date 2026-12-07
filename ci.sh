@@ -140,10 +140,7 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
-  # TEMPORARY (#1887): each shard repeats a slice of the issue's listed tests 20 times with no retry. Reverted before merge.
-  repeat=(x 'tests/plan-board-board-menu.spec.ts:350' 'tests/addons.spec.ts' 'tests/plan-board-checklists.spec.ts:231' 'tests/plan-board-board.spec.ts:462' 'tests/plan-board-board.spec.ts:563' 'tests/plan-board-list-menu.spec.ts:231' 'tests/plan-board-card-fronts.spec.ts:220' 'tests/plan-board-attachments.spec.ts:380' 'tests/plan-board-notifications.spec.ts:237' 'tests/plan-board-backgrounds.spec.ts:80 tests/plan-board-checklists.spec.ts:508')
-  read -ra files <<< "${repeat[${shard%%/*}]}"
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" --repeat-each=20 --retries=0 --trace=retain-on-failure "$@"
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
