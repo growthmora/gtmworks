@@ -151,6 +151,25 @@ test('a double press on Try again starts one Turn',async({page})=>{
  await expect(person(page).filter({hasText:'Ship the brief'})).toHaveCount(1);
 });
 
+test('a Try again whose Turn failed starts a new Turn on the next press',async({page})=>{
+ test.setTimeout(180000);
+ // The first Turn on these words fails for a reason a retry cannot fix; the second runs. The page keeps one send key per
+ // message only until a press is answered, so a press after the answered one's Turn failed is a new Turn, not that one.
+ let failures=1;
+ fake.settings.chat.failWith=(text:string)=>text==='Draft the launch'&&failures-->0?{code:'server_error',error:'The model answered with an error.'}:null;
+ try {
+  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Draft the launch',timestamp:3}]);
+  await expect(page.locator('[data-outcome=no-reply]')).toHaveText(/No reply/,{timeout:20000});
+  await page.locator('[data-outcome=no-reply]').getByRole('button',{name:'Try again'}).click();
+  await expect.poll(()=>turnsOf('Draft the launch'),{timeout:20000}).toBe(1);
+  const again=page.getByRole('button',{name:'Try again'}).last();
+  await expect(again).toBeVisible({timeout:20000});
+  await again.click();
+  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Draft the launch/,{timeout:30000});
+  expect(turnsOf('Draft the launch'),'the second press is its own Turn').toBe(2);
+ } finally { fake.settings.chat.failWith=null; }
+});
+
 test('a Viewer, another Member\'s Conversation and an Agent the sender may not talk to are refused on the server, and no Turn starts',async({browser})=>{
  test.setTimeout(180000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;

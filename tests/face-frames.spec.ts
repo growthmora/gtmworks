@@ -45,6 +45,8 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
   const box=page.getByLabel('Message',{exact:true});
   await expect(box).toBeVisible({timeout:20000});
   await box.fill('DELAY 30\nREPLY Done.'); await box.press('Enter');
+  // The Turn is held on the Engine before the page moves on: a move away would cancel a send still on its way.
+  await expect.poll(()=>liveChats().filter(chat=>chat.running).length,{timeout:20000}).toBe(working.findIndex(one=>one.conversation===conversation)+1);
  }
  await expect.poll(()=>liveChats().filter(chat=>chat.running).length,{timeout:20000}).toBe(2);
  await page.goto('/c/rs-learning/home');

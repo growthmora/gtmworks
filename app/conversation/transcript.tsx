@@ -357,7 +357,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // Turn on its socket names (#1473).
  const answers=(message:{run?:string,row?:number}|undefined,end:{run?:string,row?:number})=>!!message&&(message.run===end.run||end.row!==undefined&&message.row===end.row);
  const [asking,setAsking]=useState(false);
- // One send key per message left with no reply: a second press after an answer that was lost replays that Run.
+ // One send key per message left with no reply, kept until a press is answered: a second press after an answer that was
+ // lost is answered with the Turn the first started (lib/conversation-start.mjs), and one after an answered press whose
+ // Turn then failed is a Turn of its own (#1511).
  const againKeys=useRef(new Map<number,string>());
  // Under a reply that did not finish (#879), and on a message left with no reply (#980), it answers the words already in
  // the Conversation: one Run on them, its own copy of the row hidden (`retryRuns`), never a second message of its own and
@@ -384,6 +386,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const fields={company,conversation:conversation.id,message:retried.body,messageId:retried.id,sendKey:key,rerun:true};
   const {failure,answer}=images.length?await postMessageWithFilesAnswer(fields,images):await postMessageAnswer(fields);
   setAsking(false);
+  if(answer) againKeys.current.delete(retried.id);
   if(failure) toast(t(failure),{icon:'alert'});
   else {
    // The Run's own row for these words is the one the page hides; the Run id is the Engine's stamp on it, and a Turn on
