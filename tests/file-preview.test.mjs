@@ -93,6 +93,11 @@ test('a CSV\'s table is its header and first 7 rows, counted out of all its rows
  const week = csvTable('day,post\nd1,p1\n\nd2,p2\nd3,p3\nd4,p4\nd5,p5\nd6,p6\nd7,p7\n\n\n');
  assert.equal(week.rows.length, 7);
  assert.equal(week.total, 7);
+ // A record of one empty quoted field is a row, not a blank line (CodeRabbit on #1974).
+ const quoted = csvTable('name\n""\na\nb\nc\nd\ne\nf\ng\n');
+ assert.deepEqual(quoted.head, ['name']);
+ assert.equal(quoted.total, 8);
+ assert.deepEqual(quoted.rows.map(row => row[0]), ['', 'a', 'b', 'c', 'd', 'e', 'f']);
  // One line is rows with no header; nothing is nothing.
  assert.deepEqual(csvTable('a,b\n'), { head: null, rows: [['a', 'b']], total: 1 });
  assert.deepEqual(csvTable(''), { head: null, rows: [], total: 0 });
