@@ -102,6 +102,7 @@
   "channelNotSpecified": "Channel not specified",
   "board": "Board",
   "planBoard": "Plan board",
+  "planBoardInstalled": "Your Company's Plan boards, on your phone's home screen.",
   "planRunTitle": "{0}'s Run on a Plan card",
   "planRunAskedBy": "Mentioned by {0}",
   "planRunBack": "Back to the comment",

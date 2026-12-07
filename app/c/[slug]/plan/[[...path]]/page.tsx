@@ -5,6 +5,15 @@ import { companyByAddress, planBoardGuestReads, planBoardOn, planBoardPrefix, pl
 import { supabase } from '@/lib/supabase';
 import Page from '@/app/page-frame';
 import { PlanBoardFrame } from './plan-frame';
+import type { Metadata } from 'next';
+
+// Every page of the Plan board offers it to a phone as a web app of its own (#1397): its manifest, in the person's
+// language, in place of gtmworks's; installed, it opens on the Company's boards, full screen as an iPhone's too.
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
+ const {slug}=await params;
+ const {language,t}=await getI18n();
+ return {manifest:`/api/plan-board/manifest?company=${encodeURIComponent(slug)}&lang=${language}`,appleWebApp:{capable:true,title:t('planBoard'),statusBarStyle:'default'}};
+}
 
 // The Plan board (#1366, spec #1365, ADR 0045): gtmworks's own frame, the Shell and the page's top bar, with the Plan
 // board Add-on's page inside it. The address is the Add-on's own page under /c/<slug>/plan (its root at /c/<slug>/plan,
@@ -31,9 +40,9 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
   const db=await supabase();
   const guestOf=await companyByAddress(db,slug);
   if(guestOf?.guest&&await planBoardOn(db,guestOf.id)) {
-   // Their boards' list, their search (#1390), which finds only what is on their boards, and a board they are on or a
-   // Plan card of one; any other address is the missing page, as inside.
-   const theirs=path.length===0||(path.length===1&&path[0]==='search')||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
+   // Their boards' list, their search (#1390), which finds only what is on their boards, their Company views (#1389),
+   // which show only their boards, and a board they are on or a Plan card of one; any other address is the missing page, as inside.
+   const theirs=path.length===0||(path.length===1&&(path[0]==='search'||path[0]==='views'))||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
    if(!theirs) notFound();
    return alone();
   }

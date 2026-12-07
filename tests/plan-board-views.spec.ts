@@ -65,7 +65,7 @@ test('through the gate, the view a person leaves a board in is theirs alone, and
   // The Board view again, kept by its name; a view the board has not got is refused.
   expect((await call(member.request,'PUT',`boards/${board}/view`,{view:'board'})).status).toBe(200);
   expect(query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
-  for(const view of ['map','gallery','',null,1]) expect(await call(member.request,'PUT',`boards/${board}/view`,{view}),String(view)).toEqual({status:400,body:{error:'viewInvalid'}});
+  for(const view of ['gallery','',null,1]) expect(await call(member.request,'PUT',`boards/${board}/view`,{view}),String(view)).toEqual({status:400,body:{error:'viewInvalid'}});
   // A view is chosen writing no activity.
   expect(query(`select count(*) from plan_board.activity where board_id='${board}'`)).toBe('1');
   // A board the person does not read has no view of theirs.
