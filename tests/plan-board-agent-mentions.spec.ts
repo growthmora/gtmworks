@@ -118,6 +118,10 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   const notesOf=async(request:APIRequestContext)=>(await call(request,'GET','notifications')).body.notifications as Array<{kind:string,actor:unknown,about:{comment?:string}}>;
   const about=(notes:Array<{kind:string,actor:unknown,about:{comment?:string}}>,comment:string)=>notes.filter(note=>note.about.comment===comment).map(({kind,actor})=>({kind,actor}));
   expect(about(await notesOf(member.request),answered.id)).toEqual([{kind:'commented',actor:nourActor}]);
+  // The Contributor does not follow the card, and is told all the same.
+  expect(laneRows(`select count(*)::int as n from (select person_id from plan_board.card_members where card_id='${card}'
+   union select person_id from plan_board.card_watchers where card_id='${card}' union select person_id from plan_board.list_watchers where list_id='${list}'
+   union select person_id from plan_board.board_watchers where board_id='${board}') f where f.person_id='${people.reviewer}'`)[0].n).toBe(0);
   expect(about(await notesOf(admin.request),answered.id)).toEqual([{kind:'agentAnswered',actor:nourActor}]);
   expect(about(await notesOf(admin.request),asked.body.id)).toEqual([]);
   expect(about(await notesOf(member.request),asked.body.id)).toEqual([{kind:'commented',actor:{id:people.reviewer,name:'مراجع'}}]);

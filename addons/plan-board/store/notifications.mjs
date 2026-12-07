@@ -77,17 +77,17 @@ const longestPage=100;
  * there). With the Company and person it is for, which the bell leaves out. A change an Agent made for a Member (its
  * activity entry's `agent_id`, #1846) was done by the Agent: its name and colour, and the Member's name as `for`.
  */
+/** The name of the person who did it (for an Agent's act, the Member it acted for), as it is now. */
+const actorName='(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)';
 export const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
  json_build_object('id',b.id,'name',b.name) as board,
  case when c.id is null then null else json_build_object('id',c.id,'name',c.name,'number',c.number) end as card,
- case when n.actor_id is null then null when g.agent_id is not null then json_build_object('id',g.agent_id,'agent',true,'name',g.name,'colour',g.colour,
-  'for',(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id))
-  else json_build_object('id',n.actor_id,'name',(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)) end as actor,
+ case when n.actor_id is null then null when g.agent_id is not null then json_build_object('id',g.agent_id,'agent',true,'name',g.name,'colour',g.colour,'for',${actorName})
+  else json_build_object('id',n.actor_id,'name',${actorName}) end as actor,
  n.about||case when n.about ? 'comment' then jsonb_build_object('text',(select left(m.body,600) from plan_board.comments m where m.id=(n.about->>'comment')::uuid)) else '{}'::jsonb end as about`;
 export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id
- left join lateral (select a.agent_id,(select x.name from plan_board.agents x where x.agent_id=a.agent_id and x.company_id=a.company_id) as name,
-  (select x.colour from plan_board.agents x where x.agent_id=a.agent_id and x.company_id=a.company_id) as colour
-  from plan_board.activity a where a.id=n.activity_id and a.agent_id is not null) g on true`;
+ left join lateral (select a.agent_id,x.name,x.colour from plan_board.activity a
+  left join plan_board.agents x on x.agent_id=a.agent_id and x.company_id=a.company_id where a.id=n.activity_id and a.agent_id is not null) g on true`;
 /** Whether the notification's person still reads its board (access.mjs). */
 export const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
