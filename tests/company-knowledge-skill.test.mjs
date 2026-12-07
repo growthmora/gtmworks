@@ -82,6 +82,18 @@ test('a save over a part changed since it was opened is refused, writes nothing 
  } finally { await fake.close(); }
 });
 
+// #1924: the editor opens on the text read after a save (tests/components/company-knowledge-editor.test.tsx), so a second
+// save right after the first is made over the first's text and the Skill keeps both lines.
+test('a save made over the text the last save left lands, and the Skill holds both lines', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'Line 1'}),'companyKnowledgeSaved');
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Line 1',body:'Line 1\nLine 2'}),'companyKnowledgeSaved');
+  assert.ok(skillOf(fake).includes('## Audience\nLine 1\nLine 2'),skillOf(fake));
+ } finally { await fake.close(); }
+});
+
 test('two saves of the same part opened on the same text at once: one lands, the other is refused', async () => {
  const fake=await engineServing(company);
  try {

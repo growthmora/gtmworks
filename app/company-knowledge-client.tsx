@@ -21,6 +21,9 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 // read again that fails keeps the text from before, which is never shown as the page now. The refusal is set against the
 // latest read when it comes back, not the one its save was sent from, so a read that landed on the way is not taken as
 // newer. Once taken, the page stays shown under the field while a later read fails: the read kept is that same page.
+// After a good save the editor stays open on the saved words, read-only and busy, until the read made after the save
+// comes back (`fresh` with a newer `readAt`), then closes on it: the old text is never shown, and Edit never opens on it,
+// so the next save is made over the text just saved (#1924).
 export default function KnowledgeEditor({company,part,title,body,fresh,readAt,children}:{company:string,part:string,title:string,body:string,fresh:boolean,readAt:number,children:ReactNode}) {
  const {t}=useI18n(); const router=useRouter();
  const [draft,setDraft]=useState<string|null>(null); const [error,setError]=useState<KnowledgeOutcome|''>('');
@@ -28,10 +31,14 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,ch
  const [opened,setOpened]=useState(body); const [behind,setBehind]=useState<number|null>(null);
  const latestRead=useRef(readAt); useEffect(()=>{ latestRead.current=readAt; },[readAt]);
  const now=behind!==null&&readAt!==behind;
+ // `leaving`: the read the page held when a save landed; the editor closes once a read made since has come back.
+ const [leaving,setLeaving]=useState<number|null>(null);
+ if(leaving!==null&&fresh&&readAt!==leaving) { setLeaving(null); setDraft(null); setError(''); setBehind(null); }
  // Refused as changed, the editor takes the page as read again (shown under the field) as what it now opened.
  if(now&&fresh&&opened!==body) setOpened(body);
  const [pending,startTransition]=useTransition();
  const editButton=useRef<HTMLButtonElement>(null); const field=useRef<HTMLTextAreaElement>(null); const moved=useRef(false);
+ const busy=pending||leaving!==null;
  const editing=draft!==null; const dirty=draft!==null&&draft.trim()!==body.trim();
  useEffect(()=>{ if(moved.current) (editing?field:editButton).current?.focus(); },[editing]);
  // A link that would leave the page with the text changed keeps the person here: the reference's sovDirty (#169).
@@ -48,30 +55,30 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,ch
   return ()=>document.removeEventListener('click',leaving,true);
  },[dirty,t]);
  const open=()=>{ moved.current=true; setError(''); setBehind(null); setOpened(body); setDraft(body); };
- const close=()=>{ moved.current=true; setError(''); setBehind(null); setDraft(null); };
- const save=()=>{ if(draft===null||pending) return; startTransition(async()=>{
+ const close=()=>{ if(leaving!==null) return; moved.current=true; setError(''); setBehind(null); setDraft(null); };
+ const save=()=>{ if(draft===null||busy) return; startTransition(async()=>{
   const outcome=await saveCompanyKnowledge(company,part,opened,draft).catch(():KnowledgeOutcome=>'companyKnowledgeFailed');
   if(outcome==='companyKnowledgeChanged') { setBehind(latestRead.current); router.refresh(); }
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
-  // The page leaves edit mode together with the text read again, so the old text is never shown in between.
-  startTransition(()=>{ close(); router.refresh(); });
+  // The page leaves edit mode once the text is read again after the save, so the old text is never shown in between.
+  moved.current=true; setLeaving(latestRead.current); router.refresh();
  }); };
  const keys=(event:KeyboardEvent<HTMLElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); close(); }
   // By the key's place, not its letter, so Ctrl+S also saves on an Arabic keyboard (where that key types «س»).
   else if((event.ctrlKey||event.metaKey)&&event.code==='KeyS') { event.preventDefault(); save(); }
  };
- return <article className="know-page" aria-labelledby={editing?'know-edit-l':'know-h'} aria-busy={pending||undefined} onKeyDown={editing?keys:undefined}>
+ return <article className="know-page" aria-labelledby={editing?'know-edit-l':'know-h'} aria-busy={busy||undefined} onKeyDown={editing?keys:undefined}>
   {editing?<>
    <div className="set-field"><span className="set-label-row"><label className="set-label" htmlFor="know-edit" id="know-edit-l">{t('knowEditPart',title)}</label>
     <InfoTip about={title} id="know-edit-hint">{t('knowEditHint')}</InfoTip></span>
-    <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-err" aria-invalid={!!error||undefined} readOnly={pending}
+    <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
      value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); }}/>
     {error&&<span className="set-err" id="know-edit-err" role="alert">{t(error)}</span>}
    </div>
-   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={close}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="know-save" disabled={pending} onClick={save}>{t('save')}</button></div>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={leaving!==null} onClick={close}>{t('cancel')}</button>
+    <button type="button" className="btn btn--primary btn--sm" id="know-save" disabled={busy} onClick={save}>{t('save')}</button></div>
    {now&&<div className="know-now">{children}</div>}
   </>:<>
    <div className="know-page__top"><h4 className="know-page__h" id="know-h">{title}</h4>

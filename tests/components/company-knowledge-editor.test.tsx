@@ -45,6 +45,8 @@ test('a save refused as changed keeps the words, says so, shows the page read ag
  await screen.getByRole('button', { name: 'Save' }).click();
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 1: Riyadh first.', 'Decision 1: Riyadh first.\nDecision 2: Cairo next.');
+ // The editor closes once the page is read again after the save (#1924).
+ await screen.rerender(editor('Decision 1: Riyadh first.\nDecision 2: Cairo next.', 3));
  await expect.element(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
 });
 
@@ -106,4 +108,36 @@ test('the page taken as opened stays shown under the field when a later read aga
  await screen.getByRole('button', { name: 'Save' }).click();
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 2', 'My words');
+});
+
+// #1924: after a good save the page is read again by the browser, after the refresh. Until that read lands the editor
+// stays open on the saved words, read-only and busy, so the old text is never shown and Edit never opens on it.
+test('after a save the editor waits for the read made after it, so Edit opens on the saved text and the next save keeps both lines', async () => {
+ const screen = await render(editor('Line 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('Line 1\nLine 2');
+ save.mockResolvedValueOnce('companyKnowledgeSaved');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ // The refresh has not landed, then it has and the new read is on its way: the old read is still held, not fresh.
+ for (const fresh of [true, false]) {
+  await screen.rerender(editor('Line 1', 1, fresh));
+  await expect.element(field).toHaveValue('Line 1\nLine 2');
+  await expect.element(field).toHaveAttribute('readonly');
+  await expect.element(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Edit' }).query()).toBeNull();
+  expect(document.querySelector('.know-body')).toBeNull();
+ }
+ // The read made after the save lands: the editor closes on the new text, and Edit opens on it.
+ await screen.rerender(editor('Line 1\nLine 2', 2));
+ await expect.element(screen.getByText('Line 1 Line 2')).toBeVisible();
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ await expect.element(field).toHaveValue('Line 1\nLine 2');
+ await field.fill('Line 1\nLine 2\nLine 3');
+ save.mockResolvedValueOnce('companyKnowledgeSaved');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Line 1\nLine 2', 'Line 1\nLine 2\nLine 3');
+ expect(screen.getByRole('alert').query()).toBeNull();
 });
