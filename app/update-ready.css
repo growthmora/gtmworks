@@ -11,7 +11,7 @@
 .gw .upd-hint { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gw .upd-cmd { flex: 1 1 auto; min-width: 0; padding: 4px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-active); color: var(--gw-text-1);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--gw-fs-xs); overflow-wrap: anywhere; user-select: all; }
+  font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); overflow-wrap: anywhere; user-select: all; }
 .gw.modal--upd .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw .upd-foot { justify-content: flex-end; }
 /* Update now inside the notice (#443): it sits under the command, on the body's own spacing. */

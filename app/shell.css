@@ -48,7 +48,7 @@
 .gw .empty-chat .chip { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
 .gw .composer__btn { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }
 .gw .composer__mic { box-shadow: none; }
-.gw .menu__code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.gw .menu__code { font-family: var(--gw-font-mono); }
 .gw .dp-tabs { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
 .gw .pv-img { box-shadow: var(--gw-border-2) 0 0 0 0.5px; }
 .gw .details .mem-search input:focus { box-shadow: 0 0 0 3px var(--gw-bg-active); }
