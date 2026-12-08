@@ -9,6 +9,10 @@
    "group": "people",
    "why": "A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375)."
   },
+  "plan_board_file_writes": {
+   "group": "people",
+   "why": "A Plan board file a row names that is not in the install's storage yet, until the worker writes it there: a copy of another of the Company's files, made with a copied Plan card's description images, or a description image carried from the Add-on's schema (#1719)."
+  },
   "plan_board_mentions": {
    "group": "people",
    "why": "Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4)."
@@ -419,7 +423,7 @@
   },
   "conversations": {
    "group": "people",
-   "why": "Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at.",
+   "why": "Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at.",
    "columns": {
     "good_morning": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat.",
     "good_morning_day": "No writer since #1075: Good morning is the main Agent's Routine, its result arriving in the team chat.",
@@ -512,10 +516,6 @@
    "kind": "checks and corrects",
    "does": "Forgets a Conversation's row whose session is gone from its Engine (#881)."
   },
-  "Held Conversation Runs": {
-   "kind": "checks and corrects",
-   "does": "Lets go of a Run a Conversation's row holds once the Engine says it ended (#882)."
-  },
   "Made Agents": {
    "kind": "copies from the Engine",
    "does": "Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made, and writes each act of its team tools into the Activity log that the Conversation did not see (#885, #1134).",
@@ -532,7 +532,7 @@
   },
   "Plan board files": {
    "kind": "checks and corrects",
-   "does": "Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367)."
+   "does": "Writes to the install's storage the Plan board files a row names that wait to be, a description image's copy or one carried from the Add-on's schema (#1719), then deletes from it the Plan board files no row names: those whose attachment, sticker or description image was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367)."
   },
   "Plan board mentions": {
    "kind": "drives Runs",
@@ -551,6 +551,10 @@
   "Conversation archive marks": {
    "does": "Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark.",
    "gone": "#1098: archiving and restoring write the mark in the Engine at the click, for each Conversation chosen, and the person is told each one the Engine did not take; gtmworks keeps no copy to carry (docs/engine-probes/session-archive.md)."
+  },
+  "Held Conversation Runs": {
+   "does": "Lets go of a Run a Conversation's row holds once the Engine says it ended (#882).",
+   "gone": "#1511: a Conversation's Turn runs on the Engine's socket, held by gtmworks's server process from its start to its end whether or not a page is open (ADR 0046 item 2); its row holds no Run to let go."
   }
  }
 }

@@ -9,8 +9,8 @@ import { signIn } from './sign-in';
 // choose its file and the app it came from; the Engine imports it into the Agent's profile (the fake Engine reads it as
 // the probe's section 14 recorded), and the page moves to the person's own Conversation with that Agent, its history the
 // session's, which goes on as a Turn on the Engine's socket. A file that is not a session is refused with the reason, a
-// session another person already brought to that Agent is refused to the next, and where the Company's Conversations do
-// not run on the socket, or for a Viewer, nothing is offered. No step waits a fixed time.
+// session another person already brought to that Agent is refused to the next, and a Viewer is offered nothing. No step
+// waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -27,7 +27,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -161,22 +160,8 @@ test('a session another person already brought to the Agent is refused to the ne
  expect(conversationsOf(contributor).length).toBe(before);
 });
 
-test('nothing is offered where the Company\'s Conversations do not run on the socket, nor to a Viewer',async({page,browser})=>{
+test('nothing is offered to a Viewer',async({browser})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await expect(page.getByRole('button',{name:'Continue from Claude Code or Codex'})).toBeVisible();
- query(`update public.companies set conversation_socket=false where id='${company}'`);
- try {
-  await page.reload();
-  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
-  await expect(page.getByRole('button',{name:'Continue from Claude Code or Codex'})).toHaveCount(0);
-  // Asked for all the same, the import is refused before the Engine is asked.
-  const refused=await page.request.post('/api/conversation-import',{multipart:{company,conversation:randomUUID(),agent,source:'claude',
-   file:{name:'one.jsonl',mimeType:'application/x-ndjson',buffer:Buffer.from(claudeLog(`claude-${randomUUID()}`))}}});
-  expect(refused.status()).toBe(409);
-  expect(await refused.json()).toEqual({error:'conversationImportOff'});
- } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
  const viewer=await (await browser.newContext()).newPage();
  await signIn(viewer,'viewer@example.com','/c/rs-learning/chat');
  await expect(viewer.getByRole('note').filter({hasText:/./}).first()).toBeVisible({timeout:20000});

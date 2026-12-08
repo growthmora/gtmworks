@@ -138,8 +138,9 @@ test('text typed into the server-drawn box before the page hydrates is kept, and
  } finally { act(() => root.unmount()); host.remove(); }
 });
 
-// #1417: an Enter pressed before the page hydrates on text too large to send (lib/attachments.mjs maxRequestBytes) is
-// refused as a press after it is, and the box keeps every word. The host is not drawn, so the browser lays out no 10 MB line.
+// #1417: an Enter pressed before the page hydrates on text too large to send is refused as a press after it is, and the
+// box keeps every word; the line names the words' own limit (#1585, lib/message-length.mjs), which such text is past long
+// before the request's. The host is not drawn, so the browser lays out no 10 MB line.
 test('an early Enter on text too large to send says why and keeps the text in the box', async () => {
  const send = vi.fn<Send>(async () => null);
  const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
@@ -151,7 +152,7 @@ test('an early Enter on text too large to send says why and keeps the text in th
  field.value = typed; field.setAttribute('data-early-send', typed);
  const root = await act(async () => hydrateRoot(host, page));
  try {
-  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('A message can be up to 20,000 characters.');
   expect(host.querySelector('textarea')!.value.length).toBe(typed.length);
   expect(send).not.toHaveBeenCalled();
  } finally { act(() => root.unmount()); host.remove(); }
