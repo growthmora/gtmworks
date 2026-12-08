@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
 import type { BoardLine } from '@/app/board-read';
+import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/new-card.css';
 
 // New card (spec #831, #836; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML 'nc-asg'): one small
@@ -13,6 +14,9 @@ import '@/app/new-card.css';
 // Agent picks it up, and given to nobody it waits. The menu offers "Assign to me" first, then the Agents the reader sees
 // and the Members, then "No one yet". One request key for the dialog's life, so a double press or a retried request is
 // one Card. Escape, Cancel and Close make nothing; the keyboard goes back where it was when the dialog closes.
+// An answer that never came back (the request threw, or no JSON came) is not a Card refused: it may be on the board, and
+// the next press, with the same key, will not make it twice (#1744). A retry the server finds changed after the key made
+// its Card (cardAlreadyMade) changes nothing; the dialog says so and opens that Card (`onOpen`), where it is changed.
 export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
 type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
@@ -22,7 +26,7 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 // A Card's Business line is chosen here (#1161, spec #1050), the Engine's tenant, which it takes only when a Card is made:
 // a menu of the Company's lines, as the board read them, then Whole company (no tenant), never a typed name. It starts on
 // the line the board is filtered by (`line`, a slug; '' for Whole company). A Company with no lines sees no choice.
-export default function NewCard({company,line:filteredBy='',lines=[],onClose,onMade}:{company:string,line?:string,lines?:BoardLine[],onClose:()=>void,onMade:(answer:MadeBoard)=>void}) {
+export default function NewCard({company,line:filteredBy='',lines=[],onClose,onMade,onOpen}:{company:string,line?:string,lines?:BoardLine[],onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
@@ -32,6 +36,8 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  // A line the board no longer reads (removed meanwhile) is Whole company here and in what is sent.
  const line=lines.some(held=>held.slug===chosenLine)?chosenLine:'';
  const [missing,setMissing]=useState(false); const [failed,setFailed]=useState(''); const [saving,setSaving]=useState(false);
+ // The Card the request key had already made, when a changed retry was refused; opened once the dialog has closed.
+ const [madeBefore,setMadeBefore]=useState(''); const opening=useRef('');
  // The menu open now: the Assignee's, the Business line's, or none.
  const [menuFor,setOpened]=useState<''|'assignee'|'line'>('');
  // The line menu closes when the Company's last line goes while it is open.
@@ -47,6 +53,35 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  // ...and the keyboard goes back to the title.
  const lineMenuGone=menuFor==='line'&&!lines.length;
  useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);
+ // The open menu is placed as the reference places every Card popover (#1777, lib/menu-place.mjs): under its button when
+ // it fits in the viewport, else above it, else on the side with more room and no taller than it, so on a phone its last
+ // choice can be reached. Placed again when the window changes size or its choices arrive.
+ const choiceCount=(choices?.agents.length??0)+(choices?.people.length??0)+lines.length;
+ useLayoutEffect(()=>{
+  const list=menu.current; const button=opener.current; if(!open||!list||!button) return;
+  const place=()=>{
+   const parent=(list.offsetParent??list.parentElement) as HTMLElement|null; if(!parent) return;
+   // Its side is read from the stylesheet's --nc-menu-side (the line menu starts at its button's end, at its start on a phone), then it
+   // is measured at the row's start, where it has the row's whole width.
+   Object.assign(list.style,{maxHeight:'',top:'',left:'',right:'',bottom:''});
+   const style=getComputedStyle(list); const atEnd=style.getPropertyValue('--nc-menu-side').trim()==='end'; const rtl=style.direction==='rtl';
+   Object.assign(list.style,{left:'0px',right:'auto',bottom:'auto'});
+   const tallest=Math.min(list.scrollHeight+list.offsetHeight-list.clientHeight,Number.parseFloat(style.maxHeight)||Infinity);
+   // Placed in the part of the page that is visible (a phone's keyboard or a pinch zoom shrinks and moves it), then moved
+   // back to the page's own coordinates.
+   const view=window.visualViewport; const x=view?.offsetLeft??0; const y=view?.offsetTop??0;
+   const seen=button.getBoundingClientRect();
+   const placed=menuPlace({top:seen.top-y,bottom:seen.bottom-y,left:seen.left-x,right:seen.right-x},{width:list.offsetWidth,height:tallest},{width:view?.width??window.innerWidth,height:view?.height??window.innerHeight},{atEnd,rtl});
+   const at={...placed,top:placed.top+y,left:placed.left+x};
+   const from=parent.getBoundingClientRect();
+   Object.assign(list.style,{top:`${at.top-from.top-parent.clientTop}px`,left:`${at.left-from.left-parent.clientLeft}px`,maxHeight:`${at.height}px`});
+   // Choices that arrive after it opened do not push the chosen one out of sight.
+   if(list.contains(document.activeElement)) document.activeElement?.scrollIntoView({block:'nearest'});
+  };
+  place();
+  window.addEventListener('resize',place); window.visualViewport?.addEventListener('resize',place); window.visualViewport?.addEventListener('scroll',place);
+  return ()=>{ window.removeEventListener('resize',place); window.visualViewport?.removeEventListener('resize',place); window.visualViewport?.removeEventListener('scroll',place); };
+ },[open,opened,opener,choiceCount]);
  useEffect(()=>{
   if(!open) return;
   menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
@@ -81,15 +116,17 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  async function save() {
   if(saving) return;
   if(!title.trim()) { setMissing(true); titleField.current?.focus(); return; }
-  setSaving(true); setFailed('');
+  setSaving(true); setFailed(''); setMadeBefore('');
   let answer:Response|null=null;
   try { answer=await fetch('/api/board/cards',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,publishOn,...line?{line}:{}})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
   if(answer?.ok&&body?.made) { onMade(body); close(); return; }
   setSaving(false);
-  setFailed(body?.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):body?.error==='cardLineInvalid'?t('ncLineGone'):t('ncFailed'));
+  if(!body) { setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
+  if(body.error==='cardAlreadyMade'&&typeof body.made==='string'&&body.made) { setMadeBefore(body.made); setFailed(t('ncAlreadyMade')); return; }
+  setFailed(body.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):body.error==='cardLineInvalid'?t('ncLineGone'):t('ncFailed'));
  }
- return <dialog ref={box} className="gw modal modal--sm modal--fit nc-dlg" aria-labelledby="nc-title" onClose={onClose}>
+ return <dialog ref={box} className="gw modal modal--sm modal--fit nc-dlg" aria-labelledby="nc-title" onClose={()=>{ onClose(); if(opening.current) onOpen?.(opening.current); }}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="nc-title">{t('newCard')}</h2></div>
     <button type="button" className="circle-btn" data-close aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></header>
@@ -130,6 +167,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
      </div>}
     </div>
     {failed&&<p className="set-err" role="alert">{failed}</p>}
+    {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; close(); }}>{t('ncOpenCard')}</button></div>}
    </div></div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" data-close onClick={close}>{t('cancel')}</button>

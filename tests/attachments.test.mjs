@@ -36,7 +36,8 @@ test('a message carries at most five files of at most 20 MiB, none empty', () =>
  assert.equal(filesProblem([{size:maxBytes}]),null);
  assert.equal(filesProblem(Array.from({length:6},()=>({size:1}))),'count');
  assert.equal(filesProblem([{size:maxBytes+1}]),'size');
- assert.equal(filesProblem([{size:0}]),'size');
+ assert.equal(filesProblem([{size:0}]),'empty','an empty file is empty, not too large (#1586)');
+ assert.equal(filesProblem([{size:0},{size:maxBytes+1}]),'empty');
 });
 
 // #355: a request's body is refused before it is read when the request declares no length (a chunked multipart form
@@ -64,13 +65,13 @@ test('a message carries only the image kinds the Agent reads, at most five, of a
  assert.equal(conversationFilesProblem(Array.from({length:maxFiles},()=>image())),null);
  for(const type of ['application/pdf','text/plain','image/svg+xml','']) assert.equal(conversationFilesProblem([image(1024,type)]),'type',type);
  assert.equal(conversationFilesProblem(Array.from({length:maxFiles+1},()=>image())),'count','more files than maxFiles');
- assert.equal(conversationFilesProblem([image(0)]),'size','an empty file');
+ assert.equal(conversationFilesProblem([image(0)]),'empty','an empty file');
  assert.equal(conversationFilesProblem([image(maxBytes+1)]),'size','a file past the per-file size');
 });
 
 // #155, #156: a Conversation's composer and its route say the same words for the same problem.
 test('each file problem has one catalogue line, shared by a Conversation\'s composer and its route', () => {
- assert.deepEqual(['type','count','size','request'].map(fileRefusal),['attachTypeRefused','attachCountRefused','attachSizeRefused','attachRequestRefused']);
+ assert.deepEqual(['type','count','size','empty','request'].map(fileRefusal),['attachTypeRefused','attachCountRefused','attachSizeRefused','attachEmptyRefused','attachRequestRefused']);
 });
 
 test('the message is refused when its text and base64 images would pass the Engine request limit', () => {
@@ -88,12 +89,12 @@ test('a Turn on the socket takes any kind of file, at most five of at most 20 Mi
  assert.equal(turnFilesProblem([pdf,{size:10,type:'text/csv'},{size:10,type:''}]),null);
  assert.equal(turnFilesProblem(Array.from({length:maxFiles+1},()=>pdf)),'count');
  assert.equal(turnFilesProblem([{size:maxBytes+1,type:'application/pdf'}]),'size');
- assert.equal(turnFilesProblem([{size:0,type:'text/plain'}]),'size');
+ assert.equal(turnFilesProblem([{size:0,type:'text/plain'}]),'empty');
  assert.equal(turnFilesProblem([{size:maxBytes,type:'a'}],'x'.repeat(turnRequestBytes-maxBytes)),'request');
  // An image goes as the Engine's image, any other file as a file it reads with its tools.
  assert.equal(turnFileKind('image/png'),'image'); assert.equal(turnFileKind('application/pdf'),'file'); assert.equal(turnFileKind('image/svg+xml'),'file');
  // Its refusals name files, not images.
- assert.deepEqual(['count','size','request'].map(turnFileRefusal),['attachFilesCountRefused','attachFilesSizeRefused','attachFilesRequestRefused']);
+ assert.deepEqual(['count','size','empty','request'].map(turnFileRefusal),['attachFilesCountRefused','attachFilesSizeRefused','attachEmptyRefused','attachFilesRequestRefused']);
 });
 
 test('a link is an http or https address with no space, quoted in its reference only when it must be', () => {

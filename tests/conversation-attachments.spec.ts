@@ -31,7 +31,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Content',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -161,10 +160,10 @@ test('a link is attached and the Agent has its page',async({page})=>{
  await expect(chip).toHaveAttribute('href','https://tidewater.example/launch');
 });
 
-// #1696 review (Omar, 2026-12-06): only a socket Conversation's row carries attachments, so only there is a last `@image:`
-// line read as the image the Engine staged. A Run-based Conversation shows the line a person typed as words, and its
-// file route reads nothing for it, though the line names an image the Engine holds.
-test('a Run-based Conversation shows a typed @image: line as words and reads no file for it; a socket one draws it',async({page})=>{
+// #1696 review (Omar, 2026-12-06): a last `@image:` line of a person's row is read as the image the Engine staged, so
+// the thread draws the message and the image, and the file route reads the image. Every Company's Conversation runs on
+// the socket now (#1511), so there is no Run-based Conversation that shows the line as words.
+test('a typed @image: line the Engine holds is drawn as the message and its image',async({page})=>{
  test.setTimeout(120000);
  const folder=`/opt/data/profiles/${profile}/images`; const upload=`${folder}/upload_typed1.png`; const shot=png();
  fake.settings.files.set(folder,[...(fake.settings.files.get(folder)??[]).filter(file=>file.name!=='upload_typed1.png'),{name:'upload_typed1.png',size:shot.length}]);
@@ -176,17 +175,7 @@ test('a Run-based Conversation shows a typed @image: line as words and reads no 
  // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
  const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
  const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
- query(`update public.companies set conversation_socket=false where id='${company}'`);
- try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
-  const sent=page.locator('.msg[data-author=person]').last();
-  await expect(sent.locator('.bubble--user')).toHaveText(`Look at this\n@image:${upload}`,{timeout:20000});
-  await expect(sent.locator('img')).toHaveCount(0);
-  await expect(sent.locator('.msg-files')).toHaveCount(0);
-  expect((await page.request.get(file)).status()).toBe(404);
- } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
- // The same row in a socket Conversation is the message and the image the Engine took with it.
- await page.reload();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  const drawn=page.locator('.msg[data-author=person]').last();
  await expect(drawn.locator('.bubble--user')).toHaveText('Look at this',{timeout:20000});
  await expect(drawn.locator('img')).toHaveCount(1);
@@ -203,7 +192,7 @@ test('words ending in another Conversation\'s staged image are refused by the se
  await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png()});
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('Our logo'); await box.press('Enter');
- await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/fake reply/,{timeout:30000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
  await expect.poll(()=>personRows(first).at(-1)??'',{timeout:30000}).toMatch(/^Our logo\n@image:\S+$/);
  const staged=/^Our logo\n@image:(\S+)$/.exec(personRows(first).at(-1)!)![1];
  // The image attached to its own message is drawn there, and the Engine's line is never words.

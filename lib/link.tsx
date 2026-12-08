@@ -66,15 +66,25 @@ function Pending({ href }: { href: string }) {
   return pending ? <Feedback href={href} /> : null;
 }
 
+// The page shown has nothing to prepare (#1565): the same path and the same parameters, in any order, whatever the
+// fragment. An Agent's Settings page focuses its own tab as it opens, and a prefetch of it drew the whole page again on
+// the server for every open.
+function isShown(href: string) {
+  const target = new URL(href, location.href);
+  const query = (search: string) => { const params = new URLSearchParams(search); params.sort(); return params.toString(); };
+  return target.origin === location.origin && target.pathname === location.pathname && query(target.search) === query(location.search);
+}
+
 // A link loads its page only when the person points at it, focuses it or touches it (#771, #739): never every link on
 // screen in the background, which rendered a whole page (a Conversation's included) for each. A press right after the
-// intent opens the page it prepared; a press with none, or before it is ready, paints the page's loading frame at once
-// (app/frame.tsx, from lib/page-opening) and the page takes its place when it arrives.
+// intent opens the page it prepared, and a link to the page shown prepares nothing; a press with none, or before it is
+// ready, paints the page's loading frame at once (app/frame.tsx, from lib/page-opening) and the page takes its place when
+// it arrives.
 export default function Link({ children, ...props }: ComponentProps<typeof NextLink>) {
   const router = useRouter();
   const target = props.as || props.href;
   const href = typeof target === 'string' ? target : target.pathname || '';
-  const intent = () => { try { router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
+  const intent = () => { try { if (!isShown(href)) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
   // A plain click or Enter (which the browser turns into a click) opens the page here; a modified click opens it
   // elsewhere and is not this page being opened.
   const onClick: ComponentProps<typeof NextLink>['onClick'] = event => {

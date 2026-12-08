@@ -129,9 +129,12 @@ for(const given of kinds) {
 assert.equal(JSON.stringify(await servers()).includes(token),false,'no token in any profile config');
 
 // #1133 (spec #1124): an Agent starts an App's sign-in itself in an Administrator's Conversation, with Hermes's own
-// connections tool, and the person finishes it on gtmworks's way back without leaving it. The Run is the Conversation's
-// own (startConversationRun), the live read the page follows is the app's own route, the link is the one the Agent says
-// in its reply, and the vendor's way back is the app's own callback route, opened as the person's browser does. The
+// connections tool, and the person finishes it on gtmworks's way back without leaving it. The message is the
+// Conversation's own Turn on the Engine's socket (startConversationTurn, #1511), followed to its end by this process,
+// which holds the socket it runs on as the web process holds a person's; the sign-in is kept on the page's own read of
+// the Conversation's messages, the app's own route, which reads the Engine's session and needs no socket; the link is
+// the one the Agent says in its reply, and the vendor's way back is the app's own callback route, opened as the person's
+// browser does. The
 // plugin refuses the tool in a session no Administrator asked in, and keeps the receiver of the sign-in it left waiting
 // so the Engine's own callback — which knows no such flow — is finished through the plugin's relay. The App is the OAuth
 // server this check serves, on the Agent's Apps screen with gtmworks's way back, under a name nothing signed in to
@@ -170,7 +173,9 @@ await new Promise((resolve,reject)=>{ toolModel.once('error',reject); toolModel.
 try {
  const {createClient}=await import('@supabase/supabase-js');
  const {createChunks,stringToBase64URL}=await import('@supabase/ssr');
- const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+ const {turnSettled,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+ const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
  const {supabaseSettings}=await import(`${process.cwd()}/lib/supabase-settings.mjs`);
  const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
  const options={auth:{persistSession:false,autoRefreshToken:false}};
@@ -215,16 +220,35 @@ try {
   await new Promise(resolve=>setTimeout(resolve,1000));
  }
  assert.match(JSON.stringify((await toolAnswers(stranger)).at(-1)),/Only an Administrator of this Company can connect an App/,'an unmarked session is refused, and says why');
- // An Administrator's Conversation: the page's own live read keeps the sign-in the tool started, the Agent says the link,
- // and the vendor's way back finishes it at the app's own callback.
+ // An Administrator's Conversation: its Turn ends, the page's own read of its messages keeps the sign-in the tool
+ // started, the Agent says the link, and the vendor's way back finishes it at the app's own callback.
+ // The live read of a Turn is the holder's, in the process that holds its socket (#1511): here, this one, so the Turn is
+ // followed to its end here rather than through /api/conversation-live, whose web process holds none of it.
  const conversation=randomUUID();
- const begun=await startConversationRun(person,service,{company,person:user.id,conversation,agent:lead.id,message:connectionsCall(),sendKey:randomUUID()});
+ const begun=await startConversationTurn(person,service,{company,person:user.id,conversation,agent:lead.id,message:connectionsCall(),sendKey:randomUUID()});
  assert.equal(begun.state,'started',JSON.stringify(begun));
- const live=await visit(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}`,{signal:AbortSignal.timeout(180000)});
- assert.equal(live.status,200,'the Conversation\'s live read answers the page');
- await live.text();
+ // The Turn runs on the Engine's LOCAL platform, where approvals.unattended_mode does not reach (probe bot-mode.md,
+ // question 8): a call the Engine holds for its person is answered Allow once here, as the Conversation's card would be,
+ // and named if the Turn still does not end.
+ const asked=[]; const answered=new Set(); let watching=true;
+ void (async()=>{
+  while(watching) {
+   for(const [id,open] of chatOf(conversation)?.requests.entries()??[]) {
+    if(answered.has(id)||open.turn!==begun.run||open.ask.kind!=='permission') continue;
+    answered.add(id);
+    asked.push(String(askedTurn({conversation,turn:begun.run,request:id})?.command??''));
+    await chooseTurn({conversation,turn:begun.run,request:id,choice:'once'}).catch(()=>{});
+   }
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+ })();
+ const settled=await turnSettled(conversation,begun.run,{signal:AbortSignal.timeout(180000)}).finally(()=>{ watching=false; });
+ assert.equal(settled?.outcome,'done',`the Conversation's Turn ends: ${JSON.stringify(settled)} (permission asked and allowed: ${JSON.stringify(asked)}; open requests: ${JSON.stringify([...(chatOf(conversation)?.requests.values()??[])].map(open=>open.ask))})`);
  const held=await sessionOf(conversation);
  assert.ok(held,`the Conversation holds its Engine session`);
+ const read=await visit(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=read`);
+ assert.equal(read.status,200,'the Conversation\'s page reads its messages');
+ await read.text();
  const page=await manageAt(`/api/sessions/${encodeURIComponent(held)}/messages?order=latest&limit=20`);
  const said=(page.body?.messages??[]).filter(message=>message.role==='assistant').map(message=>typeof message.content==='string'?message.content:'').join('\n');
  const found=/(https?:\/\/[^\s)]+)/.exec(said);
@@ -244,8 +268,10 @@ try {
  const logged=(await person.from('company_log').select('actor_id,action,details').eq('company_id',company).eq('action','app_connected')).data??[];
  assert.ok(logged.some(row=>row.actor_id===user.id&&row.details?.app==='check-tool-oauth'&&row.details?.agent_name===lead.name),`the Activity log names the person and the Agent: ${JSON.stringify(logged)}`);
  assert.deepEqual(await disconnectApp(target,'check-tool-oauth'),{state:'disconnected'},'check-tool-oauth removed');
- console.log(JSON.stringify({connections:'refused without an Owner\'s mark; the Conversation\'s live read kept it; the Agent said the link; the app\'s callback finished it through the plugin\'s relay; connected for the Agent; logged'}));
+ console.log(JSON.stringify({connections:'refused without an Owner\'s mark; the Conversation\'s Turn ended and its page\'s read kept it; the Agent said the link; the app\'s callback finished it through the plugin\'s relay; connected for the Agent; logged'}));
 } finally { toolModel.close(); }
 
 mcp.close();
 console.log(JSON.stringify({profile,catalogue:'no tool filter; way back; unknown way back expired; disconnected',own:kinds.map(given=>`${given.key}: added, tested, on, read back, removed`)}));
+// The socket this process holds for the Conversation's Turn would keep it alive (#1511).
+process.exit(0);

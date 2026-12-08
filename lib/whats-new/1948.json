@@ -1,0 +1,6 @@
+{
+ "issue": 1948,
+ "date": "2026-12-07",
+ "en": { "title": "Connect apps no longer forgets which apps are connected when it opens", "body": "While Connect apps checks your apps again as it opens, each app keeps the state it was last found in and the count keeps the apps last found connected, instead of every app reading “Checking…” and the count dropping to none for a moment." },
+ "ar": { "title": "«ربط التطبيقات» مابقاش ينسى التطبيقات المتوصّلة وهو بيفتح", "body": "وإنت بتفتح «ربط التطبيقات» وهو بيتأكد من تطبيقاتك تاني، كل تطبيق بيفضل على آخر حالة اتلاقى عليها والعدد بيفضل بالتطبيقات اللي اتلاقت متوصّلة آخر مرة، بدل ما كل تطبيق يبقى «بنتأكد…» والعدد ينزل لصفر شوية." }
+}

@@ -154,8 +154,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const row=useOpenRow();
  // Reactions on a reply (#1492): the person's choice is drawn at once; a refused one says why on the polite line.
  const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error))});
- // A reply its person may react to: their own Conversation, and the Engine's row of it, which only a Company whose Turns
- // run on the socket is given (lib/conversation-messages.ts). A reply that is only a file takes one too.
+ // A reply its person may react to: their own Conversation, and the Engine's row of it (lib/conversation-messages.ts). A
+ // reply that is only a file takes one too.
  const reactable=(message:ConversationMessage)=>writer&&message.reaction?.row!==undefined;
  useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const isOn=(index:number)=>row.open===drawn[index].element;
@@ -323,7 +323,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}
    {message.cut&&<CutNote agent={message.author_name} restarted={index===messages.length-1&&!!engineLive?.ending&&!!engineLive.restarted} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
+  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>

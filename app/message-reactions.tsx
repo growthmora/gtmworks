@@ -24,7 +24,7 @@ export function ReactionRow({reaction,agent,face,c,remove}:{reaction:MessageReac
   {reaction.mine&&remove&&<button type="button" className="rx is-mine" aria-label={c('reactionMine',c(names[reaction.mine]))} data-reaction={reaction.mine} data-mine onClick={remove}>
    <ShellIcon name={icons[reaction.mine]} className="rx__ic"/><ShellIcon name="x" className="rx__x"/><span>{c(names[reaction.mine])}</span>
    <span className="rx__tip" aria-hidden="true">{c('reactionRemove')}</span></button>}
-  {/* Where the person may not change it (their Company's Turns are not on the socket), their own is drawn and not pressed. */}
+  {/* Where the person may not change it (they may not write in the Company), their own is drawn and not pressed. */}
   {reaction.mine&&!remove&&<span className="rx is-mine" role="img" aria-label={c('reactionYours',c(names[reaction.mine]))} data-reaction={reaction.mine} data-yours>
    <ShellIcon name={icons[reaction.mine]} className="rx__ic"/><span aria-hidden="true">{c(names[reaction.mine])}</span></span>}
   {reaction.agent&&<span className="rx rx--agent" role="img" aria-label={c('reactionAgent',agent,c(names[reaction.agent]))} data-reaction={reaction.agent} data-agent>

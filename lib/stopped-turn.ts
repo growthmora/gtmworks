@@ -23,15 +23,14 @@ export function isStopRow(message?:SessionMessage):boolean {
  if(meta.interrupted===true) return true;
  return message.display_kind==='failed_turn'&&!meta.error&&!meta.error_surface;
 }
-// A turn a provider's rate limit ended (#1493, docs/engine-probes/conversation-socket.md 15.3): the Engine closes it with
-// its failed-turn boundary marked with the error it surfaced. The boundary is the Engine's line, not the Agent's reply:
-// the person's message is left with none, to send again.
-const rateLimits=new Set(['rate_limit','upstream_rate_limit']);
-/** Whether a session message is the row the Engine closes a turn a rate limit ended with. */
-export function isLimitRow(message?:SessionMessage):boolean {
+// A turn that failed (#1493, #1511): the Engine closes it with its failed-turn boundary marked with the error it surfaced,
+// a provider's rate limit (docs/engine-probes/conversation-socket.md 15.3) or any other. The boundary is the Engine's line,
+// not the Agent's reply: the person's message is left with none, to send again (Try again, #980).
+/** Whether a session message is the row the Engine closes a failed turn with. */
+export function isFailedRow(message?:SessionMessage):boolean {
  if(message?.role!=='assistant'||message.display_kind!=='failed_turn') return false;
- const surface=metaOf(message).error_surface;
- return !!surface&&typeof surface==='object'&&rateLimits.has(String((surface as {code?:unknown}).code));
+ const meta=metaOf(message);
+ return !!meta.error||!!meta.error_surface;
 }
 // A turn cut short after it had made calls is closed with the Engine's other failed-turn boundary, which says some of its
 // steps may have run (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE): a turn lost in a restart and discarded
