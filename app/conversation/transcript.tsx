@@ -89,10 +89,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // that read ends. A new Turn, or its activity moving, reads the session too, so the person's message is drawn while it
  // runs (#1699); and a Turn that began and ended between two polls is no longer named, so the Conversation's newer
  // activity (`at`) alone says it happened, and the page reads the session and draws what the Turn left.
- const elsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id);
+ const chatElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id);
  const elsewhereSeen=useRef<{turn?:string,at?:string}|null>(null);
  useEffect(()=>{
-  const now=elsewhere?{turn:elsewhere.turn,at:elsewhere.at}:null;
+  const now=chatElsewhere?{turn:chatElsewhere.turn,at:chatElsewhere.at}:null;
   const before=elsewhereSeen.current; elsewhereSeen.current=now;
   if(!now) return;
   if(now.turn) {
@@ -101,7 +101,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    return;
   }
   if(!run.following&&(!before||before.at!==now.at)) void engine.refresh();
- },[elsewhere?.turn,elsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
