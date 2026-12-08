@@ -1,0 +1,6 @@
+{
+ "issue": 1592,
+ "date": "2026-12-08",
+ "en": { "title": "Signing in from an agent’s Connected tools no longer re-checks all its apps", "body": "After you sign in from a waiting row in an agent’s Connected tools, the row takes the state Connect apps already tested, and the agent’s other apps are not checked again for every result the sheet gets, so the row no longer goes back to “Checking…” before it reads Connected." },
+ "ar": { "title": "الدخول من «الأدوات المتوصلة» للوكيل مابقاش يعيد التأكد من كل تطبيقاته", "body": "بعد ما تدخل من صف مستني في «الأدوات المتوصلة» بتاع الوكيل، الصف بياخد الحالة اللي «ربط التطبيقات» اتأكد منها، وباقي تطبيقات الوكيل مابيتأكدش منها تاني مع كل نتيجة بتوصل، فالصف مابقاش يرجع لـ«بنتأكد…» قبل ما يبان «متوصل»." }
+}
