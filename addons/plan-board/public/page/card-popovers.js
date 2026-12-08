@@ -123,9 +123,11 @@ export function drawPopover(card, list) {
           held.popover = null;
           drawCard();
           cardWindow.querySelector(`[data-focus="${fromTemplate ? 'fromTemplate' : 'copy'}-action"]`)?.focus();
-          const into = chosen.board === held.board.id && listOf(chosen.list.id);
+          // The copy the store answered may be one an earlier send made, on the board it went to then: it is put in the
+          // list it is on now, if this board shows it, and a repeat says only that the card was copied.
+          const into = made.list ? listOf(made.list) : chosen.board === held.board.id ? listOf(chosen.list.id) : null;
           if (into && made.position !== undefined && !cardOf(made.id)) { const copy = { ...made }; delete copy.spreadOut; placeByPosition(into, copy); draw(); }
-          say(chosen.board === held.board.id ? t(fromTemplate ? 'madeFromTemplate' : 'cardCopied') : t('copiedTo', chosen.boardName));
+          say(made.entries === 0 || chosen.board === held.board.id ? t(fromTemplate ? 'madeFromTemplate' : 'cardCopied') : t('copiedTo', chosen.boardName));
         });
     };
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });

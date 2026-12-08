@@ -25,7 +25,7 @@ function fake() {
  cards.set(second,{...cards.get(source),id:second,name:'Two',position:32768,number:2});
  /** @type {Map<string,string[]>} */
  const requests=new Map();
- let copies=0, activities=0, copyCards=0, activityRows=0;
+ let copies=0, activities=0, copyCards=0, activityRows=0, lost=false;
  const at=id=>cards.get(id);
  const db={changes:[],turns:new Map(),mirrors:new Set(),notes:[],mailing:false,took:()=>{},gaveBack:()=>{},
   query:async(/** @type {string} */ text,/** @type {unknown[]} */ values=[])=>{
@@ -39,10 +39,6 @@ function fake() {
    if(sql.startsWith('update plan_board.copy_requests set cards=')) {
     requests.set(`${values[0]}:${values[1]}:${values[2]}`,/** @type {string[]} */(values[3]));
     return [];
-   }
-   if(sql.startsWith('select 1 from plan_board.cards where id=$1 and company_id=$2')) {
-    const card=at(/** @type {string} */(values[0]));
-    return card&&card.board?[{}]:[];
    }
    if(sql.startsWith('select c.id,c.board_id as board,c.mirror_of,c.archived_at from plan_board.cards c join')) {
     const card=at(/** @type {string} */(values[0]));
@@ -91,6 +87,7 @@ function fake() {
     return ordered.map((card,index)=>{ card.position=/** @type {number} */(values[1])+index*/** @type {number} */(values[2]); return {id:card.id,position:card.position}; });
    }
    if(sql.includes('from plan_board.cards c where c.id=$1')) {
+    if(sql.includes('exists(select 1 from plan_board.people p')&&lost) return [];
     const card=at(/** @type {string} */(values[0]));
     return card?[{id:card.id,list:card.list,name:card.name,position:card.position,start:null,due:null,complete:false,location:null,
      repeat:null,reminder:null,description:'',number:card.number,template:false,mirrorOf:card.mirror_of,comments:0,voters:[],fields:{},
@@ -103,6 +100,7 @@ function fake() {
  const bulk=bulkStore(/** @type {any} */(frame));
  return {actions,bulk,requests,
   counts:()=>({copyCards,activityRows,entries:activities}),
+  lose:()=>{ lost=true; },
   copy:(/** @type {any} */ by,/** @type {string} */ card,/** @type {any} */ body)=>actions.copyCard(by,card,body)};
 }
 
@@ -138,6 +136,15 @@ test('another person\'s request with the same key does not get the first person\
  assert.notEqual(theirs.id,first.id);
  assert.deepEqual(store.counts(),{copyCards:2,activityRows:2,entries:2});
  assert.equal(store.requests.size,2,'one key each, under its own person');
+});
+
+test('a saved copy whose card is on a board the person no longer reads is named alone, not read (#1814)',async()=>{
+ const store=fake();
+ const first=await store.copy(by,source,{...body,request:key});
+ store.lose();
+ const again=await store.copy(by,source,{...body,request:key});
+ assert.deepEqual(again,{id:first.id,entries:0},'its contents are not returned to a person who no longer reads its board');
+ assert.deepEqual(store.counts(),{copyCards:1,activityRows:1,entries:1});
 });
 
 test('a copy sent with no key is made as before, and a key that is not one is refused (#1814)',async()=>{

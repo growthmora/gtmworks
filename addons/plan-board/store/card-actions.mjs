@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard } from './access.mjs';
+import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
@@ -8,7 +8,7 @@ import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
-import { aboutCard, cardRead, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { aboutCard, cardColumns, cardOf, cardRead, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
 // it, votes, and its JSON export.
@@ -43,8 +43,13 @@ export async function claimCopyRequest(db,by,request) {
 export async function readCopyRequest(db,by,cards) {
  const answers=[];
  for(const id of cards) {
-  const [found]=await db.query('select 1 from plan_board.cards where id=$1 and company_id=$2',[id,by.company]);
-  answers.push(found?await cardRead(db,id):{id});
+  // Its contents are read only while the person reads the board it is on now (#1814): a card moved to a board they no
+  // longer read is named by its id alone, and the one statement checks the board and reads the card from one snapshot,
+  // so a move under way cannot slip between them.
+  const [copy]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1 and c.company_id=$2
+   and exists(select 1 from plan_board.people p where p.company_id=$2 and p.person_id=$3 and ${readsBoardOf('c.board_id')})`,
+   [id,by.company,by.person??null]);
+  answers.push(copy?cardOf(copy):{id});
  }
  return answers;
 }
