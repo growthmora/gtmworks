@@ -193,6 +193,36 @@ test('after a sign-in from a waiting row, the row reads the sheet\'s answer and 
   expect(rowTests(), 'no test again when the sheet says Connected').toBe(1);
  } finally { vi.unstubAllGlobals(); }
 });
+// #1592: an App the Owner removes on the sheet leaves its loaded list; the handed-off App's row is read once and goes.
+test('after a hand-off, a custom App removed on the sheet leaves the row', async () => {
+ const reader = { company: 'co-removed', person: '', language: 'en' };
+ const tool = { key: 'my-server', name: 'My server', mark: 'MS', state: 'waiting', use: 'x' };
+ const card = (state: string) => ({ key: 'my-server', name: 'My server', mark: 'MS', state,
+  agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state }] });
+ let removed = false;
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  const value = String(url);
+  if (value.includes('&test=')) return Promise.resolve(Response.json({ state: 'waiting', agents: [{ id: 'ag-1', state: 'waiting' }] }));
+  if (value.includes('agent=')) { reads.push(value); return Promise.resolve(Response.json({ tools: removed ? [] : [tool] })); }
+  return Promise.resolve(Response.json({ apps: removed ? [] : [card('waiting')] }));
+ });
+ const open = vi.fn(() => { void readApps(reader); });
+ try {
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-removed', person: '', open }}><LanguageProvider language="en">
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-removed" agent="ag-1" name="Mona" owner/></div></div>
+  </LanguageProvider></AppsContext.Provider>);
+  await screen.getByRole('button', { name: 'Sign in to My server' }).click();
+  await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+  // The sheet's own read of the App changes its state from nothing to waiting: one read, which settles first.
+  await expect.poll(() => reads.length).toBe(2);
+  const before = reads.length;
+  removed = true;
+  await appsChanged(reader);
+  await expect.poll(() => screen.container.querySelectorAll('.panel-card > .panel-row').length).toBe(0);
+  expect(reads.length, 'one read when the sheet drops the App').toBe(before + 1);
+ } finally { vi.unstubAllGlobals(); }
+});
 test('Connect on a row opens the app\'s page in the sheet when it needs a value typed there', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' }); toast.mockReset();
  const screen = await drawn({ owner: true });

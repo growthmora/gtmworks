@@ -74,9 +74,12 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
  const [handedOff,setHandedOff]=useState<ReadonlySet<string>>(()=>new Set()); const seen=useRef(new Map<string,AppState|null|undefined>());
  const handOff=(key:string)=>{ seen.current.set(key,sheetStateOf(held,agent,key)); setHandedOff(now=>new Set(now).add(key)); };
  useEffect(()=>{
+  const loaded=Array.isArray(held);
   for(const key of handedOff) {
-   const state=sheetStateOf(held,agent,key);
-   if(state!==undefined&&state!==seen.current.get(key)) { seen.current.set(key,state); setReads(count=>count+1); }
+   const state=sheetStateOf(held,agent,key); const last=seen.current.get(key);
+   // A handed-off App a loaded sheet no longer lists was removed with its last profile: that is a change, and its read drops the row.
+   const gone=loaded&&state===undefined&&last!==undefined;
+   if(gone||(state!==undefined&&state!==last)) { seen.current.set(key,state); setReads(count=>count+1); }
   }
  },[held,agent,handedOff]);
  const tools=given!==undefined?given:read;
@@ -84,9 +87,10 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   const own=states[tool.key];
   if(own) return own;
   // A handed-off App reads the state the sheet already tested for this Agent, while the hand-off lasts. The sheet's off
-  // is no answer: a missing App keeps its Connect, a turned-off one its row's state.
+  // and checking are no answers: a missing App keeps its Connect, a turned-off one its row's state, and an App still
+  // being tested keeps what this Agent's own test said.
   const sheet=handedOff.has(tool.key)?sheetStateOf(held,agent,tool.key):undefined;
-  if(sheet!==undefined&&sheet!==null&&sheet!=='off') return sheet;
+  if(sheet!==undefined&&sheet!==null&&sheet!=='off'&&sheet!=='checking') return sheet;
   return tool.state==='checking'?tested[tool.key]??'checking':tool.state;
  };
  const set=(key:string,state:State)=>setStates(now=>({...now,[key]:state}));
