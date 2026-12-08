@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { knowledgeBlocks, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
+import { knowledgeBlocks, knowledgeLimit, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // The Company knowledge (#27): five parts in one order, each with a title in both languages, and a part's text read as
@@ -12,6 +12,13 @@ test('the app and the database know the same parts, in the same order', () => {
  assert.deepEqual(listed?.split(',').map(part => part.trim().replace(/^'|'$/g, '')), knowledgeParts.map(([part]) => part));
  assert.deepEqual(knowledgeParts.map(([part]) => part), ['voice', 'audience', 'products', 'banned', 'decisions']);
  for (const language of ['en', 'ar']) for (const [, title] of knowledgeParts) assert.ok(i18n(language).t(title), `${language} ${title}`);
+});
+
+// #1927: the count under the editor and the database's refusal are one limit.
+test('the page limit the editor counts against is the one the database refuses at', () => {
+ const sql = readdirSync('supabase/migrations').filter(name => !name.endsWith('.verify.sql')).sort().map(name => readFileSync(`supabase/migrations/${name}`, 'utf8')).filter(text => text.includes('function public.check_company_knowledge')).at(-1);
+ assert.equal(Number(sql?.match(/length\(kept\)\s*>\s*(\d+)/)?.[1]), knowledgeLimit);
+ assert.equal(knowledgeLimit, 20000);
 });
 
 test('a part asked for by its key is shown, and anything else shows the brand voice', () => {

@@ -1,3 +1,4 @@
+export const knowledgeLimit: number;
 export type KnowledgePart = 'voice' | 'audience' | 'products' | 'banned' | 'decisions';
 export const knowledgeParts: ReadonlyArray<readonly [part: KnowledgePart, title: string, heading: string]>;
 export function pickPart(requested: unknown): KnowledgePart;

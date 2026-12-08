@@ -3,6 +3,10 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import KnowledgeEditor from '@/app/company-knowledge-client';
 import { LanguageProvider } from '@/lib/i18n-client';
+import '@/app/globals.css';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/settings.css';
 
 // #1359: the Company knowledge editor when someone else saved the same part while it was open. The server refuses the
 // save (lib/company-knowledge-skill.mjs, tests/company-knowledge-skill.test.mjs); here the editor keeps the person's
@@ -18,7 +22,9 @@ const company = '10000000-0000-0000-0000-000000000001';
 const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
 // `asked`: the drawing of the page the read answers (a save's refresh draws the page again with a newer one).
 const editor = (body: string, readAt: number, fresh = true, asked = 1) => <LanguageProvider language="en">
- <KnowledgeEditor company={company} part="decisions" title="Decisions" body={body} fresh={fresh} readAt={readAt} asked={asked}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
+ <div className="gw"><div className="sov">
+  <KnowledgeEditor company={company} part="decisions" title="Decisions" body={body} fresh={fresh} readAt={readAt} asked={asked}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
+ </div></div>
 </LanguageProvider>;
 
 test('a save refused as changed keeps the words, says so, shows the page read again, and the next save is made over it', async () => {
@@ -152,6 +158,33 @@ test('after a save the editor waits for the read made after it, so Edit opens on
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Line 1\nLine 2', 'Line 1\nLine 2\nLine 3');
  expect(screen.getByRole('alert').query()).toBeNull();
+});
+
+// #1927: the editor counts the page as the database counts it (trimmed), turns the count to the danger colour past
+// 20,000, and Save still answers the limit as before.
+test('a page shows its trimmed count under the box, turns to the danger colour past 20,000, and Save still refuses', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ const count = (text: string) => screen.getByText(text);
+ await expect.element(count('0 / 20,000')).toBeVisible();
+ expect(count('0 / 20,000').element().getAttribute('aria-live')).toBe('off');
+ await field.fill('  Two lines.\n  ');
+ await expect.element(count('10 / 20,000')).toBeVisible();
+ await field.fill('a'.repeat(20000));
+ const full = count('20,000 / 20,000').element();
+ expect(full.className).not.toContain('is-over');
+ expect(full.getAttribute('aria-live')).toBe('polite');
+ await field.fill('a'.repeat(20001));
+ const over = count('20,001 / 20,000').element();
+ expect(over.className).toContain('is-over');
+ // The danger colour is the page's own error colour, not a second red.
+ const probe = document.createElement('span'); probe.className = 'set-err'; over.closest('.sov')!.appendChild(probe);
+ expect(getComputedStyle(over).color).toBe(getComputedStyle(probe).color);
+ probe.remove();
+ save.mockResolvedValueOnce('companyKnowledgeTooLong');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This page is too long to save. Shorten it and try again.');
 });
 
 test('a read asked before the save that lands after it does not close the editor, nor does Cancel or Escape while it saves', async () => {
