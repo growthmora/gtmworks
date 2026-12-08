@@ -516,6 +516,10 @@
    "kind": "checks and corrects",
    "does": "Forgets a Conversation's row whose session is gone from its Engine (#881)."
   },
+  "Conversation branches": {
+   "kind": "checks and corrects",
+   "does": "Adopts a branch's Engine copy left with no Conversation row, as when its row's write was refused or interrupted, by making the missing row for its parent's person and Agent (#1694)."
+  },
   "Made Agents": {
    "kind": "copies from the Engine",
    "does": "Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made, and writes each act of its team tools into the Activity log that the Conversation did not see (#885, #1134).",

@@ -40,6 +40,40 @@ const fresh=()=>{
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 const replies=(page:Page)=>page.locator('.msg[data-author=agent]');
 
+test('a branch whose row was lost is adopted, and the same press opens the adopted Conversation',async({page})=>{
+ test.setTimeout(150000);
+ const original=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY First answer.');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ const [row]=await list(`select hermes_session_id from public.conversations where id='${original}'`);
+ const session=String(row.hermes_session_id);
+ const reply=fake.settings.sessions.get(session)!.messages.findLast(message=>message.role==='assistant')!.id!;
+ // The page chooses the branch id; the test asks with one of its own and keeps it. The batch answer says the new
+ // Conversation's id, and its row names the Engine's session.
+ const branch=randomUUID();
+ const first=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
+ expect(first.ok()).toBe(true);
+ expect((await first.json()).conversation).toBe(branch);
+ // The row is lost, as when the server stopped between the Engine's branch and the row's write; the worker adopts the
+ // Engine's copy under another id (#1694).
+ query(`delete from public.conversations where id='${branch}'`);
+ const adopted=randomUUID();
+ query(`select public.branch_conversation_row('${company}','${omar}','${original}','${adopted}','${session}')`);
+ // The same press with the original branch id answers the adopted Conversation, not a refusal; the Engine answers the
+ // same session, and the database answers the one row.
+ const retried=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
+ expect(retried.ok()).toBe(true);
+ expect((await retried.json()).conversation).toBe(adopted);
+ const [kept]=await list(`select person_id,agent_id,hermes_session_id from public.conversations where id='${adopted}'`);
+ expect(kept).toMatchObject({person_id:omar,agent_id:agent,hermes_session_id:session});
+ expect((await list(`select count(*)::int as n from public.conversations where hermes_session_id='${session}'`))[0].n).toBe(1);
+ // The adopted Conversation is in the person's list, by the Engine's title for the branch.
+ await page.goto('/c/rs-learning/conversations');
+ await expect(page.locator(`a[href="/c/rs-learning/conversations/${adopted}"]`).first()).toBeVisible({timeout:20000});
+});
+
 test('a reply branches into a new Conversation of the person\'s own that ends at it, and the original stays as it was',async({page,browser})=>{
  test.setTimeout(150000);
  const original=fresh();
