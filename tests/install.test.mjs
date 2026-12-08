@@ -1959,6 +1959,78 @@ esac
  assert.match(readFileSync(commands,'utf8'),/tar -czf/,'the volume was read once the Engine stopped');
 });
 
+// A restore replaces each Engine's volume, so it stops before one that did not stop, as the backup does (#1805): the
+// Engine is named, nothing was restored, and what was stopped starts again.
+test('a restore stops before an Engine that did not stop and replaces no volume', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-restore-running-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','.engines/first']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml'));
+ writeFileSync(join(directory,'.env.install'),'original-private-key',{mode:0o600});
+ writeFileSync(join(directory,'.work-sandbox-image'),'gtmworks-work-sandbox:local\n');
+ writeFileSync(join(directory,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`,{mode:0o600});
+ writeFileSync(join(directory,'backup.tgz'),'backup');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+  *'.State.Health.Status'*) echo healthy;;
+  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
+  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install .engines/first/.env;;
+  *'tar -tvzf'*) printf 'drwxr-xr-x root/root 0 var/lib/storage/\\n';;
+  *'tar -xOzf'*'.env.install'*) printf 'KEYS=kept\\n';;
+  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "${'a1'.repeat(32)}";;
+  *'ps -aq --filter name=^gtmworks-engine-'*) [ -z "\${PS_FAILS:-}" ] || exit 1; echo engine-id;;
+  *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1
+   # STILL_KILLING reads true that many times, then false: a container Docker is still killing when its stop returns.
+   if [ -n "\${STILL_KILLING:-}" ]; then
+    container=$(printf '%s' "$*" | sed 's/.* //'); reads=$(cat "$COMMANDS.$container" 2> /dev/null || echo 0)
+    echo $((reads+1)) > "$COMMANDS.$container"
+    [ "$reads" -lt "$STILL_KILLING" ] && echo true || echo false
+   else echo true; fi;;
+  *'stop gtmworks-engine-'*) [ -z "\${STILL_KILLING:-}" ] || exit 1;;
+  *' ps -q web'*) echo web-id;;
+  *' ps -q worker'*) echo worker-id;;
+  *'network inspect '*) exit 1;;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
+  *'exec -T db psql'*) echo t;;
+esac
+`,{mode:0o755});
+ const commands=join(directory,'commands');
+ const restore=extra=>spawnSync('sh',['scripts/install.sh','restore','backup.tgz'],{cwd:directory,
+  env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GTMWORKS_STOP_WAIT:'2',...extra},encoding:'utf8'});
+ const logged=()=>readFileSync(commands,'utf8');
+ // An Engine whose state Docker cannot report, or that Docker cannot even list, is not known to be stopped: no volume is
+ // replaced.
+ for(const failure of [{INSPECT_FAILS:'1'},{PS_FAILS:'1'}]) {
+  writeFileSync(commands,'');
+  const unknown=restore(failure);
+  assert.notEqual(unknown.status,0,unknown.stdout);
+  assert.match(unknown.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\./,Object.keys(failure)[0]);
+  assert.doesNotMatch(logged(),/--volumes-from|stop db/,'no volume is replaced');
+ }
+ writeFileSync(commands,'');
+ const result=restore({});
+ assert.notEqual(result.status,0,result.stdout);
+ assert.match(result.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\. Nothing was restored, and what was stopped starts again\./);
+ assert.ok(logged().match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=3,'it was read again through the wait before it was named');
+ assert.doesNotMatch(logged(),/--volumes-from|stop db|force-recreate/,'no volume was replaced, and the database kept serving');
+ assert.equal(readFileSync(join(directory,'.env.install'),'utf8'),'original-private-key');
+ // What was stopped starts again: the exit handler brings the stack and the Engine back.
+ assert.match(logged(),/compose --env-file \.env\.install -f docker-compose\.install\.yml -f docker-compose\.engines\.yml up -d/);
+ assert.match(logged(),/network connect --alias web gtmworks-engine-first web-id/);
+ // A container Docker is still killing when its stop fails (dockerd's 500 past its kill window, #1804) is waited on:
+ // once it reads stopped, within the wait, the restore goes on to replace the volume.
+ writeFileSync(commands,'');
+ rmSync(join(directory,'commands.gtmworks-engine-first'),{force:true});
+ const killed=restore({STILL_KILLING:'1'});
+ assert.doesNotMatch(killed.stderr,/did not stop/,killed.stderr);
+ const beforeVolumes=logged().split(/--volumes-from/)[0];
+ assert.ok(beforeVolumes.match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=2,'the Engine was read again after it first read running');
+ assert.match(logged(),/--volumes-from/,'the volume was replaced once the Engine stopped');
+});
+
 // A copy or a listing that fails is refused as an archive that cannot be read (#378, C12): the check runs left of `||`,
 // where errexit is off, so it may never read a failure as an empty or a half archive.
 test('an archive that cannot be copied or listed is refused as unreadable', t => {
