@@ -531,3 +531,37 @@ test('a lost send whose message the session holds draws no Send again', async ()
  expect([...document.querySelectorAll('button')].some(button => button.textContent === 'Send again'), 'no Send again').toBe(false);
  expect(posts).toBe(1);
 });
+
+// #1940 (CodeRabbit on #2033): a lost end offers Send again only once a read of the session landed and holds no row of
+// the message. A read that failed offers nothing, so a message the Engine stored is never offered again on a guess.
+test('a lost send is offered again only after a read that landed with no row of it', async () => {
+ let write!: (line: object) => void; let close!: () => void;
+ const live = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ let lostEnded = false; let failing = true; let liveReads = 0; let posts = 0; let afterEnd = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) { liveReads++; return Promise.resolve(new Response(live)); }
+  if (init?.method === 'POST') { posts++; return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-lost' })); }
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  if (lostEnded) { afterEnd++; if (failing) return Promise.resolve(Response.json({ state: 'unreachable' })); }
+  return Promise.resolve(found([before, hello]));
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
+ await expect.poll(() => liveReads).toBe(1);
+ lostEnded = true;
+ write({ end: 'ended', run: 't-lost', outcome: 'failed', lost: true }); close();
+ // Two reads failed: the message is the person's, and nothing offers to send it again.
+ await expect.poll(() => afterEnd, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
+ expect(document.querySelector('[data-outcome="unsent"]')).toBeNull();
+ expect([...document.querySelectorAll('button')].some(button => button.textContent === 'Send again'), 'no Send again on a failed read').toBe(false);
+ // The next read lands and holds no row of its words: only now is it not sent, with its offer.
+ failing = false;
+ await expect.poll(() => document.querySelector('[data-outcome="unsent"]')?.textContent, { timeout: 10000 }).toContain('Not sent');
+ expect(turnOf('Plan the December campaign')).toHaveLength(1);
+ expect(posts).toBe(1);
+});

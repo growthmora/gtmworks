@@ -239,7 +239,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     if(end==='none') setRetry(null);
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
-    const settleEnd=()=>{
+    const settleEnd=():string|null=>{
      reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null); setSteers([]);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
@@ -247,23 +247,30 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A steer's Turn the Engine refused after it was carried on never began (#1847): the message drawn for it goes, and
      // no failure is shown; the words are in the box of the page that sent it, as the refusal is that steer's answer.
      if(bare&&told?.refused) steerMovedRef.current({id:bare,text:'',state:'refused'});
-     letGoRef.current(bare,told?.lost===true);
+     // A lost send is not drawn as not sent yet (#1940): the read after this end decides. It is the person's, ended, and
+     // offers no "Send again" until a successful read finds no row of its words (`catchUp`).
+     letGoRef.current(bare);
      for(const each of dropped) letGoRef.current(each);
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
      // A lost one's message says it was not sent (#1940).
      if(end==='ended'||end==='gone') setUnfinished(told?.refused||told?.lost?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+     return bare;
     };
     // The transcript read, asked again a few times in the background when it may answer later.
-    const catchUp=async()=>{
+    const catchUp=async(lostRun:string|null)=>{
      for(let tries=0;;tries++) {
-      if(stopped.signal.aborted||await endedRef.current()!=='again'||tries>=3) return;
+      const outcome=stopped.signal.aborted?'stop':await endedRef.current();
+      // A read that landed is the one that decides a lost send: it holds the message if the Engine stored it, and the
+      // drawn one goes then; no row of it makes it not sent. A read that failed offers nothing (CodeRabbit on #2033).
+      if(lostRun&&outcome==='read') { await rest(0); letGoRef.current(lostRun,true); }
+      if(stopped.signal.aborted||outcome!=='again'||tries>=3) return;
       await rest(Math.min(1000*2**tries,15000));
      }
     };
     if(told) {
      // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
-     settleEnd(); setWorking(false);
-     void catchUp();
+     const bare=settleEnd(); setWorking(false);
+     void catchUp(told.lost===true?bare:null);
      // A follow asked while this read told the asked Turn's own failed or stopped end (#1944) lets that end's line go, as
      // any new follow does: unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name
      // again, and is told its end again, so the line that says why stays.
