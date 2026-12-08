@@ -280,7 +280,7 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  await expect(open).toHaveAttribute('href',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
  await open.click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/routines/${ads}/runs/${owned}\\?routine=${recap}$`));
- await expect(page.getByRole('heading',{name:'“Weekly recap” · a run'})).toBeVisible();
+ await expect(page.getByRole('main').getByRole('heading',{name:'“Weekly recap” · a run'})).toBeVisible();
  await expect(page.getByText('Write the weekly recap.',{exact:true})).toBeVisible();
  await expect(page.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  await page.getByRole('button',{name:/Used 1 tool/}).click();
