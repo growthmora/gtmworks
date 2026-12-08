@@ -5,7 +5,7 @@ date: 2026-12-08
 
 # An Outside assistant acts as the person, through gtmworks's gate
 
-Omar's decision of 2026-12-08 (vault decisions 0150 and 0151, a grill of eleven questions in two rounds). His ask: «عايزين نعمل MCP بين GTM Works وأي حاجة تانية زي مثلاً Hermes أو Claude. زي ما بيحصل بينك وبين T3 code بالضبط.» He confirmed it is a real problem in his work, so it is an exception to [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 4. It is not built yet; a spec carries it.
+Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven questions in two rounds). His ask: «عايزين نعمل MCP بين GTM Works وأي حاجة تانية زي مثلاً Hermes أو Claude. زي ما بيحصل بينك وبين T3 code بالضبط.» He confirmed it is a real problem in his work, so it is an exception to [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 4. It is not built yet; a spec carries it.
 
 ## Context
 
@@ -24,7 +24,7 @@ Omar's decision of 2026-12-08 (vault decisions 0150 and 0151, a grill of eleven 
 
 1. **An Outside assistant acts as the person who signed it in.** Their Role and the Agents picked for them apply; it never does more than that Role does in the browser ([ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md)), and never sees another person's private Conversation. What it does is the tools of item 6; an act with no tool there, such as managing Members or changing a setting, stays in the browser, or with the main Agent where its team tools reach it.
 2. **It is a feature of the product for every Member of every install.** It is on for every Company, with no switch; a limit comes only after a real problem.
-3. **The MCP server lives in gtmworks's web server, behind the gate**, at the install's own address followed by `/mcp`. A client on the same machine reaches a loopback install at `http://localhost:<port>/mcp`; a client elsewhere, such as claude.ai, needs the install served over HTTPS at a public address. gtmworks adds no HTTPS of its own for it. It calls the Engine as the browser's screens do, and the gate checks the person's membership and Role on every call. The Engine's `mcp-serve` plugin is not used. This is Hermes's architecture choice, recorded in vault decision 0150.
+3. **The MCP server lives in gtmworks's web server, behind the gate**, at the install's own address followed by `/mcp`. A client on the same machine reaches a loopback install at `http://localhost:<port>/mcp`; a client elsewhere, such as claude.ai, needs the install served over HTTPS at a public address. gtmworks adds no HTTPS of its own for it. It calls the Engine as the browser's screens do, and the gate checks the person's membership and Role on every call. The Engine's `mcp-serve` plugin is not used. This is Hermes's architecture choice, recorded in vault decision 0154.
 4. **Sign-in is OAuth only.** The client registers itself, the browser opens gtmworks's sign-in and a consent screen, and no key passes through chat. A connection lives 30 days and renews itself. The person sees their Outside assistants on their account page and revokes any at once; an Administrator sees and revokes those of their Company's Members.
 5. **One connection reaches every Company the person is a Member of**; each tool names its Company. Leaving a Company ends the reach into it at once.
 6. **The tools, in the spec's order:**
