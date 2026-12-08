@@ -54,8 +54,10 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
- const [row]=await list(`select hermes_session_id from public.conversations where id='${original}'`);
- const parentSession=String(row.hermes_session_id);
+ // The first send holds the Engine's session on the row; the page can draw its reply before that write lands.
+ const sessionOf=async()=>String((await list(`select hermes_session_id from public.conversations where id='${original}'`))[0]?.hermes_session_id??'');
+ await expect.poll(sessionOf,{timeout:20000}).not.toBe('');
+ const parentSession=await sessionOf();
  // The page draws a reply by the id branchConversation reads back from the session (idOf), not the Engine's row number.
  const reply=idOf(fake.settings.sessions.get(parentSession)!.messages.findLast(message=>message.role==='assistant')!);
  // The page chooses the branch id; the test asks with one of its own and keeps it. The batch answer says the new
