@@ -63,7 +63,10 @@ test('a discarded read that holds a newer message asks again and draws it', asyn
  answers.shift()!(found([person]));
  await expect.poll(page, { timeout: 4000 }).toBe('Hello');
  for (const answer of earlier) answer(found([person, reply]));
- // Discarding the earlier answer must ask again, and that read draws the reply it held.
+ // Discarding the earlier answer must ask again; that read fails, and the reconciliation keeps asking until a read
+ // lands, which draws the reply the earlier answer held.
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.shift()!(Response.json({ state: 'unread' }));
  await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
  for (const answer of answers.splice(0)) answer(found([person, reply]));
  await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');

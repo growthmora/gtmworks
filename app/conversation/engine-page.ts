@@ -62,14 +62,16 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // Which newest read was asked last, and which one's page was drawn last: a read asked before another must not draw its
  // older page after it, or it takes back a reply the newer read drew (#1699 review). A discarded answer can still be
  // newer than the page drawn (the Engine may answer the two in either order), so one that names a message the page lacks
- // asks again, once, and the live view waits for that read.
+ // asks again until a read lands, and the live view waits for that read.
  const readOrder=useRef(0); const drawnOrder=useRef(0); const askAgain=useRef(false);
+ const askAgainTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  // An older page asked while a cut is owed (#1930) waits for the next newest read of the cut's generation to land, then
  // reads from the page that read drew; these are its waiters. `newestReads` counts the newest reads still out.
  const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
  useEffect(()=>{ pageRef.current=page; },[page]);
  useEffect(()=>{ modeRef.current=mode; },[mode]);
+ useEffect(()=>()=>{ if(askAgainTimer.current) clearTimeout(askAgainTimer.current); },[]);
  const read=async(offset:number):Promise<EngineRead>=>{
   try {
    const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=read&offset=${offset}&limit=50`,{cache:'no-store'});
@@ -117,7 +119,14 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
      return !fresh||JSON.stringify(fresh)!==JSON.stringify(message);
     })||readNow.messages.some(message=>!drawn.some(drawn=>drawn.id===message.id)));
    if(!differs) return 'read';
-   if(!askAgain.current) { askAgain.current=true; setTimeout(()=>{ askAgain.current=false; void refreshRef.current(); },0); }
+   if(!askAgain.current) {
+    askAgain.current=true;
+    const again=async(wait:number):Promise<void>=>{
+     if(await refreshRef.current()!=='again') { askAgain.current=false; return; }
+     askAgainTimer.current=setTimeout(()=>void again(Math.min(wait*2,15000)),wait);
+    };
+    askAgainTimer.current=setTimeout(()=>void again(1000),0);
+   }
    return 'again';
   }
   const cut=owedCut.current;
