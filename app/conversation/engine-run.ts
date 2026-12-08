@@ -78,6 +78,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [asking,setAsking]=useState<Asking|null>(null);
  const [sends,setSends]=useState<readonly ShownSent[]>([]);
  const sentCount=useRef(0);
+ // The Turns whose message the session has taken: their drawn copy is retired for good, so a read again that plays the
+ // line back, or a cut that later drops the row, never draws it again (#1589).
+ const retiredSends=useRef(new Set<string>());
  const [steers,setSteersState]=useState<readonly ShownSteer[]>([]);
  const steersRef=useRef<readonly ShownSteer[]>([]);
  // The steers this page sent (#1847), and those let go that it neither sent nor drew yet: Stop can let a steer go before
@@ -178,7 +181,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // once, under the id it was drawn by first.
        else if('sent' in line) {
         const {turn,text,files,row}=line.sent;
-        setSends(now=>{
+        if(!retiredSends.current.has(turn)) setSends(now=>{
          const held=now.find(each=>each.turn===turn);
          return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??null,at:held?.at??new Date().toISOString()}];
         });
@@ -279,6 +282,17 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // before the page opened (#1511): the live read then says so, and what the Turn did that gtmworks keeps (an Agent the
  // main Agent made, told by a `{made}` line) is kept as that read ends, as it is for a Turn the page saw end.
  useEffect(()=>{ if(open||mineRef.current) follow(false,!mineRef.current); },[open,follow]);
+ // The Engine's rows of the person's messages a read of the session holds: a message another page sent is the session's
+ // from then on, and its drawn copy is retired for good (#1589), so a later cut that takes the row back draws nothing.
+ const retireSends=useCallback((rows:ReadonlySet<number>)=>{
+  if(!rows.size) return;
+  setSends(now=>{
+   const gone=now.filter(send=>send.row!==null&&rows.has(send.row));
+   if(!gone.length) return now;
+   for(const send of gone) retiredSends.current.add(send.turn);
+   return now.filter(send=>!(send.row!==null&&rows.has(send.row)));
+  });
+ },[]);
  // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and
  // only then (`steerAsking`). Answered, its words come back when it was let go before the answer came; none is kept once
  // no answer is awaited, so a page that sent nothing keeps nothing.
@@ -291,5 +305,5 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[]);
- return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,retry,steers,sends,steerAsking,steerSent};
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent};
 }
