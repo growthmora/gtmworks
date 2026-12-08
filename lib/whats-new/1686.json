@@ -1,0 +1,6 @@
+{
+ "issue": 1686,
+ "date": "2026-12-08",
+ "en": { "title": "An Add-on stops before it starts over a database this copy has moved past", "body": "On a server that runs gtmworks from its source copy, installing or updating an Add-on now stops before it replaces the Add-on's container when the copy carries a migration the database does not have yet: it names the migrations and says to run the install command first, instead of starting an Add-on that then fails every request that needs them." },
+ "ar": { "title": "الإضافة بتقف قبل ما تشتغل على قاعدة بيانات النسخة دي أحدث منها", "body": "على سيرفر شغّال gtmworks من نسخته الأصلية، تنزيل الإضافة أو تحديثها بقى بيقف قبل ما يغيّر كونتينر الإضافة لو النسخة فيها تحديث لقاعدة البيانات لسه مش متطبّق: بيقول أسماء التحديثات وإنك تشغّل أمر التثبيت الأول، بدل ما يشغّل إضافة كل طلب محتاج التحديثات دي بيفشل فيه." }
+}

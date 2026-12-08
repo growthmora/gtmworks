@@ -1411,6 +1411,57 @@ esac
  assert.match(asked,/from public\.install_addons where addon=:'addon' and state in \('requested','failed'\) and exists \(select 1 from public\.company_addons where addon=:'addon' and turned_on\)/);
 });
 
+// #1686: an Add-on's install or update does not migrate, so on a source install whose checkout is newer than its database
+// it refuses before it builds or starts anything and names the migrations the database has not applied, leaving the
+// running container untouched; with every migration applied it builds and starts it as before.
+test('an Add-on refuses to install before a migration this checkout carries is applied', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-addon-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('docker-compose.install.yml',join(directory,'docker-compose.install.yml'));
+ writeFileSync(join(directory,'.env.install'),Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n'));
+ // 002 is the second step of a change the previous release could not run against (ADR 0023): it is a cutover.
+ for(const name of ['001_first.sql','001_first.verify.sql','002_second_cutover.sql']) writeFileSync(join(directory,'supabase/migrations',name),'select 1;');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+echo "$*" >> "$COMMANDS"
+case "$*" in
+ *'exec -T plan-board node'*) echo 0.1.0;;
+ *'exec -T db psql'*) case "$*" in
+   *to_regclass*) printf '%s\n' "\${RECORDED:-t}";;
+   *'select name from gtmworks_install.schema_migrations'*) printf '%s\n' "$APPLIED"; exit "\${APPLIED_EXIT:-0}";;
+   *'alter role plan_board'*) cat > /dev/null;;
+  esac;;
+esac
+`,{mode:0o755});
+ const run=extra=>{
+  rmSync(join(directory,'commands'),{force:true});
+  const result=spawnSync('sh',['scripts/install.sh','addon','plan-board'],{cwd:directory,encoding:'utf8',
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),...extra}});
+  return {result,commands:existsSync(join(directory,'commands'))?readFileSync(join(directory,'commands'),'utf8'):''};
+ };
+ const nothingReplaced=/build plan-board|pull plan-board|up -d --no-deps --wait --wait-timeout 300 plan-board|alter role plan_board/;
+ // A migration the database has not applied: it is named, the install is asked for first, and nothing is replaced.
+ const missing=run({APPLIED:'001_first.sql\n'});
+ assert.notEqual(missing.result.status,0);
+ assert.match(missing.result.stderr,/002_second_cutover\.sql/,'the missing migration is named');
+ assert.match(missing.result.stderr,/Run sh scripts\/install\.sh first/);
+ assert.doesNotMatch(missing.commands,nothingReplaced,'nothing is built, pulled, started or given the role password');
+ // A verification file is not a migration: the database never records its name, and it is not reported missing.
+ const verified=run({APPLIED:'001_first.sql\n002_second_cutover.sql\n'});
+ assert.equal(verified.result.status,0,verified.result.stderr);
+ assert.match(verified.commands,/build plan-board/);
+ assert.match(verified.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
+ assert.equal(verified.result.stdout.trim().split('\n').pop(),'0.1.0','its last line is the version that runs');
+ // The applied list cannot be read, or no table records it: it refuses saying so, and starts nothing.
+ for(const extra of [{RECORDED:'f'},{APPLIED_EXIT:'3'}]){
+  const unread=run(extra);
+  assert.notEqual(unread.result.status,0);
+  assert.match(unread.result.stderr,/Could not read which migrations/);
+  assert.doesNotMatch(unread.commands,nothingReplaced,'nothing starts when the applied migrations cannot be read');
+ }
+});
+
 // #981: an update applies its migrations while the previous release's app and worker keep reading, and a query locking
 // the tables a migration alters in the other order deadlocks with it. Postgres rolls the whole transaction back and names
 // the deadlock, so the installer runs the same migrations again, five attempts at most, as the first-run reset does
