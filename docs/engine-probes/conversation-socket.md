@@ -861,11 +861,12 @@ slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prom
 `methods_tools.py` `slash.exec`, `_SLASH_BUILTINS`; `hermes_cli/write_approval_commands.py`). A Skill write held for
 approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
 `pending/skills/`), since the managed configuration holds the write approvals off (ADR 0046, "Every Agent learns by
-itself"). Run on 2026-12-06, twice, with the same lines; no container, volume or network was left.
+itself"). Run on 2026-12-06, twice, with the same lines; run again on 2026-12-08 with lines 17.35 to 17.39 added, with
+the same lines. No container, volume or network was left.
 
 | Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
 | --- | --- | --- |
-| `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
+| `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). When the asking socket closes while the task runs, a new socket's `session.resume` keeps the same live session, and the task's `background.complete` reaches it: live when the task ends after the resume (17.35, 17.36), or in the events `session.events.since` replays when it ended while no socket was attached (17.38). So the holder can keep the follow through a reconnect. | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
 | `/btw <question>` | `prompt.btw {session_id, text}` (17.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (17.10), and with no row added (17.11). The answer is `btw.complete {task_id, question, text}` (17.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
 | `/agents` | `subagent.list` and `process.list` on the session (17.13, 17.14). `slash.exec /agents` answers the slash worker's own idle agent (17.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
 | `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
@@ -910,6 +911,11 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
 17.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
 17.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
+17.35 session.resume on a new socket after the asking socket closed, its task still running: same live session id: yes
+17.36 a task still running when its asking socket closed: background.complete arrives on the resumed socket: yes
+17.37 the background session's stored reply after the drop: user "probe <id> | DELAY 8 | REPLY the background reply after the …", assistant "the background reply after the drop"
+17.38 a task that ended while its asking socket was away, the missed events after a resume: hold its background.complete; text "the background reply while away"
+17.39 the background session's stored reply while away: user "probe <id> | DELAY 3 | REPLY the background reply while away", assistant "the background reply while away"
 ```
 
 # 10. References with "@" (#1501)

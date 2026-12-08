@@ -24,7 +24,7 @@ export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
 // How the last Run followed here ended when it did not finish (#879): failed or stopped, with the cause the Engine named.
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
-type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true,refused?:true,lost?:true};
+type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped'|'unknown',said?:boolean,run?:string,row?:number,restarted?:true,refused?:true,lost?:true,unfollowed?:true};
 // A Turn a provider's rate limit ended, retried at the limit's reset (#1493): the retry's name, when it is sent on this
 // page's own clock (the server says how long it waits, so the two clocks need not agree), and the reset it waits for.
 // Told by the live read from the Turn's end, and again each time it is read while the retry waits; let go once the retry
