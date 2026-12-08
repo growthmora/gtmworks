@@ -877,6 +877,7 @@
   "companyKnowledgeNotAllowed": "Only an Administrator or a Manager can edit the company knowledge.",
   "companyKnowledgeInvalid": "Couldn’t find this page. Reload and try again.",
   "companyKnowledgeTooLong": "This page is too long to save. Shorten it and try again.",
+  "companyKnowledgeTooLongTogether": "All the pages together are too long for the agents to read. Shorten this page or another one, then save again.",
   "companyKnowledgeSecret": "This looks like a password, key or token. Every agent reads this page, so keep secrets out of it.",
   "companyKnowledgeFailed": "Couldn’t save the page. Try again.",
   "logActCompanyKnowledge": "edited “{0}” in the company knowledge",
