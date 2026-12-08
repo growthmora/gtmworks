@@ -80,7 +80,7 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  // The chat's title, the "+" menu and the "@" list offer it by its new name.
  await page.goto(`/c/rs-learning/chat/${agent}`);
  await expect(page.getByRole('heading',{level:2,name:'Docs Desk'})).toBeVisible();
- const plus=page.getByRole('button',{name:/^More: call someone/});
+ const plus=page.getByRole('button',{name:/^More: attach/});
  await plus.click();
  await expect(page.getByRole('menuitem',{name:'Docs Desk @Docs Desk'})).toBeVisible();
  await expect(page.getByRole('menuitem',{name:/FAQ Tuesday/})).toHaveCount(0);

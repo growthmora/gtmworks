@@ -22,6 +22,11 @@ profile for the call (`_cron_store_scope`) and leaves every other profile's stor
 | A profile the Engine does not have | refused, `Profile 'ag-d…' does not exist.` |
 | Each profile's jobs after the refusals | the main Agent's 0, `ag-b…`'s 1: a refusal makes nothing |
 
+#1886 runs the read tool's own read on the same probe: it writes `ag-b…`'s `jobs.json` as the legacy bare list, calls
+`routines.listed` and prints `legacy_read` (the job with its schedule, zone, delivery, `enabled`, `state` and next run)
+and `legacy_unchanged: true`. The Engine's own `list_jobs` would have saved that file as it read it; the read tool does
+not.
+
 A refusal is the route's `HTTPException` (400 or 404), whose `detail` the plugin passes on, cut to 200 characters. The
 Engine also logs a refused create with its traceback (`_log.exception`), which the probe's output shows on standard
 error; nothing else is written.
@@ -32,6 +37,11 @@ What gtmworks does with it:
   delivery `local`, checked before the Engine is asked (`lib/engine/gtmworks-plugin/routines.py`). Its answer names where
   the result goes: kept with the Routine, read in Settings › Recurring tasks, and in no chat until an Administrator turns
   on "Send the result to the team chat". With `to_team_chat` (#1547) it sends `bot-chat` instead, below.
+- The main Agent's read-team tool (`gtmworks_read_team`, #1886) reads every Agent of the team and each profile's jobs through
+  the Engine's own repair-free read, `web_server_cron._cron_profile_home` and `_cron_store_scope` around
+  `cron.jobs._peek_jobs_unlocked()`, normalised by its own `_normalize_job_record`. It does not call `list_jobs`, which
+  saves a legacy bare-list `jobs.json` as it reads it: this probe writes that legacy store and finds it byte-for-byte
+  unchanged, and its job read.
 - At each Engine pin bump, run this probe again: it is the check that `_create_cron_job_sync` and `CronJobCreate` are
   still where the plugin imports them, and still keep a job on the profile they are named.
 

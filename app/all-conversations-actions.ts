@@ -6,6 +6,8 @@ import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { personConversations } from '@/lib/conversation-list';
 import { conversationPage, type ConversationAsked, type ConversationCursor, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
 import { conversationChoices, cursorTokens } from '@/lib/conversation-filter.mjs';
+import { ownMessageHits } from '@/lib/conversation-search.mjs';
+import { companyEngine } from '@/lib/engine/handle.mjs';
 
 // A page of All conversations (#673): the next one after `after`, or the first of a search, a filter or an order (#1495).
 // Any Member reads their own; conversation_list keeps it to them in the database. A failed read is null.
@@ -32,4 +34,29 @@ export const searchBoxConversations=withActionLog('searchBoxConversations',async
  const conversations=await personConversations(db,company,t,language).catch(()=>null);
  if(!conversations) return null;
  return conversations.filter(chat=>!chat.archived).sort((a,b)=>b.at.localeCompare(a.at)).map(({id,title,agent,agentName,at})=>({id,title,agent,agentName,at}));
+});
+
+// The one search box's "In messages" (#1551): the Engine's own full-text search of each profile the reader's
+// Conversations are on, at once, kept to those Conversations' sessions (lib/conversation-search.mjs). The Engine answers
+// its 100 best hits and has no pager or session filter (the shortcut is named at `searchSessions`, lib/engine/sessions.mjs).
+// gtmworks keeps none of it (ADR 0033): the words go to the Engine as typed, and only a Conversation's id and the
+// Engine's snippet come back to the box, which draws the title and the Agent from its own read. A profile whose Engine
+// does not answer leaves `failed` true and the other profiles' hits as they are. A query of fewer than two characters
+// searches nothing. Any Member searches their own; the rows are read as them. A failed read of the rows is null.
+type BoxMessageSearch={items:{id:string,snippet:string}[],failed:boolean};
+export const searchBoxMessages=withActionLog('searchBoxMessages',async function searchBoxMessages(company:string,q:string):Promise<BoxMessageSearch|null> {
+ const db=await supabase();
+ if(!await actionAllowed(db,'searchBoxMessages',company)) return null;
+ const text=typeof q==='string'?q.trim().slice(0,200):'';
+ if([...text].length<2) return {items:[],failed:false};
+ const {t,language}=await getI18n();
+ const [conversations,engine]=await Promise.all([personConversations(db,company,t,language).catch(()=>null),companyEngine(company).catch(()=>null)]);
+ if(!conversations) return null;
+ const own=conversations.filter(chat=>!chat.archived&&chat.session&&chat.profile);
+ const profiles=[...new Set(own.flatMap(chat=>chat.profile?[chat.profile]:[]))];
+ const reads=await Promise.all(profiles.map(async profile=>{
+  const handle=engine?.on(profile);
+  return handle?handle.sessions.search(text):{state:'unreachable' as const,hits:null};
+ }));
+ return ownMessageHits(reads,conversations);
 });

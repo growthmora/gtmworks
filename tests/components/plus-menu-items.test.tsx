@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, type ComposerPlace } from '@/app/conversation-composer';
 import { AppsSheetProvider, AppsButton } from '@/app/apps-sheet';
+import { ReadAloudPlace } from '@/app/read-aloud';
 import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
@@ -40,7 +41,7 @@ const composer = (place: ComposerPlace, language: Language = 'en') => render(<di
 test('the Owner gets Connect apps with its count, no Model and no New channel', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a1' }; engine(place.company);
  const screen = await composer(place);
- await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, call someone, commands' }).click();
  expect(screen.getByRole('menuitem', { name: /New channel/ }).elements()).toHaveLength(0);
  await expect.element(screen.getByRole('menuitem', { name: 'Connect apps Connect a new tool to an agent · 1 connected' })).toBeVisible();
  expect(screen.getByText('Model', { exact: true }).elements()).toHaveLength(0);
@@ -48,8 +49,8 @@ test('the Owner gets Connect apps with its count, no Model and no New channel', 
 });
 
 const roles = [
- { who: 'a Member who is not the Owner has only the count, no Model and no New channel', place: role(false), id: 'b1', label: 'More: call someone, attach', sub: '1 connected' },
- { who: 'the Owner has the count with its line, no Model and no New channel', place: role(true), id: 'b3', label: 'More: call someone, commands, attach', sub: 'Connect a new tool to an agent · 1 connected' },
+ { who: 'a Member who is not the Owner has only the count, no Model and no New channel', place: role(false), id: 'b1', label: 'More: attach, call someone', sub: '1 connected' },
+ { who: 'the Owner has the count with its line, no Model and no New channel', place: role(true), id: 'b3', label: 'More: attach, call someone, commands', sub: 'Connect a new tool to an agent · 1 connected' },
 ];
 test.each(roles)('$who', async ({ place, id, label, sub }) => {
  const company = `10000000-0000-0000-0000-0000000000${id}`; engine(company);
@@ -63,7 +64,7 @@ test.each(roles)('$who', async ({ place, id, label, sub }) => {
 test('in Arabic the lines speak the reference\'s words', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a4' }; engine(place.company);
  const screen = await composer(place, 'ar');
- await screen.getByRole('button', { name: 'إضافات: نادي حد، الأوامر، إرفاق' }).click();
+ await screen.getByRole('button', { name: 'إضافات: إرفاق، نادي حد، الأوامر' }).click();
  expect(screen.getByRole('menuitem', { name: /قناة/ }).elements()).toHaveLength(0);
  await expect.element(screen.getByRole('menuitem', { name: 'ربط التطبيقات وصّل أداة جديدة لوكيل · 1 متوصل' })).toBeVisible();
  expect(screen.getByText('الموديل', { exact: true }).elements()).toHaveLength(0);
@@ -74,7 +75,7 @@ test('in Arabic the lines speak the reference\'s words', async () => {
 test('the Administrator\'s "Commands" lists /agent "Make a new agent" alone, and picking it puts it in the field', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a6' }; engine(place.company);
  const screen = await composer(place);
- await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, call someone, commands' }).click();
  await expect.element(screen.getByText('Commands')).toBeVisible();
  const items = screen.getByRole('menuitem').elements().map(item => item.textContent);
  expect(items.filter(text => text?.includes('/'))).toEqual(['Make a new agent/agent']);
@@ -82,21 +83,21 @@ test('the Administrator\'s "Commands" lists /agent "Make a new agent" alone, and
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/agent ');
 });
 
-test('the Administrator\'s Arrow keys move from the Agents to /agent and on to the attach lines', async () => {
+test('the Administrator\'s Arrow keys move from Attach a file to the Agents and on to /agent', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a9' }; engine(place.company);
  const screen = await composer(place);
- await screen.getByRole('button', { name: 'More: call someone, commands, attach' }).click();
- const [lead, command, attach] = [screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' }), screen.getByRole('menuitem', { name: 'Attach a file' })];
- await expect.element(lead).toHaveFocus();
+ await screen.getByRole('button', { name: 'More: attach, call someone, commands' }).click();
+ const [attach, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
+ await expect.element(attach).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}'); await expect.element(lead).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(command).toHaveFocus();
- await userEvent.keyboard('{ArrowDown}'); await expect.element(attach).toHaveFocus();
- await userEvent.keyboard('{ArrowUp}'); await expect.element(command).toHaveFocus();
+ await userEvent.keyboard('{ArrowUp}'); await expect.element(lead).toHaveFocus();
 });
 
 test('a Member who is not an Administrator has no "Commands" and no /agent in the "+" menu', async () => {
  const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000a7' }; engine(place.company);
  const screen = await composer(place);
- await screen.getByRole('button', { name: 'More: call someone, attach' }).click();
+ await screen.getByRole('button', { name: 'More: attach, call someone' }).click();
  await expect.element(screen.getByRole('menuitem', { name: 'Connect apps 1 connected' })).toBeVisible();
  await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
  expect(screen.getByRole('menuitem', { name: /\/agent/ }).elements()).toHaveLength(0);
@@ -105,9 +106,41 @@ test('a Member who is not an Administrator has no "Commands" and no /agent in th
 test('in Arabic the Administrator\'s /agent reads «اعمل وكيل جديد»', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a8' }; engine(place.company);
  const screen = await composer(place, 'ar');
- await screen.getByRole('button', { name: 'إضافات: نادي حد، الأوامر، إرفاق' }).click();
+ await screen.getByRole('button', { name: 'إضافات: إرفاق، نادي حد، الأوامر' }).click();
  await expect.element(screen.getByText('الأوامر')).toBeVisible();
  await expect.element(screen.getByRole('menuitem', { name: 'اعمل وكيل جديد /agent' })).toBeVisible();
+});
+
+// #1608 (design-reference-conversation: "The + menu"): the product's own rows come first, Attach a file then Add a link,
+// the Agents and Commands follow after a line, and Connect apps and Read replies aloud stay last.
+test('the "+" menu orders Attach a file, Add a link, Call an agent, Commands, Connect apps, Read replies aloud', async () => {
+ const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000aa' }; engine(place.company);
+ const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
+  <LanguageProvider language="en"><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={false}><ReadAloudPlace where={{ company: place.company, conversation: 'c1', person: 'p1', slug: 'rs-learning', agent: { id: 'a1', name: 'Lead' } }}><ComposerPlaceProvider place={place}>
+   <CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" anyFile agent="Lead" send={async () => null}/><ToastHost/></CallableAgentsProvider>
+  </ComposerPlaceProvider></ReadAloudPlace></AppsSheetProvider></LanguageProvider>
+ </div></div>);
+ await screen.getByRole('button', { name: 'More: attach, call someone, commands' }).click();
+ await expect.element(screen.getByRole('menuitem', { name: /^Connect apps/ })).toBeVisible();
+ await expect.element(screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ })).toBeVisible();
+ const menu = screen.getByRole('menu').element();
+ expect([...menu.querySelectorAll<HTMLElement>('.menu__item')].map(item => item.querySelector('.menu__t')?.firstChild?.textContent))
+  .toEqual(['Attach a file', 'Add a link', 'Lead', 'Make a new agent', 'Connect apps', 'Read replies aloud']);
+});
+
+// #1608: a Member with no Agent to call and no Commands still sees Attach first, and no separator is drawn for rows that
+// are not there.
+test('with nobody to call and no Commands a Member\'s menu opens on Attach with no separator, then Connect apps', async () => {
+ const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000ab' }; engine(place.company);
+ const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
+  <LanguageProvider language="en"><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={false}><ComposerPlaceProvider place={place}>
+   <CallableAgentsProvider agents={[]}><MessageBox placeholder="Write" anyFile agent="Lead" send={async () => null}/><ToastHost/></CallableAgentsProvider>
+  </ComposerPlaceProvider></AppsSheetProvider></LanguageProvider>
+ </div></div>);
+ await screen.getByRole('button', { name: 'More: attach' }).click();
+ await expect.element(screen.getByRole('menuitem', { name: /^Attach a file/ })).toHaveFocus();
+ await expect.element(screen.getByRole('menuitem', { name: /^Connect apps/ })).toBeVisible();
+ expect(screen.getByRole('menu').element().querySelector('[role="separator"]')).toBeNull();
 });
 
 // #202 (design-reference: the open-apps case and the apps sheet's close): Connect apps opens the sheet over the page,

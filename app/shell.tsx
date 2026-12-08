@@ -27,7 +27,7 @@ import AgentGrid from './agent-grid';
 import { chooseWorkMode } from './work-mode-actions';
 import NewChatKey from './new-chat-key';
 import { CommandSearch, SearchBoxButton } from './command-search';
-import { searchBoxConversations } from './all-conversations-actions';
+import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
@@ -62,7 +62,7 @@ type Company = {id:string,slug:string,name:string};
 
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
-// the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the four entries; the
+// the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the entries; the
 // Agents with Lead first; this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
 // account and theme. An Owner also sees Update ready above Connect apps when a newer gtmworks exists (#442).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
@@ -95,7 +95,7 @@ export default async function Shell({company,companies,personId,personName,role,
   </div>
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
-   <div className="sb-nav">{shellNav.map(([path,label,icon])=><div key={path} className="sb-row">
+   <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/board'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
@@ -143,7 +143,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
- const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations}/>:null;
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
  const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
