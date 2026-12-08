@@ -23,7 +23,7 @@ Use the words in `GLOSSARY.md` (Company, Agent, Run, Engine and so on) in issues
 
 ## Run it and check it
 
-Docker must be running: `npm run dev` starts a local database and the web app in containers and prints a link to sign in.
+Docker must be running: `npm run dev` starts a local database and the web app in containers and prints a link to sign in. Running it again on an existing local database resets it to the seed data and the committed migrations, so local data and schema changes not written as a migration are lost.
 
 ```sh
 npm ci               # install dependencies from the lockfile
@@ -36,7 +36,7 @@ npm run test:components
 ./ci.sh fast         # what the fast CI job runs
 ```
 
-`./ci.sh check` runs everything CI runs. Some parts need Docker. Not every part can run on a laptop, so it is fine to open a pull request when `fast` passes and let CI run the rest. `docs/agents/checks.md` describes each job.
+`./ci.sh check` runs the checks CI runs except the image build and the Docker install proof (`./ci.sh install`). Some parts need Docker. Not every part can run on a laptop, so it is fine to open a pull request when `fast` passes and let CI run the rest. `docs/agents/checks.md` describes each job.
 
 CI has one required check, named `check`. It must be green before a pull request can merge. Browser tests sometimes fail on a retry. Those are tracked in issues labelled `flaky`: if your run fails on a test you did not touch, say so in the pull request.
 
@@ -47,7 +47,7 @@ CI has one required check, named `check`. It must be green before a pull request
 **Labels.** A maintainer reads new issues and applies a label: `needs-triage` means not yet looked at, `needs-info` means we are waiting on you, and `wontfix` means we will not do it. An issue labelled `paused` is stopped on purpose and its thread says what it is waiting on and what would unpause it; if that comment is missing, ask in the thread.
 
 - Review comments from CodeRabbit and from maintainers must each be fixed or answered in their thread before a pull request merges.
-- A maintainer arms auto-merge once the pull request is ready; it squash-merges when `check` is green and every review thread is fixed or answered.
+- A maintainer arms auto-merge once the pull request is ready; it squash-merges when `check` is green and every review thread is fixed or answered and resolved. A thread that opens after the pull request is queued follows `docs/agents/pull-requests.md`.
 
 ## For AI agents
 
