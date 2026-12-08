@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { csvTable } from '@/lib/file-preview.mjs';
+import { directionOf } from '@/lib/bidi';
 import { PreviewDialog } from '@/app/preview-dialog';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { toast } from '@/app/toast';
@@ -13,19 +14,20 @@ import './shell.css';
 
 // One file of an Agent's Library, read-only (#195; design-reference: openPreview, previewBodyHTML, the #preview close
 // handler, closeDlg, toast): its name over the Agent's name, when it was saved and its size, and a body that is a raster
-// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table, or its icon and a
-// Download. The Engine reads the text and says whether more follows; the picture is drawn through the download route,
-// which serves inline only the raster types. A vector image or a page is never drawn. The foot says it is read-only and
-// carries Download, which is where the keyboard starts. A CSV read whole but longer than its first rows says how many of
-// how many rows it shows (#1604); one the Engine cut by size says how big the whole file is instead, its count unknown.
-// It opens in the one preview dialog (app/preview-dialog), and closing it hands the keyboard back to the file's row. A
-// generated image or video is read by its own Library root (#353, #1141), and the work folder by none.
+// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table in its own direction
+// (#1605), or its icon and a Download. The Engine reads the text and says whether more follows; the picture is drawn
+// through the download route, which serves inline only the raster types. A vector image or a page is never drawn. The
+// foot says it is read-only and carries Download, which is where the keyboard starts. A CSV read whole but longer than
+// its first rows says how many of how many rows it shows (#1604); one the Engine cut by size says how big the whole file
+// is instead, its count unknown. It opens in the one preview dialog (app/preview-dialog), and closing it hands the
+// keyboard back to the file's row. A generated image or video is read by its own Library root (#353, #1141), and the
+// work folder by none.
 export type PreviewFile={name:string,folder:string,size:number|null,time:string|null,root?:'work'|'images'|'videos'};
 type Body={kind:'image'|'text'|'table'|'none',type:string,byteSize:number,truncated:boolean,text:string|null};
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
 export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
- const {t,locale}=useI18n();
+ const {t,language,locale}=useI18n();
  const [read,setRead]=useState<Read>({state:'loading'});
  const downloadButton=useRef<HTMLAnchorElement>(null);
 
@@ -49,7 +51,11 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
   // Read whole, a CSV longer than its first rows counts them; cut by size, its count is unknown and the size is said below.
   const number=(value:number)=>new Intl.NumberFormat(locale).format(value);
   if(!body?.truncated&&table.total>table.rows.length) more=t(...counted('attachSheetRows',table.total,number(table.total),number(table.rows.length)));
-  content=<div className="table-wrap"><table className="table">
+  // The table runs in its content's own direction, whatever the interface's (#1605): the first strong letter of its
+  // header row, or of its first row where there is no header, so the first column sits at the start side and the
+  // sideways scroll starts there. A table with no letter at all keeps the interface's direction.
+  const tableDirection=directionOf((table.head??table.rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr');
+  content=<div className="table-wrap" dir={tableDirection}><table className="table">
    {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
    <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody>
   </table></div>;

@@ -22,7 +22,7 @@ import { toast } from '@/app/toast';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
-import { engineKey, heldAsk, useEnginePage } from '@/app/conversation/engine-page';
+import { engineKey, heldAsk, useEnginePage, useReadAgain } from '@/app/conversation/engine-page';
 import { useEngineRun, type MovedSteer } from '@/app/conversation/engine-run';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
@@ -38,6 +38,8 @@ function ConversationNotRead({again}:{again:()=>void}) {
 // view and how far its top sits from the transcript's top, so the page drawn above, or anything drawn at the end, leaves
 // that turn where it is. `oldest`: the oldest message drawn when the read began; the page has landed once it is another.
 type Held={turn:Element|null,gap:number,oldest?:number};
+// What a first read that failed draws while the page follows a Turn (#1921): nothing read yet.
+const emptyPage={messages:[],nextOffset:0,hasMore:false};
 function placeIn(view:HTMLElement,oldest?:number):Held {
  const top=view.getBoundingClientRect().top;
  const turn=[...view.querySelectorAll('.turns > li')].find(each=>each.getBoundingClientRect().bottom>top)??null;
@@ -150,6 +152,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  });
  // The cut turns (#1408) whose Try again was pressed here, which stay drawn while the Run that answers them works.
  const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
+ // A first read that failed and may answer later while this page follows a Turn (#1921) draws what the page has, the
+ // messages sent here and the live Turn, on an empty page, and the session is read again until a read lands; one that
+ // never will answer, or no Turn followed, says it could not be read, with Try again, and is not read again.
+ const unreadFollowed=!engine.page&&engine.mode==='unread'&&engine.unreadAgain&&(run.following||run.working);
+ useReadAgain(engine.refresh,unreadFollowed);
+ const drawnPage=engine.page??(unreadFollowed?emptyPage:null);
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
   // A question of several parts is answered on its card only (#1484): the box sends a message.
@@ -161,11 +169,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   // A retry's row is named by its Run's stamp, or by the Engine's row number for a Turn on its socket (#1473).
   const retryOf=(message:{run?:string,row?:number})=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`);
   const original=(message:{author:string,body:string,run?:string,row?:number})=>message.author==='person'&&!retryOf(message);
-  const drawn=new Set((engine.page?.messages??[]).filter(original).map(message=>message.body));
+  const drawn=new Set((drawnPage?.messages??[]).filter(original).map(message=>message.body));
   // One retry row per message stands in while the original is off-page: a chain of retries keeps its first copy drawn and
   // hides the rest, and all of them go once the original is drawn.
   const kept=new Set<string>();
-  const page=engine.page?{...engine.page,messages:engine.page.messages.filter(message=>{
+  const page=drawnPage?{...drawnPage,messages:drawnPage.messages.filter(message=>{
    if(message.author!=='person'||!retryOf(message)) return true;
    if(drawn.has(message.body)) return false;
    if(kept.has(message.body)) return false;
@@ -199,7 +207,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   // A message sent meanwhile leaves it that Run's while the live read names that Run as the one working, or the Engine
   // queued the message behind it (#877); otherwise the message starts a Run after it.
   const lastCut=asked.at(-1)?.cut?asked.at(-1):undefined;
-  const read=engine.page?.messages??[];
+  const read=drawnPage?.messages??[];
   const cutRun=lastCut&&read.find(message=>message.author==='person'&&message.turn===lastCut.turn)?.run;
   const cutIsLive=!!lastCut&&runFollowed&&!retriedCuts.has(lastCut.id)&&(activeSends.every(message=>message.behind)||(!!cutRun&&run.view?.run===cutRun))
    &&!read.slice(read.indexOf(lastCut)+1).some(message=>message.author==='person');
@@ -217,7 +225,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.steers,retryRuns,retriedCuts]);
+ },[record,drawnPage,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.steers,retryRuns,retriedCuts]);
  // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, drawn cut there at once,
  // with the Turn the Engine starts followed; a Company whose Turns are Runs offers neither (no message names its row).
  const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:turn=>run.follow(false,false,turn??null),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),
@@ -430,7 +438,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
+  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
