@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
+import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -47,7 +48,8 @@ const fresh=()=>{
  return conversation;
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
-const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
+// A press before React hydrated the server-drawn box starts no Turn (#1946 cause B).
+const send=async(page:Page,text:string)=>{ await hydrated(box(page)); await box(page).fill(text); await box(page).press('Enter'); };
 const steerButton=(page:Page)=>page.getByRole('button',{name:/^Steer Ads: /});
 // The thread's messages in order: who wrote each, a steer marked, and its first words.
 const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item=>{
@@ -204,8 +206,9 @@ test('a steer the Engine refuses after its Turn carried it on leaves no message 
  await steerButton(page).click();
  await expect.poll(()=>fake.settings.chat.steerLater,{timeout:20000}).toBeNull();
  fake.settings.chat.release(liveOf(storedOf(conversation)).live);
- // The Turn ends with its reply; the steer, carried on as the next Turn, is drawn as the person's message.
- await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Lumen.',{timeout:20000});
+ // The Turn ends with its reply; the steer, carried on as the next Turn, is drawn as the person's message. The carried
+ // Turn draws its own working row after the reply, so "Lumen." is the last agent message only for a moment (#1946).
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Lumen.'})).toHaveCount(1,{timeout:20000});
  await expect.poll(async()=>(await thread(page)).slice(0,3),{timeout:20000}).toEqual(['person Name the product.','agent Lumen.','person Make it shorter.']);
  answer();
  // Refused, that Turn never began: its message goes, no failure is shown, and the words stay in the box.
