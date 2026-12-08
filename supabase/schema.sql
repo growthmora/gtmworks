@@ -6493,7 +6493,6 @@ CREATE FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_val
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare logged text;
 begin
  perform public.check_agent_setting(c,agent);
  -- A field this version has no words for is never written. About and Voice keep no text: a save's value is a digest of
@@ -6505,13 +6504,6 @@ begin
  if field='archive' and (new_value is null or new_value !~ '^(off|[1-9][0-9]{0,5})$'
   or (old_value is not null and old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$'))
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- -- One change is one row: a write tried again after an answer was lost finds its value already the newest row, and two
- -- writes that overlap wait for each other here, so the second sees the first's row.
- perform pg_advisory_xact_lock(hashtextextended('agent_setting:'||c::text||':'||agent::text||':'||field,0));
- select l.details->>'new' into logged from public.company_log l
-  where l.company_id=c and l.agent_id=agent and l.action='agent_setting_changed' and l.details->>'field'=field
-  order by l.id desc limit 1;
- if new_value is not null and logged=new_value then return; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),
    'agent',agent,'agent_setting_changed',
@@ -6737,7 +6729,6 @@ CREATE FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text, old_
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare logged text;
 begin
  if not public.is_company_owner(c) then raise exception 'settingNotAllowed' using errcode='42501'; end if;
  if setting is null or setting !~ '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$' then raise exception 'settingInvalid' using errcode='22023'; end if;
@@ -6747,12 +6738,6 @@ begin
   then raise exception 'settingInvalid' using errcode='22023'; end if;
  if public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}',''))
   then raise exception 'settingSecret' using errcode='22023'; end if;
- -- One change is one row, as log_agent_setting keeps it: a write tried again after an answer was lost writes nothing.
- perform pg_advisory_xact_lock(hashtextextended('agent_setting:'||c::text||':'||agent::text||':'||setting,0));
- select l.details->>'new' into logged from public.company_log l
-  where l.company_id=c and l.agent_id=agent and l.action='agent_setting_changed' and l.details->>'setting'=setting
-  order by l.id desc limit 1;
- if new_value is not null and logged=new_value#>>'{}' then return; end if;
  perform public.log_agent_event(c,auth.uid(),null,agent,'AGENT_SETTING_CHANGED',jsonb_build_object('setting',setting,'old',old_value,'new',new_value));
 end $_$;
 

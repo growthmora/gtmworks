@@ -1,7 +1,6 @@
 // The Company log as a settings test answers it (#1545): the row each log write takes, the newest value one Agent
-// setting logged (agent_setting_logged), and a write or read the test makes fail. The database's own rule — a value the
-// newest row already holds is not written again — lives in supabase/; this answers the two the same way, so a save tried
-// again leaves one row.
+// setting logged (agent_setting_logged), and a write or read the test makes fail. The database writes every row it is
+// given; the save itself decides, by the newest value read back, whether a save that changed nothing already has its row.
 export function settingLog() {
  /** @type {{name:string,args:Record<string,any>}[]} */
  const rows=[];
@@ -33,7 +32,6 @@ export function settingLog() {
    }
    if(name!=='log_agent_setting'&&name!=='log_engine_setting') return null;
    if(failures.write>0) { failures.write--; return {data:null,error:{code:'42501',message:'log write failed'}}; }
-   if(args.new_value!==null&&String(newest(args))===String(args.new_value)) return {data:null,error:null};
    rows.push({name,args});
    return {data:null,error:null};
   },

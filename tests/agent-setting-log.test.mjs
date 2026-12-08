@@ -29,6 +29,24 @@ test('a save whose Engine write failed to log is completed by the same save agai
  assert.equal(log.args('log_engine_setting').length,2,'a third save writes none');
 });
 
+test('a change the Engine took writes its row even when the newest logged value is the same', async () => {
+ const log=settingLog(); const db=dbOf(log);
+ await logSettingChange(db,{company,agent,setting:'fallback_model',old:'a/one',new:'b/two'});
+ // The Engine was changed straight to a/one (not logged) and this save writes b/two again: a real change, one more row.
+ assert.equal(await logSettingChange(db,{company,agent,setting:'fallback_model',old:'a/one',new:'b/two'}),true);
+ assert.equal(log.args('log_engine_setting').length,2,'a change back to a logged value is one more row');
+});
+
+test('a field that keeps no value before it writes when the save changed the Engine, even with the same mark', async () => {
+ const log=settingLog(); const db=dbOf(log);
+ const mark=settingMark('Same words.');
+ assert.equal(await logSettingChange(db,{company,agent,field:'about',new:mark,changed:true}),true);
+ assert.equal(await logSettingChange(db,{company,agent,field:'about',new:mark,changed:true}),true);
+ assert.equal(log.args('log_agent_setting').length,2,'a change back to the same words is one more row');
+ assert.equal(await logSettingChange(db,{company,agent,field:'about',new:mark,changed:false}),true);
+ assert.equal(log.args('log_agent_setting').length,2,'a save that changed nothing writes none');
+});
+
 test('About and Voice keep no value before them, and the row takes their digest', async () => {
  const log=settingLog(); const db=dbOf(log);
  const first=settingMark('Old words.');
