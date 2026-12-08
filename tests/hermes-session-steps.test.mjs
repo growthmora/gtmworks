@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 import { stepsBetween } from '../lib/engine/sessions.mjs';
+import { agentRoutineTool } from '../lib/agent-acts.mjs';
 
 // #346 on the fake Engine server, which serves a session's messages as the pinned release's management listener does
 // (hermes_cli/web_routers/sessions.py get_session_messages): a Run's steps are read from the session, never kept.
@@ -113,6 +114,32 @@ test('a turn\'s create through the scheduling tool carries the Routine it made, 
    replied(1006,'Done.')]});
   const read=await engineFor(connection(fake)).session('session-r');
   assert.deepEqual(read.turns[0].steps.map(step=>step.routine??null),[null,{name:'Leads summary',schedule:'0 9 * * *'},null,null]);
+ } finally { await fake.close(); }
+});
+
+// #1885: a Routine the main Agent put on another Agent with gtmworks's routine tool (gtmworks_add_routine) carries its
+// name, its schedule as the Engine shows it and the profile it was put on, made directly or through the bridge; a refused
+// call, one still running or an answer naming no Routine carries none.
+test('a turn\'s gtmworks_add_routine carries the Routine it put on another Agent and that Agent\'s profile; a refused one carries none',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const made={success:true,agent:'Thursday Hooks',profile:'thursday-hooks',routine:{id:'028a64d3587d',name:'Weekly hooks',schedule:'0 9 * * 4',timezone:'Africa/Cairo',next_run_at:'2026-12-10T09:00:00+02:00'},delivered_to:'origin',note:'x'};
+  fake.settings.sessions.set('session-ar',{profile,messages:[
+   user(1000,'Make Thursday Hooks a weekly Routine'),
+   asked(1001,[call('r1',agentRoutineTool,{agent:'Thursday Hooks',name:'Weekly hooks',prompt:'Write hooks',schedule:'0 9 * * 4'}),
+    call('r2',agentRoutineTool,{agent:'Nobody',name:'x',prompt:'y',schedule:'0 9 * * 4'}),
+    call('r3','tool_call',{calls:[{name:agentRoutineTool,arguments:{agent:'Digest',name:'Digest',prompt:'z',schedule:'0 8 * * 1'}}]}),
+    call('r4',agentRoutineTool,{agent:'Odd',name:'Odd',prompt:'z',schedule:'0 8 * * 1'}),
+    call('r5',agentRoutineTool,{agent:'Later',name:'Later',prompt:'z',schedule:'0 8 * * 1'})]),
+   result(1002,'r1',agentRoutineTool,made),
+   result(1003,'r2',agentRoutineTool,{success:false,error:'No Agent named Nobody is on the team.'}),
+   result(1004,'r3',agentRoutineTool,{...made,profile:'weekly-digest',routine:{...made.routine,id:'ea0ec0832de5',name:'Digest',schedule:'0 8 * * 1'}}),
+   result(1005,'r4',agentRoutineTool,{success:true,profile:'../odd',routine:{id:'a5516e67b845',name:'Odd',schedule:'0 8 * * 1'}}),
+   replied(1006,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-ar');
+  assert.deepEqual(read.turns[0].steps.map(step=>step.routine??null),[
+   {name:'Weekly hooks',schedule:'0 9 * * 4',profile:'thursday-hooks'},null,
+   {name:'Digest',schedule:'0 8 * * 1',profile:'weekly-digest'},null,null]);
  } finally { await fake.close(); }
 });
 

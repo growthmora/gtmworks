@@ -268,3 +268,43 @@ test('a Card its Agent scheduled for later is not stopped, and Continue does not
   assert.equal(kanban.ticks,ticks);
  } finally { await fake.close(); }
 });
+
+// #1822: an Agent that makes a Card already waiting (kanban_create with initial_status="blocked", which "parks it for
+// human ops") leaves no Run and no question; the Engine's `blocked` event says `initial_status`. What the Card waits on is
+// the latest comment its Agent wrote on it; with none, there is no question line. Its Activity says it was made waiting,
+// and an answer still lets it go on as an answer to a question does.
+test('a Card its Agent made already waiting shows its Agent\'s latest comment as what it waits on, reads "made waiting" and goes on with an answer (#1822)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Instagram post: 20% off',status:'blocked',assignee:companyProfile,created_by:companyProfile}).id;
+  kanban.event(id,'blocked',{reason:'initial_status'});
+  kanban.comment(id,'Omar Abdo','Make it short.');
+  const bare=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(bare.card.symbol,{kind:'question'},'it waits on a person');
+  assert.equal(bare.card.question,null,'a person\'s comment is not what it waits on');
+  kanban.comment(id,companyProfile,'Here is the draft. Approve it before anything is published.');
+  kanban.comment(id,profileOf(ads),'I can help.');
+  const read=await readCompanyCard(reader(),{company,card:id});
+  assert.equal(read.card.question,'Here is the draft. Approve it before anything is published.');
+  assert.deepEqual(read.card.activity.map(event=>event.kind),['created','madeWaiting','commented','commented','commented']);
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'Approved.',answer:true}),{state:'answered'});
+  const after=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(after.card.symbol,{kind:'working'});
+  assert.deepEqual(after.card.comments.at(-1),{...after.card.comments.at(-1),author:{person:'Omar Abdo'},body:'Approved.'});
+ } finally { await fake.close(); }
+});
+
+test('a Card stopped on a real question still asks its Run\'s summary and reads "blocked" in its Activity (#1822)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Meta campaign',status:'blocked',assignee:profileOf(ads)}).id;
+  const run=kanban.run(id,{profile:profileOf(ads),status:'blocked',outcome:'blocked',summary:'Which angle should the ads take?',ended_at:1});
+  kanban.event(id,'blocked',{reason:'Which angle should the ads take?'},run.id);
+  kanban.comment(id,profileOf(ads),'Asked in the summary.');
+  const read=await readCompanyCard(reader(),{company,card:id});
+  assert.equal(read.card.question,'Which angle should the ads take?');
+  assert.deepEqual(read.card.activity.map(event=>event.kind),['created','blocked','commented']);
+ } finally { await fake.close(); }
+});
