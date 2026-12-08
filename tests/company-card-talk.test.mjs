@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { readCompanyBoard } from '../lib/company-board.mjs';
-import { commentOnCard, continueCard, stopCard } from '../lib/company-card-talk.mjs';
+import { commentLimit, commentOnCard, continueCard, stopCard } from '../lib/company-card-talk.mjs';
 
 // Spec #831 (#838): a person talks to the work on a Card, on the Company's fake Engine through the Engine handle. A
 // comment is the Engine's own, under the writer's name, which gtmworks writes as its author because the Engine records
@@ -118,6 +118,22 @@ test('a Card whose Agent asks a second time waits on you as a question, and an a
   assert.deepEqual((await board())[moved],['waiting','question']);
   assert.equal(kanban.status(moved,'triage'),null);
   assert.deepEqual((await board())[moved],['ideas',null]);
+ } finally { await fake.close(); }
+});
+
+test('a comment past 20,000 characters is too long and writes nothing; one of exactly 20,000 after trimming is posted (#1745)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ad copy',status:'running',assignee:profileOf(ads)}).id;
+  const before=writes(fake).length;
+  assert.equal(commentLimit,20000);
+  // The comment and the answer to a question use the same limit and the same refusal: neither reaches the Engine.
+  for(const answer of [false,true]) assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'x'.repeat(commentLimit+1),answer}),{state:'tooLong'});
+  assert.equal(writes(fake).length,before,'nothing was written');
+  // The limit is the trimmed text's: the spaces around exactly 20,000 characters are not counted.
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:`  ${'x'.repeat(commentLimit)}  `}),{state:'commented'});
+  assert.equal(kanban.comments.filter(comment=>comment.task_id===id).at(-1).body.length,commentLimit);
  } finally { await fake.close(); }
 });
 
