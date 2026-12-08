@@ -8,6 +8,8 @@ import ts from 'typescript';
 import { readAgentFile } from '../lib/engine/files.mjs';
 import { agentFilePreview } from '../lib/agent-files.mjs';
 import { csvRows, csvTable, filePreviewKind } from '../lib/file-preview.mjs';
+import { sheetPreview } from '../lib/attachment-preview.mjs';
+import { xlsx, zip } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // A file of an Agent's Library opens in a read-only preview (#195): a raster picture, text or Markdown as plain text, a
 // CSV as its first rows, or its icon and a download. The text comes from the Engine's own preview (`/api/fs/read-text`,
@@ -70,8 +72,33 @@ test('the preview kind: a raster is a picture, text and Markdown are text, a CSV
  assert.equal(filePreviewKind('note.md','text/markdown'),'text');
  assert.equal(filePreviewKind('rows.csv','text/csv'),'table');
  assert.equal(filePreviewKind('rows.csv','application/octet-stream'),'table');
- // A vector image and a page are downloaded only: nothing of them is ever drawn.
- for(const [name,type] of [['logo.svg','image/svg+xml'],['page.html','text/html'],['data.json','application/json'],['sheet.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']]) assert.equal(filePreviewKind(name,type),'none',name);
+ // A workbook is a sheet; a vector image, a page and a JSON are downloaded only: nothing of them is ever drawn.
+ assert.equal(filePreviewKind('sheet.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),'sheet');
+ assert.equal(filePreviewKind('sheet.xlsx','application/octet-stream'),'sheet');
+ for(const [name,type] of [['logo.svg','image/svg+xml'],['page.html','text/html'],['data.json','application/json']]) assert.equal(filePreviewKind(name,type),'none',name);
+});
+
+test('a workbook is read as its first sheet\'s rows, counted, with its date cells as the day they stand for (#1641)', async () => {
+ const rows=[['Lecture','Date','Price'],...Array.from({length:19},(_,at)=>[`Lecture ${at+1}`,46026+at*7,299])];
+ const sheet=await sheetPreview(new Uint8Array(xlsx(rows)),8);
+ assert.deepEqual(sheet,{rows:rows.slice(0,8).map(row=>row.map(String)),total:20,sheets:1});
+ // A date is a serial number whose style says it is one: the style's format draws it as its day, and a number with no
+ // such style keeps the digits the file holds. The workbook has two sheets and the first one is read.
+ const book=zip({
+  'xl/workbook.xml':'<workbook><sheets><sheet name="Plan" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/></sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':'<Relationships><Relationship Id="rId1" Target="worksheets/first.xml"/><Relationship Id="rId2" Target="worksheets/second.xml"/></Relationships>',
+  'xl/styles.xml':'<styleSheet><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs><numFmts count="1"><numFmt numFmtId="164" formatCode="0 &quot;days&quot;"/></numFmts></styleSheet>',
+  'xl/worksheets/first.xml':'<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Price</t></is></c></row><row r="2"><c r="A2" s="1"><v>46026</v></c><c r="B2"><v>299</v></c></row><row r="3"><c r="A3" s="2"><v>46027</v></c></row></sheetData></worksheet>',
+  'xl/worksheets/second.xml':'<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>',
+ });
+ const plan=await sheetPreview(new Uint8Array(book),8);
+ assert.deepEqual(plan?.rows[1],['2026-01-04','299']);
+ // The custom format's own quoted word is no date letter: its cell keeps the number.
+ assert.deepEqual(plan?.rows[2],['46027']);
+ assert.equal(plan?.sheets,2);
+ // Bytes that are not a workbook, and a workbook with no sheet part, are not a sheet at all.
+ assert.equal(await sheetPreview(new Uint8Array(Buffer.from('not a zip')),8),null);
+ assert.equal(await sheetPreview(new Uint8Array(zip({'xl/workbook.xml':'<workbook/>'})),8),null);
 });
 
 test('a CSV is read as its rows, quotes and all, and only its first rows are kept', () => {
@@ -186,6 +213,20 @@ test('the preview service reads one Agent\'s file for the Company that sees it, 
   // A CSV is a table; a picture is drawn from the download route and carries no text here.
   await withFile(fake,'q3.csv','name,spend\nA,10\n','text/csv');
   assert.equal((await agentFilePreview(database().db,{company,agent,name:'q3.csv'})).preview?.kind,'table');
+  // An Excel workbook is a sheet: its first row the head, the rows under it counted, from its own bytes read whole
+  // through the download's guard and never asked of the text read (#1641).
+  const sheetType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const planRows=[['Lecture','Date','Price'],...Array.from({length:9},(_,at)=>[`Lecture ${at+1}`,`2027-01-0${at+1}`,String(299+at)])];
+  await withFile(fake,'plan.xlsx',xlsx(planRows),sheetType);
+  const sheetReads=texts(fake).length;
+  const plan=await agentFilePreview(database().db,{company,agent,name:'plan.xlsx'});
+  assert.equal(plan.state,'found');
+  assert.equal(plan.preview?.kind,'sheet');
+  assert.deepEqual(plan.preview?.sheet,{head:planRows[0],rows:planRows.slice(1,8),total:9,sheets:1});
+  assert.equal(texts(fake).length,sheetReads,'a workbook is never read as text');
+  // A workbook this cannot read is its icon and Download, not an error.
+  await withFile(fake,'broken.xlsx','not a zip',sheetType);
+  assert.equal((await agentFilePreview(database().db,{company,agent,name:'broken.xlsx'})).preview?.kind,'none');
   await withFile(fake,'shot.png',new Uint8Array([137,80,78,71,0,1]),'image/png');
   assert.deepEqual((await agentFilePreview(database().db,{company,agent,name:'shot.png'})).preview,{name:'shot.png',kind:'image',type:'image/png',byteSize:6,truncated:false,text:null});
   // A raster over the Engine's read ceiling is still drawn: its listed size answers, and no read-text is asked for it.
@@ -241,6 +282,13 @@ test('the read route answers an Owner and a Manager, and a Contributor, a Viewer
    assert.equal(response.headers.get('cache-control'),'no-store');
   }
   assert.equal((await ask(route(database().db),{company,agent,name:'brief.md'})).status,200);
+  // An Excel workbook's first sheet is drawn as the same kind of table, through the preview route (#1641).
+  await withFile(fake,'plan.xlsx',xlsx([['Lecture','Price'],['One','299'],['Two','349']]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const sheet=await ask(route(database().db),{company,agent,name:'plan.xlsx'});
+  assert.equal(sheet.status,200);
+  const sheetAnswer=await sheet.json();
+  assert.equal(sheetAnswer.kind,'sheet');
+  assert.deepEqual(sheetAnswer.sheet,{head:['Lecture','Price'],rows:[['One','299'],['Two','349']],total:2,sheets:1});
   // An SVG's answer carries no inline content at all.
   await withFile(fake,'logo.svg','<svg onload="alert(1)"></svg>','image/svg+xml');
   const svg=await ask(route(database().db),{company,agent,name:'logo.svg'});
