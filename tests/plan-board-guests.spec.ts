@@ -177,6 +177,11 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // What a Member of the board may not do, a Guest may not either; and they make no board of the Company.
   expect(await call(guest,'PATCH',`boards/${board}`,{visibility:'company'})).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(guest,'POST','boards',{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
+  // Nor a copy of the board they read, which would make them its Admin (#1768): no board, membership or entry is made.
+  const counted=()=>laneRows(`select (select count(*) from plan_board.boards where made_by='${guestId}')::int as boards,(select count(*) from plan_board.members where person_id='${guestId}')::int as memberships,(select count(*) from plan_board.activity where person_id='${guestId}')::int as entries`)[0];
+  const had=counted();
+  expect(await call(guest,'POST',`boards/${board}/copy`,{name:'Mine',visibility:'company'})).toEqual({status:403,body:{error:'readOnly'}});
+  expect(counted()).toEqual(had);
   for(const other of [companyBoard,publicBoard]) {
    for(const [method,path,body] of [['GET',`boards/${other}`],['GET',`boards/${other}/members`],['GET',`boards/${other}/activity`],['POST',`boards/${other}/lists`,{name:'x'}],['POST',`boards/${other}/requests`]] as Array<[string,string,unknown]>) {
     expect((await call(guest,method,path,body)).status,`${method} ${path}`).toBe(404);
@@ -450,3 +455,84 @@ async function journey(browser:Browser,language:'en'|'ar') {
 
 test('an Admin invites a Guest from the Share dialog, who joins and works on that board alone, until a Company Administrator removes them, in English',async({browser})=>{ await journey(browser,'en'); });
 test('an Admin invites a Guest from the Share dialog, who joins and works on that board alone, until a Company Administrator removes them, in Arabic',async({browser})=>{ await journey(browser,'ar'); });
+
+// #1867: a Guest's own pages (#1395) through gtmworks's frame: Your cards, Your activity and Settings open, each showing
+// only the boards they are on; any other address under the Plan board that is not theirs is still the missing page.
+test('a Guest opens Your cards, Your activity and Settings through the frame, each of only the boards they are on, and every tab of theirs opens',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const contexts=[admin.context];
+ try {
+  // Their board, with a Plan card they are a member of; and another board of the Company, where they were once and left
+  // a card of theirs and what they did: neither is theirs any more.
+  const board=(await call(admin.request,'POST','boards',{name:'Guest pages plan',visibility:'private'})).body.id as string;
+  const other=(await call(admin.request,'POST','boards',{name:'Not the guest plan',visibility:'private'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Briefs'})).body.id as string;
+  const otherList=(await call(admin.request,'POST',`boards/${other}/lists`,{name:'Hidden'})).body.id as string;
+  const guestCard=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Card on the guest board'})).body.id as string;
+  const leftCard=(await call(admin.request,'POST',`lists/${otherList}/cards`,{name:'Card on another board'})).body.id as string;
+  const email='pages.guest@example.com';
+  const secret=secretOf((await call(admin.request,'POST',`boards/${board}/guests`,{email,role:'member'})).body.link);
+  const {context,answer}=await claimed(browser,secret,'Page Guest',email);
+  contexts.push(context);
+  expect(answer.status()).toBe(303);
+  const guestId=guestStanding(email)!.id;
+  // Their first request lands them on the board they were invited to.
+  expect((await call(context.request,'POST',`boards/${board}/lists`,{name:'Guest list'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`cards/${guestCard}/members`,{person:guestId})).status).toBe(200);
+  expect((await call(admin.request,'POST',`boards/${other}/members`,{person:guestId,role:'member'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`cards/${leftCard}/members`,{person:guestId})).status).toBe(200);
+  expect((await call(context.request,'POST',`boards/${other}/lists`,{name:'Guest list elsewhere'})).status).toBe(201);
+  expect((await call(admin.request,'DELETE',`boards/${other}/members/${guestId}`)).status).toBe(200);
+  expect(laneRows(`select count(*)::int as n from plan_board.card_members where person_id='${guestId}'`)[0].n).toBe(2);
+  expect(Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${other}' and person_id='${guestId}'`)[0].n)).toBeGreaterThan(0);
+
+  // Their own pages open through the frame; any other address that is not theirs is the missing page, as before.
+  for(const path of ['cards','activity','settings']) expect((await context.request.get(`${frame}/${path}`)).status(),path).toBe(200);
+  for(const path of ['guests','import','cards/more','settings/x',`b/${other}`,`c/${leftCard}`]) expect((await context.request.get(`${frame}/${path}`)).status(),path).toBe(404);
+
+  const page=await context.newPage();
+  const inside=page.frameLocator('iframe');
+  // Your cards: the card of their board, not the one of the board they left.
+  await page.goto(`${frame}/cards`);
+  await expect(inside.getByRole('heading',{name:en.myCards})).toBeVisible();
+  await expect(inside.locator('#my-cards [data-card]')).toHaveCount(1);
+  await expect(inside.locator(`#my-cards [data-card="${guestCard}"]`)).toBeVisible();
+  await expect(inside.getByText('Card on another board')).toHaveCount(0);
+  await expect(inside.locator('#filter-board option')).toHaveText([en.allBoards,'Guest pages plan']);
+  await page.screenshot({path:test.info().outputPath('plan-board-guest-cards.png')});
+  // Your activity: what they did on their board, nothing of the other.
+  await page.goto(`${frame}/activity`);
+  await expect(inside.getByRole('heading',{name:en.myActivity})).toBeVisible();
+  await expect(inside.locator('#my-activity li').first()).toBeVisible();
+  await expect(inside.locator('#my-activity').getByRole('link',{name:'Guest pages plan'}).first()).toBeVisible();
+  await expect(inside.locator('#my-activity').getByText('Not the guest plan')).toHaveCount(0);
+  await expect(inside.locator('#my-activity').getByText('Guest list elsewhere')).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath('plan-board-guest-activity.png')});
+  // Settings: their own, not the Admin's, who turned colour-blind mode on for themself; saved for them and kept on a reload.
+  expect((await call(admin.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
+  await page.goto(`${frame}/settings`);
+  await expect(inside.getByRole('heading',{name:en.settingsTab})).toBeVisible();
+  const box=inside.getByRole('checkbox',{name:en.colourBlind});
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(inside.locator('#mine')).toHaveClass(/colour-blind/);
+  await expect.poll(()=>laneRows(`select colour_blind from plan_board.person_settings where person_id='${guestId}'`)).toEqual([{colour_blind:true}]);
+  await page.reload();
+  await expect(inside.getByRole('checkbox',{name:en.colourBlind})).toBeChecked();
+  await page.screenshot({path:test.info().outputPath('plan-board-guest-settings.png')});
+
+  // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload.
+  await page.goto(frame);
+  for(const [tab,path,heading] of [['myCards','/cards','myCards'],['myActivity','/activity','myActivity'],['companyViews','/views','companyViews'],['settingsTab','/settings','settingsTab'],['homeTab','','planBoards']] as const) {
+   await inside.locator('nav.me-nav').getByRole('link',{name:en[tab],exact:true}).click();
+   await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
+   await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
+   expect((await page.reload())?.status(),path).toBe(200);
+   await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
+  }
+ } finally {
+  const id=guestStanding('pages.guest@example.com')?.id;
+  if(id) query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
+  for(const one of contexts) await one.close();
+ }
+});

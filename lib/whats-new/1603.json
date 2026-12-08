@@ -1,0 +1,6 @@
+{
+ "issue": 1603,
+ "date": "2026-12-07",
+ "en": { "title": "An agent with a long name fits on one line in the “+” menu", "body": "In the “+” menu, an agent with a long name now sits on one line: its name has the room, its @handle is shortened first, and the full name shows when you hover over it." },
+ "ar": { "title": "الوكيل اللي اسمه طويل بقى بيظهر في سطر واحد في قايمة «+»", "body": "في قايمة «+»، الوكيل اللي اسمه طويل بقى بيظهر في سطر واحد: اسمه واخد المساحة، والـ@ بتاعه هو اللي بيتقصّر الأول، والاسم كامل بيبان لما تقف عليه بالماوس." }
+}

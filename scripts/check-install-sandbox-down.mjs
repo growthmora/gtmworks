@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
-const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {companyProfile}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
@@ -81,13 +81,14 @@ try {
  const profile=companyProfile(company);
  const pointed=await management(`/api/config?profile=${encodeURIComponent(profile)}`,{method:'PUT',body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000}}})});
  assert.equal(pointed.status,200,'the Company profile points at the fake model');
- const agent=await until('the Company profile ready for a run',async()=>(await checked(person.from('hermes_agents').select('id').eq('company_id',company).eq('is_default',true).maybeSingle()))?.id,180);
+ const agent=await until('the Company profile ready for a Turn',async()=>(await checked(person.from('hermes_agents').select('id').eq('company_id',company).eq('is_default',true).maybeSingle()))?.id,180);
  // The Company's own read of its work sandbox, the one Settings shows (#398): one answer, no polling.
  assert.deepEqual(await readWorkSandbox(engine),{state:down?'notRunning':'running'},`the work sandbox reads ${down?'not running':'running'}`);
  const send=async text=>{
   const conversation=randomUUID();
   const sendKey=randomUUID();
-  const result=await until('the Company ready for a run',async()=>{ const sent=await startConversationRun(person,service,{person:user.id,company,conversation,sendKey,agent,message:text}); return sent.state==='started'?sent:null; },180);
+  // Each message is a Turn on the Engine's socket (#1511).
+  const result=await until('the Company ready for a Turn',async()=>{ const sent=await startConversationTurn(person,service,{person:user.id,company,conversation,sendKey,agent,message:text}); return sent.state==='started'?sent:null; },180);
   assert.equal(result.conversation,conversation);
   const body=await until('reply stored',async()=>sessionReply(person,conversation,reply),240);
   assert.ok(body.body.includes(reply),body.body);
@@ -108,3 +109,5 @@ try {
  assert.equal(plain.steps.some(step=>step.sandbox===true),false,JSON.stringify(plain.steps));
  writeProof({step,state:down?'notRunning':'running',sandbox:down?'notRunning':'running',plain:'answered',conversation:plain.conversation});
 } finally { model.close(); model.closeAllConnections(); }
+// The socket this process holds for the Turns would keep it alive (#1511).
+process.exit(0);

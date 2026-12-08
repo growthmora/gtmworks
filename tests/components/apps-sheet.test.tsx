@@ -11,6 +11,7 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import { useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
 import en from '@/lib/messages/apps.en.json';
+import ar from '@/lib/messages/apps.ar.json';
 import { apps } from '@/lib/app-catalogue.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -372,6 +373,113 @@ test('the next page shows the count read a moment ago, with no read of its own',
  const next = await render(shell(true, 'c-kept'));
  await expect.element(next.getByRole('button', { name: 'Connect apps 1 connected · 1 to reconnect' })).toBeVisible();
  expect(seen.reads, 'a read under a minute old is kept').toBe(1);
+});
+
+// #1948: the sheet reads the list again as it opens, and that list reads every app that is on as `checking`. Until an
+// app's new test answers, the sheet and the count keep the state its last test gave, so an app known to be connected is
+// never shown as "Checking…" again nor dropped from the count meanwhile; its new test's answer then replaces it.
+const tested = (state: AppItem['state']) => ({ state, agents: [{ id: '3a000000-0000-0000-0000-000000000011', state }] });
+function testedEngine(test: (app: string) => Promise<Response>) {
+ const listed = items.map(entry => ['klaviyo', 'notion'].includes(entry.key) ? { ...entry, state: 'checking' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'checking' as const })) } : entry);
+ const seen = { lists: 0, tests: [] as string[], test };
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (init?.body) return Promise.resolve(new Response(JSON.stringify({ status: 'waiting' }), { status: 200 }));
+  const app = new URL(url, 'http://gtm.test').searchParams.get('test');
+  if (app) { seen.tests.push(app); return seen.test(app); }
+  seen.lists++;
+  return Promise.resolve(new Response(JSON.stringify({ apps: listed }), { status: 200 }));
+ });
+ return seen;
+}
+const answer = (app: string) => Promise.resolve(new Response(JSON.stringify(tested(states[app])), { status: 200 }));
+// A test held unanswered; each is answered (503) after its test, so none keeps a place in Settings' shared queue of four.
+const unanswered: (() => void)[] = [];
+const hang = () => new Promise<Response>(resolve => unanswered.push(() => resolve(new Response('{}', { status: 503 }))));
+afterEach(() => { unanswered.splice(0).forEach(answer => answer()); });
+test('opening the sheet reads the apps again and keeps each tested app\'s state and the count until its new test answers', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-retested'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ const held: (() => void)[] = [];
+ seen.test = app => new Promise(resolve => held.push(() => void answer(app).then(resolve)));
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => seen.lists).toBe(2);
+ await expect.poll(() => seen.tests.length).toBe(4);
+ const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
+ expect([card('klaviyo'), card('notion')], 'the last test\'s states while the new tests run').toEqual(['Connected', 'Needs attention']);
+ expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+ expect(appsButton().textContent).toBe('Connect apps1 connected · 1 to reconnect');
+ // The new tests answer: Klaviyo now needs attention, and the sheet and the count follow them.
+ states.klaviyo = 'attention';
+ try {
+  held.forEach(go => go());
+  await expect.poll(() => card('klaviyo')).toBe('Needs attention');
+  await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected · 2 to reconnect');
+ } finally { states.klaviyo = 'connected'; }
+});
+
+test('opening the sheet again before the new tests answer keeps each tested app\'s state and the count', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-reopened'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ seen.test = hang;
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => seen.tests.length).toBe(4);
+ await userEvent.keyboard('{Escape}');
+ await expect.poll(() => dialog()).toBeNull();
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => seen.tests.length).toBe(6);
+ const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
+ expect([card('klaviyo'), card('notion')], 'the last answered test\'s states, through a second read').toEqual(['Connected', 'Needs attention']);
+ expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+ expect(appsButton().textContent).toBe('Connect apps1 connected · 1 to reconnect');
+});
+
+test('after an app is changed, each app that is on reads checking again until its new test answers', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-changed'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ seen.test = hang;
+ await appsChanged({ company: 'c-changed', person: 'p-owner', language: 'en' });
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
+ expect(appsButton().textContent).toBe('Connect apps0 connected');
+});
+
+test('a change made in one language keeps no state in the copy read in another', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-changed-ar'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
+ await expect.poll(() => seen.tests.length).toBe(4);
+ await expect.poll(() => appsButton().querySelector('.sb-apps__n')?.textContent).toMatch(/^1 /);
+ seen.test = hang;
+ await screen.rerender(shell(true, 'c-changed-ar'));
+ await appsChanged({ company: 'c-changed-ar', person: 'p-owner', language: 'en' });
+ await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
+ await expect.poll(() => seen.lists).toBe(4);
+ await screen.getByRole('button', { name: /^ربط التطبيقات/ }).click();
+ await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe((ar as Record<string, string>).stateChecking);
+});
+
+test('a test that never answers leaves its app checking, not the state the last test gave', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-unanswered'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ seen.test = () => Promise.resolve(new Response('{}', { status: 503 }));
+ // Each app's test is asked five times more, 3 s, 10 s and then 30 s apart, before it is given up: the browser's clock is
+ // moved on for them.
+ vi.useFakeTimers({ toFake: ['setTimeout'] });
+ try {
+  await screen.getByRole('button', { name: /^Connect apps/ }).click();
+  for (let step = 0; step < 200 && seen.tests.length < 4; step++) await vi.advanceTimersByTimeAsync(0);
+  expect(seen.tests).toHaveLength(4);
+  expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+  for (let step = 0; step < 200 && seen.tests.length < 14; step++) await vi.advanceTimersByTimeAsync(1000);
+ } finally { vi.useRealTimers(); }
+ expect(seen.tests).toHaveLength(14);
+ await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
+ expect(appsButton().textContent).toBe('Connect apps0 connected');
 });
 
 // #458: a card that needs a token or a declared field opens the sheet at that app's page.

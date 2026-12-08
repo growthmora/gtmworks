@@ -45,6 +45,8 @@
   "evClaimed": "بدأ يشتغل",
   "evCompleted": "خلصت",
   "evBlocked": "وقف عند سؤال",
+  "evMadeWaiting": "اتعملت ومستنياك",
+  "evBlockLoop": "وقف عند نفس السؤال تاني: مستني حد يرد",
   "evUnblocked": "كمّل تاني",
   "evCommented": "علّق",
   "evReviewRequested": "سلّم للمراجعة",
@@ -79,7 +81,8 @@
   "cwEditDescription": "عدّل الوصف",
   "cwAddDescription": "ضيف وصف",
   "cwDescriptionHint": "Markdown: «- [ ]» بتعمل مهمة. Ctrl+Enter تحفظ، وEsc تلغي.",
-  "cwChanged": "حد غيّر ده وانت بتعدّل. كلامك لسه هنا: بص على البطاقة وبعدين احفظ تاني.",
+  "cwChanged": "حد غيّر ده وانت بتعدّل. كلامك لسه هنا، والبطاقة زي ما هي دلوقتي تحته: بص عليها وبعدين احفظ تاني.",
+  "cwNoDescription": "البطاقة مالهاش وصف دلوقتي.",
   "cwSaveFailed": "متحفظش. جرّب تاني.",
   "cwWaitFor": "مستنية بطاقة تانية",
   "cwWriteComment": "اكتب تعليق",
@@ -88,6 +91,7 @@
   "cwPostTip": "ابعت",
   "cwCommentFailed": "التعليق ما اتبعتش. جرّب تاني.",
   "cwQuestion": "عنده سؤال",
+  "cwWaitingOnYou": "مستنيك",
   "cwYourAnswer": "إجابتك",
   "cwAnswerEmpty": "اكتب إجابتك الأول، ولو كلمة واحدة.",
   "cwSendAnswer": "ابعت الإجابة",
@@ -136,5 +140,7 @@
   "cwFileNotAllowed": "تقدر تقرا البطاقة دي، بس مش تضيف عليها.",
   "cwLineIs": "خط العمل: {0}",
   "cwLineFailed": "خط العمل ما اتغيّرش. جرّب تاني.",
-  "cwLineGone": "الخط ده مبقاش من خطوط عمل الشركة. اختار غيره."
+  "cwLineGone": "الخط ده مبقاش من خطوط عمل الشركة. اختار غيره.",
+  "cwDateIs": "موعد النشر: {0}",
+  "cwNone": "مفيش"
 }

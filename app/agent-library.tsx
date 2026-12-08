@@ -2,15 +2,18 @@
 // The Library of an Agent (#194, #353, #395; design-reference: libraryHTML, libThumb, libDownload, fname, filesWord, the
 // .lib-* rules): the folders and files the Agent made — its own folder in the Company's work folder, and the images it
 // generated — read from GET /api/agent-files after the panel is drawn so no page waits on the Engine. The Owner and
-// Managers have it; a Contributor or a Viewer is drawn no Library at all and is refused by that route. A folder opens in
-// place with its own count and the newest file's day, a file downloads from the address beside it, and the preview dialog
-// is #195. The root leads with the Agent's generated images and generated videos (#1141), each a folder of its own and
-// one row whatever the work folder holds. Nothing here names the Engine, and no path on its disk reaches this page: each row is a name, a size, a
-// time and a folder or a file. Each row of a folder can be deleted, after the reader says yes to the question drawn above
-// the list (#1260, #1263): DELETE /api/agent-files, which refuses a folder that still holds files; the generated folders'
-// own rows at the root are the Library's roots and are never deleted. The work folder also takes an upload of one or
-// several files (PUT /api/agent-files, one request a file, each checked against the upload limit before a byte is sent)
-// and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file` link offers.
+// Managers have it; a Contributor or a Viewer is drawn no Library at all and is refused by that route. Every list is
+// newest first (#1609, lib/library-order.mjs): a file by its time, a folder by the newest file it holds, folders and
+// files together, and an entry with no time last A to Z. A folder opens in place with its own count and the newest
+// file's day, a file downloads from the address beside it, and the preview dialog is #195. The root lists the Agent's
+// generated images and generated videos (#1141), each a folder of its own and one row whatever the work folder holds,
+// in that same order. Nothing here names the Engine, and no path on its disk reaches this page: each row is a name, a
+// size, a time and a folder or a file. Each row of a folder can be deleted, after the reader says yes to the question
+// drawn above the list (#1260, #1263): DELETE /api/agent-files, which refuses a folder that still holds files; the
+// generated folders' own rows at the root are the Library's roots and are never deleted. The work folder also takes an
+// upload of one or several files (PUT /api/agent-files, one request a file, each checked against the upload limit before
+// a byte is sent) and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file`
+// link offers.
 import { useEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
@@ -20,6 +23,7 @@ import { fileSize } from '@/lib/agent-details.mjs';
 import { isThumbnail } from '@/lib/attachments.mjs';
 import { pictureType } from '@/lib/file-preview.mjs';
 import { libraryName, libraryUploadLimit } from '@/lib/library-rules.mjs';
+import { libraryOrder } from '@/lib/library-order.mjs';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { toast } from '@/app/toast';
 import { AgentFilePreview, type PreviewFile } from '@/app/agent-file-preview';
@@ -207,15 +211,15 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
 
  const entries=shown.state==='found'?shown.entries:null;
  const generated=shown.state==='found'?shown.generated:null;
- // The Library's own root leads with the Agent's generated images (#353) and generated videos (#1141): each a folder
- // row of the same list, Empty until the Engine writes the first one, and never a folder of the work folder even when
- // that folder is called the same.
+ // The Library's own root lists the Agent's generated images (#353) and generated videos (#1141): each a folder row of
+ // the same list, Empty until the Engine writes the first one, never a folder of the work folder even when that folder
+ // is called the same, and — with every other row — in its place by the newest file it holds (#1609).
  const generatedFiles=(at:GeneratedRoot)=>generated?.[at]?.filter(entry=>!entry.isFolder)??null;
- const items:LibraryItem[]|null=entries?atRoot
-  ?[...generatedRoots.map(at=>{ const files=generatedFiles(at); const listed=generated?.[at]??null;
-     return {entry:{name:generatedLabel[at],isFolder:true,size:null,time:null,files:files?files.length:null,latest:listed?newest(listed):null},generated:at}; }),
-    ...entries.map(entry=>({entry}))]
-  :entries.map(entry=>({entry})):null;
+ const generatedItems:LibraryItem[]=atRoot?generatedRoots.map(at=>{ const files=generatedFiles(at); const listed=generated?.[at]??null;
+  return {entry:{name:generatedLabel[at],isFolder:true,size:null,time:null,files:files?files.length:null,latest:listed?newest(listed):null},generated:at}; }):[];
+ const generatedByRow=new Map(generatedItems.map(item=>[item.entry,item] as const));
+ const rowsToOrder:LibraryRow[]|null=entries?(atRoot?[...generatedItems.map(item=>item.entry),...entries]:entries):null;
+ const items:LibraryItem[]|null=rowsToOrder?libraryOrder(rowsToOrder).map(entry=>atRoot?generatedByRow.get(entry)??{entry}:{entry}):null;
  // The Library's root counts every file the Agent has in either root, as the reference's Library does: a folder's own
  // file count (its direct files, as the route reports it) plus the files beside it, the generated images and videos
  // included. A folder's own heading counts its files only. A file inside a folder inside a folder is not counted at either.

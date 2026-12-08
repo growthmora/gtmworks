@@ -1,7 +1,8 @@
 /* New card (spec #831, #836; design-reference-card/index.html: #newcard, .modal--sm.modal--fit, .nc-form, .nc-field,
    .nc-title, .nc-row, .nc-pick, #nc-bolt, .set-input, .set-err, .modal__foot--end): the reference's native dialog, as tall
-   as its form, over the board. The Assignee is the reference's own menu, opened below its button; the dialog lets it
-   spill over its edge so a long team list is never cut. */
+   as its form, over the board. The Assignee is the reference's own menu; the dialog lets it spill over its edge, and
+   where it opens (under its button, above it, or on the side with more room and no taller) is set when it opens
+   (#1777, lib/menu-place.mjs), so a long team list on a phone stays inside the screen. The rule below is its first draw. */
 .gw.modal.nc-dlg {
   --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
   width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: min(820px, calc(100dvh - 48px)); overflow: visible;
@@ -65,7 +66,9 @@
   .gw.nc-dlg .modal__foot--end .btn { position: relative; }
   .gw.nc-dlg .modal__foot--end .btn::before { content: ""; position: absolute; inset: -4px 0; }
 }
-/* A Card's Business line, chosen when it is made (#1161): the Engine's tenant. Its menu opens under its own button's end. */
+/* A Card's Business line, chosen when it is made (#1161): the Engine's tenant. Its menu starts at its own button's end (the start on a phone); --nc-menu-side tells new-card.tsx which. */
 .gw.nc-dlg .nc-line { max-width: 200px; flex: none; }
-.gw.nc-dlg .menu.nc-line-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 200px; }
-@media (max-width: 599px) { .gw.nc-dlg .nc-line { max-width: 100%; } .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: 0; inset-inline-end: auto; } }
+.gw.nc-dlg .menu.nc-line-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 200px; --nc-menu-side: end; }
+@media (max-width: 599px) { .gw.nc-dlg .nc-line { max-width: 100%; } .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: 0; inset-inline-end: auto; --nc-menu-side: start; } }
+/* A changed retry of a Card already made (#1744): the line says so, and its button opens that Card, its own width. */
+.gw.nc-dlg .nc-already { display: flex; margin-block-start: calc(-1 * var(--s2)); }

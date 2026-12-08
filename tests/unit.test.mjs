@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 test('agent work glossary defines every agreed term in English and Arabic', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Card','بطاقة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Business line','خط عمل'],['Routine','مهمة متكررة'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
+ for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Kanban board','الكانبان بورد'],['Task','مهمة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Business line','خط عمل'],['Routine','روتين'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
   assert.ok(glossary.includes(`**${english} / ${arabic}**:`), `${english} / ${arabic}`);
  }
 });
@@ -17,13 +17,17 @@ test('the glossary says what the Engine\'s board is and holds none of the old bo
  // The old board's Project (a group of Cards) left with it; the word came back for a folder an Agent works in (#1497).
  assert.doesNotMatch(entry('Project'),/Card/);
  assert.match(entry('Project'),/folder of one Agent's own folder of the Work sandbox/);
- assert.match(entry('Card'),/Kanban task/);
- assert.match(entry('Card'),/archived, never deleted/);
+ // ADR 0050 (vault decision 0152): the Card is now a Task on the Kanban board, which follows Hermes's rules: archived,
+ // and deleted for good only by an Administrator or a Manager; given to an Agent only.
+ assert.ok(!glossary.includes('**Card /'),'Card has left the glossary');
+ assert.match(entry('Task'),/Hermes Kanban task/);
+ assert.match(entry('Task'),/an Administrator or a Manager may also delete one for good/);
+ assert.match(entry('Kanban board'),/exactly as Hermes draws it/);
  assert.match(entry('Business line'),/`tenant`/);
  assert.match(entry('Review'),/passes it/);
  assert.match(entry('Review'),/sends it back with a reason/);
  assert.match(entry('Archived'),/stops its open Run/);
- assert.match(entry('Assignee'),/at most one/);
+ assert.match(entry('Assignee'),/at most one, never a person/);
 });
 // Spec #865 (#887): the main Agent makes an Agent with the Engine plugin's tool. Its entry says how, and the terms of the
 // old way leave: no Agent request, no Request to open an Agent and no Change proposal.
@@ -43,8 +47,8 @@ test('the glossary holds no Channel, and no term names a channel', () => {
  const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
  assert.ok(!glossary.includes('**Channel /'),'Channel has left the glossary');
  assert.doesNotMatch(glossary.replace(/marketing channels?/gi,''),/channel|قناة|قنوات/i,'a channel is named only as a marketing one');
- assert.match(entry('Run'),/a Card's work is a Run on that Card\./);
- assert.match(entry('Archived'),/Said of a Card \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; neither is deleted\./);
+ assert.match(entry('Run'),/a Task's work is a Run on that Task, and a Routine's is a Run too\./);
+ assert.match(entry('Archived'),/Said of a Task \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; archiving deletes neither\./);
 });
 // Spec #926 (#929): the rule record and the approval of a lesson are gone. The glossary holds no Lesson, and the
 // Company's shared Skills carry the Company knowledge, not a lesson: what the whole team shares is written there.
@@ -55,6 +59,16 @@ test('the glossary holds no Lesson, and the Company\'s shared Skills name no les
  assert.doesNotMatch(glossary,/\blessons?\b|team-lessons|درس/i,'no term names a lesson');
  assert.match(entry('Company\'s shared Skills'),/The Company knowledge is kept there/);
  assert.doesNotMatch(entry('Skill'),/team-lessons/);
+});
+// #1968: a Routine is an Engine cron job of its Agent's own profile; no occurrence makes a Task and nothing counts
+// untouched ones. Vault decision 0152 (ADR 0050) names it Routine again, on the screens too, so that «مهمة» is only a Task.
+test('the glossary says what a Routine does, under one word', () => {
+ const glossary=readFileSync('GLOSSARY.md','utf8');
+ const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Recurring task /'),'the entry is under the word Routine');
+ assert.match(entry('Routine'),/cron job of its Agent's own Engine profile/);
+ assert.doesNotMatch(entry('Routine'),/ordinary card|untouched|alert/i);
+ assert.doesNotMatch(glossary.replace(entry('Routine'),''),/Recurring tasks?|مهمة متكررة/,'every other entry says Routine');
 });
 test('UI source uses the glossary term for cards', () => {
  for(const directory of ['app','lib','components','src','worker','supabase/migrations'].filter(existsSync)) {
@@ -427,7 +441,7 @@ test('the glossary says a Conversation is its Engine session, with one row in gt
  assert.match(entry('Conversation'),/gtmworks keeps one row for it/);
  assert.doesNotMatch(entry('Conversation'),/append-only record/);
  assert.match(entry('Step'),/the tool calls the session holds beside that reply/);
- assert.match(entry('Run'),/one Run on that Conversation's session/);
- assert.match(entry('Run'),/waits in the Engine's queue/);
+ // #1511: no private Conversation's message is a Run; every Company's is a Turn on the Engine's chat socket (ADR 0046).
+ assert.match(entry('Run'),/A message in a private Conversation is no Run: it is a Turn on the Engine's own chat socket, in every Company/);
  assert.doesNotMatch(entry('Run'),/short-lived credential/);
 });

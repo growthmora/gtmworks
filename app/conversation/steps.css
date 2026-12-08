@@ -1,7 +1,7 @@
 /* Pulled in by app/shell.css at its place in the cascade (#1753): a reply's steps and the Agent's thinking (app/run-steps.tsx, app/thinking-block.tsx). */
 /* A reply's steps (#141; design-reference: .steps, .step, the chevron turning, the steps rising and the check drawing): the
-   Engine's tool calls for the reply's Run, between the sender line and the bubble. A failed call is drawn as the
-   reference's skipped one, its dot hollow. */
+   Engine's tool calls for the reply's Run, between the sender line and the bubble. A failed call reads Failed in the
+   danger colour, its dot filled, with the first line of its error under it (#1640). */
 .gw .steps { display: flex; flex-direction: column; align-items: flex-start; }
 .gw .steps__toggle {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--gw-r-full);
@@ -18,7 +18,7 @@
 .gw .steps__list[hidden] { display: none; }
 .gw .step { display: flex; align-items: center; gap: 8px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); }
 .gw .step__dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--gw-text-1); margin-inline-start: -15.5px; }
-.gw .step--skipped .step__dot { background: var(--gw-bg-chrome); }
+.gw .step--failed .step__dot { background: var(--gw-danger-text); }
 .gw .step__label { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 /* A step Hermes labelled (#1329): its label is the line, as a step's name is, and pressing it shows the raw detail
    beneath, in the quieter colour of the step's state. */
@@ -32,6 +32,14 @@
 .gw .step__raw { display: block; color: var(--gw-text-3); }
 .gw .step__raw[hidden] { display: none; }
 .gw .step__state { display: inline-flex; align-items: center; gap: 3px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
+/* A failed Step (#1640): "Failed" with its alert in the danger colour, and the first line of the Engine's error under its
+   row, one line cut with an ellipsis, never an empty line when the Engine gave none. */
+.gw .step__state--fail { color: var(--gw-danger-text); }
+.gw .step__state--fail > .gw-icon { width: 12px; height: 12px; }
+.gw .step__error {
+  flex: 1 0 100%; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text);
+}
 /* A Step opened (#1475; design-reference-conversation 5-reading-a-reply.html, "Steps, each one a row that opens", "a Step
    opened", "Copy"): beneath its line, in order, a running Step's note or a failed one's error, the parts that matter for
    its kind each with Copy, the links it found, "Arguments and raw answer" one more press away, then its raw line and how
@@ -39,6 +47,9 @@
 .gw .step { flex-wrap: wrap; }
 .gw .step--run .step__dot { background: var(--gw-accent); animation: gw-breathe 1.4s ease-in-out infinite; }
 .gw .step__state--run > span { animation: gw-breathe 1.4s ease-in-out infinite; }
+/* How long the call running now has run (#1549): only its number changes, it never breathes. */
+.gw .step__state--run > .step__time { animation: none; font-variant-numeric: tabular-nums; }
+.gw .step__time::before { content: "·"; margin-inline-end: 3px; }
 .gw .sdet {
   display: grid; flex: 1 0 100%; gap: 12px; min-width: 0; max-width: 560px; margin: 4px 0 8px; padding: 12px;
   border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-block-ring); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
