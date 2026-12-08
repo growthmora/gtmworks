@@ -18,11 +18,12 @@ const conversations = async () => [
  { id: 'cv-1', title: 'Launch-week report', agent: 'mira', agentName: 'Mira', at: '2026-12-03T10:00:00Z' },
  { id: 'cv-2', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' },
 ];
+const messages = async () => ({ items: [], failed: false });
 
 const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
 const drawn = (role: string, writer: boolean) => render(<LanguageProvider language="en">
  <button type="button">Before</button><SearchBoxButton/>
- <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} agents={agents} conversations={conversations}/>
+ <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} agents={agents} conversations={conversations} messages={messages}/>
 </LanguageProvider>);
 // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
 const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
@@ -35,7 +36,7 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  const field = screen.getByRole('combobox', { name: 'Search' });
  await expect.element(field).toHaveFocus();
  await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
- await expect.element(screen.getByText('Search finds Conversations, views, actions and settings by their names.')).toBeVisible();
+ await expect.element(screen.getByText('Search finds Conversations, views, actions and settings by their names, and words inside your messages.')).toBeVisible();
  await userEvent.type(field, 'week');
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']);
  await expect.element(screen.getByRole('group', { name: 'Conversations' })).toBeVisible();
@@ -51,8 +52,48 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportConversation · Mira · Earlier']);
 });
 
-test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => {
- const screen = await drawn('owner', true);
+// #1551: a hit inside a message is listed under "In messages", with the Engine's snippet, after the Conversations, in
+// today's title and Agent; one whose Conversation the names already list is not shown twice.
+test('a word inside a message is listed under "In messages", but a Conversation found by its name is not shown twice', async () => {
+ const hits = async (_company: string, words: string) => ({ items: words === 'weekly'
+  ? [{ id: 'cv-2', snippet: 'in its own Conversation' }, { id: 'cv-1', snippet: 'another Conversation' }]
+  : [{ id: 'cv-2', snippet: 'the Reels Ideas for next week' }], failed: false });
+ const screen = await render(<LanguageProvider language="en">
+  <CommandSearch slug="rs" company="co-1" person="p-hits" role="contributor" writer agents={agents} conversations={conversations} messages={hits}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ const field = screen.getByRole('combobox');
+ await userEvent.type(field, 'weekly');
+ // cv-2 is found by its name, so its hit is not listed again; cv-1 is here only from inside a message.
+ await expect.poll(() => names(screen)).toEqual(['Weekly planLead · Earlier', 'Launch-week reportanother Conversation · Earlier']);
+ await expect.element(screen.getByRole('group', { name: 'In messages' })).toBeVisible();
+ await userEvent.fill(field, 'reels');
+ const group = screen.getByRole('group', { name: 'In messages' });
+ await expect.element(group.getByRole('option', { name: /Weekly plan.*Reels Ideas/ })).toBeVisible();
+ await expect.element(screen.getByRole('group', { name: 'Conversations' })).not.toBeInTheDocument();
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
+});
+
+// #1551, Claude review round 1: the four shown under "In messages" are counted after the hits whose Conversations the
+// names already list are dropped, so four name matches cannot hide the only hit inside a message.
+test('four names cannot hide the hit inside a message', async () => {
+ const named = ['Reels one', 'Reels two', 'Reels three', 'Reels four'].map((title, at) => ({ id: `cv-n${at}`, title, agent: 'mira', agentName: 'Mira', at: '2026-12-03T10:00:00Z' }));
+ const only = { id: 'cv-5', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' };
+ const all = async () => [...named, only];
+ const hits = async () => ({ items: [...named.map((chat, at) => ({ id: chat.id, snippet: `named ${at}` })), { id: only.id, snippet: 'the one Reels idea' }], failed: false });
+ const screen = await render(<LanguageProvider language="en">
+  <CommandSearch slug="rs" company="co-1" person="p-named" role="contributor" writer agents={agents} conversations={all} messages={hits}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'reels');
+ const group = screen.getByRole('group', { name: 'In messages' });
+ await expect.element(group.getByRole('option', { name: /Weekly plan.*the one Reels idea/ })).toBeVisible();
+ // The four names stay under Conversations, and only the fifth is under "In messages".
+ await expect.poll(() => names(screen).length).toBe(5);
+});
+
+test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);
  const before = screen.getByRole('button', { name: 'Before' });
  await before.click();
  await userEvent.keyboard('{Control>}k{/Control}');
@@ -111,7 +152,7 @@ test('over Settings opened on a Conversation, Ask goes back to that Conversation
  const screen = await render(<LanguageProvider language="en"><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'mira' }}>
   <div data-workspace="" inert><p>Launch-week report</p></div>
   <button type="button">Before</button>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
  </ShellPlace></LanguageProvider>);
  await screen.getByRole('button', { name: 'Before' }).click();
  await userEvent.keyboard('{Control>}k{/Control}');
@@ -127,7 +168,7 @@ test('over Settings with an Agent\'s unsaved change, choosing a place keeps the 
  const screen = await render(<LanguageProvider language="en">
   <div data-workspace="" inert><p>Home</p></div>
   <button type="button" ref={registerSave}>Save</button>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
  </LanguageProvider>);
  seedDraft('mira', { name: 'Mira' }); setDraftValue('mira','name', 'Mira two');
  onTestFinished(() => { restoreDraft(); registerSave(null); });
@@ -150,7 +191,7 @@ test('over Settings opened on a Conversation, opening another Settings page from
  history.replaceState(history.state, '', '/c/rs/settings?section=profile');
  const screen = await render(<LanguageProvider language="en">
   <div data-workspace="" inert><p>Launch-week report</p></div>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
  </LanguageProvider>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'members');
@@ -166,7 +207,7 @@ test('while the Conversations are still being read, nothing found says so and of
  const reads: ((found: Read) => void)[] = [];
  const slow = () => new Promise<Read>(done => { reads.push(done); });
  const screen = await render(<LanguageProvider language="en">
-  <CommandSearch slug="rs" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow}/>
+  <CommandSearch slug="rs" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow} messages={messages}/>
  </LanguageProvider>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'weekly');

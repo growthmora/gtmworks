@@ -51,7 +51,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the answer box stops at 20
  refused('/api/board/card/comments', posted);
  const c = say(language);
  const done = vi.fn();
- const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} person={person} c={c} sym={<span/>} onDone={done}/>);
+ const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} person={person} ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={<span/>} onDone={done}/>);
  const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans')!;
  expect(box.getAttribute('maxlength')).toBe('20000');
  await screen.getByRole('textbox').fill('Too long answer.');

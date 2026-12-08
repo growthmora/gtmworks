@@ -17,7 +17,7 @@ export default function TeamChatEntries({slug,agents,marks:drawn}:{slug:string,a
  const open=place.section==='team'?place.agent:undefined;
  const marked=(agent:string)=>!!marks[agent]&&agent!==open;
  return <ul aria-labelledby="lbl-team">{agents.map(agent=>{ const fresh=marked(agent.id); return <li key={agent.id} className="thread-row">
-  <SidebarEntry className={`sb-item thread-item${fresh?' is-unread':''}`} entry={`team/${agent.id}`} href={`/c/${slug}/team/${agent.id}`} title={t('teamChatWith',agent.name)}>
+  <SidebarEntry className={`sb-item thread-item${fresh?' is-unread':''}`} entry={`team/${agent.id}`} href={`/c/${slug}/team/${agent.id}`} title={t('teamChatWith',agent.name)} aria-label={[t('teamChatSharedWith',agent.name),fresh&&t('teamChatNew')].filter(Boolean).join(', ')}>
    <span className="thread-item__team" aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>
    <span className="od-truncate"><bdi>{agent.name}</bdi></span>
    {fresh&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
