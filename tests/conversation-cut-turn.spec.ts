@@ -1,5 +1,4 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { watchPage, printIfFailed } from './diag-timeline';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -19,8 +18,6 @@ const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.describe.configure({mode:'serial'});
-test.beforeEach(async({page},info)=>{ await watchPage(page,info); });
-test.afterEach(async({},info)=>{ printIfFailed(info); });
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();

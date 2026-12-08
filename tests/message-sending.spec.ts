@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #756: on a slow Engine, whose start of a Run is answered 3 seconds late, a message sent in an open Conversation is on
-// screen at once, drawn by the page itself, with the line under the transcript reading "Thinking"; once the reply lands the
-// message is there once. Its 200 ms budget is measured with the machine to itself, in message-drawn.spec.ts (#1945).
+// #756: on a slow Engine, which answers a message's send late, a message sent in an open Conversation is on screen at
+// once, drawn by the page itself, with the line under the transcript reading "Thinking"; once the reply lands the message
+// is there once. Its 200 ms budget is measured with the machine to itself, in message-drawn.spec.ts (#1945).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -26,9 +26,9 @@ test.beforeAll(async({},testInfo)=>{
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
 });
-test.afterAll(async()=>{ if(fake) Object.assign(fake.settings,{startDelay:0,liveHold:false}); await fake?.close(); });
+test.afterAll(async()=>{ if(fake) for(const chat of fake.settings.chat.live.values()) fake.settings.chat.release(chat.live); await fake?.close(); });
 
-test('a message sent while the Engine is slow to start its Run is on screen at once, the line reads Thinking, and it is there once after the reply',async({page})=>{
+test('a message sent while the Engine is slow to take it is on screen at once, the line reads Thinking, and it is there once after the reply',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const first=`Hello ${Date.now()}`;
@@ -37,27 +37,29 @@ test('a message sent while the Engine is slow to start its Run is on screen at o
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
  await expect(page.locator('.turn--agent').filter({hasText:`Reply to: ${first}`})).toBeVisible({timeout:30000});
 
- fake.settings.startDelay=3000;
- // The Run is held once it starts until "Thinking…" was read: the fake Engine plays its reply at once, and a Run that
- // ended before the start was answered left no working line to read (#1438).
- fake.settings.liveHold=true;
+ // The Engine answers the send only once the test lets it, and its Turn is held at its first model call (`DELAY`), so
+ // "Thinking…" is read while the Turn surely works: a Turn the fake plays at once can end before the line is read (#1438).
+ let answerSend=()=>{};
+ fake.settings.chat.beforeSubmit=new Promise<void>(resolve=>{ answerSend=resolve; });
  const text=`Plan the December campaign ${Date.now()}`;
- await page.getByLabel('Message',{exact:true}).fill(text);
- // What the page drew first for the message: its own drawing of it, before the Engine answered the start.
+ await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60`);
+ // What the page drew first for the message: its own drawing of it, before the Engine answered the send.
  await page.evaluate(said=>{
   const marks=window as unknown as {kind?:string|null};
-  const seen=new MutationObserver(()=>{ const bubble=[...document.querySelectorAll('.turn--user .bubble--user')].find(each=>each.textContent===said); if(bubble) { marks.kind=bubble.closest('li')!.getAttribute('data-kind'); seen.disconnect(); } });
+  const seen=new MutationObserver(()=>{ const bubble=[...document.querySelectorAll('.turn--user .bubble--user')].find(each=>each.textContent?.includes(said)); if(bubble) { marks.kind=bubble.closest('li')!.getAttribute('data-kind'); seen.disconnect(); } });
   seen.observe(document.querySelector('.turns')!,{subtree:true,childList:true,characterData:true});
  },text);
  await page.getByRole('button',{name:'Send',exact:true}).click();
  const mine=page.locator('.turn--user').filter({hasText:text});
  await expect(mine).toBeVisible();
- // Drawn by the page before the Engine answered the start: the message the person sent, not yet the stored one.
+ // Drawn by the page before the Engine answered the send: the message the person sent, not yet the stored one.
  expect(await page.evaluate(()=>(window as unknown as {kind:string|null}).kind)).toBe('sending');
  await expect(page.locator('.activity .activity__t')).toHaveText('Thinking…');
- fake.settings.liveHold=false;
- await expect.poll(()=>fake.settings.runs.find(run=>run.input===text)?.id,{timeout:20000}).toBeTruthy();
- fake.settings.release(fake.settings.runs.find(run=>run.input===text)!.id);
+ answerSend();
+ const held=()=>[...fake.settings.chat.live.values()].find((chat:{running:boolean,prompt?:string})=>chat.running&&String(chat.prompt??'').includes(text)) as {live:string}|undefined;
+ await expect.poll(()=>!!held(),{timeout:20000}).toBe(true);
+ await expect(page.locator('.activity .activity__t')).toHaveText('Thinking…');
+ fake.settings.chat.release(held()!.live);
  await expect(page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`})).toBeVisible({timeout:30000});
  await expect(mine).toHaveCount(1);
  await expect(mine).not.toHaveAttribute('data-kind','sending');

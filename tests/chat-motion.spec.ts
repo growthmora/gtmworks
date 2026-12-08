@@ -1,5 +1,4 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { watchPage, printIfFailed } from './diag-timeline';
 import type { Locator } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -19,8 +18,6 @@ const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
-test.beforeEach(async({page},info)=>{ await watchPage(page,info); });
-test.afterEach(async({},info)=>{ printIfFailed(info); });
 test.use({actionTimeout:15000});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
@@ -107,7 +104,6 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await expect(page.locator('.msg')).toHaveText([new RegExp(text),new RegExp(`Reply to: ${text}`),/Thanks/,/Reply to: Thanks/]);
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
-  console.log('DIAG running '+JSON.stringify(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running'&&!(a instanceof CSSAnimation)).map(a=>{ const t=(a.effect as KeyframeEffect|null)?.target as Element|null; return {prop:(a as CSSTransition).transitionProperty,cls:t?String(t.className).slice(0,80):null,tag:t?.tagName,text:(t?.textContent??'').slice(0,40),parent:t?.parentElement?String(t.parentElement.className).slice(0,60):null,time:a.currentTime}; }))));
   expect(await running(page)).toEqual([]);
  } finally { releaseAll(); }
 });
