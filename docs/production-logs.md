@@ -4,6 +4,16 @@ A symptom that appears only on the live site is read from its container log, not
 in `docker compose --env-file .env.install -f docker-compose.install.yml logs web`, run from the install directory. Secret-looking values (the exact value of any setting named like a key, secret, token or
 password, anything shaped like a token, and short digit runs such as authenticator codes) are replaced by `[redacted]`.
 
+When the install sets `SENTRY_DSN` in its `.env.install` (the web app and the worker both read it, ADR 0052), the
+failures below also become Sentry events: every `server_action_failed` that threw (`outcome":"threw"`), every
+`client_error` the browser reported through `POST /api/client-errors` within its limit, each request Next could not
+answer (`request_error`) and the first failure of each failing run of a worker loop (`worker_error`, one event until a
+pass succeeds). Only errors are sent: no tracing, no release-health sessions, no session replay, no browser SDK, no
+source maps. The message, each exception value and each stack frame's variables go through the same redaction as the
+log; no request body, cookie, header, query string or breadcrumb is sent, and tags carry only the event's kind, the
+action or path (no query), the Company's slug when the line already had it, and the install's version. An install that
+never sets `SENTRY_DSN` imports nothing for it and sends nothing.
+
 - `"event":"server_action_failed"`: a server action threw (`"outcome":"threw"`) or handled a failure and showed a message
   (`"outcome":"returned"`). Fields: `action`, `company` and `slug` (from the action's own form, so a company's failures carry the company; empty for actions that belong to no company), `status`, `errorClass`, `code`, `message`. Redirects are not failures.
 - `"event":"client_error"`: the browser reported an error from one of our pages to `POST /api/client-errors` (at most 60 a

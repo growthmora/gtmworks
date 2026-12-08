@@ -7,6 +7,8 @@ export declare function moveTarget(column: string, key: string, rtl: boolean): C
 // 'sentBack' and 'passed' are a review's outcome, which only a Card's own read knows (lib/company-card.mjs, #839).
 export type CardSymbol = {kind:'working'|'question'|'review'|'failed'|'stopped'|'scheduled'|'sentBack'|'passed'} | {kind:'waits', count:number};
 export declare function cardSymbol(card: {status:string, failures:number, parents:number, stopped?:boolean}): CardSymbol | null;
+/** The Cards "Stopped cards" counts (#1554). */
+export declare function stoppedCount(cards: readonly {symbol: CardSymbol | null | undefined}[]): number;
 /** Whom a Card of the Engine's board waits on (#841): a person by id, every Administrator and Manager, or no one. */
 export type CardWaits = {person:string} | {leads:true};
 export declare function waitsOn(card: {status:string, person:string|null, maker:string|null}, members: Set<string>): CardWaits | null;

@@ -11,6 +11,7 @@
 .gw .cw .cw-call__face { display: inline-flex; flex: none; }
 .gw .cw .cw-call__body { flex: 1 1 0; min-width: 0; display: grid; gap: 4px; margin: 0; }
 .gw .cw .cw-call__q { margin: 1px 0 0; font-size: var(--gw-fs-msg); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw .cw .cw-call__q .de { font-size: inherit; line-height: inherit; }
 .gw .cw .cw-call__acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .gw .cw .cw-ans { display: grid; gap: 6px; }
 .gw .cw .set-input {

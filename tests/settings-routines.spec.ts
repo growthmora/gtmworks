@@ -291,3 +291,40 @@ test('Run now on a long run says Running at once, follows the run to its end and
   expect(logRows('routine_run')).toHaveLength(before+1);
  } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); }
 });
+
+// #1782: a Recurring task added to an Agent whose group is far down the list is found at once: the row is brought into
+// view, marked by the one flash and its switch takes the focus, so it is one press away instead of a scroll and a search.
+test.describe('a task added to an Agent far down the list', () => {
+ test.use({ viewport: { width: 390, height: 844 } });
+ const addForAds=async(page:Page,title:string)=>{
+  const overlay=section(page);
+  const ads=overlay.locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:'Ads'})});
+  await ads.getByRole('button',{name:'Add a task'}).click();
+  await overlay.getByLabel('What to do').fill(title);
+  await overlay.getByRole('button',{name:'Add',exact:true}).click();
+ };
+
+ test('is in view, marked and focused',async({page})=>{
+  // Fifteen more Tasks on the main Agent put Ads' group far below the fold at 390 wide.
+  fake.settings.cron.set(profile,[...fake.settings.cron.get(profile)!,...Array.from({length:15},(_,index)=>job(`ab00000000${String(index).padStart(2,'0')}`,`Filler ${index}`,'0 7 * * *',{enabled:false,state:'paused',next_run_at:null}))]);
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await addForAds(page,'Send me the cost per lead');
+  const added=row(page,'Send me the cost per lead');
+  await expect(added).toHaveClass(/is-flash/);
+  await expect(added).toBeInViewport();
+  await expect(added.getByRole('switch',{name:'Send me the cost per lead',exact:true})).toBeFocused();
+ });
+
+ test('with reduced motion is in view, still marked and nothing animates',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await addForAds(page,'Send me the cost per lead too');
+  const added=row(page,'Send me the cost per lead too');
+  await expect(added).toHaveClass(/is-flash/);
+  const drawn=await added.evaluate(element=>{ const css=getComputedStyle(element); return {animation:css.animationName,background:css.backgroundColor}; });
+  expect(drawn.animation).toBe('none');
+  expect(drawn.background).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(added).toBeInViewport();
+  await expect(added.getByRole('switch',{name:'Send me the cost per lead too',exact:true})).toBeFocused();
+ });
+});

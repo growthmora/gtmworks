@@ -5,8 +5,9 @@ import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineChoices } from '../lib/agent-routines.mjs';
+import { readConfig } from '../lib/engine/config.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
-import { profileConfig, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // An Agent's Routines (#31) are the cron jobs of its own Engine profile (ADR 0016, decision of 2026-11-16): the contract
@@ -206,22 +207,51 @@ test('a Contributor or a Viewer changes nothing: the database refuses before the
  } finally { await fake.close(); }
 });
 
+// The install's managed configuration is applied after a profile's own (#1543, ADR 0040): a profile cannot add a
+// toolset the managed list lacks or disable one it offers, and the toolsets its Run API offers are the ones its config
+// reads.
+test('a profile\'s own tool lists never win over the managed configuration, and the toolsets it is offered agree with its config', async () => {
+ const fake=await engineServing(company);
+ try {
+  const conflict={...profileConfig(adsProfile),platform_toolsets:{api_server:['web','browser','tts']},agent:{disabled_toolsets:['cronjob','kanban']}};
+  profileOn(fake,adsProfile,conflict);
+  const offered=await readToolsets(at(fake,adsProfile));
+  assert.equal(offered.state,'found');
+  assert.deepEqual([...offered.toolsets].sort(),[...fixedToolsets()].sort(),'the managed list is the profile\'s list');
+  assert.ok(offered.toolsets.includes('web'));
+  assert.ok(!offered.toolsets.includes('browser')&&!offered.toolsets.includes('tts'),'a toolset the managed list lacks is not offered');
+  assert.ok(offered.toolsets.includes('cronjob')&&offered.toolsets.includes('kanban'),'a toolset the profile disables is offered');
+  const read=await readConfig({...at(fake,adsProfile),managementAddress:fake.managementAddress});
+  assert.equal(read.state,'found');
+  const [listed,disabled]=[read.config.platform_toolsets.api_server,read.config.agent.disabled_toolsets];
+  assert.deepEqual(listed,[...managedToolsets],'the config read holds the managed list');
+  assert.deepEqual(disabled,[...noAgentGets],'the config read holds the managed disabled list');
+  const answer=await (await fetch(`${fake.address}/p/${adsProfile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json();
+  for(const toolset of answer.data.filter(each=>listed.includes(each.name)||disabled.includes(each.name)))
+   assert.equal(toolset.enabled,listed.includes(toolset.name)&&!disabled.includes(toolset.name),`${toolset.name} agrees with the config read`);
+ } finally { await fake.close(); }
+});
+
 // A Routine asked for in chat (#31): the Agent makes it with the Engine's cronjob tool inside its Run, in its own profile.
-// Every Agent is offered that toolset (ADR 0018, spec #389, which replaced the levels the ticket was written against);
-// a profile whose Runs are not offered it makes nothing.
+// Every Agent is offered that toolset (ADR 0018, spec #389), and the managed configuration is applied after the profile's
+// own (ADR 0040, #1543): a profile that disables `cronjob` still gets it, and only the install's managed list can leave it
+// out, in which case the same Run makes nothing.
 test('a Routine asked for in chat is made in the Agent\'s own profile with the scheduling tool every Agent is offered, and the section lists it', async () => {
  const fake=await engineServing(company);
  try {
-  profileOn(fake,adsProfile,profileConfig(adsProfile)); profileOn(fake,seoProfile,profileConfig(seoProfile));
+  const disablingCronjob=profile=>({...profileConfig(profile),agent:{disabled_toolsets:['cronjob']}});
+  profileOn(fake,adsProfile,disablingCronjob(adsProfile)); profileOn(fake,seoProfile,disablingCronjob(seoProfile));
   fake.settings.routineAsks=input=>input.includes('every day at 9')?{name:'Lead summary',prompt:'Send me the lead summary',schedule:'0 9 * * *'}:null;
   const offered=await readToolsets({...at(fake,adsProfile)});
-  assert.ok(offered.toolsets.includes('cronjob'),'the fixed set offers the scheduling tool');
+  assert.ok(offered.toolsets.includes('cronjob'),'the managed list offers the scheduling tool, over the profile\'s disable');
   assert.deepEqual(offered.toolsets.filter(name=>noAgentGets.includes(name)),[]);
   assert.ok(await startRun({address:fake.address,profile:adsProfile,key:fake.settings.key,input:'Send me the lead summary every day at 9',sessionKey:'c1',idempotencyKey:'k1'}));
   const listed=await readCompanyRoutines(session({agents:rows}).db,{company});
   assert.deepEqual(listed.agents.map(agent=>[agent.name,agent.routines.map(routine=>routine.name)]),[['Meta Ads',['Lead summary']],['SEO',[]]]);
-  // A profile whose Runs are not offered the tool (its config disables it) makes nothing.
-  profileOn(fake,seoProfile,{agent:{disabled_toolsets:['cronjob']}});
+  // An install whose managed list leaves out the scheduling tool: the same profile's Run makes nothing.
+  fake.settings.managedConfig={...fake.settings.managedConfig,platform_toolsets:{...fake.settings.managedConfig.platform_toolsets,
+   api_server:fake.settings.managedConfig.platform_toolsets.api_server.filter(name=>name!=='cronjob')}};
+  assert.ok(!(await readToolsets({...at(fake,seoProfile)})).toolsets.includes('cronjob'),'the managed list no longer offers it');
   await startRun({address:fake.address,profile:seoProfile,key:fake.settings.key,input:'Send me the lead summary every day at 9',sessionKey:'c2',idempotencyKey:'k2'});
   assert.equal(fake.settings.cron.get(seoProfile)?.length??0,0);
  } finally { await fake.close(); }

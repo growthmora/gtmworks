@@ -1,0 +1,6 @@
+{
+ "issue": 1551,
+ "date": "2026-12-08",
+ "en": { "title": "Search finds words inside your chats, and finds your Agents", "body": "Typing in the search box, opened with Ctrl K if you are on a computer, now also looks inside the messages of your own chats, and lists what it finds under In messages with the words around the match: pick one and it opens. Typing an Agent's name finds that Agent too." },
+ "ar": { "title": "البحث بقى بيلاقي كلام جوه شاتاتك، وبيلاقي الوكلاء بتوعك", "body": "لما تكتب في خانة البحث، اللي بتتفتح بـCtrl K لو انت على كمبيوتر، بقى بيدوّر كمان جوه رسايل شاتاتك انت، وبيجيب اللي يلاقيه تحت جوه الرسايل مع الكلام اللي حواليه: دوس عليه يفتح. ولمّا تكتب اسم وكيل، الوكيل ده بيظهر كمان." }
+}

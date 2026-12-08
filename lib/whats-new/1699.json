@@ -1,0 +1,6 @@
+{
+ "issue": 1699,
+ "date": "2026-12-08",
+ "en": { "title": "A tab open on a new conversation follows the reply another tab starts", "body": "When you send the first message of a new conversation from one tab, another tab already open on it now shows your message and the agent working, then the reply, without a reload." },
+ "ar": { "title": "التاب اللي فاتح محادثة جديدة بيلحق الرد اللي تاب تاني بدأه", "body": "لما تبعت أول رسالة في محادثة جديدة من تاب، التاب التاني اللي فاتحها بقى بيوريك رسالتك والوكيل شغال، وبعدين الرد، من غير ما تعمل تحديث." }
+}

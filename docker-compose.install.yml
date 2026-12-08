@@ -145,6 +145,8 @@ services:
       # two alone hold (lib/plan-board-gate.mjs).
       PLAN_BOARD_ADDRESS: http://plan-board:8080
       PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
+      # Optional (ADR 0052): when set, this app's own failures go to that Sentry project, errors only.
+      SENTRY_DSN: ${SENTRY_DSN:-}
     command: [sh, -c, "node lib/install-env.mjs validate web && exec node scripts/web-server.mjs"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(response=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
@@ -162,6 +164,8 @@ services:
       WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:?Run scripts/install.sh}
       APP_ORIGIN: ${APP_ORIGIN:?Run scripts/install.sh}
       GTMWORKS_SELF_HOSTED: "true"
+      # Optional (ADR 0052): when set, the worker's own failures go to that Sentry project, errors only.
+      SENTRY_DSN: ${SENTRY_DSN:-}
     command: [sh, -c, "node lib/install-env.mjs validate worker && exec node worker/index.mjs"]
   # The Plan board Add-on (#1366, ADR 0045): a container of its own on the install network, with no published port, reached
   # only through the app's gate, which holds the same key. Built from its own folder by a source install; a release runs

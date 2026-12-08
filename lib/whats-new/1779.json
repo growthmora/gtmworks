@@ -1,0 +1,6 @@
+{
+ "issue": 1779,
+ "date": "2026-12-08",
+ "en": { "title": "A Card's review note and summaries read as Markdown, not raw backticks", "body": "The note an Agent hands a Card in with, the reason a Card was sent back, the question it asks, and a finished Card's and its Runs' summaries now show code, bold and lists as they are written, in each text's own direction." },
+ "ar": { "title": "ملاحظة المراجعة وملخص البطاقة بقوا بيتقروا Markdown مش برموز خام", "body": "الملاحظة اللي الوكيل بيسلّم البطاقة بيها، وسبب إرجاع البطاقة، والسؤال اللي بيسأله، وملخص البطاقة اللي خلصت وملخص كل Run بقوا بيبينوا الكود والعريض والقوايم زي ما اتكتبوا، وكل نص في اتجاهه." }
+}
