@@ -218,11 +218,15 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   // those of the Turn followed now is drawn once the live words are let go, so they are never drawn twice.
   const liveWords=runFollowed&&replying;
   const asked=pageMessages.flatMap((read,at)=>{
-   const message=liveWords&&isAsked(read)&&at>lastPerson&&(read.body||read.files)?{...read,body:'',files:undefined,missed:undefined}:read;
+   // The words are the live reply's while they are being written: they are blanked here for the live question's copy and
+   // for a permission request's, which the live reply carries above its card. Its files stay drawn.
+   const carried=liveWords&&isAsked(read)&&at>lastPerson&&!!read.body&&(liveCopies.has(at)||!read.cards?.length);
+   const message=carried?{...read,body:''}:read;
    if(isAsked(message)&&!message.cards?.length&&!message.body) return [];
    const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
    if(!card||card.kind!=='question') return [message];
-   if(liveCopies.has(at)&&liveTexts.includes(card.question)&&(liveQuestion?.settled||card.state==='open')) return [];
+   // Its card is the live one, so the session's copy loses only the card: the files it names stay.
+   if(liveCopies.has(at)&&liveTexts.includes(card.question)&&(liveQuestion?.settled||card.state==='open')) return message.files?.length?[{...message,cards:[]}]:[];
    if(card.state!=='open') return [message];
    return runFollowed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
   });
@@ -255,6 +259,20 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
  },[record,drawnPage,engine.usage,sent.waiting,elsewhere,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.steers,retryRuns,retriedCuts,replying]);
+ // The live reply carries the Turn's words from its first. The words already drawn above an earlier question of this Turn
+ // are taken out of it, so they stay above their own card once (#1637); a permission request's words stay in it, as their
+ // session row has no card of its own.
+ const liveReply=useMemo(()=>{
+  if(!replying||!run.reply) return run.reply;
+  const lastPerson=shown.messages.findLastIndex(message=>message.author==='person'&&!message.kind);
+  let reply=run.reply;
+  for(const message of shown.messages.slice(lastPerson+1)) {
+   if(!isAsked(message)||!message.body) continue;
+   const at=reply.indexOf(message.body);
+   if(at>=0) reply=reply.slice(0,at)+reply.slice(at+message.body.length);
+  }
+  return reply.replace(/^\s+/,'');
+ },[shown,run.reply,replying]);
  // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, drawn cut there at once,
  // with the Turn the Engine starts followed; a Company whose Turns are Runs offers neither (no message names its row).
  const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:turn=>run.follow(false,false,turn??null),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),
@@ -467,7 +485,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,noConnection:run.noConnection,
+  {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,working:run.working,noConnection:run.noConnection,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),

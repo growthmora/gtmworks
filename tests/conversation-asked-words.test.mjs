@@ -16,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {pageMessages}=await import('../lib/conversation-messages.ts');
+const {pageMessages,idOf}=await import('../lib/conversation-messages.ts');
 
 const reader={profile:'co-test',socket:true};
 const read=(session,newest=true)=>pageMessages(session,[],[],'Lead',reader,newest);
@@ -68,6 +68,13 @@ test('words written with a call that asked permission are drawn before the reply
  const timedOut=[person('Delete it'),call('c3','terminal',{command:'rm -rf /work/x'},'Deleting the folder.'),
   result('c3','terminal',{output:'',exit_code:-1,error:'BLOCKED: Command timed out without user response.',status:'blocked'}),reply('Nobody allowed it.')];
  assert.deepEqual(drawn(read(timedOut)).map(({body})=>body),['Delete it','Deleting the folder.','Nobody allowed it.']);
+});
+
+test('a file a question names keeps the key of the message that wrote it, though the row is named by the question', () => {
+ const session=[person('Send the brief'),call('c1','clarify',{question:'Which brief?'},'Here is the brief: MEDIA: /work/co-test/brief.pdf')];
+ const ask=read(session).find(message=>message.kind==='asked');
+ assert.notEqual(ask.id,idOf(session[1]),'the row is named by the question');
+ assert.deepEqual(ask.files?.map(file=>file.key),[`f${idOf(session[1])}-0`],'the file names the message that wrote it');
 });
 
 test('words beside any other call stay out of the thread, as before', () => {
