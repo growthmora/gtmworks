@@ -15,7 +15,8 @@
 # A plan-board-vX.Y.Z tag publishes the Plan board Add-on's image alone (#1546): proven as a release tag is, built from
 # addons/plan-board for both platforms and pushed as X.Y.Z, once; a re-run of a published version builds nothing. A
 # gtmworks release pins the Add-on version gtmworks's catalogue offers (lib/addons.mjs) by digest, and fails before
-# building anything when that version is not published or its tag holds another contract.mjs than the release (#1773).
+# building anything when that version is not published or its pinned image was built from a commit holding another
+# contract.mjs than the release (#1773).
 # The first push creates the package private. Its owner makes it public once (README, Releases); until then the install
 # test stops on the anonymous read below, and stable, latest and the GitHub Release are not published.
 name: Release
@@ -262,9 +263,9 @@ jobs:
           [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "$ref records no commit SHA: $revision"
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$revision...main" --jq .status) || fail "cannot compare $revision with main"
           [[ "$status" == ahead || "$status" == identical ]] || fail "$ref was built from $revision, which is not on main (compare: $status)"
-          # The gate and the Add-on ship as a pair (#1773): the pinned image is whatever its plan-board-v<version> tag
-          # built, so that tag's contract.mjs must be this release's, or a visitor's board would never start.
-          node scripts/check-plan-board-pair.mjs "$version"
+          # The gate and the Add-on ship as a pair (#1773): the pinned image records the commit it was built from, whose
+          # contract.mjs must be this release's, or a visitor's board would never start.
+          node scripts/check-plan-board-pair.mjs "$version" "$revision"
           # Installs pull it with no account, main's as much as a tagged release's: a private package stops here.
           if ! DOCKER_CONFIG="$RUNNER_TEMP/no-account" docker manifest inspect "$IMAGE-plan-board@$digest" > /dev/null; then
             settings="https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}-plan-board/settings"
