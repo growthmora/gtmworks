@@ -515,8 +515,10 @@ test('a request nobody answers is shown as not allowed after the Engine\'s limit
 
 // #1487: the Agent's thinking in a Turn, from the Engine's reasoning as it streams and as its session keeps it.
 const thinkingTurn='THINK Totals by channel first.\nTHINK Then the week-2 plan.\nDELAY 1\nREPLY The plan is ready.';
+// The row first holds no session (null), then the one gtmworks chose, then the Engine's: the release waits for the
+// Engine's. `String(null)` is no `gtmworks-` id, so a read before the send wrote the row named no session at all (#1933).
 const released=async(conversation:string)=>{
- await expect.poll(()=>storedOf(conversation),{timeout:20000}).not.toMatch(/^gtmworks-/);
+ await expect.poll(()=>list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id,{timeout:20000}).toMatch(/^(?!gtmworks-)./);
  const stored=storedOf(conversation);
  await expect.poll(()=>fake.settings.chat.release(liveOf(stored)?.live??''),{timeout:20000}).toBe(true);
 };
