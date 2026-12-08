@@ -28,21 +28,21 @@ Each installation runs Hermes inside it, on its private network, with gtmworks c
 
 Omar's installation starts with RS Learning; R&S Consultations, Aleem and others follow on the same structure. One installation can serve several companies. Each Company's data stays isolated, and a person's role in one Company grants no access to another.
 
-There are two layers of work. The marketing board, stages, dates and named approvals belong in gtmworks. Agent work belongs to Hermes's own board and is shown from Hermes inside a Card and on the Agent work page. gtmworks builds no separate task engine.
+Agents' work is on the Kanban board: Hermes's own Kanban board, drawn in gtmworks exactly as Hermes draws it, behind gtmworks's Roles, with nothing about publishing on it (ADR 0050). People's own work and the content calendar are outside it, on the team's Trello today (vault decision 0146). gtmworks builds no separate task engine.
 
 ## Capabilities and Constraints
 
 - The dashboard and its worker run no model and hold no model credentials. Hermes executes agent work; gtmworks starts Hermes runs and relays their events. The older agent API remains transitional (ADR 0006, 0007, 0008).
 - A Hermes profile key is a connection credential, not a model credential. gtmworks stores it encrypted and calls Hermes directly; the saved key is never shown again (ADR 0008).
 - Agents get Hermes's full power first, publishing and spending included when a Member asks; a limit is added only after a real problem (ADR 0020). Agents never approve or reject. Approval belongs to an authorized person and applies to one exact Version. A changed Version needs a new Approval. No answer is never yes.
-- Terms follow `GLOSSARY.md`: Company, Person, Member, Agent, main Agent, Card, Version and Approval. The permission roles are Administrator, Manager, Contributor and Viewer.
+- Terms follow `GLOSSARY.md`: Company, Person, Member, Agent, main Agent, Kanban board, Task, Version and Approval. The permission roles are Administrator, Manager, Contributor and Viewer.
 
 ### One owner for each kind of data
 
 | Owner | Data it owns |
 | --- | --- |
-| Hermes | Agents, their settings, skills, scheduled work, connections and memory. Its board owns agent work. |
-| gtmworks | Companies, members, marketing cards and stages, versions, approvals, the library, results and its own append-only record of each conversation as people saw it. |
+| Hermes | Agents, their settings, skills, scheduled work, connections and memory. Its Kanban board owns agent work: every Task, its comments, files and Runs. |
+| gtmworks | Companies, members, who made each Task, versions, approvals, the library, results and its own append-only record of each conversation as people saw it. |
 
 Showing Hermes data in gtmworks does not make gtmworks a second owner. Agent work is read from Hermes; gtmworks keeps the marketing record and the conversation people actually saw. These boundaries follow the direction change on #184 and ADR 0008.
 

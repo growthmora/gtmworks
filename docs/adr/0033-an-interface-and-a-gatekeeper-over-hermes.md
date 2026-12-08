@@ -1,5 +1,5 @@
 ---
-status: accepted, partly superseded by ADR 0036 and ADR 0037
+status: accepted, partly superseded by ADR 0036, ADR 0037 and ADR 0050
 date: 2026-11-26
 ---
 
@@ -8,6 +8,8 @@ date: 2026-11-26
 > Partly superseded by [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) (Omar, 2026-11-27): item 3 is superseded, Channels leave the product; and the bullet of item 4 that retires gtmworks's settings screens is withdrawn, every Hermes setting is drawn in gtmworks and saved straight into Hermes.
 
 > Item 6 is changed by [ADR 0037](0037-an-agents-team-chat-is-the-engines-bot-chat.md) (Omar, 2026-11-28): Agents also message each other from their team chats with the Engine's own tool, beside the Card; and Good morning's result arrives in the main Agent's team chat.
+
+> Item 2 is superseded by [ADR 0050](0050-the-kanban-board-is-hermess-own-drawn-exactly-for-agents-only.md) (Omar, 2026-12-08): the board is Hermes's Kanban page drawn exactly, for Agents only, with no Member Assignee and no publishing date.
 
 > Since 2026-11-26 (#902) the Role these ADRs call **Owner** is named **Administrator / أدمن**: same Role, new word; the code keeps `owner`. Past ADR text keeps its words.
 
