@@ -10,20 +10,26 @@ import { supabaseSettings } from '../lib/supabase-settings.mjs';
 
 // The local stack's ports are written in supabase/config.toml alone (#1651): every script, library and agent doc reads
 // them from there (tests/lane.mjs, `supabase status`) instead of repeating a number. Moving a port (#1645) then means
-// editing the config only.
+// editing the config, not each copy.
 
 // The places a port used to be typed by hand, and every root config file beside them. supabase/config.toml is the one
 // place that writes them, and tests and fixtures may name them (they prove the scripts read the configured ones).
 const folders = ['scripts/', 'lib/', 'app/', 'worker/', 'addons/', 'docs/agents/'];
-const rootConfig = /^[^/]+\.(?:mjs|mts|ts|json|ya?ml|sh|example)$/;
+const rootConfig = /^(?:Dockerfile|[^/]+\.(?:js|mjs|mts|ts|json|ya?ml|sh|example))$/;
 const inScope = path => path !== 'package-lock.json' && (folders.some(folder => path.startsWith(folder)) || rootConfig.test(path));
-const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
- .split('\0').filter(path => path && inScope(path) && existsSync(path) && statSync(path).isFile());
-const texts = new Map();
-for (const path of tracked) {
- const bytes = readFileSync(path);
- if (!bytes.subarray(0, 8000).includes(0)) texts.set(path, bytes.toString('utf8'));
+
+// Every tracked file in scope at `root`, with its text.
+function treeTexts(root = '.') {
+ const texts = new Map();
+ for (const path of execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(path => path && inScope(path))) {
+  const file = join(root, path);
+  if (!existsSync(file) || !statSync(file).isFile()) continue;
+  const bytes = readFileSync(file);
+  if (!bytes.subarray(0, 8000).includes(0)) texts.set(path, bytes.toString('utf8'));
+ }
+ return texts;
 }
+const texts = treeTexts();
 
 // Every port any lane's stack binds: lane 0's as supabase/config.toml sets them, and each other lane's, moved by 100.
 const ports = Object.keys(stackPorts).flatMap(role => Array.from({ length: maxLanes }, (_, lane) => portOf(role, lane)));
@@ -36,14 +42,21 @@ function offenders(files) {
 test('the stack\'s ports are written in supabase/config.toml alone', () => {
  assert.ok(texts.size > 50, `only ${texts.size} files scanned`);
  assert.ok(texts.has('scripts/web.sh') && texts.has('docs/agents/cloud-verify.md'));
- assert.equal(texts.has('supabase/config.toml'), false, 'the config is the one file the guard keeps out of its way');
+ assert.equal(inScope('scripts/web.sh'), true);
+ assert.equal(inScope('Dockerfile'), true);
+ assert.equal(inScope('supabase/config.toml'), false, 'the config is the one file the guard keeps out of its way');
  assert.deepEqual(offenders(texts), []);
 });
 
-test('the guard fails on a stack port copied into a temporary copy of the tree', () => {
- const copy = new Map(texts);
- copy.set('scripts/planted.sh', `db=127.0.0.1:${portOf('db', 1)}\n`);
- assert.deepEqual(offenders(copy), [`scripts/planted.sh:1: ${portOf('db', 1)}`]);
+test('the guard fails on a stack port planted in a temporary copy of the tree', t => {
+ const dir = mkdtempSync(join(tmpdir(), 'gtmworks-ports-'));
+ t.after(() => rmSync(dir, { recursive: true, force: true }));
+ mkdirSync(join(dir, 'scripts'));
+ const port = portOf('db', 1);
+ writeFileSync(join(dir, 'scripts/planted.sh'), `db=127.0.0.1:${port}\n`);
+ execFileSync('git', ['init', '-q'], { cwd: dir });
+ execFileSync('git', ['add', 'scripts/planted.sh'], { cwd: dir });
+ assert.deepEqual(offenders(treeTexts(dir)), [`scripts/planted.sh:1: ${port}`]);
 });
 
 // scripts/web.sh asks `supabase status` for the stack's addresses; the Plan board gets its database's host and port from
@@ -79,6 +92,11 @@ test('cloud:up prints the local database and inbox addresses from the stack\'s p
  const [database, inbox] = execFileSync(process.execPath, ['scripts/cloud-addresses.mjs'], { encoding: 'utf8' }).trimEnd().split('\n');
  assert.equal(database, 'postgresql://postgres:postgres@127.0.0.1:24322/postgres');
  assert.equal(inbox, 'http://127.0.0.1:24324');
+ // cloud-up.sh prints those two lines, and nothing of its own.
+ const cloudUp = readFileSync('scripts/cloud-up.sh', 'utf8');
+ assert.match(cloudUp, /mapfile -t local_addresses < <\(node scripts\/cloud-addresses\.mjs\)/);
+ assert.match(cloudUp, /^  Local database:  \$\{local_addresses\[0\]\}$/m);
+ assert.match(cloudUp, /^  Local inbox:     \$\{local_addresses\[1\]\} \(sign-in and invite emails land here\)$/m);
 });
 
 // lib/supabase-settings.mjs ships in a release image, which has no config and no tests/lane.mjs (lib/ may not import

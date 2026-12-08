@@ -48,6 +48,7 @@ plan_board_url=${PLAN_BOARD_ADDRESS#http://}
 # Its data is its own schema of the lane's database, reached by its own role (#1367, scripts/local-db.sh); its address's
 # host and port are the stack's own, from the status above, where supabase/config.toml sets them (#1651).
 db_authority=$(printf '%s\n' "$status" | sed -n 's|^DB_URL="[^@]*@\([^/]*\)/.*"$|\1|p')
+[[ -n $db_authority ]] || { echo 'supabase status printed no DB_URL: the Plan board cannot reach the database' >&2; exit 1; }
 plan_board_database=${PLAN_BOARD_DATABASE_URL:-postgresql://plan_board:plan-board-local@$db_authority/postgres}
 PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
 plan_board_pid=$!
