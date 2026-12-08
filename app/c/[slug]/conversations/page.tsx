@@ -5,7 +5,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
-import { conversationCounts, conversationPage, type ConversationTab } from '@/lib/all-conversations';
+import { conversationPage, type ConversationTab } from '@/lib/all-conversations';
 import AllConversations from './all-conversations';
 import { conversationListPage } from '@/app/all-conversations-actions';
 
@@ -20,11 +20,10 @@ export default async function AllConversationsPage({params,searchParams}:{params
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations${tab==='current'?'':`?tab=${tab}`}`)}`);
  const {company,role,user}=reader;
  if(!company||!role) notFound();
- const [first,counts]=await Promise.all([
-  conversationPage(db,company.id,{tab},t,language),
-  conversationCounts(db,company.id,t,language),
- ]);
+ // The list and its counts are one read: a second read could land after the Engine's archived mark and disagree with it
+ // (#1636).
+ const first=await conversationPage(db,company.id,{tab},t,language);
  return <Page title={t('allConversations')}>
-  <main className="board-view board-view--page all-convos h-full"><AllConversations slug={slug} company={company.id} person={user.id} tab={tab} counts={counts} first={first} conversationListPage={conversationListPage}/></main>
+  <main className="board-view board-view--page all-convos h-full"><AllConversations slug={slug} company={company.id} person={user.id} tab={tab} first={first} conversationListPage={conversationListPage}/></main>
  </Page>;
 }

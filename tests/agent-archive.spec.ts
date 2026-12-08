@@ -98,7 +98,10 @@ test('a Conversation idle past the limit reads as archived with the Engine\'s ow
   return {id,session};
  });
  const [idle,fresh]=made;
- // One tick of the Engine's housekeeping, with the 7 days the Manager saved: only the idle session is marked.
+ // The 7 days the Manager saved in the test before this one, set here so this test holds alone too.
+ const saved=fake.settings.profiles.get(profile)!;
+ saved.config={...saved.config,sessions:{auto_archive:true,auto_archive_days:7}};
+ // One tick of the Engine's housekeeping: only the idle session is marked.
  fake.sweepStaleSessions();
  expect(fake.settings.archivedSessions.has(`${profile}:${idle.session}`)).toBe(true);
  expect(fake.settings.archivedSessions.has(`${profile}:${fresh.session}`)).toBe(false);

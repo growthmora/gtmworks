@@ -23,7 +23,7 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-desc">{t('settingsAboutFor',name)}</label>
   <textarea className="set-input set-textarea" id="set-desc" rows={3} dir="auto" value={about} placeholder={t('settingsAboutPh')} aria-describedby="set-desc-hint"
-   onChange={event=>setDraftValue('about',event.target.value)} ref={field}/>
+   onChange={event=>setDraftValue(agent,'about',event.target.value)} ref={field}/>
  </div></div>;
 }
 
@@ -37,7 +37,7 @@ export function AgentName({agent,name}:{agent:string,name:string}) {
  return <li className="panel-row"><div className="set-field od-fill">
   <label className="set-label" htmlFor="set-name">{t('settingsName')}</label>
   <input className="set-input" id="set-name" type="text" dir="auto" maxLength={64} autoComplete="off" spellCheck={false} value={value} aria-describedby="set-name-hint"
-   onChange={event=>setDraftValue('name',event.target.value)}/>
+   onChange={event=>setDraftValue(agent,'name',event.target.value)}/>
   <span className="set-hint" id="set-name-hint">{t('settingsNameHandle')} <bdi dir="ltr">{`@${value.trim().toLowerCase()}`}</bdi></span>
  </div></li>;
 }
@@ -66,7 +66,7 @@ function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:
     {learning&&<GuardedSectionLink className="link-btn" id={`sk-see-${skill.name}`} href={overlayHref(slug,'learning',{agent,skill:skill.name})} current={false}>{t('settingsSkillSeeSteps')}</GuardedSectionLink>}
    </span>}
   </span>
-  {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(field,on?'off':'on')}/>
+  {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>
    :<span className="panel-row__meta">{on?t('settingsSkillOn'):t('settingsSkillOff')}</span>}
  </li>;
 }
@@ -101,7 +101,7 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-instr">{t('settingsHowFor',name)}</label>
   <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
-   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue('instructions',event.target.value.slice(0,allowed))}/>
+   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
   <div className="set-hint-row set-hint-row--end"><span className="set-count num" id="set-instr-count">{count(text.length+sectionChars)} / {count(limit)}</span></div>
  </div></div>;
 }
