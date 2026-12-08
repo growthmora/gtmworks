@@ -1,6 +1,6 @@
 {
  "issue": 1902,
- "date": "2026-12-09",
+ "date": "2026-12-08",
  "en": { "title": "A board menu’s drawer takes its own presses away from the Visibility button", "body": "With a board’s menu open over the Visibility button, a press inside the drawer now reaches the drawer, while the button still sits above the Share dialog only while that dialog is open." },
  "ar": { "title": "قايمة البورد بقت تاخد الضغطات اللي جوّاها بدل زر «مين يشوفه»", "body": "لما قايمة البورد تكون مفتوحة فوق زر «مين يشوفه»، الضغطة اللي جوّا القايمة بقت توصل للقايمة، والزر بيفضل فوق نافذة المشاركة بس وهي مفتوحة." }
 }
