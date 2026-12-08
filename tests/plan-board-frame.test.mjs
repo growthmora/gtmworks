@@ -43,13 +43,15 @@ test('a watcher\'s lost() that throws after a lost commit marks the turn done al
  store.watchers.set(board,new Set([
   {change:change=>got[0].push(change),lost:()=>{ lost++; throw new Error('the watcher broke'); }},
   {change:change=>got[1].push(change),lost:()=>{ lost++; }},
+  // A thrown null is not read as an Error: it is logged as itself and the watchers after it are still told.
+  {change:()=>{},lost:()=>{ lost++; throw null; }},
  ]));
  const change=id=>({entry:{id,kind:'card.created',at:'2026-12-09T00:00:00.000Z',list:null,card:null,before:null,after:{},
   person:{id:'20000000-0000-0000-0000-000000000004',name:'Member'},board},page:null});
  const write=(db,id)=>{ db.took(board); db.changes.push(change(id)); };
  await assert.rejects(store.inCompany({company},async db=>write(db,1)),/the database went away/);
- assert.equal(lost,2,'each watcher was told, after the one before it threw');
- assert.deepEqual(logs,['A watcher of a board failed: the watcher broke']);
+ assert.equal(lost,3,'each watcher was told, after the one before it threw');
+ assert.deepEqual(logs,['A watcher of a board failed: the watcher broke','A watcher of a board failed: null']);
  await store.inCompany({company},async db=>write(db,2));
  assert.deepEqual(got[1].map(sent=>sent.entry.id),[2],'the change committed afterwards reaches the board\'s other watchers');
 });

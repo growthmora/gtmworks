@@ -161,7 +161,7 @@ export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This stor
    // A commit whose answer was lost may have been saved all the same: whoever watches its boards may have missed a
    // change, and is told so (their page reads the board again).
    else if(committing) for(const board of new Set(changes.map(change=>change.entry.board))) for(const watcher of watchers.get(board)??[]) {
-    try { watcher.lost(); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
+    try { watcher.lost(); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error)?.message ?? error}`); }
    }
    for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
    // A notification reaches its person once its transaction has committed, never before (#1377).
