@@ -195,6 +195,9 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   await call(request,'POST',`cards/${card.id}/stickers`,{sticker:'star',x:12.5,y:80,rotate:-30});
   expect((await call(request,'PATCH',`cards/${card.id}`,{dates:{start:'2027-02-01T09:00:00.000Z',due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}})).status).toBe(200);
   const said=(await call(managerPage.page.request,'POST',`cards/${card.id}/comments`,{body:'**Ready** for the launch'})).body as {id:string,body:string,madeAt:string};
+  const later=(await call(managerPage.page.request,'POST',`cards/${card.id}/comments`,{body:'And the next step'})).body as {body:string};
+  // A comment imported under a name alone keeps that name as the author it copies.
+  query(`insert into plan_board.comments(company_id,board_id,card_id,author_name,body) values ('${company}','${board}','${card.id}','Sara','Copied in from elsewhere')`);
   // Copied to another board with every part kept, its dates as they are, and each copied file its own in the storage.
   const copied=await call(request,'POST',`cards/${card.id}/copy`,{name:'Copy',board:other,list:otherList,position:1,
    keep:['checklists','labels','members','attachments','comments','stickers']});
@@ -211,16 +214,21 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   // Each copied comment is written by the person who copied the card, at the copy's time, with its text, and names its
   // original author.
   const history=(await call(request,'GET',`cards/${copy.id}/history`)).body as {comments:Array<{id:string,body:string,madeAt:string,person:{id:string},copiedFrom:{id:string,name:string}|null}>};
+  // The comments keep the order they had on the card, though they are all written at the copy's time.
+  expect(history.comments.map(one=>one.body)).toEqual(['Copied in from elsewhere',later.body,said.body]);
   const comment=history.comments.find(one=>one.body===said.body)!;
   expect(comment).toMatchObject({body:said.body,person:{id:reviewer},copiedFrom:{id:manager}});
   expect(comment.id).not.toBe(said.id);
   expect(comment.copiedFrom?.name).toBeTruthy();
   expect(comment.madeAt >= said.madeAt).toBe(true);
-  expect(copy.comments).toBe(1);
+  // A name-only imported author is named as it was, with no person behind it.
+  expect(history.comments.find(one=>one.body==='Copied in from elsewhere')?.copiedFrom).toEqual({id:null,name:'Sara'});
+  expect(copy.comments).toBe(3);
   // The copy's own keep list is the card's activity.
   expect((await activity(request,other)).find(entry=>entry.card===copy.id&&entry.kind==='card.created')?.after)
    .toEqual({name:'Copy',list:otherList,position:1,copiedFrom:card.id,kept:['checklists','labels','members','attachments','comments','stickers']});
-  // The worker writes the copied file, and it is read as the source was.
+  // The copied file is read at once, from its source while the worker has not written it, then as its own (#1788).
+  expect((await request.get(`${addon}/api/files/${copiedFile.file}`)).status()).toBe(200);
   await expect.poll(()=>stored().includes(copiedFile.file!),{timeout:20000}).toBe(true);
   expect(Buffer.compare(await (await request.get(`${addon}/api/files/${copiedFile.file}`)).body(),pixel)).toBe(0);
   // A part left off is not kept; a colour cover goes with the card whatever else it keeps.

@@ -34,7 +34,7 @@ const placeFrom=async(db,by,cardId,body)=>{
  catch(error) { throw board!==source.board&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
  // The source is read again and held (a move waits for this copy), and its board is read again if a move came first:
  // nothing is copied from a board the person does not read.
- const [now]=await db.query('select board_id as board,mirror_of,archived_at from plan_board.cards where id=$1 for share',[source.id]);
+ const [now]=await db.query('select board_id as board,mirror_of,archived_at,cover_attachment,cover_colour,cover_size from plan_board.cards where id=$1 for share',[source.id]);
  if(!now) throw notFound();
  if(now.board!==source.board) await readBoard(db,by,now.board);
  Object.assign(source,now);

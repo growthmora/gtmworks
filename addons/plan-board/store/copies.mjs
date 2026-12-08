@@ -93,9 +93,13 @@ export async function copyAttachments(db,company,from,to,person) {
  * @param {Connection} db @param {string} company @param {string} from @param {string} to
  */
 export async function copyStickers(db,company,from,to) {
- await db.query(`insert into plan_board.card_stickers(company_id,board_id,card_id,sticker,upload,x,y,rotate,placed_by,placed_at)
+ // The uploads copied are held until the copy commits, as their deletion holds them first (#1788): a placement is not
+ // added to a board the deletion did not lock and tell, and one deleted first is not copied.
+ await db.query(`with held as (select id from plan_board.sticker_uploads where company_id=$1 and id in
+   (select upload from plan_board.card_stickers where card_id=$2 and upload is not null) for share)
+  insert into plan_board.card_stickers(company_id,board_id,card_id,sticker,upload,x,y,rotate,placed_by,placed_at)
   select $1,c.board_id,c.id,s.sticker,s.upload,s.x,s.y,s.rotate,s.placed_by,s.placed_at from plan_board.card_stickers s, plan_board.cards c
-  where s.card_id=$2 and c.id=$3 order by s.placed_at,s.id`,[company,from,to]);
+  where s.card_id=$2 and c.id=$3 and (s.upload is null or s.upload in (select id from held)) order by s.placed_at,s.id`,[company,from,to]);
 }
 
 /**
