@@ -48,6 +48,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
  for(let load=0;load<3&&quickest>=500;load++) {
+  await settled(page);
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
@@ -55,6 +56,20 @@ async function firstByte(page:Page,address:string) {
   quickest=Math.min(quickest,timing.responseStart-timing.requestStart);
  }
  return {ms:quickest,began};
+}
+// The page a load leaves has started and ended no request for half a second (#1565): a page that has just drawn starts
+// its own reads as it wakes (the board, the update check, an Agent's presence and parts), each checked for its sign-in on
+// the server, and a load sent among them is drawn beside them, two to five times slower on a loaded runner. A person does
+// not open a page again a tenth of a second after it drew. A read the Engine holds stays open and is no activity.
+const lastActivity=new WeakMap<Page,{at:number}>();
+async function settled(page:Page) {
+ if(!lastActivity.has(page)) {
+  const seen={at:Date.now()}; lastActivity.set(page,seen);
+  const active=()=>{ seen.at=Date.now(); };
+  page.on('request',active); page.on('requestfinished',active); page.on('requestfailed',active);
+ }
+ const seen=lastActivity.get(page)!;
+ await expect.poll(()=>Date.now()-seen.at,{timeout:15000,intervals:[50]}).toBeGreaterThanOrEqual(500);
 }
 // Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine; a
 // read after the release answers at once. `count` is how many reads the hold has taken.
@@ -108,17 +123,11 @@ test('with every management read held until the page has drawn, each Settings pa
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
- // The pages are drawn first with the Engine answering at once, nothing measured, until one pass draws each of them
- // inside the budget, for at most a minute (#1565). In CI's 20-run repeats, 23 of 26 misses were a lane's first test
- // and the rest its second, in the run's first minute, while four servers, their workers and four browsers start on one
- // machine: every section of every lane was then two to five times slower than later in the same run, with or without
- // a page drawn before, and the Engine was never in the way. A page that waits on the Engine still passes this, since
- // the Engine answers here, and still misses the budget below.
- for(const settled=Date.now()+60000;;) {
-  let quick=true;
-  for(const each of pages) { const {ms}=await firstByte(page,each.address); quick&&=ms<500; }
-  if(quick||Date.now()>settled) break;
- }
+ // Each page is drawn once before it is measured, the Engine answering (#1565): a lane's server and browser draw a page
+ // slower the first time, and in CI's 20-run repeat 17 of 18 misses were a lane's first test, the first draw of an
+ // Agent's page, while every later repeat passed. A page that waits on the Engine draws at once here and still misses
+ // the budget below, where the Engine is held.
+ for(const each of pages) { await page.goto(each.address); await expect(each.stored(page),`${each.name}: drawn before it is measured`).toBeVisible(); }
  const open=countOpen(page);
  const asked=pagesAsked(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
