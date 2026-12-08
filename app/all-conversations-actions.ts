@@ -42,7 +42,7 @@ export const searchBoxConversations=withActionLog('searchBoxConversations',async
 // back to the box, which draws the title and the Agent from its own read. A profile whose Engine does not answer leaves
 // `failed` true and the other profiles' hits as they are. A query of fewer than two characters searches nothing. Any
 // Member searches their own; the rows are read as them. A failed read of the rows is null.
-export type BoxMessageSearch={items:{id:string,snippet:string}[],failed:boolean};
+type BoxMessageSearch={items:{id:string,snippet:string}[],failed:boolean};
 export const searchBoxMessages=withActionLog('searchBoxMessages',async function searchBoxMessages(company:string,q:string):Promise<BoxMessageSearch|null> {
  const db=await supabase();
  if(!await actionAllowed(db,'searchBoxMessages',company)) return null;
