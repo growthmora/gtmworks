@@ -62,6 +62,21 @@ test('About is written on the Agent\'s own profile and logged once, with the fie
  } finally { await fake.close(); }
 });
 
+// A read of the words before the write that failed says nothing, and the save counts as a change: a row too many is
+// better than a change with none (#1545).
+test('a change whose words before it could not be read is still logged', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,companyProfile(company),{description:'Old words.'});
+  const {db,logged}=sessions(fake);
+  const unread={...driverAt(fake),describe:async()=>({state:'unreachable',description:null})};
+  assert.deepEqual(await withDriver({...DRIVER,describe:'agents.readDescription'},unread,()=>changeAgentAbout(db,{company,agent:lead,description:'New words.'})),
+   {state:'written',description:'New words.'});
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).description,'New words.');
+  assert.deepEqual(logged().map(row=>row.new_value),[settingMark('New words.')],'the change is logged even when the words before it could not be read');
+ } finally { await fake.close(); }
+});
+
 // #1545: the Engine is written first and the row after, so the row can fail while the Engine keeps the change. The same
 // save again completes it — once — and a third writes none.
 test('a save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
