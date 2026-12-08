@@ -15,6 +15,8 @@ import { commentLimit } from '../lib/card-comment-limit.mjs';
 const require=createRequire(import.meta.url);
 const {NextRequest}=require('next/server');
 const company='10000000-0000-0000-0000-000000000001', person='9a000000-0000-0000-0000-000000000001';
+// The most raw body a Card text takes: six characters a string unit at worst, plus the fields beside it (guard.ts).
+const overEnvelope=commentLimit*6+4096+1;
 
 function loadRoute(file,given={}) {
  const db={auth:{getUser:async()=>({data:{user:{id:person}}})},rpc:async()=>({data:[],error:null})};
@@ -51,8 +53,9 @@ const post=(route,path,body)=>route.POST(new NextRequest(`http://app.test${path}
 
 test('the comments route answers a comment and an answer past 20,000 characters cardTooLong, and asks no Engine', async () => {
  const route=loadRoute('app/api/board/card/comments/route.ts');
- // 64,001 characters is past the old 64,000-unit envelope check too: the text check, not the envelope, answers it.
- for(const body of ['x'.repeat(commentLimit+1),'x'.repeat(64001)]) for(const answer of [false,true]) {
+ // 64,001 characters is past the old 64,000-unit envelope check too, and 124,097 is past the text routes' own envelope:
+ // both say too long rather than the generic refusal.
+ for(const body of ['x'.repeat(commentLimit+1),'x'.repeat(64001),'x'.repeat(overEnvelope)]) for(const answer of [false,true]) {
   const response=await post(route,'/api/board/card/comments',{company,card:'t_00000001',body,answer});
   assert.deepEqual([response.status,await response.json()],[400,{error:'cardTooLong'}]);
  }
@@ -63,7 +66,7 @@ test('the comments route answers a comment and an answer past 20,000 characters 
 
 test('the review route answers a Send back reason past 20,000 characters cardTooLong, and asks no Engine', async () => {
  const route=loadRoute('app/api/board/card/review/route.ts');
- for(const reason of ['x'.repeat(commentLimit+1),'x'.repeat(64001)]) {
+ for(const reason of ['x'.repeat(commentLimit+1),'x'.repeat(64001),'x'.repeat(overEnvelope)]) {
   const response=await post(route,'/api/board/card/review',{company,card:'t_00000001',action:'sendBack',reason});
   assert.deepEqual([response.status,await response.json()],[400,{error:'cardTooLong'}]);
  }
