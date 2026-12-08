@@ -39,6 +39,10 @@ the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
 session, and refused in any other (plan.py).
 
+A Routine's run is given the Skills every session auto-loads, the Company knowledge and the Business lines, which the
+Engine leaves out of a Routine's run with no workdir: a section of the prompt renders the Engine's own auto-loaded blocks
+in a ``cron`` session only (#1884, auto_load.py).
+
 A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
 start of each turn, so the clock a turn's tools read is the one the config holds.
@@ -63,7 +67,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, connections, marks, plan, removals, routines, saves, servers, teamchat
+from . import acts, apps, auto_load, connections, marks, plan, removals, routines, saves, servers, teamchat
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1084,8 +1088,15 @@ def _transform_tool_result(tool_name="", result=None, **kwargs):
 
 
 def register(ctx) -> None:
+    # The sections the Engine renders ahead of the auto-loaded Skills', with their text, for the room they leave (#1884).
+    before = []
+
+    def section(section_id, render, text):
+        ctx.register_system_prompt_section(section_id, render)
+        before.append((section_id, text))
+
     # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
-    ctx.register_system_prompt_section(RULE_SECTION, _rule)
+    section(RULE_SECTION, _rule, RULE)
     # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)
@@ -1100,7 +1111,7 @@ def register(ctx) -> None:
     plan.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
-        ctx.register_system_prompt_section(TEAM_SECTION, lambda _info: TEAM_RULE)
+        section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])
         ctx.register_tool(name=SETTING_TOOL, toolset="gtmworks", schema=SETTING_SCHEMA, handler=change_agent_setting,
                           description=SETTING_SCHEMA["description"])
@@ -1112,3 +1123,5 @@ def register(ctx) -> None:
                           description=REMOVE_SCHEMA["description"])
         # Each turn's own id, so a removal is carried out only in a turn after the one it was asked in (#1136).
         ctx.register_hook("pre_llm_call", _removal_turn)
+    # A Routine's run is given the Skills every session auto-loads, in the room the rules leave (#1884, auto_load.py).
+    ctx.register_system_prompt_section(auto_load.SECTION, lambda info: auto_load.render(info, before))

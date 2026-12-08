@@ -76,8 +76,10 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
    if(!answer.trim()) { setEmpty(true); document.getElementById('cw-ans')?.focus(); return; }
    void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
   };
-  return <section className="cw-call cw-call--wait" aria-label={c('cwQuestion')}>
-   {head(<OwnWords as="p" className="cw-call__q" text={card.question??''}/>)}
+  // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
+  // the answer box, under "Waiting on you".
+  return <section className="cw-call cw-call--wait" aria-label={c(card.question?'cwQuestion':'cwWaitingOnYou')}>
+   {head(card.question?<OwnWords as="p" className="cw-call__q" text={card.question}/>:null)}
    {writer&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
      <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy}
