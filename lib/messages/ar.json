@@ -97,6 +97,8 @@
   "publishedThisWeek": "نُشر هذا الأسبوع",
   "bookingsThisWeek": "حجوزات الأسبوع",
   "stoppedCards": "بطاقات متوقفة",
+  "publishedNotCounted": "لسه مش محسوب: مفيش حاجة بتسجّل إن بوست اتنشر",
+  "bookingsNotCounted": "لسه مش محسوب: مفيش تطبيق متوصل بيقول الحجوزات",
   "latestUpdates": "آخر المستجدات",
   "recentCards": "البطاقات الحديثة",
   "noCardsYet": "لا توجد بطاقات بعد",
