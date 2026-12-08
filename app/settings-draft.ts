@@ -58,9 +58,11 @@ export function changedValues(agent: string) {
  return Object.fromEntries(keysOf(current).filter(key => current.saved[key] !== current.draft[key]).map(key => [key, current.draft[key]]));
 }
 
-/** @param {string} field @param {string} value */
-export function setDraftValue(field: string, value: string) {
- if (!state) return;
+// A control can be pressed before any section seeded the page's draft (the voice's speed is drawn while its read is on its
+// way, #1599): the draft starts with that one change rather than dropping what the person did.
+/** @param {string} agent @param {string} field @param {string} value */
+export function setDraftValue(agent: string, field: string, value: string) {
+ if (!state || state.agent !== agent) { state = { agent, saved: {}, draft: {} }; generation += 1; }
  state = { ...state, draft: { ...state.draft, [field]: value } };
  emit();
 }

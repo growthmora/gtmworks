@@ -155,7 +155,6 @@ const writerConfig=()=>fake.settings.profiles.get(writerProfile)!.config;
 const startWith=(extra:Record<string,unknown>)=>{ fake.settings.configSchema=editable; fake.settings.profiles.get(writerProfile)!.config={...structuredClone(config),...extra}; };
 const settingRows=(keys:string[])=>JSON.parse(query(`select coalesce(jsonb_agg(jsonb_build_object('setting',details->>'setting','old',details->'old','new',details->'new','agent',agent_id,'name',details->>'agent_name','actor',actor_id) order by id),'[]') as rows
  from public.company_log where action='agent_setting_changed' and agent_id='${writer}' and details->>'setting' in (${keys.map(key=>`'${key}'`).join(',')})`))[0].rows;
-const saving=(page:Page)=>page.locator('.adv-row .is-saving');
 const puts=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&/^\/api\/config/.test(request.path??'')).length;
 
 test('an Administrator changes a text, a number, a yes/no and a choice setting, sees the value the Engine kept, and each is one Activity log row', async({page})=>{
@@ -168,11 +167,14 @@ test('an Administrator changes a text, a number, a yes/no and a choice setting, 
  await expect(page.locator('.toast')).toContainText(en('advancedSaved','display.personality','pirate'));
  await row(page,'memory.memory_char_limit').locator('input').fill('3100');
  await row(page,'memory.memory_char_limit').locator('input').press('Enter');
- await expect(saving(page)).toHaveCount(0);
+ // Each save is waited for before the next is made: the Activity log's rows are in the order the saves finished, so two
+ // saves in flight at once could log the two in either order (#1705).
+ await expect(page.locator('.toast')).toContainText(en('advancedSaved','memory.memory_char_limit','3100'));
  await row(page,'memory.memory_enabled').getByRole('switch').click();
  await expect(row(page,'memory.memory_enabled').getByRole('switch')).toHaveAttribute('aria-checked','true');
+ await expect(page.locator('.toast')).toContainText(en('advancedSaved','memory.memory_enabled','true'));
  await row(page,'timezone').locator('select').selectOption('Africa/Cairo');
- await expect(saving(page)).toHaveCount(0);
+ await expect(page.locator('.toast')).toContainText(en('advancedSaved','timezone','Africa/Cairo'));
  // Each value is the Engine's: held in the Agent's own profile, and drawn again from the Engine's read once reloaded.
  await expect.poll(()=>[writerConfig().display?.personality,writerConfig().memory?.memory_char_limit,writerConfig().memory?.memory_enabled,writerConfig().timezone])
   .toEqual(['pirate',3100,true,'Africa/Cairo']);
@@ -197,7 +199,7 @@ test('a value outside a setting\'s choices is refused with why and nothing is wr
  const zone=row(page,'timezone');
  await expect(zone.locator('select')).toHaveValue('Mars/Olympus_Mons',{timeout:30000});
  await zone.locator('select').selectOption('Europe/London');
- await expect(saving(page)).toHaveCount(0);
+ await expect(page.locator('.toast')).toContainText(en('advancedSaved','timezone','Europe/London'));
  const written=puts(); const rowsBefore=settingRows(['timezone','display.personality']).length;
  await zone.locator('select').selectOption('Mars/Olympus_Mons');
  await expect(zone.locator('.adv-err')).toHaveText(en('advancedNotAChoice'));

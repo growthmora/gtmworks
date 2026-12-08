@@ -26,14 +26,14 @@ export function AgentEffort({agent,effort,editable}:{agent:string,effort:string|
   const direction=(event.key==='ArrowLeft')===rtl?1:-1;
   const next=Math.max(0,Math.min(effortLevels.length-1,index+direction));
   event.preventDefault();
-  setDraftValue('effort',effortLevels[next]);
+  setDraftValue(agent,'effort',effortLevels[next]);
   document.getElementById(`set-effort-${effortLevels[next]}`)?.focus();
  };
  return <div className="panel-card set-card"><div className="set-field">
   <span className="set-label" id="set-effort-l">{t('settingsEffort')}</span>
   <div className="segmented segmented--field" role="radiogroup" aria-labelledby="set-effort-l" aria-describedby="set-effort-hint">
    {effortLevels.map((choice,index)=><button type="button" role="radio" key={choice} id={`set-effort-${choice}`}
-    aria-checked={level===choice} tabIndex={level===choice?0:-1} onClick={()=>setDraftValue('effort',choice)}
+    aria-checked={level===choice} tabIndex={level===choice?0:-1} onClick={()=>setDraftValue(agent,'effort',choice)}
     onKeyDown={event=>move(event,index)}>{t(effortLabelKey(choice))}</button>)}
   </div>
   <span className="set-hint" id="set-effort-hint" aria-live="polite">{hint?t(hint):''}</span>

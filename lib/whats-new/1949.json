@@ -1,0 +1,6 @@
+{
+ "issue": 1949,
+ "date": "2026-12-08",
+ "en": { "title": "A new agent, an archived chat and the voice speed show up at once", "body": "An agent the main agent makes is in the sidebar by the time your page opens, an idle conversation appears in Archived as soon as the engine marks it, and the speed in More saves even when pressed before the page has finished reading." },
+ "ar": { "title": "الوكيل الجديد والمحادثة المؤرشفة وسرعة الصوت بيظهروا على طول", "body": "الوكيل اللي الوكيل الرئيسي بيعمله بيبقى في الشريط الجانبي أول ما صفحتك تفتح، والمحادثة اللي عدّت المدة بتبان في المؤرشفة أول ما المحرك بيعلّمها، وسرعة الصوت في المزيد بتتحفظ حتى لو اتضغطت قبل ما الصفحة تخلص قراءة." }
+}

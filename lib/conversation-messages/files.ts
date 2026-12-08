@@ -80,7 +80,10 @@ export async function conversationFiles(db:Database,{company,person,conversation
  const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
  for(const message of shown) if(message.author==='agent') for(const file of message.files??[]) {
-  const path=messageParts(raw.get(message.id),engine.profile).paths[file.id]; const at=path?ownReplyFile(path,engine.profile):null;
+  // A question's row is named by the question (#1637) while its files keep the key of the message that wrote them, so the
+  // message a file belongs to is the one its key names; a reply's key names its own row.
+  const named=/^[a-z](\d+)-\d+$/.exec(file.key??'');
+  const path=messageParts(raw.get(named?Number(named[1]):message.id),engine.profile).paths[file.id]; const at=path?ownReplyFile(path,engine.profile):null;
   if(!at||!file.key) continue;
   const place=`${at.root}:${at.folder}`; places.set(place,{root:at.root,folder:at.folder}); placeOf.set(file.key,{place,name:at.name});
  }

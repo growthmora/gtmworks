@@ -259,10 +259,12 @@ export function turnsOf(ctx) {
    emit(chat,'thinking.delta',{text:'thinking…'});
    for(const call of plan.calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
+    // The words written in the same message as the call are streamed before it starts, as the Engine writes them (#1637).
+    if(call.said) for(const word of call.said.match(/\S+\s*/g)??[call.said]) emit(chat,'message.delta',{text:word});
     emit(chat,'tool.generating',{name:call.name});
     const labels=labelsOf(state.tools,call.name,call.args);
     emit(chat,'tool.start',{tool_id:id,name:call.name,context:call.args?.context??'',...(labels.length?{labels}:{}),args:call.args});
-    push(chat,thought({role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}],finish_reason:'tool_calls'}));
+    push(chat,thought({role:'assistant',content:call.said??'',tool_calls:[{id,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}],finish_reason:'tool_calls'}));
     const ran=await runTool(chat,call.name,call.args);
     if(chat.gone) return;
     if(ran.stopped) break;
@@ -392,6 +394,8 @@ export function turnCalls(ctx) {
    const holding=state.beforeSubmit; state.beforeSubmit=null;
    if(typeof holding==='function') await holding(); else if(holding) await holding;
    const chat=chatOf(); if(!chat) return true;
+   if(state.loseOnSubmit) { state.loseOnSubmit=false; ws.terminate(); return true; }
+   if(state.holdOnSubmit>0) { state.holdOnSubmit--; return true; }
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    // A rewind (Desktop's regenerate, edit and Retry, 15.4–15.6, 19.1–19.10): the session is cut before the person's row

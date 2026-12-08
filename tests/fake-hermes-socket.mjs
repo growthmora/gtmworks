@@ -24,7 +24,9 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
 // `HOLD` holds the model call after the turn's tools the same way (a test's own line, not the probe's model's), so a test
-// reads the turn after a Step ended and before its reply. `PARTIAL <text>` streams those words of the reply before that
+// reads the turn after a Step ended and before its reply. A `SAY <text>` line before a `CALL` is the words the model
+// writes in that call's own assistant message (#1637): streamed as `message.delta` and kept as the row's `content`.
+// `PARTIAL <text>` streams those words of the reply before that
 // hold, so a turn stopped there keeps them on its interrupted row (`display_metadata.interrupted`, as the pinned Engine keeps
 // a reply cut mid-stream; read in its code, agent/conversation_loop.py, not run by the probe).
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after

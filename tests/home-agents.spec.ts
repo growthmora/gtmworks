@@ -58,12 +58,40 @@ test('the Card an Agent is working on now is its newest In progress, a link unde
  fake.settings.kanban.task({title:`Planned ${title}`,status:'ready',assignee:profileOf(ads)});
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  const tile=(name:string)=>page.locator('.home-agents article').filter({has:page.getByRole('heading',{name,exact:true})});
- await expect(tile('Meta Ads').getByRole('link')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${card.id}`);
- await expect(tile('Meta Ads').getByRole('link')).toHaveText(title);
+ await expect(tile('Meta Ads').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${card.id}`);
+ await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
  await expect(tile('Lead').locator('p')).toHaveText('Not working now');
  // Another Agent's Card, newer than all of them, is under that Agent's tile only.
  const leads=fake.settings.kanban.task({title:`Lead ${title}`,status:'running',assignee:`co-${company.replaceAll('-','')}`});
  await page.reload();
- await expect(tile('Lead').getByRole('link')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${leads.id}`);
- await expect(tile('Meta Ads').getByRole('link')).toHaveText(title);
+ await expect(tile('Lead').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${leads.id}`);
+ await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
+ // #1550: the Card's own link sits above the card's stretched link, so pressing it still opens the Card.
+ await tile('Meta Ads').locator('.authored-title').click();
+ await expect(page).toHaveURL(`/c/rs-learning/work/board?card=${card.id}`);
+});
+
+// #1550: pressing anywhere on an Agent's card on Home opens the person's Conversation with it, the same place as its tile
+// in the menu; the Card it works on stays a link of its own.
+for(const width of [1440,390]) test(`pressing an Agent's card on Home, away from its Card's title, opens the person's Conversation with it at ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ const tile=page.locator('.home-agents article').filter({has:page.getByRole('heading',{name:'Meta Ads',exact:true})});
+ const box=(await tile.boundingBox())!;
+ expect(box.height).toBeGreaterThanOrEqual(44);
+ await tile.click({position:{x:6,y:box.height-6}});
+ await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);
+});
+
+test("an Agent's card is reached by keyboard as its face and name, named Chat with the Agent, and holds no link inside a link",async({page})=>{
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ const tile=page.locator('.home-agents article').filter({has:page.getByRole('heading',{name:'Meta Ads',exact:true})});
+ const open=tile.getByRole('link',{name:'Chat with Meta Ads',exact:true});
+ await expect(open).toHaveAttribute('href',`/c/rs-learning/chat/${ads}`);
+ await expect(tile.getByRole('heading')).toHaveAccessibleName('Meta Ads');
+ await expect(tile.locator('a a')).toHaveCount(0);
+ for(let press=0;press<40&&!await open.evaluate(node=>node===document.activeElement);press++) await page.keyboard.press('Tab');
+ await expect(open).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);
 });

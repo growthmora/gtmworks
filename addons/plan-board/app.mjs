@@ -87,16 +87,28 @@ export function planBoardServer({key,store}) {
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /**
   * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a
-  * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's.
+  * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's,
+  * with the files the gate stored of it (#1834), each by its name in the message. The gate's first ask of a message with
+  * files is answered with the Company and the one address it would be written at (200), or as the message would be; the
+  * handover is taken at that address alone, since the files are in its Company's folder.
   * @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response
-  * @param {{domain:string,to:string[]}} came
+  * @param {NonNullable<ReturnType<typeof cameWithMail>>} came
   */
  async function received(request,response,came) {
   let size=0; const parts=[];
   for await (const part of request) { size+=part.length; if(size>largestMessage) return json(response,413,{error:'messageTooLarge'}); parts.push(part); }
-  const message=readMessage(Buffer.concat(parts));
-  if(!message) return json(response,400,{error:'notAMessage'});
-  if(!store.emailIn) return missing(response);
+  const read=readMessage(Buffer.concat(parts));
+  if(!read) return json(response,400,{error:'notAMessage'});
+  if(!store.emailIn||(came.ask&&!store.emailWhere)) return missing(response);
+  const {files:named,...said}=read;
+  const accepted=came.files.length?came.at:null;
+  const message={...said,files:accepted?came.files.flatMap(({part,...stored})=>named[part]?[{stored,name:named[part].name}]:[]):[]};
+  // The files the gate stored are in the Company of the address its ask accepted: the message is taken there, and only
+  // there, as no other Company can take them (#1834).
+  if(accepted) {
+   try { return json(response,201,await store.emailIn(accepted,message)); }
+   catch(error) { if(!(error instanceof Refused)) throw error; return refusalAnswer(response,error); }
+  }
   /** @type {Refused|null} */
   let refused=null;
   // At most 50 addresses of a message are looked up, whoever it was sent to (#1836).
@@ -109,12 +121,22 @@ export function planBoardServer({key,store}) {
    const [,card,person]=(cardAddress.exec(local)??[]).map(words=>idFromWords(words));
    const to=boardAddress.test(local)?{token:local}:card&&person&&cardEmail(key,came.domain,card,person)===address?{card,person}:null;
    if(!to) continue;
+   if(came.ask) {
+    try { return json(response,200,await store.emailWhere(to,message)); }
+    catch(error) { if(!(error instanceof Refused)) throw error; refused??=error; continue; }
+   }
    try { return json(response,201,await store.emailIn(to,message)); }
    catch(error) { if(!(error instanceof Refused)) throw error; refused??=error; }
   }
   refused??=new Refused(404,'noSuchAddress');
-  // A sender the address does not take: dropped with a line in the log, and no answer to the sender, which would tell
-  // whoever sent it the address is one (Hermes's default on #1396, the reading being silent). Nothing is written.
+  return refusalAnswer(response,refused);
+ }
+ /**
+  * The answer for a message the Add-on refused: a sender the address does not take is dropped (202, with no answer to
+  * the sender, which would tell whoever sent it the address is one), else its status and reason.
+  * @param {import('node:http').ServerResponse} response @param {Refused} refused
+  */
+ function refusalAnswer(response,refused) {
   if(refused.status===422) {
    console.log(`A message emailed into the Plan board was dropped: ${refused.reason}.`);
    return json(response,202,{dropped:refused.reason});

@@ -72,18 +72,19 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
  },[readState]);
 
  const awake=typeof read==='object'&&read?.state==='awake';
- // While awake, the picture is fetched again and again, each a new grab; the one before is let go once the next is in.
+ // While awake, the picture is fetched again and again, each a new grab; the one before is let go once the next is drawn.
  useEffect(()=>{
   if(!awake||streaming) return;
-  let live=true; let shown:string|null=null; let timer:ReturnType<typeof setTimeout>|undefined;
+  let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
   const grab=async()=>{
    const response=await fetch(`/api/agent-screen/picture?${query}`,{cache:'no-store'}).catch(()=>null);
    if(!live) return;
    if(response?.ok&&response.headers.get('content-type')?.startsWith('image/')) {
     const url=URL.createObjectURL(await response.blob());
     if(!live) { URL.revokeObjectURL(url); return; }
-    if(shown) URL.revokeObjectURL(shown);
-    shown=url; setPicture(url); setWithheld(false);
+    // The one drawn before is let go once the next is drawn, never before: a browser reading it as the card refreshes
+    // keeps it whole (#1723).
+    setPicture(url); setWithheld(false);
    } else if(response?.status===409) {
     const body=await response.json().catch(()=>null);
     if(!live) return;
@@ -92,8 +93,11 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
    timer=setTimeout(()=>void grab(),pictureEvery);
   };
   void grab();
-  return ()=>{ live=false; clearTimeout(timer); if(shown) URL.revokeObjectURL(shown); setPicture(null); setWithheld(false); };
+  return ()=>{ live=false; clearTimeout(timer); setPicture(null); setWithheld(false); };
  },[awake,streaming,query,readState]);
+ // Each picture is let go after the one that replaced it is drawn (and the last when the card goes): a blob still read
+ // from the page's own address stays whole until then (#1723).
+ useEffect(()=>()=>{ if(picture) URL.revokeObjectURL(picture); },[picture]);
 
  const wake=async()=>{
   if(waking||!canWake) return;

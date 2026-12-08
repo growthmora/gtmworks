@@ -1,7 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
+import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -14,8 +15,6 @@ import { signIn } from './sign-in';
 // steers as the probe recorded (docs/engine-probes/conversation-socket.md section 2). No step waits a fixed time: a
 // Turn is held at its DELAY until the test releases it.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -38,15 +37,18 @@ test.afterAll(async()=>{ await fake.close(); });
 
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
-const running=(conversation:string)=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } };
+// The fake Engine answers from this worker's own process: a read of the row that blocks the worker starves its answer,
+// and the Turn then never reads as running (#1229, #1404). Every read while the page or the fake may be serving is async.
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
+const running=async(conversation:string)=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } };
 const fresh=()=>{
  const conversation=randomUUID();
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  return conversation;
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
-const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
+// A press before React hydrated the server-drawn box starts no Turn (#1946 cause B).
+const send=async(page:Page,text:string)=>{ await hydrated(box(page)); await box(page).fill(text); await box(page).press('Enter'); };
 const steerButton=(page:Page)=>page.getByRole('button',{name:/^Steer Ads: /});
 // The thread's messages in order: who wrote each, a steer marked, and its first words.
 const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item=>{
@@ -79,7 +81,7 @@ test('a steer during a Turn that calls a tool lands after the current Step, the 
  await expect(steer).toContainText('Steering · lands after this step');
  await expect(steer).toContainText('Make it shorter.');
  await expect(box(page)).toHaveValue('');
- fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  // The reply answers the steer; the steer is the person's own message after the Step, before the reply.
  const reply=page.locator('.msg[data-author=agent]').last();
  await expect(reply).toContainText('Shorter copy, as asked.',{timeout:20000});
@@ -89,7 +91,7 @@ test('a steer during a Turn that calls a tool lands after the current Step, the 
  await expect(page.locator('.steer-in')).toContainText('Steer');
  await expect(page.locator('.steer-in.is-pending')).toHaveCount(0);
  // The Engine keeps it as the person's row after the tool's answer: the same place after a reload.
- const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{role:string,content:string,display_kind?:string}[]}).messages;
+ const kept=(fake.settings.sessions.get(await storedOf(conversation)) as {messages:{role:string,content:string,display_kind?:string}[]}).messages;
  expect(kept.filter(row=>row.role==='user').map(row=>row.display_kind??'message')).toEqual(['message','steer']);
  await page.reload();
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Shorter copy, as asked.',{timeout:20000});
@@ -105,7 +107,7 @@ test('a steer during a Turn with no tool call, sent with Ctrl+Enter, is answered
  await box(page).press('Control+Enter');
  await expect(page.locator('.steer-in')).toHaveAttribute('data-steer','waiting',{timeout:20000});
  await expect(box(page)).toHaveValue('');
- fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  // The Turn ends with its own reply, then the steer runs as the next Turn, drawn as the person's message.
  const order=['person Name the campaign.','agent Spring launch.','person Make it about summer instead.','agent Summer launch.'];
  await expect.poll(()=>thread(page),{timeout:30000}).toEqual(order);
@@ -144,9 +146,9 @@ test('a Member who may not write in the Conversation is refused a steer',async({
  // The person's own steer naming a Turn that is not the running one is refused too.
  const wrong=await page.request.post('/api/conversations',{data:{company,conversation,run:'t-anything',intent:'steer',text:'REPLY wrong Turn'}});
  expect(wrong.status()).toBe(409);
- fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/mine/,{timeout:20000});
- const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{role:string,content:string}[]}).messages;
+ const kept=(fake.settings.sessions.get(await storedOf(conversation)) as {messages:{role:string,content:string}[]}).messages;
  expect(kept.some(row=>/not theirs|wrong Turn/.test(row.content))).toBe(false);
  await expect(page.locator('.steer-in')).toHaveCount(0);
 });
@@ -163,7 +165,7 @@ test('a steer that has not landed when the person stops the Turn goes back into 
  await expect(box(page)).toHaveValue('Only Monday.\nREPLY never steered',{timeout:20000});
  await expect(page.locator('.steer-in')).toHaveCount(0);
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
- const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{content:string}[]}).messages;
+ const kept=(fake.settings.sessions.get(await storedOf(conversation)) as {messages:{content:string}[]}).messages;
  expect(kept.some(row=>row.content.includes('never steered'))).toBe(false);
 });
 
@@ -189,7 +191,7 @@ test('a steer stopped from another tab before its answer came goes back into the
  await expect(box(page)).toHaveValue('Only the first week.\nREPLY never steered',{timeout:20000});
  await expect(page.locator('.steer-in')).toHaveCount(0);
  await expect(box(other)).toHaveValue('');
- const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{content:string}[]}).messages;
+ const kept=(fake.settings.sessions.get(await storedOf(conversation)) as {messages:{content:string}[]}).messages;
  expect(kept.some(row=>row.content.includes('never steered'))).toBe(false);
  await other.close();
 });
@@ -202,9 +204,10 @@ test('a steer the Engine refuses after its Turn carried it on leaves no message 
  await box(page).fill('Make it shorter.\nREPLY never steered');
  await steerButton(page).click();
  await expect.poll(()=>fake.settings.chat.steerLater,{timeout:20000}).toBeNull();
- fake.settings.chat.release(liveOf(storedOf(conversation)).live);
- // The Turn ends with its reply; the steer, carried on as the next Turn, is drawn as the person's message.
- await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Lumen.',{timeout:20000});
+ fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
+ // The Turn ends with its reply; the steer, carried on as the next Turn, is drawn as the person's message. The carried
+ // Turn draws its own working row after the reply, so "Lumen." is the last agent message only for a moment (#1946).
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Lumen.'})).toHaveCount(1,{timeout:20000});
  await expect.poll(async()=>(await thread(page)).slice(0,3),{timeout:20000}).toEqual(['person Name the product.','agent Lumen.','person Make it shorter.']);
  answer();
  // Refused, that Turn never began: its message goes, no failure is shown, and the words stay in the box.
