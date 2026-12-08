@@ -1,0 +1,6 @@
+{
+ "issue": 1609,
+ "date": "2026-12-08",
+ "en": { "title": "An agent’s Library shows the newest file first", "body": "An agent’s Library now lists every folder and file newest first, so a file a Run wrote in the work folder is the first row, while a generated image or video puts its generated folder at the top and is the first file inside it." },
+ "ar": { "title": "مكتبة الوكيل بقت بتبدأ بأحدث ملف", "body": "مكتبة الوكيل بقت بتعرض كل فولدر وملف الأحدث الأول، فالملف اللي الشغل كتبه في فولدر الشغل بيبقى أول سطر، أما الصورة أو الفيديو اللي الوكيل عمله فبيخلّي فولدره أول واحد وبيبقى أول ملف جوّاه." }
+}

@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { downloadAgentFile, libraryRoot, listAgentFiles, readAgentFile, workSegments } from '../lib/engine/files.mjs';
 import { agentFileDownload, agentLibrary } from '../lib/agent-files.mjs';
+import { libraryOrder } from '../lib/library-order.mjs';
 
 // The Library of an Agent (#194, #395): one folder of the Agent's own folder in its Company's work folder, read through
 // the Engine and never copied into gtmworks. A Contributor or a Viewer is refused on the server, a hidden
@@ -598,8 +599,12 @@ test('the Library service reads one Agent\'s folder for the Company that sees it
   ]});
   // A folder that cannot be read keeps no count, which is not the same as Empty.
   fake.settings.filesUnreadable.add(`${work}/reports`);
-  assert.deepEqual((await agentLibrary(database().db,{company,agent})).entries?.[0],{name:'reports',isFolder:true,size:null,time:null,files:null,latest:null});
+  assert.deepEqual((await agentLibrary(database().db,{company,agent})).entries?.find(entry=>entry.name==='reports'),{name:'reports',isFolder:true,size:null,time:null,files:null,latest:null});
   fake.settings.filesUnreadable.delete(`${work}/reports`);
+  // Every list is newest first (#1609): a file written after the folder's newest file sorts above the folder, and the
+  // folder by its newest file above an older file.
+  fake.settings.files.set(work,[{name:'reports',isFolder:true},{name:'brief.md',size:1,mtime},{name:'newer.md',size:2,mtime:mtime+172800}]);
+  assert.deepEqual((await agentLibrary(database().db,{company,agent})).entries?.map(entry=>entry.name),['newer.md','reports','brief.md']);
   assert.deepEqual(await agentLibrary(database({agents:[]}).db,{company,agent}),{state:'missing',entries:null});
   assert.deepEqual(await agentLibrary(database({agents:[]}).db,{company:otherCompany,agent}),{state:'missing',entries:null});
   assert.deepEqual(await withNoEngine(company,()=>agentLibrary(database().db,{company,agent})),{state:'missing',entries:null},'no Engine on a hosted install');
@@ -615,4 +620,25 @@ test('the Library service reads one Agent\'s folder for the Company that sees it
   assert.deepEqual(await agentFileDownload(database().db,{company,agent,root:'elsewhere',name:'promo.png'}),{state:'invalid'});
   assert.equal(fake.settings.managementRequests.length,before,'a root that is not one of the Library\'s never reaches the Engine');
  } finally { await fake.close(); }
+});
+
+test('the Library lists 65 entries newest first: a file by its time, a folder by the newest file it holds, no time last A to Z', () => {
+ const now=Date.parse('2026-12-05T11:07:00.000Z');
+ const ago=minutes=>new Date(now-minutes*60_000).toISOString();
+ // 61 files an hour old and older, one Arabic file written a minute ago, a folder whose newest file is half an hour old,
+ // a folder with no file and a file with no time: 65 entries, as the round that asked for this order counted (#1609).
+ const entries=[
+  ...Array.from({length:61},(_,n)=>({name:`excel-${String(n).padStart(2,'0')}.csv`,isFolder:false,size:1,time:ago(60+n),files:null,latest:null})),
+  {name:'خطة_بوستات_كورس_Excel_أسبوعين.csv',isFolder:false,size:1,time:ago(1),files:null,latest:null},
+  {name:'plans',isFolder:true,size:null,time:null,files:2,latest:ago(30)},
+  {name:'no-date',isFolder:true,size:null,time:null,files:0,latest:null},
+  {name:'undated.txt',isFolder:false,size:0,time:null,files:null,latest:null},
+ ];
+ assert.equal(entries.length,65);
+ const ordered=libraryOrder(entries);
+ assert.equal(ordered[0].name,'خطة_بوستات_كورس_Excel_أسبوعين.csv','the file written a minute ago is first, whatever its name');
+ assert.deepEqual(ordered.slice(1,3).map(entry=>entry.name),['plans','excel-00.csv'],'a folder takes its place by its newest file, above older files');
+ assert.deepEqual(ordered.slice(-2).map(entry=>entry.name),['no-date','undated.txt'],'entries without a time go last, A to Z');
+ assert.equal(entries[0].name,'excel-00.csv','the list read is not reordered in place');
+ assert.equal(libraryOrder([]).length,0);
 });
