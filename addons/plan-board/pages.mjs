@@ -295,7 +295,9 @@ export function searchPage(at,q,settings) {
   // Saved searches (#1865): page/saved-searches.js shows the one that fits the search the page is on.
   +`<button type="button" id="search-save" hidden>${escape(t('savedSearchSave'))}</button><span class="note search-is-saved" id="search-is-saved" tabindex="-1" hidden>${escape(t('savedSearchIsSaved'))}</span></div>`
   +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
-  +`${choice('board','searchByBoard',[['','searchFindBoard']])}${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
+  // A board picked by its name, its recently opened ones first (#1866): page/search.js fills the choices it reads.
+  +`<span class="search-choice search-board-choice"><label for="search-board">${escape(t('searchByBoard'))}</label> <input type="search" id="search-board-find" dir="auto" maxlength="200" autocomplete="off" placeholder="${escape(t('searchFindBoard'))}" aria-label="${escape(t('searchFindBoard'))}">`
+  +` <select id="search-board" name="board"><option value="">${escape(t('searchFindBoard'))}</option></select></span>${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
   // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
   +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
   +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
