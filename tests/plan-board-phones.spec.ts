@@ -77,7 +77,8 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
   async swipe(from:{x:number,y:number},to:{x:number,y:number}) { at=from; await touch('touchStart',from.x,from.y); await glide(to); await touch('touchEnd'); },
   /**
    * Held still on `what` until it is picked up, then carried to `where` gives a point on the screen; while `where` says
-   * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it.
+   * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it,
+   * and comes back from the other side if the page scrolled past it.
    */
   async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
    const box=(await what.boundingBox())!;
@@ -85,12 +86,22 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    await touch('touchStart',at.x,at.y);
    // Held still until the page has picked it up.
    await expect(inner.locator('body.dragging')).toHaveCount(1);
-   const width=page.viewportSize()!.width;
+   const {width,height}=page.viewportSize()!;
+   // The side the finger waits at, and how far in: the board scrolls faster the nearer the finger is to its side.
+   let toward:'left'|'right'|'down'|'up'|undefined=side, inset=6;
    for(let tries=0;tries<600;tries++) {
     const point=await where();
     // Found: off the edge at once, so the board stops, then onto it where it now is.
-    if(point) { await glide(point,1); const settled=await steady(where); if(!settled) continue; await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
-    const edge=side==='down'?{x:at.x,y:page.viewportSize()!.height-6}:{x:side==='left'?6:width-6,y:at.y};
+    if(point) {
+     await glide(point,1); const settled=await steady(where);
+     if(settled) { await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
+     // The board scrolled on past the place while the finger came to it (on a slow runner the finger moves a few frames
+     // after it was seen), so it is now behind: the finger goes back toward the other side, near the scroll zone's inner
+     // end, where the board scrolls slowly (#1950).
+     if(toward) { toward=({left:'right',right:'left',down:'up',up:'down'} as const)[toward]; inset=36; }
+     continue;
+    }
+    const edge=toward==='down'||toward==='up'?{x:at.x,y:toward==='down'?height-inset:inset}:{x:toward==='left'?inset:width-inset,y:at.y};
     if(side&&(at.x!==edge.x||at.y!==edge.y)) await glide(edge,4);
     else await nextFrame(page);
    }
@@ -100,10 +111,15 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
   },
  };
 }
-/** The middle of an element when it is on the phone's screen, at a height in it (from its top), else null. */
+/**
+ * How far in from the screen's edge a place must be to carry to it: the board scrolls while the finger is within 48px of
+ * its side (touch-drag.js), so a finger let rest nearer never sees it stop, and the place scrolls away under it (#1950).
+ */
+const edgeClear=60;
+/** The middle of an element when it is on the phone's screen, clear of its sides, at a height in it (from its top), else null. */
 const onScreen=(page:Page,element:Locator,down=24)=>async()=>{
  const box=await element.boundingBox(); const width=page.viewportSize()!.width;
- if(!box||box.x+box.width/2<40||box.x+box.width/2>width-40) return null;
+ if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
  return {x:box.x+box.width/2,y:box.y+down};
 };
 /** Nothing of the page inside is wider than the phone: it scrolls up and down only. */
@@ -197,13 +213,11 @@ for(const language of ['en','ar'] as const) {
    // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
    await lists.nth(1).locator('.list-head').evaluate(head=>head.scrollIntoView({inline:'center',block:'nearest'}));
    const startSide=language==='ar'?'right':'left';
-   // Aimed at Ideas by its name: once carried before it, the carried list is the first.
-   const ideasList=lists.filter({has:inner.locator('.list-head',{hasText:'Ideas'})});
-   await hand.carry(lists.nth(1).locator('.list-head'),async()=>{
-    const box=await ideasList.boundingBox(); if(!box) return null;
-    const x=language==='ar'?box.x+box.width-30:box.x+30;
-    return x>20&&x<phone.viewport.width-20?{x,y:box.y+20}:null;
-   },startSide);
+   // Let go where it stands once it is the first: Ideas steps aside by a list's width as it passes it, so a finger aimed
+   // at Ideas chases a place that jumps away from it while the board still scrolls (#1950).
+   const first=inner.locator('#canvas .list').first();
+   await hand.carry(lists.nth(1).locator('.list-head'),async()=>
+    await first.evaluate(list=>list.classList.contains('is-drag-src'))?onScreen(page,first.locator('.list-head'),20)():null,startSide);
    await expect.poll(async()=>(await read()).lists.map(list=>list.name)).toEqual(['Doing','Ideas','Done']);
    await page.screenshot({path:test.info().outputPath(`board-${language}.png`)});
 
@@ -281,7 +295,7 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
    await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
    const height=page.viewportSize()!.height;
-   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=60&&box.y+box.height<=height-60?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
+   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
    expect(await below()).toBeNull();
    await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
    await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);

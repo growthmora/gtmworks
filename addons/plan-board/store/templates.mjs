@@ -1,5 +1,5 @@
 import { Refused } from '../refused.mjs';
-import { boardFor, boardOf, makesBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
+import { boardFor, boardOf, mayMakeBoards, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { boardCopied, copyFiles } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
@@ -39,7 +39,7 @@ export const templatesStore=({inCompany})=>({
    * @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body @returns {Promise<Board>}
    */
   fromTemplate:(by,boardId,body)=>inCompany(by,async db=>{
-   if(!makesBoards(by)) { if(!by.person) throw notFound(); throw new Refused(403,'readOnly'); }
+   mayMakeBoards(by);
    // Locked, so a change made to the template meanwhile is copied whole or not at all.
    const source=await readBoard(db,by,boardId,{lock:true});
    if(!source.template) throw new Refused(400,'notTemplate');

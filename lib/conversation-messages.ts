@@ -417,10 +417,13 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   messages=messages.map(message=>message.files?{...message,files:message.files.map(({work,...file}:NamedFile)=>stopped&&work&&message.author==='agent'?{...file,state:'notNow' as const}:file)}:message);
   messages=messages.map(message=>message.changed?{...message,changed:message.changed.map(({work,...file}:NamedChange)=>stopped&&work?{...file,state:'notNow' as const}:file)}:message);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.made));
+  const routed=made||messages.some(message=>message.steps?.list.some(step=>step.routine?.profile));
   let named=messages as ConversationMessage[];
-  if(made) {
+  if(routed) {
    const born=[...new Set(messages.flatMap(message=>message.steps?.list.flatMap(step=>step.made?[step.made.profile]:[])??[]))];
-   const [seen,engine,agents]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db}),madeAgents(db,company,born,found.person_id??null)]);
+   // The Company's Engine profiles name a Card's Agent only: a page that only puts a Routine on another Agent reads them
+   // from the reader's seen Agents, and must not wait for the Engine (#1980).
+   const [seen,engine,agents]=await Promise.all([seenAgents(db,company),made?companyEngine(company,{reader:db}):null,madeAgents(db,company,born,found.person_id??null)]);
    named=namedMessages(messages,seen??[],engine?.profiles??[],agents);
   }
   named=await withLinkedChats(db,company,named);
