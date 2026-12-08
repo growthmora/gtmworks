@@ -177,6 +177,11 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // What a Member of the board may not do, a Guest may not either; and they make no board of the Company.
   expect(await call(guest,'PATCH',`boards/${board}`,{visibility:'company'})).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(guest,'POST','boards',{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
+  // Nor a copy of the board they read, which would make them its Admin (#1768): no board, membership or entry is made.
+  const counted=()=>laneRows(`select (select count(*) from plan_board.boards where made_by='${guestId}')::int as boards,(select count(*) from plan_board.members where person_id='${guestId}')::int as memberships,(select count(*) from plan_board.activity where person_id='${guestId}')::int as entries`)[0];
+  const had=counted();
+  expect(await call(guest,'POST',`boards/${board}/copy`,{name:'Mine',visibility:'company'})).toEqual({status:403,body:{error:'readOnly'}});
+  expect(counted()).toEqual(had);
   for(const other of [companyBoard,publicBoard]) {
    for(const [method,path,body] of [['GET',`boards/${other}`],['GET',`boards/${other}/members`],['GET',`boards/${other}/activity`],['POST',`boards/${other}/lists`,{name:'x'}],['POST',`boards/${other}/requests`]] as Array<[string,string,unknown]>) {
     expect((await call(guest,method,path,body)).status,`${method} ${path}`).toBe(404);

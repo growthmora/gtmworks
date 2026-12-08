@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
 import type { BoardLine } from '@/app/board-read';
+import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/new-card.css';
 
 // New card (spec #831, #836; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML 'nc-asg'): one small
@@ -52,6 +53,35 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  // ...and the keyboard goes back to the title.
  const lineMenuGone=menuFor==='line'&&!lines.length;
  useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);
+ // The open menu is placed as the reference places every Card popover (#1777, lib/menu-place.mjs): under its button when
+ // it fits in the viewport, else above it, else on the side with more room and no taller than it, so on a phone its last
+ // choice can be reached. Placed again when the window changes size or its choices arrive.
+ const choiceCount=(choices?.agents.length??0)+(choices?.people.length??0)+lines.length;
+ useLayoutEffect(()=>{
+  const list=menu.current; const button=opener.current; if(!open||!list||!button) return;
+  const place=()=>{
+   const parent=(list.offsetParent??list.parentElement) as HTMLElement|null; if(!parent) return;
+   // Its side is read from the stylesheet's --nc-menu-side (the line menu starts at its button's end, at its start on a phone), then it
+   // is measured at the row's start, where it has the row's whole width.
+   Object.assign(list.style,{maxHeight:'',top:'',left:'',right:'',bottom:''});
+   const style=getComputedStyle(list); const atEnd=style.getPropertyValue('--nc-menu-side').trim()==='end'; const rtl=style.direction==='rtl';
+   Object.assign(list.style,{left:'0px',right:'auto',bottom:'auto'});
+   const tallest=Math.min(list.scrollHeight+list.offsetHeight-list.clientHeight,Number.parseFloat(style.maxHeight)||Infinity);
+   // Placed in the part of the page that is visible (a phone's keyboard or a pinch zoom shrinks and moves it), then moved
+   // back to the page's own coordinates.
+   const view=window.visualViewport; const x=view?.offsetLeft??0; const y=view?.offsetTop??0;
+   const seen=button.getBoundingClientRect();
+   const placed=menuPlace({top:seen.top-y,bottom:seen.bottom-y,left:seen.left-x,right:seen.right-x},{width:list.offsetWidth,height:tallest},{width:view?.width??window.innerWidth,height:view?.height??window.innerHeight},{atEnd,rtl});
+   const at={...placed,top:placed.top+y,left:placed.left+x};
+   const from=parent.getBoundingClientRect();
+   Object.assign(list.style,{top:`${at.top-from.top-parent.clientTop}px`,left:`${at.left-from.left-parent.clientLeft}px`,maxHeight:`${at.height}px`});
+   // Choices that arrive after it opened do not push the chosen one out of sight.
+   if(list.contains(document.activeElement)) document.activeElement?.scrollIntoView({block:'nearest'});
+  };
+  place();
+  window.addEventListener('resize',place); window.visualViewport?.addEventListener('resize',place); window.visualViewport?.addEventListener('scroll',place);
+  return ()=>{ window.removeEventListener('resize',place); window.visualViewport?.removeEventListener('resize',place); window.visualViewport?.removeEventListener('scroll',place); };
+ },[open,opened,opener,choiceCount]);
  useEffect(()=>{
   if(!open) return;
   menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();

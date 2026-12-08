@@ -35,6 +35,11 @@ export function memberReads(card) {
 }
 /** Whether a person of this standing makes boards (#1383): a Member of the Company who may write, never a Guest or a visitor. @param {Asker} by */
 export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].includes(by.role);
+/**
+ * Refuses a person who makes no board (makesBoards) before a board is made, copied or made from a template (#1768): the
+ * missing page with no person, 403 readOnly for a Guest or a Company Viewer. @param {Asker} by
+ */
+export const mayMakeBoards=by=>{ if(!makesBoards(by)) throw by.person?new Refused(403,'readOnly'):notFound(); };
 /** Whether the person `p` reads the board $2. */
 export const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */
