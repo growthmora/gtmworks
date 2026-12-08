@@ -7,7 +7,6 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
-import { permitted } from '@/lib/route-permissions.mjs';
 import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
@@ -75,8 +74,9 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second).
  const [installOwner,agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons]=await Promise.all([
-  // The Engine dashboard's row is the install owner's alone (#915), by the rule its routes ask; a failed read is no.
-  owner&&permitted(db,'installOwner',company.id,userId),
+  // The Engine dashboard's row is the install owner's alone (#915), by the rule its routes ask (an Owner here who owns
+  // the install); a failed read is no. The Role is the layout's read of this request, so only the install is asked.
+  owner&&db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
