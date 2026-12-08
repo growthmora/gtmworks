@@ -372,6 +372,33 @@ test('a Conversation at its end keeps it when the transcript changes size, and a
  expect(fromEnd(), 'still away from the end they left').toBeGreaterThan(240);
 });
 
+// #1574 (CodeRabbit round 1): a jump to the latest prompt while the view is at the end clamps to that same end, so it
+// moves nothing — and a jump that moves nothing is not the person leaving the end: the reply that lands next is followed.
+test('a jump to the latest prompt that lands on the end the view is already at keeps following it', async () => {
+ await page.viewport(1440, 800);
+ const said: Messages = [...talk(3), { id: 90, author: 'person', author_name: 'Nour', body: 'Thanks', created_at: at(59) }, { id: 91, author: 'agent', author_name: 'Mira', body: 'Any time.', created_at: at(59) }];
+ session = said;
+ const id = `cv-end-mark-${++opens}`;
+ const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
+ const screen = await render(<div className="gw" style={{ height: '800px' }}><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider></div>);
+ const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
+ const fromEnd = () => { const each = view(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
+ const turns = () => view().querySelectorAll('.turns > li').length;
+ await expect.poll(turns).toBe(8);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await marks.last().click();
+ // The target is the end it is already at: nothing moved, and the end is still theirs.
+ await new Promise(requestAnimationFrame);
+ expect(fromEnd()).toBeLessThan(2);
+ session = [...said, { id: 92, author: 'agent', author_name: 'Mira', body: long(9), created_at: at(58) }];
+ await new Promise(resolve => setTimeout(resolve, 1100));
+ window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange'));
+ await expect.poll(turns, { timeout: 3000 }).toBe(9);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+});
+
 test('on a phone there is no rail: "Your prompts" in the head opens a sheet that holds the keyboard, jumps, and gives the keyboard back', async () => {
  const { screen, transcript } = await open(talk(4), { width: 390 });
  expect(screen.container.querySelector<HTMLElement>('.rail')?.offsetParent, 'the rail is drawn but not shown').toBeNull();

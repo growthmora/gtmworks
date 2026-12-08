@@ -86,11 +86,12 @@ export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{b
  const land=(id:number)=>{
   const view=box.current; const element=promptAt(id);
   if(!view||!element) return;
-  // They asked to read there: the end is not kept for them while they do (#1574).
-  follow?.(false);
-  const top=view.scrollTop+element.getBoundingClientRect().top-view.getBoundingClientRect().top-parseFloat(getComputedStyle(view).paddingTop);
+  const top=Math.max(0,view.scrollTop+element.getBoundingClientRect().top-view.getBoundingClientRect().top-parseFloat(getComputedStyle(view).paddingTop));
+  // They asked to read there: the end is not kept for them while they do — unless the jump lands on the end the view is
+  // already at, which moves nothing and so leaves it theirs (#1574).
+  follow?.(top>=view.scrollHeight-view.clientHeight-1);
   const behavior=glide();
-  view.scrollTo({top:Math.max(0,top),behavior});
+  view.scrollTo({top,behavior});
   // Its bubble rings where it lands, once (the animation's own end takes the mark away).
   if(behavior==='smooth') {
    delete element.dataset.flash; void element.offsetWidth; element.dataset.flash='';

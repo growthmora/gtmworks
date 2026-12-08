@@ -41,11 +41,12 @@ type Held={turn:Element|null,gap:number,oldest?:number};
 // What a first read that failed draws while the page follows a Turn (#1921): nothing read yet.
 const emptyPage={messages:[],nextOffset:0,hasMore:false};
 // Put a transcript at its end, keeping the position this page asked for: the scroll it causes is the page's, not the
-// person's, and its event is not taken for them leaving the end (#1574).
+// person's, and its event is not taken for them leaving the end (#1574). One that moves nothing leaves the request an
+// earlier one made pending, whose scroll event has not come yet.
 function toEnd(view:HTMLElement,asked:{current:number|null}) {
  const before=view.scrollTop;
  view.scrollTop=view.scrollHeight;
- asked.current=view.scrollTop===before?null:view.scrollTop;
+ if(view.scrollTop!==before) asked.current=view.scrollTop;
 }
 function placeIn(view:HTMLElement,oldest?:number):Held {
  const top=view.getBoundingClientRect().top;
