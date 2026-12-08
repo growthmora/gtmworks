@@ -1,0 +1,6 @@
+{
+ "issue": 1637,
+ "date": "2026-12-08",
+ "en": { "title": "The words your Agent writes with its question stay in the chat", "body": "They show above the question while it waits, with the files they name, and they stay after you answer, after the Turn ends, and after a refresh." },
+ "ar": { "title": "الكلام اللي الوكيل بيكتبه مع سؤاله بيفضل في الشات", "body": "بيظهر فوق السؤال وهو مستني، ومعاه الملفات اللي بيسمّيها، وبيفضل بعد ما تجاوب، وبعد ما الدور يخلص، وبعد ما تعمل ريفريش." }
+}
