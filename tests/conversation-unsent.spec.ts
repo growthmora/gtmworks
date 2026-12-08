@@ -47,6 +47,8 @@ test('a lost send offers Send again with its words and file, sends only on the p
  await Promise.all([open(page,first),open(other,second)]);
  // A file the first send carries, as the tab chose it.
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('The brief.')}]);
+ // The send reads the files the box holds, so wait until the chosen one is in it (#2185): Enter before it lands sends the words alone.
+ await expect(page.locator('.composer .att')).toContainText('brief.txt');
  // Both handles the submit without taking it or answering: the Engine's socket stays open, and the session keeps no row.
  fake.settings.chat.holdOnSubmit=2;
  await box(page).fill('Plan the lost launch');
