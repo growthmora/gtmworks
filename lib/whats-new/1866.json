@@ -1,6 +1,6 @@
 {
  "issue": 1866,
- "date": "2026-12-09",
+ "date": "2026-12-08",
  "en": { "title": "The board filter's member and label pickers, recent boards in search, and lists with no matching cards collapsing", "body": "A board with many members or labels keeps the first few in the filter and puts the rest in a searchable Select members or Select labels dropdown, the search page's board filter offers the boards you opened lately first, and Collapse lists with no matching cards closes only the lists the filter leaves empty on this page." },
  "ar": { "title": "اختيار الأعضاء والليبلز في فلتر البورد، والبوردات اللي فتحتها قريب في البحث، واقفال الليستات اللي مفيش فيها كروت مطابقة", "body": "البورد اللي عليه أعضاء أو ليبلز كتير بيسيب أول كام واحد في الفلتر ويحط الباقي في قائمة اختار أعضاء أو اختار ليبلز فيها بحث، وفلتر البورد في صفحة البحث بيوريك البوردات اللي فتحتها قريب الأول، و«اقفل الليستات اللي مفيش كروت مطابقة» بيقفل بس الليستات اللي الفلتر سايبها فاضية على الصفحة دي." }
 }

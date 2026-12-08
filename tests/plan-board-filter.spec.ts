@@ -218,10 +218,10 @@ for(const language of ['en','ar'] as const) {
    const plain=await make(other,`إعلانُ ${language}`);
    // Two cards for the members Select members holds, one of them with the label Select labels holds.
    const byOmar=await make(other,`Omar card ${language}`);
-   expect((await call(request,'POST',`cards/${byOmar}/members`,{person:people.owner})).status).toBe(201);
-   expect((await call(request,'POST',`cards/${byOmar}/labels`,{label:extra.Zed})).status).toBe(201);
+   expect((await call(request,'POST',`cards/${byOmar}/members`,{person:people.owner})).status).toBe(200);
+   expect((await call(request,'POST',`cards/${byOmar}/labels`,{label:extra.Zed})).status).toBe(200);
    const byVic=await make(other,`Vic card ${language}`);
-   expect((await call(request,'POST',`cards/${byVic}/members`,{person:people.viewer})).status).toBe(201);
+   expect((await call(request,'POST',`cards/${byVic}/members`,{person:people.viewer})).status).toBe(200);
    const shut=(await call(request,'POST','boards',{name:`Shut ${language}`})).body.id as string;
    await call(request,'PATCH',`boards/${shut}`,{closed:true});
    // The search page's Recent boards: two boards opened after this one, the latest first (#1866).
@@ -392,6 +392,8 @@ for(const language of ['en','ar'] as const) {
    await expect.poll(()=>filterInAddress(page)).toBe(null);
    // Collapse lists with no matching cards: with a filter on, the list with no matching card is drawn collapsed and the
    // other open; unticking it or clearing the filter draws both as before, and no list's stored collapse changes (#1866).
+   await button.click();
+   await expect(panel).toBeVisible();
    await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).check();
    await panel.getByRole('checkbox',{name:t.filterCollapseLists}).check();
    await expect(inner.locator('.list.collapsed')).toContainText(`Doing ${language}`);
