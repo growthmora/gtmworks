@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ComponentProps, ReactNode } from 'react';
+import { act, type ComponentProps, type ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
@@ -116,11 +116,11 @@ test('a Run whose events ended keeps the step it showed until the reply is drawn
 // Conversation of its own, since the page keeps the last read of a Conversation in this browser.
 let opens = 0;
 // `redrawn(open)` is the same page drawn again by the server, with the row's open Runs as they are then.
-function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[]) {
+function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[], language: 'en' | 'ar' = 'en') {
  const lives = vi.fn(live); const sessions = vi.fn(async () => (reads.length > 1 ? reads.shift()! : reads[0])());
  vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/conversation-live?') ? lives() : url.includes('&intent=read') ? sessions() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: `cv-live-${++opens}` }, messages: [], pending: false };
- const redrawn = (open: boolean) => <LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></LanguageProvider>;
+ const redrawn = (open: boolean) => <LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></div></LanguageProvider>;
  return { lives, sessions, page: redrawn(true), redrawn };
 }
 const messages = (list: ConversationRecord['messages']) => async () => Response.json({ state: 'found', messages: list, nextOffset: list.length, hasMore: false });
@@ -130,14 +130,69 @@ test.each<[string, () => Promise<Response>]>([
  ['cannot be read', () => Promise.resolve(Response.json({ error: 'conversationFailed' }, { status: 500 }))],
  ['meets a network that is down', () => Promise.reject(new TypeError('Failed to fetch'))],
  ['is cut before the Run ended', () => Promise.resolve(lines())],
-])('when the Conversation\'s live read %s, the line still reads "Thinking", never "is working on a reply" (#763), and it is read again', async (_, answer) => {
+])('when the Conversation\'s live read %s, the working line says the connection is lost, never "is working on a reply" (#763, #1588), and it is read again', async (_, answer) => {
  const fake = onPage(answer, [messages([asked])]);
  const screen = await render(fake.page);
  await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
- await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ expect(document.querySelector('.activity'), 'not the working line').toBeNull();
+ expect(document.querySelector('[data-outcome="no-connection"] .note__icon'), 'with the alert icon').not.toBeNull();
  expect(document.body.textContent).not.toContain('working on a reply');
  await expect.poll(() => fake.lives.mock.calls.length, { timeout: 4000 }).toBeGreaterThan(1);
- await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+});
+
+// #1588: the browser's own offline event shows the line at once, in the page's language, with the alert icon and a
+// warning's colour rather than the working line.
+test('an offline event says the connection is lost at once, in Arabic, with the alert icon', async () => {
+ const fake = onPage(() => new Promise<Response>(() => {}), [messages([asked])], 'ar');
+ await render(fake.page);
+ await expect.poll(()=>liveLine()?.textContent).toContain('Adsبيفكر…');
+ await act(async () => { window.dispatchEvent(new Event('offline')); });
+ const lost = document.querySelector('[data-outcome="no-connection"]')!;
+ expect(lost.textContent, 'the line at once, not after a read fails').toBe('مفيش اتصال. بنحاول نوصل تاني…');
+ expect(lost.querySelector('.note__icon'), 'with the alert icon').not.toBeNull();
+ const probe = document.createElement('span'); probe.style.color = 'var(--gw-wait-text)'; document.querySelector('.gw')!.append(probe);
+ expect(getComputedStyle(lost).color, 'in the warning colour').toBe(getComputedStyle(probe).color);
+ probe.remove();
+ await expect.poll(()=>liveLine()?.textContent).toContain('مفيش اتصال. بنحاول نوصل تاني…');
+});
+
+// #1588: once the connection is back, the first live read that succeeds ends the line and the reply the Engine
+// finished meanwhile is drawn; its online event asks the read again at once instead of waiting out the backoff.
+test('the first live read that comes back ends the line and draws the reply, and an online event reads again at once', async () => {
+ let calls = 0;
+ const fake = onPage(async () => {
+  if(calls++===0) throw new TypeError('Failed to fetch');
+  return calls===2 ? lines({ run: 'run_1', steps: [found], now: null }, { end: 'ended', run: 'run_1' }) : lines({ end: 'none' });
+ }, [messages([asked]), messages(landed.messages)]);
+ const screen = await render(fake.page);
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ // Read again at once: the retry's own wait is a second or more.
+ window.dispatchEvent(new Event('online'));
+ await expect.poll(() => fake.lives.mock.calls.length, { timeout: 900 }).toBeGreaterThanOrEqual(2);
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ await expect.poll(()=>liveLine()).toBeNull();
+ expect(document.querySelector('[data-outcome="no-connection"]')).toBeNull();
+});
+
+// #1588: a read still waiting on the old connection is let go when the browser comes back, and the same read is asked
+// again at once. The warning is not cleared by the browser's word: it stays until that read answers.
+test('coming online asks a read still waiting on the old connection again, and the warning stays until it answers', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ const held = () => new Promise<Response>(resolve => { answers.push(resolve); });
+ const fake = onPage(held, [messages([asked]), messages(landed.messages)]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ await act(async () => { window.dispatchEvent(new Event('offline')); });
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ window.dispatchEvent(new Event('online'));
+ await expect.poll(() => fake.lives.mock.calls.length, { message: 'the read waiting on the old connection is asked again' }).toBe(2);
+ expect(liveLine()?.textContent, 'not cleared by the browser coming online').toContain('No connection. Reconnecting…');
+ answers[1](lines({ run: 'run_1', steps: [found], now: null }, { end: 'ended', run: 'run_1' }));
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 test('when the Run\'s events end, the session is read at once, and the line holds until the reply is drawn (#763)', async () => {

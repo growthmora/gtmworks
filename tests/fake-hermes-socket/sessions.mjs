@@ -62,6 +62,8 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
+  // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
+  refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
@@ -88,8 +90,9 @@ export function sessionsOf(ctx) {
   // out of `unstored` (#1921): an Engine that has made a session and not stored it yet.
   storeLater:false,unstored:/** @type {Set<string>} */(new Set()),
   // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
-  // waiting on, or drops the socket under it.
-  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // waiting on, or drops the socket under it. It may refuse the read itself with the `fail` it is given, at once (#1931):
+  // it then resolves to 'answered'.
+  beforeHistory:/** @type {((ws:any,fail:(code:number,message:string)=>void)=>Promise<unknown>|void)|null} */(null),
   // Called with the live session right after the next session.history is answered: a test has the Engine end the held
   // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
   afterHistory:/** @type {((chat:any)=>void)|null} */(null),
@@ -97,9 +100,9 @@ export function sessionsOf(ctx) {
   historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
-  // Awaited before the next prompt.submit is answered: a test holds an Engine slow to take a message, while the page
-  // draws it as sent (#756, #1945).
-  beforeSubmit:/** @type {Promise<unknown>|null} */(null),
+  // Awaited before the next prompt.submit is read: a test holds an Engine slow to take a message, while the page draws it
+  // as sent (#756, #1945). A function is called first, so a test can act as the cut reaches the Engine (#1931).
+  beforeSubmit:/** @type {Promise<unknown>|(()=>Promise<unknown>|void)|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
   // Every projects.* call the socket answered, in order (#1692).
@@ -302,9 +305,9 @@ export function sessionCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    return ok(usageOf(chat)),true;
   }],
-  [['session.history'],async({ws,ok,chatOf})=>{
+  [['session.history'],async({ws,ok,fail,chatOf})=>{
    const holding=state.beforeHistory; state.beforeHistory=null;
-   if(holding) await holding(ws);
+   if(holding&&await holding(ws,fail)==='answered') return true;
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
    ok({count:messages.length,messages}); state.historiesAnswered++;
