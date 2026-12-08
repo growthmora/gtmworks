@@ -1,7 +1,7 @@
 import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedList, notFound } from './access.mjs';
+import { idOf, lockedBoard, lockedList, memberReads, notFound } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { copyChecklists, copyFiles, labelsThere, notErasing } from './copies.mjs';
 import { origin, positionOf, spread, spreadAfter, step } from './positions.mjs';
@@ -231,8 +231,11 @@ export const listsStore=({inCompany})=>({
     // card's own files and named so in it; a template stays one, and a mirror shows the same card (#1379); its location (#1389).
     const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,${locationColumns},created_by)
      select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,${locationColumns},$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
+    // Only the members the card shows (#1698, #2074, memberReads): one who no longer reads the board keeps their place on the
+    // card copied from, not on its copy.
     await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
-     select company_id,board_id,$2,person_id,$3,added_at from plan_board.card_members where card_id=$1`,[source.id,made.id,by.person]);
+     select m.company_id,m.board_id,$2,m.person_id,$3,m.added_at from plan_board.card_members m join plan_board.cards s on s.id=m.card_id
+     where m.card_id=$1 and ${memberReads('s')}`,[source.id,made.id,by.person]);
     await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
      select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
     await copyFiles(db,source.id,made.id,by.person);

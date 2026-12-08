@@ -4,15 +4,15 @@ import { agentEngine, stoppableTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
-type Found={id:string,agent_id:string|null,hermes_session_id:string|null,open_runs?:string[]|null};
+type Found={id:string,agent_id:string|null,hermes_session_id:string|null};
 export type SessionWrite='marked'|'missing'|'invalid'|'refused'|'unreachable';
 
 // A Conversation's title and archived mark are its session's own (#881, spec #864): they are written on the Engine,
 // through the Engine handle on the profile the reader sees its Agent on, and the lists' last read is told at once.
-// The rows are read as the reader, so only their own Conversations are written; one with no session yet (its first Run
+// The rows are read as the reader, so only their own Conversations are written; one with no session yet (its first Turn
 // not started) has no mark to write, and is `missing`.
 async function rowsOf(db:Database,company:string,ids:string[]) {
- const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id,open_runs').eq('company_id',company).in('id',ids);
+ const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('company_id',company).in('id',ids);
  return error?null:(data||[]) as Found[];
 }
 async function write(db:Database,company:string,row:Found,change:{archived:boolean}|{title:string}):Promise<SessionWrite> {
@@ -28,20 +28,14 @@ async function write(db:Database,company:string,row:Found,change:{archived:boole
 
 /** Archives or restores each of the reader's own Conversations on its session (#1098): the mark is the session's own,
  * kept nowhere else. Answers the ids the Engine marked, and whether every write that was not taken found the Engine
- * not answering (`down`; a key it refuses is not that): one with no session the Engine holds (its first Run not started), or whose Agent is gone, is not
+ * not answering (`down`; a key it refuses is not that): one with no session the Engine holds (its first Turn not started), or whose Agent is gone, is not
  * taken either, and changes nothing. Null when the rows could not be read. */
 export async function markConversations(db:Database,company:string,ids:string[],archived:boolean):Promise<{marked:string[],down:boolean}|null> {
  const rows=await rowsOf(db,company,ids);
  if(!rows) return null;
  const answers=await Promise.all(rows.map(async row=>[row.id,await write(db,company,row,{archived}).catch(()=>'unreachable' as const)] as const));
- // Archiving stops the work its confirmation named (#674): each Run the row holds is stopped on its Agent's profile, and
- // the row lets it go once its end is seen, as any stopped Run. A Run the Engine cannot stop now goes on.
- if(archived) await Promise.all(rows.filter(row=>row.agent_id&&row.open_runs?.length&&answers.some(([id,answer])=>id===row.id&&answer==='marked')).map(async row=>{
-  const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
-  if(target?.state==='found') await Promise.all((row.open_runs??[]).map(run=>target.engine.runs.stop(run).catch(()=>false)));
- }));
- // A Turn on the Engine's socket (#1473) is no Run the row holds: the holder's open Turn is stopped as Stop stops it; a
- // `/bg` task it follows goes on, as turnsNow told (#1502).
+ // Archiving stops the work its confirmation named (#674): the holder's open Turn on the Engine's socket (#1473) is
+ // stopped as Stop stops it; a `/bg` task it follows goes on, as turnsNow told (#1502).
  if(archived) await Promise.all(rows.filter(row=>row.agent_id&&stoppableTurn(row.id)&&answers.some(([id,answer])=>id===row.id&&answer==='marked')).map(async row=>{
   const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
   if(target?.state==='found') await target.engine.turns.stop({conversation:row.id}).catch(()=>'unreachable');

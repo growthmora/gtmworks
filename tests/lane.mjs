@@ -36,6 +36,8 @@ export const mailHostOf = (n = lane) => `127.0.0.${150 + n}`;
 /** The domain a lane's install receives Plan board email at, and the secret its mail service hands messages over with. */
 export const receivingDomain = 'in.e2e.example.com';
 export const receivingSecret = 'e2e-receiving-secret-0123456789abcdef';
+/** The Plan board's gate key the browser suite gives each lane (playwright.config.ts), so a spec can write a push's mark (#1799). */
+export const planBoardKey = 'e2e0'.repeat(16);
 
 // Lane 0's ports by role, as supabase/config.toml sets them. The path is from the repository root: Playwright compiles
 // this file to CommonJS, where import.meta does not exist.

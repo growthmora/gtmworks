@@ -42,13 +42,15 @@ async function heldBack(page:Page,path:string) {
  expect(await box.getAttribute(earlyEnterTaken),'the box is not yet taken by its code').toBeNull();
  return {box,release:async()=>{ release(); await expect(box).toHaveAttribute(earlyEnterTaken,'',{timeout:30000}); }};
 }
-const runsOf=(input:string)=>fake.settings.runs.filter(run=>run.input===input).length;
-// Nothing was sent as the code took the box: an Enter now sends what the box holds, and that is the one new Run.
+// What each message's Turn read on the Engine's chat socket, in order (#1511): a private Conversation's message is a Turn.
+const sent=()=>fake.settings.chat.prompts;
+const turnsOf=(input:string)=>sent().filter(prompt=>prompt===input).length;
+// Nothing was sent as the code took the box: an Enter now sends what the box holds, and that is the one new Turn.
 // The reply is read as drawn: a line end in it is a line break (#1474), not a character of its text.
 const onlySend=async(page:Page,before:number,text:string)=>{
  await page.getByLabel('Message',{exact:true}).press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText(`Reply to: ${text}`,{timeout:30000,useInnerText:true});
- expect(fake.settings.runs.slice(before).map(run=>run.input),'the one send is the code\'s').toEqual([text]);
+ expect(sent().slice(before),'the one send is the code\'s').toEqual([text]);
 };
 
 test('an Enter pressed before the code has loaded sends the message once it is there, with no line end, and the box is empty',async({page})=>{
@@ -61,8 +63,8 @@ test('an Enter pressed before the code has loaded sends the message once it is t
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  conversation=page.url().split('/').at(-1)!;
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Plan the launch',{timeout:30000});
- expect(runsOf('Plan the launch'),'sent once, as typed').toBe(1);
- expect(fake.settings.runs.some(run=>String(run.input).startsWith('Plan the launch\n')),'with no line end').toBe(false);
+ expect(turnsOf('Plan the launch'),'sent once, as typed').toBe(1);
+ expect(sent().some(prompt=>prompt.startsWith('Plan the launch\n')),'with no line end').toBe(false);
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
 });
 
@@ -74,7 +76,7 @@ test('in a new chat, words typed after an early Enter are in the box of the Conv
  await release();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Draft the plan',{timeout:30000});
- expect(runsOf('Draft the plan')).toBe(1);
+ expect(turnsOf('Draft the plan')).toBe(1);
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('And the budget');
 });
 
@@ -85,19 +87,19 @@ test('words typed after an early Enter stay in the box as the next message\'s st
  await box.click(); await page.keyboard.type('Write the post'); await page.keyboard.press('Enter'); await page.keyboard.type('Then the email');
  await release();
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Write the post',{timeout:30000});
- expect(runsOf('Write the post')).toBe(1);
+ expect(turnsOf('Write the post')).toBe(1);
  await expect(box).toHaveValue('Then the email');
  // A press now is the code's, as before.
  await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Then the email',{timeout:30000});
- expect(runsOf('Then the email')).toBe(1);
+ expect(turnsOf('Then the email')).toBe(1);
  await expect(box).toHaveValue('');
 });
 
-test('an early message whose answer was lost goes back alone with its send key: Try again makes no second Run, and the words after it come back once it is sent',async({page})=>{
+test('an early message whose answer was lost goes back alone with its send key: Try again makes no second Turn, and the words after it come back once it is sent',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning');
- // The Engine starts the Run, but the browser never hears so: the answer is replaced with a refusal, once.
+ // The Engine starts the Turn, but the browser never hears so: the answer is replaced with a refusal, once.
  let lost=false;
  await page.route(/\/api\/conversations/,async route=>{
   if(lost||route.request().method()!=='POST') return route.fallback();
@@ -112,8 +114,8 @@ test('an early message whose answer was lost goes back alone with its send key: 
  await expect(box,'the message alone, as it was sent').toHaveValue('Book the venue');
  await line.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Book the venue',{timeout:30000});
- expect(runsOf('Book the venue'),'the same send key replays the Run the Engine started').toBe(1);
- expect(fake.settings.runs.some(run=>String(run.input).includes('And the caterer')),'the words after it were not sent').toBe(false);
+ expect(turnsOf('Book the venue'),'the same send key answers with the Turn the Engine started').toBe(1);
+ expect(sent().some(prompt=>prompt.includes('And the caterer')),'the words after it were not sent').toBe(false);
  await expect(box).toHaveValue('And the caterer');
 });
 
@@ -121,7 +123,7 @@ test('Shift+Enter before the code has loaded is a new line, and nothing is sent'
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning');
  const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
- const before=fake.settings.runs.length;
+ const before=sent().length;
  await box.click(); await page.keyboard.type('First line'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('second');
  await release();
  await expect(box).toHaveValue('First line\nsecond');
@@ -132,7 +134,7 @@ test('an Enter on an empty box before the code has loaded sends nothing afterwar
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning');
  const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
- const before=fake.settings.runs.length;
+ const before=sent().length;
  await box.click(); await page.keyboard.press('Enter');
  await release();
  await expect(box).toHaveValue('');

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 test('agent work glossary defines every agreed term in English and Arabic', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Card','بطاقة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Business line','خط عمل'],['Routine','مهمة متكررة'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
+ for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Card','بطاقة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Business line','خط عمل'],['Recurring task','مهمة متكررة'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
   assert.ok(glossary.includes(`**${english} / ${arabic}**:`), `${english} / ${arabic}`);
  }
 });
@@ -43,7 +43,7 @@ test('the glossary holds no Channel, and no term names a channel', () => {
  const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
  assert.ok(!glossary.includes('**Channel /'),'Channel has left the glossary');
  assert.doesNotMatch(glossary.replace(/marketing channels?/gi,''),/channel|قناة|قنوات/i,'a channel is named only as a marketing one');
- assert.match(entry('Run'),/a Card's work is a Run on that Card\./);
+ assert.match(entry('Run'),/a Card's work is a Run on that Card, and a Recurring task's is a Run too\./);
  assert.match(entry('Archived'),/Said of a Card \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; neither is deleted\./);
 });
 // Spec #926 (#929): the rule record and the approval of a lesson are gone. The glossary holds no Lesson, and the
@@ -55,6 +55,17 @@ test('the glossary holds no Lesson, and the Company\'s shared Skills name no les
  assert.doesNotMatch(glossary,/\blessons?\b|team-lessons|درس/i,'no term names a lesson');
  assert.match(entry('Company\'s shared Skills'),/The Company knowledge is kept there/);
  assert.doesNotMatch(entry('Skill'),/team-lessons/);
+});
+// #1968: a Recurring task is an Engine cron job of its Agent's own profile; no occurrence makes a Card and nothing counts
+// untouched ones. The screens' word heads the entry, which names Routine as the code's word for the same thing.
+test('the glossary says what a Recurring task does and which word the code uses', () => {
+ const glossary=readFileSync('GLOSSARY.md','utf8');
+ const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Routine /'),'the entry is under the screens\' word');
+ assert.match(entry('Recurring task'),/cron job of its Agent's own Engine profile/);
+ assert.match(entry('Recurring task'),/The code calls it a Routine/);
+ assert.doesNotMatch(entry('Recurring task'),/ordinary card|untouched|alert/i);
+ assert.doesNotMatch(glossary.replace(entry('Recurring task'),''),/\bRoutines?\b/,'every other entry says Recurring task');
 });
 test('UI source uses the glossary term for cards', () => {
  for(const directory of ['app','lib','components','src','worker','supabase/migrations'].filter(existsSync)) {
@@ -427,7 +438,7 @@ test('the glossary says a Conversation is its Engine session, with one row in gt
  assert.match(entry('Conversation'),/gtmworks keeps one row for it/);
  assert.doesNotMatch(entry('Conversation'),/append-only record/);
  assert.match(entry('Step'),/the tool calls the session holds beside that reply/);
- assert.match(entry('Run'),/one Run on that Conversation's session/);
- assert.match(entry('Run'),/waits in the Engine's queue/);
+ // #1511: no private Conversation's message is a Run; every Company's is a Turn on the Engine's chat socket (ADR 0046).
+ assert.match(entry('Run'),/A message in a private Conversation is no Run: it is a Turn on the Engine's own chat socket, in every Company/);
  assert.doesNotMatch(entry('Run'),/short-lived credential/);
 });
