@@ -154,6 +154,7 @@ person on the card:
 - it is taken only from that person's own email address, and only while they may comment on the card;
 - what the sender quoted from an earlier message, and their signature, are left out;
 - its files are added to the card's attachments, as a commenter's uploads are. A sender who may comment on the card but
-  not change it has the comment taken without its files.
+  not change it has the comment taken without its files; a message that has files and no text makes the comment name
+  the files it brought.
 
 A message from anyone else is dropped, with a line in the Plan board's log, and nothing is written on the board.

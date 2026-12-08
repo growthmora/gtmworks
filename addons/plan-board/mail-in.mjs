@@ -76,7 +76,12 @@ function withParameters(value='') {
   const pieced=/^([^*]+)\*(?:(\d{1,3})(\*)?)?$/.exec(name);
   if(!pieced) { parameters[name]=text; continue; }
   const [,base,index,star]=pieced;
-  extended.set(base,[...extended.get(base)??[],{index:index===undefined?0:Number(index),encoded:index===undefined||star==='*',text}]);
+  const one={index:index===undefined?0:Number(index),encoded:index===undefined||star==='*',text};
+  // Appended in place, never copied: at most 100 pieces, more than a 256-character name can need, so a header of
+  // repeated continuation parameters costs one pass and not n² (#1834 review).
+  const all=extended.get(base);
+  if(!all) extended.set(base,[one]);
+  else if(all.length<100) all.push(one);
  }
  for(const [base,all] of extended) {
   const ordered=[...all].sort((one,other)=>one.index-other.index);

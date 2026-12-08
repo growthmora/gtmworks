@@ -257,6 +257,11 @@ test('through the gate, a message\'s files become the card\'s attachments and a 
    .toEqual({status:201,body:{comment:expect.any(String),card}});
   expect(laneRows(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`)).toEqual([{body:'A note.',person_id:people.manager}]);
   expect(laneRows(`select name,created_by as "by" from plan_board.attachments where card_id='${card}' and name='notes.txt'`)).toEqual([{name:'notes.txt',by:people.manager}]);
+  // A message with only a file: its comment names the file, whose words the sender did not write, and the file is on the card.
+  expect(await deliver(request,emailed,{from:'manager@example.com',subject:'Re: Launch plan',text:'',files:[{name:'agenda.txt',type:'text/plain',bytes:Buffer.from('Agenda.')}]}))
+   .toEqual({status:201,body:{comment:expect.any(String),card}});
+  expect(laneRows(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`)).toEqual([{body:'agenda.txt',person_id:people.manager}]);
+  expect(laneRows(`select name from plan_board.attachments where card_id='${card}' and name='agenda.txt'`)).toEqual([{name:'agenda.txt'}]);
 
   // A file over 10 MiB is left out, and the card is still made with the other file and the text.
   const tooLarge=Buffer.alloc(largestFile+1,0x61);
@@ -270,7 +275,7 @@ test('through the gate, a message\'s files become the card\'s attachments and a 
   const inner=inside(member.page);
   await inner.locator(`#canvas [data-card="${card}"]`).click();
   const open=inner.getByRole('dialog',{name:'Launch plan'});
-  await expect(open.locator('.attachments .attachment')).toHaveCount(3);
+  await expect(open.locator('.attachments .attachment')).toHaveCount(4);
   await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch plan.pdf')})).toBeVisible();
   await expect(open.locator('section[aria-labelledby="card-labels"] .chip:not(.add)')).toHaveText('Urgent');
   await expect(open.locator('section[aria-labelledby="card-members"] .face:not(.add)').first()).toHaveAttribute('title','مدير');

@@ -166,6 +166,8 @@ test('a message of 1 MiB written to be slow to read is read in well under a seco
  for(const body of [html+'<script'.repeat(150000),html+'<'.repeat(1000000),`${head}\r\n`+'a:'.repeat(500000),
   // A quoted name left open, its quotes escaped, in each address header; a Subject of NUL bytes (round 3).
   `From: "${'\\"'.repeat(170000)}\r\nTo: "${'\\"'.repeat(170000)}\r\nCc: "${'\\"'.repeat(150000)}\r\n\r\nx`,
+  // 75,000 repeated continuation parameters: appended in place and bounded, never copied n² (#1834 review).
+  `From: a@example.com\r\nContent-Type: text/plain; ${'filename*0*=x; '.repeat(75000)}charset=utf-8\r\n\r\nx`,
   `From: a@example.com\r\nSubject: =?utf-8?q?a?= ${'\u0000'.repeat(1000000)}\r\n\r\nx`]) {
   const began=performance.now();
   readMessage(body);
@@ -228,7 +230,7 @@ test('a message\'s files are stored in the Company it would be written in, hande
  const asked=[];
  const store={
   boards:async()=>[],board:async()=>null,make:async()=>null,
-  emailWhere:async(to,message)=>{ asked.push(['where',to,message]); return {company}; },
+  emailWhere:async(to,message)=>{ asked.push(['where',to,message]); return {company,to}; },
   emailIn:async(to,message)=>{
    asked.push(['in',to,message]);
    if(message.subject==='Refuse') throw new Refused(404,'noSuchAddress');
@@ -270,6 +272,16 @@ test('a message\'s files are stored in the Company it would be written in, hande
   // A message below 500 is not taken: its files, stored for it, are deleted at once.
   assert.equal((await deliver(message('Refuse',named('notes.txt','text/plain','hello')))).status,404);
   assert.deepEqual(forgotten,[stored[2].id]);
+  // It keeps to the address the ask accepted: another board's address of the same message is never tried, since the
+  // files are in the first address's Company folder (#1834 review).
+  const second='cccccccccccccccccccccccc@in.example.com';
+  const tried=asked.filter(([what])=>what==='in').length;
+  const pinned=await deliver(['From: sara@example.com',`To: ${address}, ${second}`,'Subject: Refuse','Content-Type: multipart/mixed; boundary="p"','',
+   '--p','Content-Type: text/plain','','x','--p','Content-Type: text/plain; name="one.txt"','Content-Disposition: attachment; filename="one.txt"','','file','--p--',''].join('\r\n'));
+  assert.equal(pinned.status,404);
+  assert.equal(asked.filter(([what])=>what==='in').length,tried+1);
+  assert.deepEqual(asked.at(-1)?.[1],{token:'bbbbbbbbbbbbbbbbbbbbbbbb'});
+  assert.deepEqual(forgotten,[stored[2].id,stored[3].id]);
   // One 9 MiB file is under `largestFile`: it passes the gate and the Add-on whole, and is stored as sent.
   const nine=Buffer.alloc(9*1024*1024,0x61);
   assert.equal((await deliver(message('Large',named('big.bin','application/octet-stream',nine)))).status,201);

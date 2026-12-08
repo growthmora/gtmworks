@@ -174,12 +174,14 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   },
 
   /**
-   * The Company a message to an address would be written in (#1834): the gate stores the message's files in its folder
-   * before handing the message over. Refused as `emailIn` refuses an address or a sender.
+   * The Company and the one address a message would be written at (#1834): the gate stores the message's files in that
+   * Company's folder before handing the message over, and the Add-on takes it at that address alone. Refused as
+   * `emailIn` refuses an address or a sender.
    * @param {{token?:string,card?:string,person?:string}} to @param {{from:string}} message
    */
   async emailWhere(to,message) {
-   return {company:(await this.addressOf(to,message)).company};
+   const found=await this.addressOf(to,message);
+   return {company:found.company,to};
   },
 
   /**
@@ -218,18 +220,22 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     return {card:made.id};
    }));
    return takenAs(()=>inCompany(by,async db=>{
-    const comment=(await commentOne(db,by,/** @type {string} */(card),{body:message.text})).id;
+    // Its files first, in a savepoint: only while its sender may change the card, as an upload; else they are left out
+    // and the comment is taken alone. A message that wrote nothing names the files it brought, since a comment needs words.
+    /** @type {string[]} */
+    const attached=[];
     if(files.length) {
-     // Its files only while its sender may change the card, as an upload: else the comment is taken alone.
      await db.query('savepoint email_files');
      try {
       await filesOn(db,by,await lockedCard(db,by,/** @type {string} */(card)),files);
+      attached.push(...files.map(one=>one.name));
       await db.query('release savepoint email_files');
      } catch(error) {
       if(!(error instanceof Refused)||(error.status!==403&&error.status!==404)) throw error;
       await db.query('rollback to savepoint email_files');
      }
     }
+    const comment=(await commentOne(db,by,/** @type {string} */(card),{body:message.text||attached.join('\n')})).id;
     return {comment,card:/** @type {string} */(card)};
    }));
   },

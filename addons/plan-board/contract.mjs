@@ -46,11 +46,13 @@ export const gateHeaders=Object.freeze({
  // On a message received (`emailInPath`): the addresses the install's mail service says it was delivered to.
  mailTo:'x-gtmworks-mail-to',
  // On a message with files (#1834), the gate's first ask, with the message's head alone (`mailAsk` 'company'): which
- // Company the message would be written in, so the gate stores its files in that Company's folder. Then, on its handover,
- // the files it stored (`mailFiles`), as JSON: [{part,id,size,type}], `part` being the file's place among the message's
- // files as mail-in.mjs filesOf reads them.
+ // Company and address the message would be written at, so the gate stores its files in that Company's folder. Then, on
+ // its handover, the files it stored (`mailFiles`), as JSON: [{part,id,size,type}], `part` being the file's place among
+ // the message's files as mail-in.mjs filesOf reads them, and that one address (`mailAt`), as JSON `{token}` or
+ // `{card,person}`: the Add-on takes the message there alone, since another Company cannot take files stored in this one.
  mailAsk:'x-gtmworks-mail-ask',
  mailFiles:'x-gtmworks-mail-files',
+ mailAt:'x-gtmworks-mail-at',
  // The install's map (#1389): the tiles a board's Map view and a card's location are drawn from, street and, where the
  // install has one, satellite, each with its attribution (`mapLayersOf`), as JSON in base64url. The places a location is
  // searched in are the gate's to ask (`placeSearchPath`); the Add-on is never told where.
@@ -321,10 +323,12 @@ export const emailInPath='/email-in';
 export const largestMessage=Math.ceil(largestFile*4/3)+1024*1024;
 /**
  * Whether a message received came through the gate (`emailInPath`): the receiving domain, the addresses it was
- * delivered to, whether it is the gate's first ask (`gateHeaders.mailAsk`) and the files the gate stored of it
- * (`gateHeaders.mailFiles`, each named once by its place; anything else in it is left out), or null.
+ * delivered to, whether it is the gate's first ask (`gateHeaders.mailAsk`), the files the gate stored of it
+ * (`gateHeaders.mailFiles`, each named once by its place; anything else in it is left out) and the one address the ask
+ * accepted for it (`gateHeaders.mailAt`), or null.
  * @param {Record<string,string|string[]|undefined>} headers @param {string} key
- * @returns {{domain:string,to:string[],ask:boolean,files:Array<{part:number,id:string,size:number,type:string}>}|null}
+ * @returns {{domain:string,to:string[],ask:boolean,files:Array<{part:number,id:string,size:number,type:string}>,
+ *  at:{token:string}|{card:string,person:string}|null}|null}
  */
 export function cameWithMail(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -335,7 +339,19 @@ export function cameWithMail(headers,key) {
  const domain=read(gateHeaders.receiving).toLowerCase();
  if(!mailDomain.test(domain)) return null;
  return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50),
-  ask:read(gateHeaders.mailAsk)==='company',files:mailFilesOf(read(gateHeaders.mailFiles))};
+  ask:read(gateHeaders.mailAsk)==='company',files:mailFilesOf(read(gateHeaders.mailFiles)),at:mailAtOf(read(gateHeaders.mailAt))};
+}
+/** A board address's secret part: 24 letters and digits of base32 (120 bits), lower case. */
+const mailToken=/^[a-z2-7]{24}$/;
+/** The one address the gate's ask accepted (`gateHeaders.mailAt`), as the Add-on asked with, or null. @param {string} said */
+function mailAtOf(said) {
+ let named;
+ try { named=said?JSON.parse(said):null; } catch { return null; }
+ if(!named||typeof named!=='object') return null;
+ if(typeof named.token==='string'&&mailToken.test(named.token)) return {token:named.token};
+ if(typeof named.card==='string'&&uuid.test(named.card)&&typeof named.person==='string'&&uuid.test(named.person))
+  return {card:named.card.toLowerCase(),person:named.person.toLowerCase()};
+ return null;
 }
 /** The files a handover names (`gateHeaders.mailFiles`), each place once. @param {string} said */
 function mailFilesOf(said) {
