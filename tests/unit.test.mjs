@@ -193,7 +193,7 @@ test('every unavailable Home metric remains unavailable rather than zero', async
 });
 
 test('Home counts a stopped or failed Card as stopped, from the board read (#1554)', async()=>{
- const {stoppedCount}=await import('../lib/home-data.mjs');
+ const {stoppedCount}=await import('../lib/board-columns.mjs');
  // A stubbed board read: only the two symbols "Stopped cards" names count, and none is a guessed zero.
  const read=[{symbol:{kind:'stopped'}},{symbol:{kind:'failed'}},{symbol:{kind:'scheduled'}},{symbol:{kind:'question'}},{symbol:{kind:'working'}},{symbol:{kind:'waits',count:1}},{symbol:{kind:'review'}},{symbol:null},{}];
  assert.equal(stoppedCount(read),2);

@@ -132,7 +132,7 @@ test('Viewer has the same navigation, New chat included, without new card on eve
  }
 });
 
-test('Home has three parts in order and missing sources show unavailable, never zero',async({page})=>{
+test('Home has three parts in order and every figure shows its number or why it has none, never zero',async({page})=>{
  await signIn(page,'multi@example.com','/c/aleem/home');
  expect(await page.locator('.home-dashboard > section').evaluateAll(parts=>parts.map(part=>part.getAttribute('aria-label')))).toEqual(["Agents","Work figures","Latest updates"]);
  // Home lists the Company's real Agents: Aleem has none, so its Agents section stays and is simply empty.
@@ -141,9 +141,12 @@ test('Home has three parts in order and missing sources show unavailable, never 
  // The old board's charts and log left with it (#846); its Cards are the Engine board's.
  await expect(page.locator('.home-charts')).toHaveCount(0);
  await expect(page.locator('.home-recent h2')).toHaveText(["Recent cards"]);
- const missing=page.locator('.stats .stat:nth-child(n+2) strong');
+ const figures=page.locator('.stats .stat:nth-child(n+2)');
+ const missing=figures.locator('strong');
  await expect(missing).toHaveCount(3);
- await expect(missing).toHaveText(Array(3).fill("Unavailable"));
+ await expect(missing).toHaveText(['—','—','Unavailable']);
+ await expect(figures.nth(0)).toContainText('Not counted yet: nothing records a published post');
+ await expect(figures.nth(1)).toContainText('Not counted yet: no connected app reports bookings');
  for(const item of await missing.all()) await expect(item).not.toHaveText(/^0(?:%|\s*)$/);
  // Nothing waits on the reader in Aleem: its rows are none, and its Engine's board, which does not answer here, adds none.
  await expect(page.locator('.stats .stat').first().locator('strong')).toHaveText('0');

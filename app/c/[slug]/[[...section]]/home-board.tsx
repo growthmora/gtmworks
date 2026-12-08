@@ -3,7 +3,8 @@ import { CircleDot } from 'lucide-react';
 import { MetricCard } from '@/components/paperclip/MetricCard';
 import { AuthoredTitle } from '@/lib/authored-title';
 import { useI18n } from '@/lib/i18n-client';
-import { metricValue, stoppedCount } from '@/lib/home-data.mjs';
+import { metricValue } from '@/lib/home-data.mjs';
+import { stoppedCount } from '@/lib/board-columns.mjs';
 import { useBoard, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { cardAddress } from '@/app/board-card';
 
@@ -12,6 +13,8 @@ import { cardAddress } from '@/app/board-card';
 // nothing; when the Engine does not answer and there was no good read, they say the figure is unavailable.
 // Newest made first.
 const newest=(cards:BoardCard[])=>cards.slice().sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
+// A figure with no number: the reference's 18px on a phone and 20px wider, in muted ink (DESIGN.md stat-figure-unavailable).
+const unavailableValue='unavailable text-lg sm:text-lg md:text-xl';
 
 /** The Card an Agent is working now: its newest Card In progress on the board. */
 export function AgentWork({company,slug,agent}:{company:string,slug:string,agent:string}) {
@@ -27,7 +30,7 @@ export function WaitingFigure({company,rows}:{company:string,rows:number|null}) 
  const {t,language}=useI18n();
  const cards=useWaitingCards(company);
  const value=rows===null?null:cards===undefined?undefined:rows+cards.length;
- return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?'unavailable text-base sm:text-xl tracking-normal':undefined}/>;
+ return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined}/>;
 }
 
 /** "Stopped cards" (#1554): the Cards a person parked or the Engine stopped after failures, from the same board read; the figure opens the board. */
@@ -35,7 +38,7 @@ export function StoppedFigure({company,slug}:{company:string,slug:string}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
  const value=read.board?stoppedCount(read.board.cards):read.state==='failed'?null:undefined;
- return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?'unavailable text-base sm:text-xl tracking-normal':undefined} to={`/c/${slug}/work/board`}/>;
+ return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?unavailableValue:undefined} to={`/c/${slug}/work/board`}/>;
 }
 
 /** Home's four figures (#1554): "Waiting on you", the two nothing counts yet, each saying why, and "Stopped cards". */
@@ -43,8 +46,7 @@ export function HomeFigures({company,slug,rows}:{company:string;slug:string;rows
  const {t}=useI18n();
  return <>
   <article className="stat"><WaitingFigure company={company} rows={rows}/></article>
-  <article className="stat"><MetricCard icon={CircleDot} label={t('publishedThisWeek')} value="—" valueClassName="unavailable text-base sm:text-xl tracking-normal" description={t('publishedNotCounted')}/></article>
-  <article className="stat"><MetricCard icon={CircleDot} label={t('bookingsThisWeek')} value="—" valueClassName="unavailable text-base sm:text-xl tracking-normal" description={t('bookingsNotCounted')}/></article>
+  {([['publishedThisWeek','publishedNotCounted'],['bookingsThisWeek','bookingsNotCounted']] as const).map(([label,reason])=><article className="stat" key={label}><MetricCard icon={CircleDot} label={t(label)} value="—" valueClassName={unavailableValue} description={t(reason)}/></article>)}
   <article className="stat"><StoppedFigure company={company} slug={slug}/></article>
  </>;
 }

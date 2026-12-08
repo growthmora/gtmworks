@@ -73,6 +73,8 @@ for (const language of ['en', 'ar'] as const) test(`at 390 in ${language} every 
   expect(reason.checkVisibility()).toBe(true);
   expect(reason.getBoundingClientRect().width).toBeGreaterThan(0);
  }
+ // A figure with no number keeps the reference's 18px on a phone, in muted ink (DESIGN.md stat-figure-unavailable-mobile).
+ expect(getComputedStyle(statOf(t('publishedThisWeek')).querySelector('strong')!).fontSize).toBe('18px');
  expect(getComputedStyle(statOf(t('publishedThisWeek'))).direction).toBe(language === 'ar' ? 'rtl' : 'ltr');
  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });
