@@ -11,7 +11,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
-vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // Home's four figures (spec #1554): "Waiting on you", "Published this week" and "Bookings this week" say why they have no
 // number, and "Stopped cards" counts the stopped and failed Cards of the same board read and opens the board. At 390 and
