@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { connect } from 'node:net';
 import { cardEmail, planBoardServer } from '../addons/plan-board/app.mjs';
+import { largestMessage } from '../addons/plan-board/contract.mjs';
 import { mailOut, notesMail } from '../addons/plan-board/mail-out.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { composeMail, emailAddress, mailSettings, sendMail } from '../addons/plan-board/smtp.mjs';
 import { addressesOf, filesOf, headerWords, mostFiles, ownText, readMessage, subjectWords } from '../addons/plan-board/mail-in.mjs';
+import { planBoardEmailIn } from '../lib/plan-board-email.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 
 // The Plan board's email (#1396) as the Add-on's own modules write, send and read it, without a database: the install's
@@ -198,7 +200,7 @@ test('a message received reaches the Add-on only through the gate, at a board\'s
   // A board's address: the store is asked with its token and the message as read.
   const board=await post(message('bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'));
   assert.equal(board.status,201);
-  assert.deepEqual(asked.pop(),[{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:['bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'],subject:'Idea',text:'Write it.'}]);
+  assert.deepEqual(asked.pop(),[{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:['bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'],subject:'Idea',text:'Write it.',files:[]}]);
   // A person's address for a card, with the install key's mark, here delivered by the envelope alone (Bcc): the store is
   // asked with the card's id and the person's. One with another mark, or at another domain, is nobody's.
   const address=cardEmail(key,'in.example.com',card,person);
@@ -213,6 +215,69 @@ test('a message received reaches the Add-on only through the gate, at a board\'s
   assert.deepEqual([refused.status,await refused.json()],[202,{dropped:'unknownSender'}]);
   // What is not a message.
   assert.equal((await post('no head at all')).status,400);
+ } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('a message\'s files are stored in the Company it would be written in, handed over by their places, and deleted on a refusal; a 9 MiB file passes, a message over the limit is 413 (#1834)',async()=>{
+ const key=randomBytes(32).toString('hex'), secret=randomBytes(32).toString('hex');
+ const company='10000000-0000-4000-8000-000000000001', address='bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com';
+ const png=Buffer.from('89504e470d0a1a0a0000000d49484452','hex');
+ /** @type {Array<{company:string,id:string,size:number,type:string}>} */
+ const stored=[], forgotten=[];
+ /** @type {Array<[string,unknown,any]>} */
+ const asked=[];
+ const store={
+  boards:async()=>[],board:async()=>null,make:async()=>null,
+  emailWhere:async(to,message)=>{ asked.push(['where',to,message]); return {company}; },
+  emailIn:async(to,message)=>{
+   asked.push(['in',to,message]);
+   if(message.subject==='Refuse') throw new Refused(404,'noSuchAddress');
+   return {card:'70000000-0000-4000-8000-0000000000aa'};
+  },
+ };
+ const server=planBoardServer({key,store});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const port=/** @type {import('node:net').AddressInfo} */(server.address()).port;
+ const env={PLAN_BOARD_RECEIVING_DOMAIN:'in.example.com',PLAN_BOARD_RECEIVING_SECRET:secret,
+  PLAN_BOARD_ADDRESS:`http://127.0.0.1:${port}`,PLAN_BOARD_KEY:key};
+ // The storage as the gate takes it: each stream read whole, a new id, nothing in a bucket; a refusal deletes by id.
+ const keep=async(/** @type {string} */ company,/** @type {ReadableStream<Uint8Array>|null} */ body,/** @type {string} */ type)=>{
+  const parts=[];
+  let size=0;
+  if(body) for await (const part of body) { parts.push(Buffer.from(part)); size+=part.length; }
+  const one={company,id:randomUUID(),size,type};
+  stored.push(one);
+  return /** @type {const} */({id:one.id,size,type});
+ };
+ const forget=async(/** @type {string} */ _company,/** @type {string[]} */ ids)=>{ forgotten.push(...ids); };
+ const deliver=(raw)=>planBoardEmailIn(new Request('http://install/api/plan-board-email',{method:'POST',
+  headers:{authorization:`Bearer ${secret}`,'content-type':'message/rfc822'},body:raw}),{env,store:keep,forget});
+ const message=(subject,...files)=>['From: Sara <sara@example.com>',`To: ${address}`,`Subject: ${subject}`,'Content-Type: multipart/mixed; boundary="b"','',
+  '--b','Content-Type: text/plain; charset=utf-8','','Two files.',...files.flat(),'--b--',''].join('\r\n');
+ const named=(name,type,bytes)=>['--b',`Content-Type: ${type}; name="${name}"`,`Content-Disposition: attachment; filename="${name}"`,
+  'Content-Transfer-Encoding: base64','',Buffer.from(bytes).toString('base64')];
+ try {
+  // The gate asks the Add-on with the message's head alone, then stores each file in the Company it answered, and hands
+  // the whole message over naming each by its place among the message's files.
+  const two=await deliver(message('Files',named('notes.txt','text/plain','hello'),named('logo.png','image/png',png)));
+  assert.equal(two.status,201);
+  assert.deepEqual(asked[0],['where',{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:[address],subject:'Files',text:'',files:[]}]);
+  assert.deepEqual(stored.map(({company,type,size})=>({company,type,size})),[{company,type:'text/plain',size:5},{company,type:'image/png',size:png.length}]);
+  assert.deepEqual(asked[1],['in',{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:[address],subject:'Files',text:'Two files.',files:[
+   {stored:{id:stored[0].id,size:5,type:'text/plain'},name:'notes.txt'},
+   {stored:{id:stored[1].id,size:png.length,type:'image/png'},name:'logo.png'}]}]);
+  assert.deepEqual(forgotten,[]);
+  // A message below 500 is not taken: its files, stored for it, are deleted at once.
+  assert.equal((await deliver(message('Refuse',named('notes.txt','text/plain','hello')))).status,404);
+  assert.deepEqual(forgotten,[stored[2].id]);
+  // One 9 MiB file is under `largestFile`: it passes the gate and the Add-on whole, and is stored as sent.
+  const nine=Buffer.alloc(9*1024*1024,0x61);
+  assert.equal((await deliver(message('Large',named('big.bin','application/octet-stream',nine)))).status,201);
+  assert.equal(stored.at(-1)?.size,nine.length);
+  // A message over `largestMessage` is refused at the gate before any file is stored.
+  const was=stored.length;
+  assert.equal((await deliver('From: sara@example.com\r\nSubject: Huge\r\n\r\n'+'x'.repeat(largestMessage))).status,413);
+  assert.equal(stored.length,was);
  } finally { server.closeAllConnections(); server.close(); }
 });
 

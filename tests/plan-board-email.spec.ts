@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { largestFile } from '../addons/plan-board/contract.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, mailHostOf, receivingDomain, receivingSecret } from './lane.mjs';
@@ -52,13 +53,30 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** A message as the install's mail service hands it over: whole, to the install's address, with its secret. */
-async function deliver(request:APIRequestContext,to:string,{from,subject,text}:{from:string,subject:string,text:string},secret=receivingSecret) {
- const raw=[`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',text].join('\r\n');
+async function deliver(request:APIRequestContext,to:string,{from,subject,text,files=[]}:{from:string,subject:string,text:string,files?:Array<{name:string,type:string,bytes:Buffer}>},secret=receivingSecret) {
+ const raw=files.length?[
+  `From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="mail"','',
+  '--mail','Content-Type: text/plain; charset=utf-8','',text,
+  ...files.flatMap(file=>['--mail',`Content-Type: ${file.type}; name="${file.name}"`,`Content-Disposition: attachment; filename="${file.name}"`,
+   'Content-Transfer-Encoding: base64','',file.bytes.toString('base64')]),
+  '--mail--',''].join('\r\n')
+  : [`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',text].join('\r\n');
  const answer=await request.fetch(`/api/plan-board-email?to=${encodeURIComponent(to)}`,{method:'POST',headers:{authorization:`Bearer ${secret}`,'content-type':'message/rfc822'},data:raw});
  return {status:answer.status(),body:read(await answer.text())};
 }
 /** The emails the catcher took for one address, as their reader reads them. */
 const mailsTo=(address:string)=>catcher.mails.filter(mail=>mail.to.includes(address)).map(mail=>({...readMessage(Buffer.from(mail.message)),raw:mail.message}));
+/** The files of one Company in the storage bucket. */
+const storedFiles=(of='10000000-0000-0000-0000-000000000001')=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+/** Files made here: a one-page PDF and a one-pixel PNG. */
+const planPdf=Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`);
+const planPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
 test('through the gate, notifications are emailed as each person chose and only to people who still see the card; email in makes cards and comments only from their own people',async({browser,request})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
@@ -198,6 +216,66 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect(comments()).toBe(had);
  } finally {
   await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
+ }
+});
+
+test('through the gate, a message\'s files become the card\'s attachments and a comment\'s its card\'s, a file over the limit is left out, and the subject\'s @ and # put a member and a label on it (#1834)',async({browser,request})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Mail files',visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
+  const urgent=(await call(admin.request,'POST',`boards/${board}/labels`,{name:'Urgent',colour:'red'})).body.id as string;
+  const address=(await call(member.request,'GET',`boards/${board}/email`)).body.address as string;
+
+  // Two files on the board's address: a card named by its subject without the `@` and `#` words, on the Member and the
+  // label they name, its files attached as an upload's are, by the Member.
+  const delivered=await deliver(request,address,{from:'Manager <manager@example.com>',subject:'Launch plan @manager #urgent',text:'Draft the launch plan.',
+   files:[{name:'Launch plan.pdf',type:'application/pdf',bytes:planPdf},{name:'Logo.png',type:'image/png',bytes:planPng}]});
+  expect(delivered).toEqual({status:201,body:{card:expect.any(String)}});
+  const card=delivered.body.card as string;
+  const read=(await call(member.request,'GET',`cards/${card}`)).body;
+  expect({name:read.name,description:read.description,members:read.members.map((one:{id:string})=>one.id),labels:read.labels.map((one:{id:string})=>one.id)})
+   .toEqual({name:'Launch plan',description:'Draft the launch plan.',members:[people.manager],labels:[urgent]});
+  const attached=(name:string)=>(read.attachments as Array<{name:string,file:string,type:string,size:number,by:string}>).find(one=>one.name===name);
+  expect(attached('Launch plan.pdf')).toMatchObject({type:'application/pdf',size:planPdf.length,by:people.manager});
+  expect(attached('Logo.png')).toMatchObject({type:'image/png',size:planPng.length,by:people.manager});
+  // Their bytes are in the install's storage under the Company, read by their names, and took them off the upload list.
+  for(const [name,bytes] of [['Launch plan.pdf',planPdf],['Logo.png',planPng]] as const) {
+   const attachment=attached(name)!;
+   expect(storedFiles()).toContain(attachment.file);
+   expect(Buffer.compare(await (await member.request.get(`${addon}/api/files/${attachment.file}`)).body(),bytes)).toBe(0);
+   expect(laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${attachment.file}'`)).toEqual([{n:0}]);
+  }
+  expect(laneRows(`select kind,card_id from plan_board.activity where card_id='${card}' and kind='card.attachment_added'`)).toHaveLength(2);
+
+  // A file on the card's own address: the comment is theirs, and the file goes on the card's attachments.
+  const emailed=(await call(member.request,'GET',`cards/${card}`)).body.email as string;
+  expect(await deliver(request,emailed,{from:'manager@example.com',subject:'Re: Launch plan',text:'A note.',files:[{name:'notes.txt',type:'text/plain',bytes:Buffer.from('Notes for the launch.')}]}))
+   .toEqual({status:201,body:{comment:expect.any(String),card}});
+  expect(laneRows(`select body,person_id from plan_board.comments where card_id='${card}' order by made_at desc limit 1`)).toEqual([{body:'A note.',person_id:people.manager}]);
+  expect(laneRows(`select name,created_by as "by" from plan_board.attachments where card_id='${card}' and name='notes.txt'`)).toEqual([{name:'notes.txt',by:people.manager}]);
+
+  // A file over 10 MiB is left out, and the card is still made with the other file and the text.
+  const tooLarge=Buffer.alloc(largestFile+1,0x61);
+  expect((await deliver(request,address,{from:'manager@example.com',subject:'Mostly huge',text:'The small one counts.',
+   files:[{name:'small.txt',type:'text/plain',bytes:Buffer.from('Small.')},{name:'huge.bin',type:'application/octet-stream',bytes:tooLarge}]})).status).toBe(201);
+  expect(laneRows(`select c.name,c.description,a.name as attachment from plan_board.cards c left join plan_board.attachments a on a.card_id=c.id
+   where c.board_id='${board}' and c.name='Mostly huge'`)).toEqual([{name:'Mostly huge',description:'The small one counts.',attachment:'small.txt'}]);
+
+  // As the Member sees it: the card opens with its file, its Member and its label.
+  await member.page.goto(`${frame}/b/${board}`);
+  const inner=inside(member.page);
+  await inner.locator(`#canvas [data-card="${card}"]`).click();
+  const open=inner.getByRole('dialog',{name:'Launch plan'});
+  await expect(open.locator('.attachments .attachment')).toHaveCount(3);
+  await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch plan.pdf')})).toBeVisible();
+  await expect(open.locator('section[aria-labelledby="card-labels"] .chip:not(.add)')).toHaveText('Urgent');
+  await expect(open.locator('section[aria-labelledby="card-members"] .face:not(.add)').first()).toHaveAttribute('title','مدير');
+ } finally {
+  await Promise.all([admin.context.close(),member.context.close()]);
  }
 });
 
