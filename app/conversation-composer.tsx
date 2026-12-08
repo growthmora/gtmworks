@@ -19,7 +19,7 @@ import { markDictating, useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { messageTooLong } from '@/lib/message-length.mjs';
-import { conversationFilesProblem, imageTypes, isThumbnail, maxBytes, maxFiles, maxLinks, pasteAttachChars, pastedContentName, turnFileRefusal, turnFilesProblem } from '@/lib/attachments.mjs';
+import { conversationFilesProblem, fileRefusal, imageTypes, isThumbnail, maxBytes, maxFiles, maxLinks, pasteAttachChars, pastedContentName, turnFileRefusal, turnFilesProblem } from '@/lib/attachments.mjs';
 import { DropLayer, FilePreview, FileTile, LinkField, LinkPreview, LinkTile, pastedImage, sizeLabel } from './composer-attachments';
 import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
@@ -258,9 +258,6 @@ type Walk={at:number,held:string,list:readonly string[]};
 const notWalking:Walk={at:-1,held:'',list:[]};
 // `after`: the list is what can follow that command (#1509).
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number,after?:string};
-// Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
-// no such line, since it takes any file; the Engine reads images only).
-const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'attachTypeRefused':problem==='count'?'attachCountRefused':problem==='size'?'attachSizeRefused':'attachRequestRefused';
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once,
 // with its session's queue full, or holding an image it could not let go (#1761). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull','conversationImageStray']);
@@ -287,7 +284,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const attachAny=attach&&anyFile;
  // The rule a message's files are checked by, and the line a refusal reads: any file on the socket, images on a Run.
  const filesProblem=(carried:readonly File[],said:string)=>attachAny?turnFilesProblem([...carried],said):conversationFilesProblem([...carried],said);
- const refusalLine=(problem:'type'|'count'|'size'|'request')=>attachAny&&problem!=='type'?turnFileRefusal(problem):refusalOf(problem);
+ const refusalLine=(problem:'type'|'count'|'size'|'empty'|'request')=>attachAny&&problem!=='type'?turnFileRefusal(problem):fileRefusal(problem);
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
@@ -741,7 +738,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const next=[...files,...picked]; const problem=conversationFilesProblem(next,text);
   // Another attachment makes it another message, with its own send key (CodeRabbit on #1575): keyFor tells.
   if(attachAny) addFiles(picked);
-  else if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); touched(); }
+  else if(problem) setError(fileRefusal(problem)); else { setError(''); setFiles(next); touched(); }
   field.current?.focus();
  }
  // #1494 (design-reference-conversation: "Refused"): files chosen, dropped or pasted into a box that takes any file. One
@@ -756,7 +753,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const lines:string[]=[];
   if(big.length===1) lines.push(t('attachFileTooLarge',big[0].name,sizeLabel(t,locale,big[0].size)));
   else if(big.length>1) lines.push(t('attachFilesTooLarge',names(big)));
-  if(empty.length) lines.push(t('attachFilesSizeRefused'));
+  if(empty.length) lines.push(t('attachEmptyRefused'));
   if(over.length) lines.push(t('attachNotAdded',maxFiles,names(over)));
   const next=[...files,...taken];
   touched();
