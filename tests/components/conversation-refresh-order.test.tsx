@@ -35,10 +35,34 @@ test('a read asked before the reply landed does not take it back', async () => {
  const older = answers.splice(0);
  await screen.getByRole('button', { name: 'Refresh' }).click();
  await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
- answers[0](found([person, reply]));
+ answers.shift()!(found([person, reply]));
  await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
  for (const answer of older) answer(found([person]));
  // The older answer has been read and must be ignored; the newer page, with the reply, stays.
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(page()).toBe('Hello | Hi, Omar.');
+});
+
+test('a discarded read that holds a newer message asks again and draws it', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ // The read asked first is answered last: the later-asked read drew a page without the reply, while the earlier-asked
+ // one has it, as an Engine that answered the two in the other order would.
+ const earlier = answers.splice(0);
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(found([person]));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello');
+ for (const answer of earlier) answer(found([person, reply]));
+ // Discarding the earlier answer must ask again, and that read draws the reply it held.
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ for (const answer of answers.splice(0)) answer(found([person, reply]));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
 });

@@ -60,8 +60,11 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // is dropped. A cut whose read failed stays owed, and the next read that lands is read as that cut.
  const generation=useRef(0); const owedCut=useRef(false);
  // Which newest read was asked last, and which one's page was drawn last: a read asked before another must not draw its
- // older page after it, or it takes back a reply the newer read drew (#1699 review).
- const readOrder=useRef(0); const drawnOrder=useRef(0);
+ // older page after it, or it takes back a reply the newer read drew (#1699 review). A discarded answer can still be
+ // newer than the page drawn (the Engine may answer the two in either order), so one that names a message the page lacks
+ // asks again, once, and the live view waits for that read.
+ const readOrder=useRef(0); const drawnOrder=useRef(0); const askAgain=useRef(false);
+ const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  // An older page asked while a cut is owed (#1930) waits for the next newest read of the cut's generation to land, then
  // reads from the page that read drew; these are its waiters. `newestReads` counts the newest reads still out.
  const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
@@ -98,8 +101,15 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   const readNow=await read(0);
   // A cut asked after this read began: its answer may hold the rows the cut took, and a read asked since draws the page.
   if(asked!==generation.current) return 'stale';
-  // A read asked after this one already drew a newer page: this older answer must not replace it.
-  if(order<drawnOrder.current) return 'read';
+  // A read asked after this one already drew a newer page: this answer must not replace it. It can still hold a message
+  // the page lacks, though, if the Engine answered this read later; then ask again rather than leave the page behind.
+  if(order<drawnOrder.current) {
+   const current=pageRef.current;
+   const missing=readNow.state==='found'&&readNow.messages.some(message=>!current?.messages.some(drawn=>drawn.id===message.id));
+   if(!missing) return 'read';
+   if(!askAgain.current) { askAgain.current=true; setTimeout(()=>{ askAgain.current=false; void refreshRef.current(); },0); }
+   return 'again';
+  }
   const cut=owedCut.current;
   if(readNow.state==='none'||readNow.state==='found') owedCut.current=false;
   // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
@@ -164,7 +174,6 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   for(const land of waiting) land(outcome);
   return outcome;
  };
- const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  useEffect(()=>{ refreshRef.current=refresh; });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
  // asks once more).
