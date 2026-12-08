@@ -152,6 +152,56 @@ test('a tab that opens after the Engine made the first message\'s session, befor
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });
 
+// #1699: a tab open on a new Conversation before its first message holds no session for it. The sidebar's poll names the
+// Turn another tab's send started, and the tab follows it and reads the session: the person's message, the Agent
+// working, then the reply.
+test('a tab open on a new Conversation before its first message follows the Turn another tab starts, with no reload',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const other=await context.newPage(); await open(other,conversation);
+ await expect(other.locator('.msg')).toHaveCount(0);
+ await send(page,'DELAY 30\nREPLY followed in the other tab');
+ await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect(other.locator('.msg[data-author=person]')).toHaveText(/followed in the other tab/,{timeout:20000});
+ await expect(other.locator('li[data-live]')).toBeVisible({timeout:20000});
+ await expect(other.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(0);
+ fake.settings.chat.release(liveOf(await storedOf(conversation))!.live);
+ for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/followed in the other tab/,{timeout:20000});
+ await expect(other.locator('li[data-live]')).toHaveCount(0);
+ await expect(other.locator('.msg[data-author=person]')).toHaveCount(1);
+});
+
+// #1699: the sidebar's poll names a Turn only while it is open. A Turn that begins and ends between two polls is never
+// named; the Conversation's newer activity is, so the tab reads the session and draws the message and the reply it left.
+test('a Turn that ends between two sidebar polls is read by a tab open on the Conversation, with no reload',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const other=await context.newPage();
+ // The tab's first poll answers before the send; the next is held until the Turn ended, so no poll names it open.
+ let polls=0; let letGo=()=>{}; const next=new Promise<void>(resolve=>{ letGo=resolve; });
+ await other.route('**/api/sidebar?**',async route=>{ if(++polls>1) await next; await route.continue(); });
+ // The first read the newer activity asks for fails, as an Engine away for a moment: the tab must read again on its own.
+ let failing=false, reads=0;
+ await other.route('**/api/conversations?**intent=read**',async route=>{ if(failing&&++reads===1) return route.fulfill({status:503,body:''}); await route.continue(); });
+ const firstPoll=other.waitForResponse(response=>response.url().includes('/api/sidebar?'),{timeout:20000});
+ await open(other,conversation);
+ await firstPoll;
+ await send(page,'REPLY ended before the poll');
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/ended before the poll/,{timeout:20000});
+ await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===false; } catch { return false; } },{timeout:20000}).toBe(true);
+ failing=true;
+ letGo();
+ await expect(other.locator('.msg[data-author=person]')).toHaveText(/ended before the poll/,{timeout:20000});
+ await expect(other.locator('.msg[data-author=agent]')).toHaveText(/ended before the poll/,{timeout:20000});
+ await expect(other.locator('li[data-live]')).toHaveCount(0);
+ // One failure, one read again: the retry stops once a read lands.
+ await expect.poll(()=>reads,{timeout:4000}).toBe(2);
+});
+
 test('a Turn that ends before the page\'s live read opens draws its reply once, with no Agent left working',async({page})=>{
  const conversation=await fresh();
  // The session's read the page opens with answers only once the Turn ended, and the live read is held back until that
@@ -217,7 +267,7 @@ test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and 
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL gtmworks_make_agent {"name":"Sorter","speciality":"Sorts the new leads"}\nREPLY Sorter is ready.');
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Sorter is ready\./,{timeout:20000});
- await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Sorter/})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('region',{name:'Private chats'}).getByRole('link',{name:/^Private chat with Sorter/})).toBeVisible({timeout:20000});
  const row=(await list(`select requested_by from public.hermes_agents where company_id='${company}' and profile='${made}'`));
  expect(row).toEqual([{requested_by:omar}]);
  fake.settings.chat.tools.delete('gtmworks_make_agent');
@@ -777,7 +827,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   expect(fake.settings.agentsMade.length).toBe(made+1);
   const stored=(await storedOf(mine));
   expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make','connections']});
-  await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Pricer/})).toBeVisible({timeout:20000});
+  await expect(page.getByRole('region',{name:'Private chats'}).getByRole('link',{name:/^Private chat with Pricer/})).toBeVisible({timeout:20000});
   await page.context().clearCookies();
 
   const theirs=await fresh(manager,{id:lead,name:'Lead'});
@@ -838,7 +888,7 @@ test('a Turn the Fallback model answered is one line in the Activity log, though
   await send(page,'DELAY 30\nREPLY answered on the fallback');
   await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
   // A second tab follows the same Turn as it runs: only the tab that sent it logs the move. It opens once the Turn has
-  // begun (a tab open before the first message does not yet follow a Turn another tab starts, #1699).
+  // begun; a tab opened before the first message follows it too (#1699).
   const second=await context.newPage(); await open(second,conversation);
   await expect(second.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   // No reply yet: the Agent's live turn, drawn working from the moment the tab knows the Turn runs (#694), is not one (#1715).

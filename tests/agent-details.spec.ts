@@ -201,9 +201,9 @@ test('the Files tab lists no file the Agent handed over in a channel, even to a 
 // Lead and SEO nothing. The Contributor and the Viewer see Copy without the waiting dot, and not SEO, hidden from them.
 const tiles=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)');
 for(const [who,email,shown] of [
- ['the Owner','omar@example.com',[['Lead · Main · General · Idle','idle'],['Copy · Writes the copy. · Waiting on you','waiting'],[/^Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['SEO · Writes the blog. · Idle','idle']]],
- ['a Contributor','reviewer@example.com',[['Lead · Main · General · Idle','idle'],['Copy · Writes the copy. · Idle','idle'],['Meta Ads · Runs the Meta ads. · Working','working']]],
- ['a Viewer','viewer@example.com',[['Lead · Main · General · Idle','idle'],['Copy · Writes the copy. · Idle','idle'],['Meta Ads · Runs the Meta ads. · Working','working']]],
+ ['the Owner','omar@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Waiting on you','waiting'],[/^Private chat with Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['Private chat with SEO · Writes the blog. · Idle','idle']]],
+ ['a Contributor','reviewer@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Idle','idle'],['Private chat with Meta Ads · Runs the Meta ads. · Working','working']]],
+ ['a Viewer','viewer@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Idle','idle'],['Private chat with Meta Ads · Runs the Meta ads. · Working','working']]],
 ] as const) test(`the sidebar shows ${who} each Agent's state as a dot on its face and at the end of its name`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,email,`/c/rs-learning/chat/${lead}`);

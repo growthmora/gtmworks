@@ -202,6 +202,8 @@
 /* A comment drawn by the same reader (#1038) keeps its bubble's size, and a line's marker the line's height. */
 .gw .cw .lg-note--md { white-space: normal; }
 .gw .cw .lg-note--md .de { font-size: inherit; line-height: inherit; }
+.gw .cw-sum .de, .gw .cw-run__n .de { font-size: inherit; line-height: inherit; }
+.gw .cw-run__n .de { color: inherit; }
 .gw .cw .lg-note--md .de-g { height: 1lh; }
 .gw .de-img-out { color: var(--gw-text-3); }
 .gw .de-hr { width: 100%; height: 0; margin: 8px 0; border: 0; border-top: 0.5px solid var(--gw-border-1); }

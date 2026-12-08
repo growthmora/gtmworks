@@ -15,11 +15,10 @@ import { readRoutineSentence } from '@/lib/routine-sentence.mjs';
 import { cronOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { Routine } from '@/lib/engine.mjs';
 import { toast } from '@/app/toast';
-import { RoutineRow, SchedulePicker, browserZone, send, warnUnlogged } from '@/app/settings-routines';
+import { RoutineRow, SchedulePicker, browserZone, send, warnUnlogged, revealRoutine, useFlash } from '@/app/settings-routines';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
 
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
-const flashFor=1500;
 
 export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
  const {t}=useI18n(); const {suggest}=use(DetailsChat);
@@ -42,8 +41,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  // A sentence read without a full "when": the time question stands in the list until a time is given or it is cancelled.
  const [asking,setAsking]=useState<{sentence:string,read:Sentence}|null>(null);
  const [pending,startTransition]=useTransition();
- const [flash,setFlash]=useState<string|null>(null);
- useEffect(()=>{ if(!flash) return; const timer=setTimeout(()=>setFlash(null),flashFor); return ()=>clearTimeout(timer); },[flash]);
+ const [flash,setFlash]=useFlash();
  const addButton=useRef<HTMLButtonElement>(null); const section=useRef<HTMLElement>(null);
  const focusAdd=()=>setTimeout(()=>addButton.current?.focus());
  const close=()=>{ setAdding(false); setAsking(null); setText(''); setEmpty(false); setFailed(null); focusAdd(); };
@@ -87,10 +85,8 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  useEffect(()=>{
   if(routines===undefined||!takeShowRoutines()) return;
   const timer=setTimeout(()=>{
-   section.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
    const rows=section.current?.querySelectorAll<HTMLElement>('.rt-row');
-   const last=rows?.[rows.length-1];
-   (last?.querySelector<HTMLElement>(':scope > .switch')??last)?.focus({preventScroll:true});
+   revealRoutine(rows?.[rows.length-1]??null,true);
   });
   return ()=>clearTimeout(timer);
  },[routines]);

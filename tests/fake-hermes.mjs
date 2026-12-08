@@ -1475,8 +1475,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // The toolsets the pinned release lets an api_server Run use when its profile names none (hermes-api-server).
  const defaultToolsets=['web','browser','terminal','file','code_execution','vision','image_gen','skills','todo','memory','session_search','delegation','cronjob','connections'];
  const configurable=['web','browser','terminal','file','code_execution','vision','video','image_gen','video_gen','x_search','tts','skills','todo','kanban','memory','session_search','connections','clarify','delegation','cronjob','computer_use'];
+ // A profile's config as load_config gives it: its saved values over the Engine's defaults, the install's managed
+ // configuration over both, per leaf (hermes_cli/config.py, ADR 0040).
+ const effectiveConfig=config=>merge(merge(settings.configDefaults,config),settings.managedConfig);
  const enabledToolsets=config=>{
-  const effective=merge(settings.managedConfig,config);
+  const effective=effectiveConfig(config);
   const listed=Array.isArray(effective?.platform_toolsets?.api_server)?effective.platform_toolsets.api_server:defaultToolsets;
   const disabled=settings.ignoreDisabled?[]:effective?.agent?.disabled_toolsets||[];
   return configurable.filter(name=>listed.includes(name)&&!disabled.includes(name));
@@ -2498,7 +2501,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      // As get_config answers: saved values over the Engine's defaults, the managed configuration over both, per leaf
      // (hermes_cli/config.py load_config, docs/engine-probes/settings-schema.md W3), or the saved values alone with
      // include_defaults=false; a dict-form model is flattened and its context length surfaced (web_server_config.py 587-599).
-     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(merge(settings.configDefaults,home.config),settings.managedConfig);
+     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):effectiveConfig(home.config);
      const model=merged?.model;
      if(model&&typeof model==='object') merged.model=model.default??model.name??'';
      merged.model_context_length=model&&typeof model==='object'&&Number.isInteger(model.context_length)?model.context_length:0;
