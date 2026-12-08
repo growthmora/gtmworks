@@ -27,7 +27,7 @@ import AgentGrid from './agent-grid';
 import { chooseWorkMode } from './work-mode-actions';
 import NewChatKey from './new-chat-key';
 import { CommandSearch, SearchBoxButton } from './command-search';
-import { searchBoxConversations } from './all-conversations-actions';
+import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
@@ -143,7 +143,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
- const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations}/>:null;
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
  const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;

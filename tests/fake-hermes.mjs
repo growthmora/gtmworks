@@ -841,6 +841,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   sessionExportStatus:/** @type {number|null} */(null),
   // The status the list of a profile's sessions answers with instead (#881): an Engine busy or stopped.
   sessionListStatus:/** @type {number|null} */(null),
+  // The status the full-text search of a profile's sessions answers with instead (#1551): an Engine busy or stopped.
+  sessionSearchStatus:/** @type {number|null} */(null),
   // Sessions the list leaves out while the Engine still holds them (#881): one that moved to a page already read while a
   // paged list was taken.
   listSkips:/** @type {Set<string>} */(new Set()),
@@ -2189,6 +2191,42 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.transcriptions.push({profile,mimeType:body?.mime_type,bytes:Math.max(0,dataUrl.length-(dataUrl.indexOf(',')+1))});
     if(settings.transcriptionStatus!==200) return send(response,settings.transcriptionStatus,{detail:settings.transcriptionDetail});
     return send(response,200,{ok:true,transcript:settings.transcriptionTranscript,provider:'local'});
+   }
+   // The Engine's own full-text search over a profile's sessions (#1551; hermes_cli/web_routers/sessions.py
+   // search_sessions): each message whose words start with every word of `q` (the route's prefix match), the Engine's
+   // >>> <<< marks around the matched word in its snippet, `limit` sessions at most. The first matching message names its
+   // session, as the Engine's first hit does. A status in `sessionSearchStatus` answers instead (an Engine busy or
+   // stopped); no `q` finds nothing.
+   if(url.pathname==='/api/sessions/search'&&request.method==='GET') {
+    if(settings.sessionSearchStatus) return send(response,settings.sessionSearchStatus,{detail:'Search failed'});
+    const profile=url.searchParams.get('profile')||'default';
+    const q=(url.searchParams.get('q')||'').trim();
+    const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')||20),100));
+    const words=q?[...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))]:[];
+    const wordAt=(text,word)=>{ const folded=text.toLowerCase(); for(let at=folded.indexOf(word);at>=0;at=folded.indexOf(word,at+1)) if(at===0||!/[\p{L}\p{N}]/u.test(folded[at-1])) return at; return -1; };
+    const textOf=content=>typeof content==='string'?content:Array.isArray(content)?content.flatMap(part=>part?.type==='text'?[part.text]:[]).join(''):'';
+    const snippetOf=text=>{
+     const found=words.map(word=>wordAt(text,word)).filter(at=>at>=0).sort((a,b)=>a-b)[0];
+     if(found===undefined) return '';
+     const start=Math.max(0,found-40); let body=text.slice(start,found+80).replace(/\s+/g,' ').trim();
+     for(const word of words) { const at=wordAt(body,word); if(at>=0) body=body.slice(0,at)+'>>>'+body.slice(at,at+word.length)+'<<<'+body.slice(at+word.length); }
+     return (start>0?'...':'')+body;
+    };
+    const results=[];
+    for(const [id,session] of settings.sessions) {
+     if(session.profile!==profile||results.length>=limit) continue;
+     const messages=Array.isArray(session.messages)?session.messages:[];
+     const hit=words.length?messages.find(message=>{ const text=textOf(message.content); return words.every(word=>wordAt(text,word)>=0); }):null;
+     if(!hit) continue;
+     const times=messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
+     const first=messages.find(message=>message.role==='user'&&message.display_kind!=='hidden');
+     const words0=textOf(first?.content).replace(/\s+/g,' ').trim();
+     results.push({session_id:id,lineage_root:id,id,title:settings.sessionTitles.get(`${profile}:${id}`)??null,
+      preview:words0.length>63?`${words0.slice(0,63)}...`:words0,snippet:snippetOf(textOf(hit.content)),role:hit.role??'user',
+      last_active:Math.max(session.started_at??times[0]??0,...times),session_started:session.started_at??times[0]??0,
+      archived:settings.archivedSessions.has(`${profile}:${id}`),profile});
+    }
+    return send(response,200,{results});
    }
    // The list of a profile's sessions (#881; hermes_cli/web_routers/sessions.py get_sessions): newest activity first
    // with `order=recent`, `archived` exclude (the default), only or include, at most 100 a page from `offset`, with the

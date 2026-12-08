@@ -10,10 +10,13 @@ import { useShellPlace } from './shell-place';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
-import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
-// and handed in, so this client module imports no server code.
+// and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
+// Conversation's id and the Engine's snippet, from the Shell's searchBoxMessages; the title and the Agent are the ones
+// its own read gave.
 type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
+type BoxMessage={id:string,snippet:string};
 import { rememberOpener } from './settings-opener';
 import { holdLeave } from './settings-draft';
 
@@ -34,8 +37,8 @@ export function SearchBoxButton() {
  return <button type="button" className="circle-btn" id="btn-search" aria-label={t('search')} title={t('search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/></button>;
 }
 
-const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',views:'searchGroupViews',actions:'searchGroupActions',settings:'searchGroupSettings'};
-const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',views:'searchKindView',actions:'searchKindAction',settings:'searchKindSetting'};
+const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',actions:'searchGroupActions',settings:'searchGroupSettings'};
+const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',actions:'searchKindAction',settings:'searchKindSetting'};
 // Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
@@ -45,16 +48,18 @@ function Marked({name,words}:{name:string,words:string[]}) {
  return <>{name.slice(0,span[0])}<mark className="hl">{name.slice(span[0],span[1])}</mark>{name.slice(span[1])}</>;
 }
 
-type Who={slug:string,company:string,person:string,role:string,writer:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>};
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
- const {slug,company,person,role,writer,agents,conversations:readConversations}=who;
+ const {slug,company,person,role,writer,agents,conversations:readConversations,messages:readMessages}=who;
  const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
- const openings=useRef(0);
+ const openings=useRef(0); const searches=useRef(0);
  const [open,setOpen]=useState(false); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(0);
  const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
+ // The Engine's hits inside messages, kept with the words they answer: typing on makes them another query's, not shown.
+ const [messages,setMessages]=useState<{q:string,items:BoxMessage[],failed:boolean}|null>(null);
  const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
  const recentKey=`gw-search-recent:${person}:${company}`;
 
@@ -66,7 +71,7 @@ export function CommandSearch(who:Who) {
   // opens over.
   if(document.querySelector('dialog:modal, [role="dialog"]:not(.sov):not(#sidebar), [role="alertdialog"]')) return;
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setQuery(''); setSelected(0); setConversations(undefined);
+  setQuery(''); setSelected(0); setConversations(undefined); setMessages(null);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
   setMac(/mac|iphone|ipad/i.test(navigator.platform||navigator.userAgent));
   dialog.showModal(); setOpen(true);
@@ -97,11 +102,42 @@ export function CommandSearch(who:Who) {
   ...pool,
  ],[conversations,pool,slug]);
  const wanted=query.trim();
+ // The Engine's search starts at two characters, after a pause in typing (#1551): one read per pause, at once across the
+ // profiles the person's Conversations are on (the Shell's action). A read that comes back for other words is not shown.
+ const notice=[...wanted].length>=2?wanted:null;
+ useEffect(()=>{
+  const run=++searches.current;
+  if(!open||!notice) return;
+  const timer=setTimeout(()=>{
+   readMessages(company,notice).then(found=>{ if(run===searches.current) setMessages({q:notice,items:found?.items??[],failed:found?found.failed:true}); },
+    ()=>{ if(run===searches.current) setMessages({q:notice,items:[],failed:true}); });
+  },250);
+  return ()=>clearTimeout(timer);
+ },[open,notice,company,readMessages]);
+ const answered=messages&&messages.q===notice?messages:null;
  // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
- const reading=conversations===undefined;
+ const reading=conversations===undefined||(!!notice&&!answered);
  const found=useMemo(()=>findInBox(entries,query),[entries,query]);
+ // The hits are the person's own Conversations, drawn in today's title and Agent from their own read; one already under
+ // Conversations by its name is not shown twice. The four shown are counted after that, so four names cannot hide the
+ // only hit inside a message.
+ const messageEntries=useMemo(()=>{
+  const byId=new Map((conversations??[]).map(chat=>[chat.id,chat]));
+  const named=new Set(found.items.filter(entry=>entry.group==='conversations').map(entry=>entry.id));
+  return (answered?.items??[]).flatMap((hit):BoxEntry[]=>{
+   const chat=byId.get(hit.id); if(!chat||named.has(`conversation:${chat.id}`)) return [];
+   return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:hit.snippet,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at}];
+  }).slice(0,perGroup);
+ },[answered,conversations,found,slug]);
+ // "In messages" sits right after Conversations, in the box's fixed order.
+ const groups=useMemo(()=>{
+  if(!wanted) return [];
+  const at=found.groups.findIndex(({group})=>group==='conversations');
+  const hitGroup=messageEntries.length?[{group:'messages' as const,items:messageEntries}]:[];
+  return [...found.groups.slice(0,at+1),...hitGroup,...found.groups.slice(at+1)];
+ },[wanted,found,messageEntries]);
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
- const items=wanted?found.items:recent;
+ const items=wanted?groups.flatMap(({items:shown})=>shown):recent;
  const current=Math.min(selected,Math.max(0,items.length-1));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
@@ -158,7 +194,7 @@ export function CommandSearch(who:Who) {
  let index=0;
  if(!wanted) body=<>{recent.length>0&&<div role="group" aria-labelledby="pal-recent"><p className="pal__label" id="pal-recent">{t('searchBoxRecent')}</p>
   {recent.map(entry=>option(entry,index++,[t(kindLabel[entry.group]),lineOf(entry)].filter(Boolean).join(' · ')))}</div>}</>;
- else body=found.groups.map(({group,items:shown})=><div key={group} role="group" aria-labelledby={`pal-g-${group}`}><p className="pal__label" id={`pal-g-${group}`}>{t(groupLabel[group])}</p>
+ else body=groups.map(({group,items:shown})=><div key={group} role="group" aria-labelledby={`pal-g-${group}`}><p className="pal__label" id={`pal-g-${group}`}>{t(groupLabel[group])}</p>
   {shown.map(entry=>option(entry,index++,lineOf(entry)))}</div>);
 
  const keys=(event:React.KeyboardEvent<HTMLInputElement>)=>{
@@ -187,11 +223,12 @@ export function CommandSearch(who:Who) {
    <div className="pal__body">
     <div id="pal-list" role="listbox" aria-label={t('searchBoxResults')} ref={list}>{body}</div>
     {!wanted&&<p className="pal__note">{t('searchBoxNote')}</p>}
-    {wanted&&!found.items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
+    {wanted&&!items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
      <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
-    <p className={wanted&&!found.items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(found.items.length?t('searchBoxCount',found.items.length):reading?t('searchBoxReading'):t('searchNothing',wanted)):''}</p>
+    {answered?.failed&&<p className="pal__note">{t('searchMessagesNotRead')}</p>}
+    <p className={wanted&&!items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(items.length?t('searchBoxCount',items.length):reading?t('searchBoxReading'):t('searchNothing',wanted)):''}</p>
    </div>
    <div className="pal__foot wide-only" aria-hidden="true">
     <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd>{t('searchKeysMove')}</span>

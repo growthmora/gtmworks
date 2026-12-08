@@ -16,7 +16,10 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.sessions.set(`session-${conversation}`,{profile,messages:[{role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60}]});
+ // Its second message holds words its title does not (#1551), Arabic among them.
+ fake.settings.sessions.set(`session-${conversation}`,{profile,messages:[
+  {role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60},
+  {role:'assistant',content:'Make three Reels Ideas for تلات products',timestamp:Math.floor(Date.now()/1000)-30}]});
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f1476000-0000-0000-0000-000000000001','Lead','General',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -63,6 +66,50 @@ test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and 
  await expect(page.getByRole('option',{name:/Your account/})).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
+});
+
+// #1551: words inside a Conversation's message, not its title, are found under "In messages" with the Engine's snippet,
+// and the row opens the Conversation. Arabic is found the same way.
+test('a word inside a message is found under "In messages" and opens the Conversation',async({page})=>{
+ await asPerson(page,'reviewer@example.com',contributor);
+ await pressSearchKey(page);
+ const field=page.getByRole('combobox',{name:'Search'});
+ for(const [words,snippet] of [['reels','Reels Ideas'],['تلات','تلات']]) {
+  await field.fill(words);
+  const group=page.getByRole('group',{name:'In messages'});
+  await expect(group).toBeVisible();
+  const found=group.getByRole('option',{name:/Launch-week report/});
+  await expect(found).toContainText(snippet);
+  await expect(group.getByRole('option')).toHaveCount(1);
+  // The title does not hold the word, so Conversations has nothing for it.
+  await expect(page.getByRole('group',{name:'Conversations'})).toHaveCount(0);
+  if(words==='تلات') continue;
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${conversation}$`));
+  await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
+  await pressSearchKey(page);
+ }
+});
+
+// #1551: a profile whose Engine does not answer leaves everything else working, with the note the box gives.
+test('when the Engine does not answer, names and views still show and the box says messages could not be searched',async({page})=>{
+ await asPerson(page,'reviewer@example.com',contributor);
+ fake.settings.sessionSearchStatus=503;
+ try {
+  await pressSearchKey(page);
+  const field=page.getByRole('combobox',{name:'Search'});
+  await field.fill('reels');
+  await expect(page.getByText('Messages could not be searched just now.')).toBeAttached();
+  await field.fill('launch week');
+  await expect(page.getByRole('option',{name:/Launch-week report/})).toBeVisible();
+  await expect(page.getByText('Messages could not be searched just now.')).toBeAttached();
+  await field.fill('board');
+  await expect(page.getByRole('option',{name:/Marketing board/})).toBeVisible();
+  await field.fill('new card');
+  await expect(page.getByRole('option',{name:/New card/})).toBeVisible();
+  await field.fill('account');
+  await expect(page.getByRole('option',{name:/Your account/})).toBeVisible();
+ } finally { fake.settings.sessionSearchStatus=null; }
 });
 
 test('a Viewer is offered no writing action',async({page})=>{
