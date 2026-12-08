@@ -40,8 +40,9 @@ test('the Owner edits About, cancels back to the saved words, saves, and each sa
  await agentPage('omar@example.com',page);
  await hydrated(page.locator('#set-desc'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
- // Name and Role are the reference's read-only rows for everyone (#161): the pinned Engine writes neither on a named profile.
- await expect(overlay.locator('#set-name-val')).toHaveText('Lead · @lead');
+ // Name is a field for the Owner, saved with the bar (#1569, tests/agent-rename.spec.ts); Role is the reference's
+ // read-only row for everyone (#161): the pinned Engine writes none on a named profile.
+ await expect(overlay.locator('#set-name')).toHaveValue('Lead');
  await expect(overlay.locator('#set-role-val')).toHaveText('Marketing lead');
  const field=overlay.locator('#set-desc'), bar=overlay.locator('#dp-savebar');
  await expect(field).toHaveValue('Runs the team.');

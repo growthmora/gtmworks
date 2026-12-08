@@ -13,10 +13,10 @@ const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 
 // #194, #353, design-reference: libraryHTML, libThumb, libDownload, fname, filesWord, the .lib-* rules. The Library reads
-// the Agent's own Engine profile through GET /api/agent-files, after the panel is drawn: its work folder and, as the first
-// rows of the root, the images and the videos it generated (#1141; each read by its own root) — a folder's row counts its files and the day of the
-// newest, a folder opens in place and a file downloads with the reference's toast; the empty and unreadable states say so
-// in both languages. Only the Owner and Managers are drawn one.
+// the Agent's own Engine profile through GET /api/agent-files, after the panel is drawn: its work folder and the images
+// and the videos it generated (#1141; each read by its own root), every row newest first (#1609) — a folder's row counts
+// its files and the day of the newest, a folder opens in place and a file downloads with the reference's toast; the empty
+// and unreadable states say so in both languages. Only the Owner and Managers are drawn one.
 type Row = { name: string, isFolder: boolean, size: number | null, time: string | null, files: number | null, latest: string | null };
 const at = '2026-11-18T09:37:00.000Z';
 const work: Record<string, Row[]> = {
@@ -59,11 +59,11 @@ test('the Library counts every file of the Agent, and each folder row says how m
  await expect.element(screen.getByRole('button', { name: /^empty/ })).toHaveAccessibleName(/^empty Empty$/);
  await expect.element(screen.getByText('brief.md')).toBeVisible();
  await expect.element(screen.getByText('2 KB')).toBeVisible();
- // The Agent's generated images and videos lead the list, and a Library with none generated says Empty in each row
- // (#353, #1141).
+ // The Agent's generated images and videos are rows of the same list, Empty until the Engine writes one (#353, #1141),
+ // and the work folder's newest entries are first (#1609): the three written at `at` read A to Z between themselves.
  await expect.element(screen.getByRole('button', { name: /^Generated images/ })).toHaveAccessibleName(/^Generated images Empty$/);
  await expect.element(screen.getByRole('button', { name: /^Generated videos/ })).toHaveAccessibleName(/^Generated videos Empty$/);
- expect([...screen.container.querySelectorAll('li.lib-file')].slice(0, 2).map(row => row.textContent)).toEqual(['Generated imagesEmpty', 'Generated videosEmpty']);
+ expect([...screen.container.querySelectorAll('li.lib-file .panel-row__t')].slice(0, 3).map(name => name.textContent)).toEqual(['brief.md', 'drafts', 'reports']);
  // The file's time is the Engine's, drawn as the log draws one, and its download is the route beside it.
  expect(section.element().querySelector('time')?.getAttribute('datetime')).toBe(at);
  await expect.element(screen.getByRole('link', { name: 'Download brief.md' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?name=brief.md');
@@ -76,9 +76,9 @@ test('the Library counts every file of the Agent, and each folder row says how m
  expect(asked).toEqual(['work:', 'images:', 'videos:']);
 });
 
-test('the Library leads with the Agent\'s generated images, counts their files, and opens them as a folder of the Library', async () => {
+test('the Library lists the Agent\'s generated images by the newest file it holds, counts their files, and opens them as a folder of the Library', async () => {
  const generated: Row[] = [
-  { name: 'promo.png', isFolder: false, size: 4096, time: at, files: null, latest: null },
+  { name: 'promo.png', isFolder: false, size: 4096, time: '2026-11-19T09:37:00.000Z', files: null, latest: null },
   { name: 'logo.jpg', isFolder: false, size: 2048, time: '2026-11-17T09:37:00.000Z', files: null, latest: null },
  ];
  const asked = folders(work, generated);
@@ -87,7 +87,8 @@ test('the Library leads with the Agent\'s generated images, counts their files, 
  await expect.element(screen.getByRole('region', { name: 'Library of Lead 6' })).toBeVisible();
  const row = screen.getByRole('button', { name: /^Generated images/ });
  await expect.element(row).toHaveAccessibleName(/^Generated images 2 files · latest /);
- expect(screen.container.querySelector('li.lib-file')?.textContent).toContain('Generated images');
+ // Its newest image is newer than every work entry (#1609), so the generated folder is the first row.
+ expect(screen.container.querySelector('li.lib-file .panel-row__t')?.textContent).toBe('Generated images');
  // Opening it reads the images root and lists its pictures as any folder's files, each with its own download and preview.
  await row.click();
  await expect.element(screen.getByRole('heading', { name: 'Generated images 2' })).toBeVisible();
@@ -152,21 +153,52 @@ test('a raster file\'s row is its own picture, drawn through its download route,
  ] });
  const screen = await drawn();
  await expect.element(screen.getByText('shot.png')).toBeVisible();
- // The files' rows, beside the generated images row the Library leads with.
- const rows = [...screen.container.querySelectorAll('li.lib-file')].filter(row => !row.querySelector('.lib-folder'));
- const picture = rows[0].querySelector<HTMLImageElement>('.lib-thumb img');
+ // Each file keeps its own row: the raster draws its picture and the other keeps the icon (the two share a time, so
+ // their names order them, #1609).
+ const row = (name: string) => [...screen.container.querySelectorAll('li.lib-file')].find(li => li.textContent?.includes(name))!;
+ const picture = row('shot.png').querySelector<HTMLImageElement>('.lib-thumb img');
  expect(picture?.getAttribute('src')).toBe('/c/rs-learning/agent-files/ag-1?name=shot.png');
  expect(picture?.getAttribute('alt')).toBe('');
- expect(rows[1].querySelector('.lib-thumb img')).toBeNull();
- expect(rows[1].querySelector('.lib-thumb svg')).not.toBeNull();
+ expect(row('brief.pdf').querySelector('.lib-thumb img')).toBeNull();
+ expect(row('brief.pdf').querySelector('.lib-thumb svg')).not.toBeNull();
 });
 
 test('a file name\'s base takes its direction from its first strong character, and its extension stays left to right', async () => {
  folders({ '': [{ name: '_draft.md', isFolder: false, size: 12, time: at, files: null, latest: null }] });
  const screen = await drawn();
  await expect.element(screen.getByRole('button', { name: /^_draft\.md/ })).toBeVisible();
- const name = [...screen.container.querySelectorAll('li.lib-file')].at(-1)!.querySelector('.panel-row__t');
+ const name = [...screen.container.querySelectorAll('li.lib-file .panel-row__t')].find(node => node.textContent === '_draft.md');
  expect([...name!.querySelectorAll('bdi')].map(part => [part.textContent, part.getAttribute('dir')])).toEqual([['_draft', 'auto'], ['.md', 'ltr']]);
+});
+
+test('the Library lists 65 entries newest first, so the Arabic file made a minute ago is the first row, and an entry with no time comes last A to Z', async () => {
+ const now = Date.parse('2026-12-08T11:00:00.000Z');
+ const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+ const plans: Row[] = [
+  { name: 'older.csv', isFolder: false, size: 12, time: ago(50), files: null, latest: null },
+  { name: 'nested', isFolder: true, size: null, time: null, files: 1, latest: ago(20) },
+  { name: 'newer.csv', isFolder: false, size: 12, time: ago(1), files: null, latest: null },
+ ];
+ const entries: Row[] = [
+  ...Array.from({ length: 61 }, (_, n) => ({ name: `excel-${String(n).padStart(2, '0')}.csv`, isFolder: false, size: 10, time: ago(90 + n), files: null, latest: null })),
+  { name: 'خطة_بوستات_كورس_Excel_أسبوعين.csv', isFolder: false, size: 10, time: ago(1), files: null, latest: null },
+  { name: 'plans', isFolder: true, size: null, time: null, files: 2, latest: ago(30) },
+  { name: 'no-date', isFolder: true, size: null, time: null, files: 0, latest: null },
+  { name: 'undated.txt', isFolder: false, size: 10, time: null, files: null, latest: null },
+ ];
+ expect(entries.length).toBe(65);
+ folders({ '': entries, plans });
+ const screen = await drawn();
+ const names = () => [...screen.container.querySelectorAll('li.lib-file .panel-row__t')].map(node => node.textContent);
+ await expect.element(screen.getByRole('button', { name: /^خطة_بوستات_كورس_Excel_أسبوعين\.csv/ })).toBeVisible();
+ // The file written a minute ago is the first row whatever its name; the folder takes its place by the newest file it
+ // holds, above the older files; the entries with no time come last, A to Z.
+ expect(names().slice(0, 2)).toEqual(['خطة_بوستات_كورس_Excel_أسبوعين.csv', 'plans']);
+ expect(names().slice(-2)).toEqual(['no-date', 'undated.txt']);
+ // Inside a folder the same order holds: its newest file first, then the folder whose own file is newer than the rest.
+ await screen.getByRole('button', { name: /^plans/ }).click();
+ await expect.element(screen.getByRole('heading', { name: 'plans 2' })).toBeVisible();
+ expect(names()).toEqual(['newer.csv', 'nested', 'older.csv']);
 });
 
 test('a download is the reference\'s toast and its own file, and an empty folder says it is empty', async () => {
@@ -186,7 +218,7 @@ test('an empty Library and a Library that cannot be read each say so', async () 
  await expect.element((await drawn()).getByText('The Library can’t be read right now. Try again in a minute.')).toBeVisible();
 });
 
-test('in Arabic the Library reads as the reference words it, and the folder chevron turns with the direction', async () => {
+test('in Arabic the Library reads as the reference words it, and the folder chevron points the way on', async () => {
  folders(work);
  const screen = await drawn('ar');
  await expect.element(screen.getByRole('region', { name: 'مكتبة Lead 4' })).toBeVisible();
@@ -196,11 +228,24 @@ test('in Arabic the Library reads as the reference words it, and the folder chev
  await expect.element(screen.getByRole('button', { name: /^الصور اللي عملها/ })).toHaveAccessibleName(/^الصور اللي عملها فاضي$/);
  await expect.element(screen.getByRole('button', { name: /^الفيديوهات اللي عملها/ })).toHaveAccessibleName(/^الفيديوهات اللي عملها فاضي$/);
  await expect.element(screen.getByRole('link', { name: 'نزّل brief.md' })).toBeVisible();
+ // The chevrons are drawn pointing left, the way on in a right-to-left page, and stay so (FLIP, #1639).
+ expect(getComputedStyle(screen.container.querySelector('.lib-chev')!).transform).toBe('none');
  await screen.getByRole('button', { name: /^reports/ }).click();
  await expect.element(screen.getByRole('heading', { name: 'reports 1' })).toBeVisible();
  const arrow = screen.container.querySelector<SVGElement>('.lib-crumbs .gw-icon');
  expect(arrow).not.toBeNull();
- expect(getComputedStyle(arrow!).transform).toContain('-1');
+ expect(getComputedStyle(arrow!).transform).toBe('none');
+});
+
+// #1639: in English a folder row's chevron and the breadcrumb's point right, the way on, as the reference's FLIP turns them.
+test('in English the folder chevron and the breadcrumb point right', async () => {
+ folders(work);
+ const screen = await drawn();
+ await expect.element(screen.getByRole('button', { name: /^reports/ })).toBeVisible();
+ expect(getComputedStyle(screen.container.querySelector('.lib-chev')!).transform).toBe('matrix(-1, 0, 0, 1, 0, 0)');
+ await screen.getByRole('button', { name: /^reports/ }).click();
+ await expect.element(screen.getByRole('heading', { name: 'reports 1' })).toBeVisible();
+ expect(getComputedStyle(screen.container.querySelector('.lib-crumbs .gw-icon')!).transform).toBe('matrix(-1, 0, 0, 1, 0, 0)');
 });
 
 // The server draws the Library above the Files list for the Owner and Managers, and draws none for anyone below them

@@ -9,7 +9,7 @@ import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Translate=(key:string,...values:unknown[])=>string;
-type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null,open_runs:string[]|null};
+type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
 
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
@@ -19,8 +19,8 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // they name where a rename or an archive is written.
 // `created` is when the Conversation was started, its row's; `tokens` what its session has used, as the Engine counts it
 // on its own list (#1495; null when it has not been read or counts none). gtmworks stores neither figure. `status` is
-// whether its Agent works on it now (the Run its row holds, as the Agent's face reads it), waits on its person (that Run
-// stopped on a question or a Permission request, as the Engine's record of it says), or neither.
+// whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
+// question or a Permission request), or neither.
 export type PersonConversation={id:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
  status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
 
@@ -105,29 +105,6 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  return kept.at>0?kept:null;
 }
 
-// Whether each Run a Conversation's row holds waits on its person (#1495): its record on the Engine names a question or a
-// Permission request. Read behind the list and kept in the server's memory only, by Company and Run, so the list never
-// waits on the Engine (ADR 0030): a Run read for the first time, or by an Engine that does not answer, is drawn as
-// running until a read says otherwise. A read is fresh for 5 seconds; a Run not asked about for 10 minutes is forgotten.
-type RunKept={waiting:boolean,at:number,asked:number,reading:boolean};
-const runMemory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.runWaits')]??=new Map<string,RunKept>()) as Map<string,RunKept>;
-const runFreshFor=5000, runForgetAfter=10*60*1000;
-// Forgets the Runs nobody has asked about for a while, once per list read.
-function forgetOldRuns(now:number) { for(const [held,kept] of runMemory) if(now-kept.asked>runForgetAfter) runMemory.delete(held); }
-// Whether the Run waits, as last read, and whether it has been read at all.
-function runWaits(company:string,run:string,on:Profile|null,now:number):{waiting:boolean,known:boolean} {
- const key=`${company}:${run}`;
- let kept=runMemory.get(key);
- if(!kept) { kept={waiting:false,at:0,asked:now,reading:false}; runMemory.set(key,kept); }
- kept.asked=now;
- if(on&&!kept.reading&&now-kept.at>=runFreshFor) {
-  const reading=kept; reading.reading=true;
-  void on.runs.read(run).then(read=>{ if(read.state!=='unreachable') Object.assign(reading,{waiting:read.state==='running'&&!!(read.question||read.permission),at:Date.now()}); },()=>{})
-   .finally(()=>{ reading.reading=false; });
- }
- return {waiting:kept.waiting,known:kept.at>0};
-}
-
 /** A session renamed or archived here is drawn so at once (#881), without waiting for the next read. */
 export function noteSession(company:string,profile:string,session:string,change:Partial<Pick<SessionListed,'title'|'archived'|'at'>>) {
  const kept=memory.get(keyOf(company,profile)); if(!kept) return;
@@ -177,7 +154,7 @@ const rowPage=1000;
 async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
  const rows:Row[]=[];
  for(let from=0;;from+=rowPage) {
-  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at,pinned_at,read_at,open_runs').eq('company_id',company).not('agent_id','is',null)
+  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at,pinned_at,read_at').eq('company_id',company).not('agent_id','is',null)
    .order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
   rows.push(...(data||[]) as Row[]);
@@ -190,7 +167,7 @@ async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
 // gone, is none of theirs to list; one whose session the Engine's list no longer holds is gone. An Agent whose sessions
 // have never been read (its Engine down since the server started) has its Conversations drawn from their rows. Null when
 // the rows could not be read: the lists then keep what they show.
-export async function personConversations(db:Database,company:string,t:Translate,language:string,{now=Date.now(),waits=false}:{now?:number,waits?:boolean}={}):Promise<PersonConversation[]|null> {
+export async function personConversations(db:Database,company:string,t:Translate,language:string,{now=Date.now()}:{now?:number}={}):Promise<PersonConversation[]|null> {
  const [data,seen,engine]=await Promise.all([
   rowsOf(db,company),
   seenAgents(db,company),
@@ -216,7 +193,6 @@ export async function personConversations(db:Database,company:string,t:Translate
   return kept.complete&&(kept.wanted.get(row.hermes_session_id)??Infinity)<=kept.began&&(kept.gone||kept.missing.has(row.hermes_session_id)&&now-Date.parse(row.created_at)>=youngFor);
  };
  const shown=rows.filter(row=>!goneOf(row));
- if(waits) forgetOldRuns(now);
  // A Conversation whose session the Engine has not made yet, or whose Agent's sessions could not be read, is drawn from
  // its row: its Agent's name and its last message's time. The archived mark is the session's alone (#1098): such a
  // Conversation is drawn as not archived until its Engine says otherwise.
@@ -228,17 +204,13 @@ export async function personConversations(db:Database,company:string,t:Translate
   const last=row.last_message_at&&Number.isFinite(Date.parse(row.last_message_at))?row.last_message_at:row.created_at;
   const at=new Date(session?.at??last).toISOString();
   const archived=session?.archived??false;
-  const held=archived?[]:row.open_runs??[];
-  const on=waits&&profile?engine?.on(profile)??null:null;
-  const reads=held.map(run=>runWaits(company,run,on,now));
   // A Turn on the Engine's socket (#1485) is read from the holder in this process: running while open, waiting while
-  // the Engine asks its person a question or an approval. Its row holds no Run.
-  const turn=!archived&&!held.length&&openTurn(row.id);
-  const status:ConversationStatus=turn?turnWaits(row.id)?'waiting':'running':!held.length?'idle':reads.some(read=>read.waiting)?'waiting':'running';
-  // A held Run never read yet is drawn as running until its first read is in: the list is read again then (#1601). A
-  // Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again too, so
-  // its archived mark arrives with the read rather than after the list was drawn (#1636).
-  const settling=!!on&&reads.some(read=>!read.known)||!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
+  // the Engine asks its person a question or an approval.
+  const turn=!archived&&openTurn(row.id);
+  const status:ConversationStatus=turn?turnWaits(row.id)?'waiting':'running':'idle';
+  // A Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again
+  // shortly, so its archived mark arrives with the read rather than after the list was drawn (#1636).
+  const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
    created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));

@@ -21,6 +21,7 @@
   "filterMine": "Filters applied: only showing cards you are a member of.",
   "filterCleared": "Filter cleared.",
   "boardFilterLabel": "Filter cards",
+  "boardFilterTitle": "Filter cards (F)",
   "filterApplied": "This board currently has filters applied.",
   "filterClearAll": "Clear all",
   "filterNothing": "Nothing found",

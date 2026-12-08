@@ -1,0 +1,6 @@
+{
+ "issue": 1588,
+ "date": "2026-12-08",
+ "en": { "title": "A chat says when the connection is lost", "body": "While an agent works and the page cannot reach the server, the line under the conversation says “No connection. Reconnecting…” instead of “Thinking…”, and the reply is drawn as soon as the connection comes back." },
+ "ar": { "title": "المحادثة بتقول لما الاتصال يقطع", "body": "لما الوكيل يشتغل والصفحة متوصّلش للسيرفر، السطر اللي تحت المحادثة بيقول «مفيش اتصال. بنحاول نوصل تاني…» بدل «بيفكر…»، والرد بيتعرض أول ما الاتصال يرجع." }
+}

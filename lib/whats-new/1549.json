@@ -1,0 +1,6 @@
+{
+ "issue": 1549,
+ "date": "2026-12-07",
+ "en": { "title": "A working reply shows how long it has run", "body": "While an Agent works on your message, the line under the chat counts how long its turn has run and the step running now counts its own time, so a long turn never looks stopped." },
+ "ar": { "title": "الرد اللي شغّال بيوريك بقاله قد إيه", "body": "وإنت مستني وكيلك يرد، السطر اللي تحت المحادثة بيعدّ الوقت من ساعة ما بدأ، والخطوة اللي شغّالة بتعدّ وقتها هي كمان، فالرد الطويل عمره ما هيبان إنه وقف." }
+}

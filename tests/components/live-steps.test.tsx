@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ComponentProps, ReactNode } from 'react';
+import { act, type ComponentProps, type ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
@@ -11,6 +11,8 @@ import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+// The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
+const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 
 // #646: while an Agent works, the line under the transcript names the step it is on now and the turn's steps list fills
 // in. A Conversation draws them from the view of its open Run the page reads live (#876, `live`). Before any view, the line reads "Thinking" (#763), and the
@@ -43,7 +45,7 @@ test.each([
 ] as const)('in the %s interface, the line names the Agent and its step now, the steps list fills in, and the reply takes its place', async (language, thinking, now, writing, one, two) => {
  const screen = await render(chat(language, working));
  // Before the Run's first view, the line already reads "Thinking" (#756).
- await expect.element(screen.getByRole('status')).toHaveTextContent(`Ads${thinking}`);
+ await expect.poll(()=>liveLine()?.textContent).toContain(`Ads${thinking}`);
  await screen.rerender(chat(language, working, run([], null)));
  await expect.poll(() => step()?.textContent).toBe(thinking);
  expect(line()?.querySelector('.dot--working')).not.toBeNull();
@@ -89,16 +91,16 @@ test('a reader who opens the chat mid-Run sees the step now and the steps so far
  const screen = await render(chat('en', working, run([found, { tool: 'ga4', preview: null, state: 'failed' }], { tool: 'sheets', preview: 'budget split over 30 days' })));
  await expect.poll(() => step()?.textContent).toBe('sheets · budget split over 30 days…');
  await screen.getByRole('button', { name: 'Used 2 tools', exact: true }).click();
- expect([...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--skipped']);
+ expect([...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--failed']);
 });
 
 test('while no view of the Run has been read, the line reads "Thinking", never "is working on a reply" (#763), and the reply still lands', async () => {
  const screen = await render(chat('en', { ...working, pending: false }, null, true));
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
  expect(document.body.textContent).not.toContain('working on a reply');
  await screen.rerender(chat('en', landed));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 test('a Run whose events ended keeps the step it showed until the reply is drawn (#763)', async () => {
@@ -114,11 +116,11 @@ test('a Run whose events ended keeps the step it showed until the reply is drawn
 // Conversation of its own, since the page keeps the last read of a Conversation in this browser.
 let opens = 0;
 // `redrawn(open)` is the same page drawn again by the server, with the row's open Runs as they are then.
-function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[]) {
+function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[], language: 'en' | 'ar' = 'en') {
  const lives = vi.fn(live); const sessions = vi.fn(async () => (reads.length > 1 ? reads.shift()! : reads[0])());
  vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/conversation-live?') ? lives() : url.includes('&intent=read') ? sessions() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: `cv-live-${++opens}` }, messages: [], pending: false };
- const redrawn = (open: boolean) => <LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></LanguageProvider>;
+ const redrawn = (open: boolean) => <LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></div></LanguageProvider>;
  return { lives, sessions, page: redrawn(true), redrawn };
 }
 const messages = (list: ConversationRecord['messages']) => async () => Response.json({ state: 'found', messages: list, nextOffset: list.length, hasMore: false });
@@ -128,14 +130,69 @@ test.each<[string, () => Promise<Response>]>([
  ['cannot be read', () => Promise.resolve(Response.json({ error: 'conversationFailed' }, { status: 500 }))],
  ['meets a network that is down', () => Promise.reject(new TypeError('Failed to fetch'))],
  ['is cut before the Run ended', () => Promise.resolve(lines())],
-])('when the Conversation\'s live read %s, the line still reads "Thinking", never "is working on a reply" (#763), and it is read again', async (_, answer) => {
+])('when the Conversation\'s live read %s, the working line says the connection is lost, never "is working on a reply" (#763, #1588), and it is read again', async (_, answer) => {
  const fake = onPage(answer, [messages([asked])]);
  const screen = await render(fake.page);
  await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ expect(document.querySelector('.activity'), 'not the working line').toBeNull();
+ expect(document.querySelector('[data-outcome="no-connection"] .note__icon'), 'with the alert icon').not.toBeNull();
  expect(document.body.textContent).not.toContain('working on a reply');
  await expect.poll(() => fake.lives.mock.calls.length, { timeout: 4000 }).toBeGreaterThan(1);
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+});
+
+// #1588: the browser's own offline event shows the line at once, in the page's language, with the alert icon and a
+// warning's colour rather than the working line.
+test('an offline event says the connection is lost at once, in Arabic, with the alert icon', async () => {
+ const fake = onPage(() => new Promise<Response>(() => {}), [messages([asked])], 'ar');
+ await render(fake.page);
+ await expect.poll(()=>liveLine()?.textContent).toContain('Adsبيفكر…');
+ await act(async () => { window.dispatchEvent(new Event('offline')); });
+ const lost = document.querySelector('[data-outcome="no-connection"]')!;
+ expect(lost.textContent, 'the line at once, not after a read fails').toBe('مفيش اتصال. بنحاول نوصل تاني…');
+ expect(lost.querySelector('.note__icon'), 'with the alert icon').not.toBeNull();
+ const probe = document.createElement('span'); probe.style.color = 'var(--gw-wait-text)'; document.querySelector('.gw')!.append(probe);
+ expect(getComputedStyle(lost).color, 'in the warning colour').toBe(getComputedStyle(probe).color);
+ probe.remove();
+ await expect.poll(()=>liveLine()?.textContent).toContain('مفيش اتصال. بنحاول نوصل تاني…');
+});
+
+// #1588: once the connection is back, the first live read that succeeds ends the line and the reply the Engine
+// finished meanwhile is drawn; its online event asks the read again at once instead of waiting out the backoff.
+test('the first live read that comes back ends the line and draws the reply, and an online event reads again at once', async () => {
+ let calls = 0;
+ const fake = onPage(async () => {
+  if(calls++===0) throw new TypeError('Failed to fetch');
+  return calls===2 ? lines({ run: 'run_1', steps: [found], now: null }, { end: 'ended', run: 'run_1' }) : lines({ end: 'none' });
+ }, [messages([asked]), messages(landed.messages)]);
+ const screen = await render(fake.page);
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ // Read again at once: the retry's own wait is a second or more.
+ window.dispatchEvent(new Event('online'));
+ await expect.poll(() => fake.lives.mock.calls.length, { timeout: 900 }).toBeGreaterThanOrEqual(2);
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ await expect.poll(()=>liveLine()).toBeNull();
+ expect(document.querySelector('[data-outcome="no-connection"]')).toBeNull();
+});
+
+// #1588: a read still waiting on the old connection is let go when the browser comes back, and the same read is asked
+// again at once. The warning is not cleared by the browser's word: it stays until that read answers.
+test('coming online asks a read still waiting on the old connection again, and the warning stays until it answers', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ const held = () => new Promise<Response>(resolve => { answers.push(resolve); });
+ const fake = onPage(held, [messages([asked]), messages(landed.messages)]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ await act(async () => { window.dispatchEvent(new Event('offline')); });
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ window.dispatchEvent(new Event('online'));
+ await expect.poll(() => fake.lives.mock.calls.length, { message: 'the read waiting on the old connection is asked again' }).toBe(2);
+ expect(liveLine()?.textContent, 'not cleared by the browser coming online').toContain('No connection. Reconnecting…');
+ answers[1](lines({ run: 'run_1', steps: [found], now: null }, { end: 'ended', run: 'run_1' }));
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 test('when the Run\'s events end, the session is read at once, and the line holds until the reply is drawn (#763)', async () => {
@@ -150,7 +207,7 @@ test('when the Run\'s events end, the session is read at once, and the line hold
  expect(step()?.textContent).toBe('Writing the reply…');
  land();
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
@@ -167,13 +224,13 @@ test('a Run that made an Agent and ended while the page is drawn again with no o
  await screen.rerender(fake.redrawn(false));
  land();
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ await expect.poll(()=>liveLine()).toBeNull();
  expect(live(), 'no empty live turn is left working').toBeNull();
 });
 
 test('a turn waiting behind another person\'s Run says whom the Agent works for', async () => {
  const screen = await render(chat('en', { ...working, working: 'Mona Adel', workingFor: 'Mona Adel' }));
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…Working for Mona Adel');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…Working for Mona Adel');
 });
 
 test('with reduced motion the step does not breathe or rise in: text only', async () => {
@@ -200,7 +257,7 @@ test('a queued turn: once the first Run\'s reply lands its live steps go at once
  expect(document.querySelectorAll('.steps').length).toBe(1);
  expect(document.querySelector('[data-author="agent"]')?.classList.contains('msg-in')).toBe(false);
  // The next Run is not read yet: "Thinking", not the plain line (#756).
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
  await screen.rerender(chat('en', waiting, run([], { tool: 'sheets', preview: 'budget' }, 'run_2')));
  await expect.poll(() => step()?.textContent).toBe('sheets · budget…');
 });
@@ -227,6 +284,59 @@ test.each(['sending', 'queued'] as const)('a %s message queued behind the workin
  await expect.poll(() => live()?.textContent).toContain('I read the last three campaigns.');
  const order = [...document.querySelectorAll('.turns .msg')].map(node => node.hasAttribute('data-live') ? 'live' : node.textContent?.includes('And the budget?') ? 'queued' : 'asked');
  expect(order).toEqual(['asked', 'live', 'queued']);
+});
+
+// #1589: a message sent from another page of the Conversation is drawn on this one at once, above the live Turn it starts;
+// once the session is read and holds the Engine's row of it, that row takes its place and it is drawn once.
+test('a message sent from another page is drawn at once, and the session\'s own row takes its place with no copy (#1589)', async () => {
+ let push: (line: unknown) => void = () => {}; let close: () => void = () => {};
+ const held = new ReadableStream<Uint8Array>({ start(controller) { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); close = () => controller.close(); } });
+ const opened = new Response(held, { headers: { 'Content-Type': 'application/x-ndjson' } });
+ const stored = { id: 5, author: 'person' as const, author_name: '', body: 'From my phone', created_at: at, row: 12 };
+ // The read at the Turn's end holds the row. A later read may no longer hold it (an edit or /undo cut it), and a read
+ // again plays the sent line back: neither may draw the old message again. That read waits, so the copied message is seen.
+ let land: () => void = () => {};
+ const landed = new Promise<void>(resolve => { land = resolve; });
+ let reads = 0;
+ const fake = onPage(async () => {
+  reads += 1;
+  return reads === 1 ? opened : reads === 2 ? lines({ sent: { turn: 't-1', text: 'From my phone', row: 12 } }, { end: 'none' }) : lines({ end: 'none' });
+ }, [messages([asked]), messages([asked, stored]), async () => { await landed; return messages([asked])(); }, messages([asked])]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ push({ run: 't-1', steps: [], now: null });
+ push({ sent: { turn: 't-1', text: 'From my phone', row: null } });
+ const drawn = () => [...document.querySelectorAll('.turns > li[data-author="person"]')].filter(node => node.textContent?.includes('From my phone'));
+ await expect.poll(() => drawn().length).toBe(1);
+ expect(drawn()[0].getAttribute('data-kind'), 'drawn as sent, before the session holds it').toBe('sending');
+ const order = [...document.querySelectorAll('.turns > li')];
+ expect(order.indexOf(drawn()[0]), 'above the live Turn it starts').toBeLessThan(order.indexOf(document.querySelector('li[data-live]')!));
+ push({ end: 'ended', run: 't-1', row: 12 }); close();
+ await expect.poll(() => drawn()[0]?.getAttribute('data-kind'), { message: 'the session\'s own row takes its place' }).toBeNull();
+ expect(drawn().length).toBe(1);
+ // The session no longer holds the row, and the line is played back: the message was retired with its row, so nothing is
+ // drawn and nothing is left looking unsent.
+ land();
+ await expect.poll(() => fake.sessions.mock.calls.length, { message: 'the read after the cut' }).toBe(3);
+ await expect.poll(() => drawn().length).toBe(0);
+ await screen.unmount();
+});
+
+test('a message sent while a Turn runs is drawn on the other page as waiting after the current reply, as on the sender\'s (#1589)', async () => {
+ let push: (line: unknown) => void = () => {};
+ const held = new ReadableStream<Uint8Array>({ start(controller) { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } });
+ const opened = new Response(held, { headers: { 'Content-Type': 'application/x-ndjson' } });
+ let reads = 0;
+ const fake = onPage(async () => ++reads === 1 ? opened : lines({ end: 'none' }), [messages([asked])]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ push({ run: 't-1', steps: [], now: null });
+ push({ sent: { turn: 't-2', text: 'And the budget?', row: null } });
+ await expect.element(screen.getByText('And the budget?')).toBeVisible();
+ await expect.element(screen.getByText('It’ll read this after the current reply')).toBeVisible();
+ const order = [...document.querySelectorAll('.turns .msg')].map(node => node.hasAttribute('data-live') ? 'live' : node.textContent?.includes('And the budget?') ? 'queued' : 'asked');
+ expect(order).toEqual(['asked', 'live', 'queued']);
+ await screen.unmount();
 });
 
 // #1475: on a Turn on the Engine's socket, whose view names each call, the call made now is drawn running at the end of

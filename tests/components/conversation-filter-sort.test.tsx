@@ -112,22 +112,24 @@ test('the page read again for another list (the address Show wrote, or a link) o
  await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
 });
 
-test('a page drawn before a Run was read is read again with the same choices, and the Run waiting on its person says so (#1601)', async () => {
- // The server drew the stockist Conversation's Run as running: its record was not read yet.
+test('a page drawn before a Conversation\'s session was read is read again, and what the later read holds shows (#1636)', async () => {
+ // The server drew the page before the stockist Conversation's session was read: it is missing, and the page says the
+ // list is still being read. The next read has it.
  const before = pageOf({});
- const first = { ...before, settling: true, items: before.items.map(item => item.id === 'cv-stock' ? { ...item, status: 'running' as const } : item) };
+ const first = { ...before, settling: true, items: before.items.filter(item => item.id !== 'cv-stock') };
+ listPage.mockImplementation(async () => pageOf({}));
  const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={first} conversationListPage={listPage}/></main></div></LanguageProvider>);
- expect(screen.getByText('Waiting on you', { exact: true }).query()).toBeNull();
- await expect.element(screen.getByText('Waiting on you', { exact: true }), { timeout: 5000 }).toBeVisible();
+ expect(titles()).toEqual(['Launch-week emails', 'Shelf photos', 'The brewing reel']);
+ await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']), { timeout: 5000 });
  expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
 });
 
-test('a list extended with Show more keeps its rows when its Runs are read again (#1601)', async () => {
- // The server's first page holds two rows and its Runs are not read yet; every read of the first page holds two rows too.
+test('a list extended with Show more keeps its rows when it is read again (#1601)', async () => {
+ // The server's first page holds two rows and its rows are being read again; every read of the first page holds two rows too.
  const firstTwo = (): ConversationPage => { const whole = pageOf({}); return { ...whole, items: whole.items.slice(0, 2), next: { id: 'cv-stock', at: list[1].at, created: list[1].created, tokens: list[1].tokens, archived: false }, settling: true }; };
- // Read again, the emails Conversation's Run is found waiting on Nour.
+ // Read again, the emails Conversation is found waiting on Nour.
  const readAgain = (): ConversationPage => { const page = firstTwo(); return { ...page, items: page.items.map(item => item.id === 'cv-emails' ? { ...item, status: 'waiting' as const } : item) }; };
- // The second page, read again, finds the brewing reel's Run waiting too.
+ // The second page, read again, finds the brewing reel waiting too.
  let laterReads = 0;
  const later = (): ConversationPage => { const rest = pageOf({}).items.slice(2); return { ...pageOf({}), next: null, settling: true, items: laterReads++ ? rest.map(item => item.id === 'cv-reel' ? { ...item, status: 'waiting' as const } : item) : rest }; };
  listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? later() : readAgain());
@@ -158,9 +160,9 @@ test('each server page taken in while filters are on asks again, so the newest r
  await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos']));
 });
 
-// A server two rows to a page over `rows`. Its Runs count as read until Show more reads a later page: that read is
-// answered from `rows` as they were, then `change` happens and the Runs are being read again, so the list's next read
-// is the one that finds the change, however slow the run.
+// A server two rows to a page over `rows`. Its rows count as read until Show more reads a later page: that read is
+// answered from `rows` as they were, then `change` happens and the statuses are being read again, so the list's next read
+// is the one that finds the change, however slow the read.
 const twoAPage = (rows: typeof list, change: (rows: typeof list) => void): ListPageReader => {
  let settling = false, pending: ((rows: typeof list) => void) | null = change;
  return async (_company, tab, asked, after) => {

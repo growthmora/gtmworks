@@ -68,6 +68,30 @@ test('a person\'s pass: the Card is done with its Agent\'s summary, and its Acti
  } finally { await fake.close(); }
 });
 
+// #1823: the Company's own Agent (the seeded Lead) hands work in with Hermes's own kanban_request_review, and a person's
+// pass walks the Card to done with their name.
+test('a Card the Company\'s own Agent (the seeded Lead) hands in with kanban_request_review walks to Pass', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Draft post for Thursday',status:'ready',assignee:companyProfile}).id;
+  kanban.dispatch();
+  kanban.requestReview(id,'Draft post is ready: check the price before it goes out.');
+  const {card:waiting}=await readCompanyCard(reader(),{company,card:id});
+  assert.equal(waiting.column,'waiting');
+  assert.deepEqual(waiting.symbol,{kind:'review'});
+  assert.deepEqual(waiting.review.by,{agent:Lead});
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.equal(card.column,'done');
+  assert.deepEqual(card.symbol,{kind:'passed'});
+  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  const passed=card.activity.at(-1);
+  assert.deepEqual([passed.kind,passed.by],['passed','Omar Abdo']);
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Draft post is ready: check the price before it goes out.\n\nPassed by Omar Abdo');
+ } finally { await fake.close(); }
+});
+
 test('a person\'s return: the reason is a comment under their name, the Agent goes on, and its next Run is given the reason', async () => {
  const fake=await engineServing(company);
  try {

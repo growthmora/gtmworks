@@ -118,6 +118,21 @@ test('a message sent while a Turn runs keeps its own images: the Engine takes th
  assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
 });
 
+// #1589: the line another page draws the message by names the images staged with it, from the Engine's own name for each
+// (an image is not in the message's words), and carries what the person typed, never the Engine's question for images
+// alone (lib/conversation-references.mjs prepareAttachments).
+test('a message sent with an image is told to the other page with the image\'s name, and the person\'s own words (#1589)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendWith(conversation,{text:'',files:[pixel]});
+ assert.equal(sent.state,'started');
+ const line=turnEvents(conversation,0).find(event=>event.kind==='sent');
+ assert.equal(line?.turn,sent.turn);
+ assert.equal(line?.text,'','the Engine\'s question for images alone is not the person\'s message');
+ assert.equal(line?.files?.length,1);
+ assert.match(line?.files?.[0]??'',/^upload_.*\.png$/);
+});
+
 test('a file, a folder and an image referenced with "@" are read in the sandbox and staged for the Turn; a link the Engine fetches; the reply reads them',async()=>{
  const conversation=randomUUID();
  const work=`/opt/data/work/${PROFILE}`;
@@ -240,4 +255,66 @@ test('images staged while a queued Turn begins stay the later message\'s, and it
  await until(()=>read(conversation).join(' ').endsWith('third end done'),'the retry to reply');
  // The retry of the message the image was staged for stages it again.
  assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
+});
+
+// #1761: an image the Engine staged with no path known here (its answer came after the full wait), or one whose
+// `image.detach` failed, would go with the Conversation's next message. The session is held as uncertain, and before
+// its next submit every image that can be named is let go until the Engine's count says none stays but the send's own.
+test('an image whose answer comes after the full wait is let go before the next message, which goes with no image (#1761)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.attachLate=400;
+ const slow=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true,wait:50,late:50});
+ assert.equal(slow.state,'unreachable');
+ assert.equal(liveOf(session).images.length,1,'the Engine staged it all the same');
+ const sent=await sendWith(conversation,{text:'REPLY words alone'});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+ // The message after it goes with its own image, and the session is no longer held as uncertain.
+ await sendWith(conversation,{text:'REPLY one image',files:[pixel]});
+ await ended(conversation,2);
+ assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
+});
+
+test('an image whose image.detach failed is let go before the next message, which goes with no image (#1761)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.detachFails=1;
+ assert.equal((await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]})).state,'refused');
+ assert.equal(liveOf(session).images.length,1,'the first image is still staged');
+ const sent=await sendWith(conversation,{text:'REPLY words alone'});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+ // A message with an image of its own goes with that image alone.
+ fake.settings.chat.detachFails=1;
+ assert.equal((await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]})).state,'refused');
+ await sendWith(conversation,{text:'REPLY with my own image',files:[pixel]});
+ await ended(conversation,2);
+ const [own]=fake.settings.chat.turnImages.at(-1);
+ assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
+ assert.equal(userRows(session)[1],`REPLY with my own image\n@image:${own}`);
+});
+
+test('a stray image that cannot be let go refuses the next message with its words and files kept, and nothing is submitted (#1761)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.detachFails=1000;
+ try {
+  assert.equal((await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]})).state,'refused');
+  const turns=fake.settings.chat.turnImages.length;
+  const sent=await sendWith(conversation,{text:'REPLY not sent',files:[pixel]});
+  assert.deepEqual(sent,{state:'refused',error:'conversationImageStray',status:503});
+  assert.equal(fake.settings.chat.turnImages.length,turns,'no Turn began');
+  assert.equal(fake.settings.sessions.get(session).messages.length,0);
+ } finally { fake.settings.chat.detachFails=0; }
+ // Once the Engine lets go again, the same message goes with its own image alone.
+ const again=await sendWith(conversation,{text:'REPLY sent now',files:[pixel]});
+ assert.equal(again.state,'started');
+ await ended(conversation);
+ assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
+ assert.deepEqual(liveOf(session).images,[]);
 });
