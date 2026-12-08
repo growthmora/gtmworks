@@ -15,7 +15,7 @@ const namedTables = text => namedIn(oldConversationTables, text);
 test('the check finds an old Conversation table named in code, and passes code that names none', () => {
  assert.deepEqual(namedTables("const {data}=await db.from('conversation_messages').select('id');"), [{ name: 'conversation_messages', line: 1 }]);
  assert.deepEqual(namedTables("a\ndb.from('conversations').select('conversation_run_ends(run_id)')"), [{ name: 'conversation_run_ends', line: 2 }]);
- assert.deepEqual(namedTables("db.from('conversations').select('open_runs'); db.from('my_conversation_messages'); // conversation_messagesX"), []);
+ assert.deepEqual(namedTables("db.from('conversations').select('hermes_session_id'); db.from('my_conversation_messages'); // conversation_messagesX"), []);
 });
 
 test('no product code names an old Conversation table (#883)', () => {

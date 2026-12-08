@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoard } from './access.mjs';
+import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
@@ -68,9 +68,11 @@ export async function copyOne(db,by,cardId,body) {
   from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
  await copyFiles(db,source.id,made.id,by.person);
  if(keep.includes('members')) {
+  // Those the card shows (#1698, memberReads) who read the board it goes to: one who no longer reads its own board is
+  // not put on the copy, as the copy's form does not count them.
   await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
    select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
-   where m.card_id=$5 and ${readsBoard}`,[by.company,board,made.id,by.person,source.id]);
+   join plan_board.cards s on s.id=m.card_id where m.card_id=$5 and ${readsBoard} and ${memberReads('s')}`,[by.company,board,made.id,by.person,source.id]);
  }
  if(keep.includes('labels')) {
   if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
@@ -130,7 +132,7 @@ export const cardActionsStore=({inCompany})=>({
    // Written before the card goes, while its mirrors still name it, so their boards are told.
    await recordActivity(db,by,{...aboutCard(card),kind:'card.deleted',before:{name:card.name,number:card.number}});
    // Its attachments' files go with it, and those its Agents' comments handed (#1384), listed for gtmworks's worker to
-   // delete from storage (#1375).
+   // delete from storage (#1375); its description images by their rows' own trigger (#1719).
    const files=await db.query(`select file from plan_board.attachments where card_id=$1 and file is not null union all
     select f.file from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id where c.card_id=$1`,[card.id]);
    await withdrawMentions(db,'card_id',card.id);
@@ -186,8 +188,9 @@ export const cardActionsStore=({inCompany})=>({
    const [card]=await mirrored(db,by,[await cardRead(db,idOf(cardId))]);
    const [list]=await db.query('select id,name from plan_board.lists where id=$1',[card.list]);
    const labels=await db.query(`select l.id,l.name,l.colour from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=$1 order by l.created_at,l.id`,[card.id]);
-   const members=await db.query(`select m.person_id as id,coalesce(p.name,'') as name from plan_board.card_members m left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
-    where m.card_id=$1 order by m.added_at,m.person_id`,[card.id,by.company]);
+   // Its members who read its board now (#1698).
+   const members=await db.query(`select m.person_id as id,coalesce(p.name,'') as name from plan_board.card_members m join plan_board.cards c on c.id=m.card_id
+    join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.card_id=$1 and ${memberReads('c')} order by m.added_at,m.person_id`,[card.id,by.company]);
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 order by a.id desc`,[card.id,board.id]);
    // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
    const changes=board.role==='admin'||board.role==='member';

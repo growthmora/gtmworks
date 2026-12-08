@@ -16,14 +16,15 @@ export function storedOf(request) {
  return {stored:{id:id.toLowerCase(),size,type},name};
 }
 /**
- * How a file is answered (#1375): the gate sends it from storage in this answer's place. An image (not drawn as a page:
- * no SVG) or a PDF is shown in place; any other file is saved, never opened as a page of gtmworks's address.
- * @param {{name:string,type:string}} file @param {string} id @param {boolean} save
+ * How a file is answered (#1375): the gate sends it from storage in this answer's place, the file `id` names (none when
+ * the Add-on answers with its bytes itself, #1719). An image (not drawn as a page: no SVG) or a PDF is shown in place;
+ * any other file is saved, never opened as a page of gtmworks's address.
+ * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save
  */
 export function fileAnswer(file,id,save) {
  const inPlace=!save&&viewable(file.type);
  const named=encodeURIComponent(file.name).replace(/['()*]/g,mark=>`%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
- return {[fileHeaders.send]:id,'Content-Type':inPlace?file.type:'application/octet-stream',
+ return {...(id?{[fileHeaders.send]:id}:{}),'Content-Type':inPlace?file.type:'application/octet-stream',
   'Content-Disposition':`${inPlace?'inline':'attachment'}; filename*=UTF-8''${named}`,
   'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
   ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':"sandbox; default-src 'none'; img-src 'self'"})};
