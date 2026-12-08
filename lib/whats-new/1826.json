@@ -1,0 +1,6 @@
+{
+ "issue": 1826,
+ "date": "2026-12-08",
+ "en": { "title": "Recurring tasks is in the main menu", "body": "The sidebar now has a Recurring tasks entry after Marketing board, which opens the same page Settings had, for everyone who could already open it." },
+ "ar": { "title": "المهام المتكررة بقت في القايمة الرئيسية", "body": "القايمة الجانبية بقى فيها مدخل للمهام المتكررة بعد الماركتنج بورد، بيفتح نفس الصفحة اللي كانت في الإعدادات، لكل حد كان بيفتحها أصلًا." }
+}

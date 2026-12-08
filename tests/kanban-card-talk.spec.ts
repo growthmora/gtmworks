@@ -178,3 +178,40 @@ test('a Viewer reads the comments and the question and writes nothing; the serve
  expect(taskOf(running)?.status).toBe('running');
  expect(kanban.comments.filter(comment=>comment.task_id===card).length).toBe(1);
 });
+
+// #1746: what is typed on a Card is kept in the person's own browser, as a Conversation's unsent message is (#1478), and
+// is back when the page is reloaded or the Card is left and returned to by Back and Forward; saving and sending clear it.
+// The window at 390 wide, where the played user lost a paragraph to the phone's Back.
+test('at 390 wide a comment and a description being typed come back after a reload and after Back, and saving or sending clears them',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:'Phone notes',status:'todo',assignee:adsProfile}).id;
+ await signIn(page,'omar@example.com',board);
+ // Opened from the board, as a press opens it, so Back is the step that closes it.
+ await boardCard(page,card).locator('a').click();
+ const sheet=windowOf(page);
+ await expect(sheet.getByRole('textbox',{name:'Write a comment'})).toBeVisible();
+ await sheet.getByRole('textbox',{name:'Write a comment'}).fill('Keep the price in every ad.');
+ await sheet.getByRole('button',{name:'Add a description'}).click();
+ await sheet.getByRole('textbox',{name:'Description'}).fill('Two hooks: the accountant, the commute.');
+ // A reload draws the window again from the browser: both boxes hold their words, the description's field open by itself.
+ await page.reload();
+ await expect(windowOf(page).getByRole('textbox',{name:'Write a comment'})).toHaveValue('Keep the price in every ad.');
+ await expect(windowOf(page).getByRole('textbox',{name:'Description'})).toHaveValue('Two hooks: the accountant, the commute.');
+ // Back closes the Card; Forward opens it again with both boxes as they were left.
+ await page.goBack();
+ await expect(windowOf(page)).toHaveCount(0);
+ await page.goForward();
+ await expect(windowOf(page).getByRole('textbox',{name:'Write a comment'})).toHaveValue('Keep the price in every ad.');
+ await expect(windowOf(page).getByRole('textbox',{name:'Description'})).toHaveValue('Two hooks: the accountant, the commute.');
+ // Saved and sent, the browser keeps neither.
+ await windowOf(page).getByRole('button',{name:'Done',exact:true}).click();
+ await expect(windowOf(page).locator('.de')).toContainText('Two hooks');
+ await windowOf(page).getByRole('textbox',{name:'Write a comment'}).press('Enter');
+ await expect(windowOf(page).getByRole('textbox',{name:'Write a comment'})).toHaveValue('');
+ const drafts=await page.evaluate(()=>JSON.parse(localStorage.getItem('gtmworks:unsent')??'null')?.drafts??{});
+ expect(drafts).toEqual({});
+ expect(taskOf(card)?.body).toContain('Two hooks: the accountant, the commute.');
+ expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>comment.body)).toContain('Keep the price in every ad.');
+});

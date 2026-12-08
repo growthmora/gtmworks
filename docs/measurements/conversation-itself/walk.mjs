@@ -154,7 +154,7 @@ await task(1,'Writing',[
   return {ok:n>0,note:n?'':'the pasted image is not attached: the box has no paste of files'};
  }],
  ['Attach a PDF',async()=>{
-  await page.getByRole('button',{name:/^More: call someone, attach/}).click(); await wait(300);
+  await page.getByRole('button',{name:/^More: attach/}).click(); await wait(300);
   const chooser=page.waitForEvent('filechooser',{timeout:5000});
   await page.getByRole('menuitem',{name:/attach/i}).click(); const fc=await chooser; await fc.setFiles(pdf); await wait(800);
   const refused=await page.getByText(/can.t|only images|isn.t/i).allInnerTexts().catch(()=>[]);

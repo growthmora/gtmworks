@@ -103,8 +103,12 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await overlay.getByLabel('Agent',{exact:true}).selectOption({label:'Ads'});
  await overlay.getByLabel('What to do').fill('Send me the cost per lead');
  await overlay.locator('#rt-n-time').fill('08:15');
+ // The result arrives in Ads's team chat unless the person clears it (#1824).
+ await expect(overlay.getByRole('checkbox',{name:'Send the result to Ads’s team chat'})).toBeChecked();
  await overlay.getByRole('button',{name:'Add',exact:true}).click();
  await expect(row(page,'Send me the cost per lead').locator('.panel-row__d')).toHaveText('Every day · 8:15 AM');
+ await expect(row(page,'Send me the cost per lead').getByRole('switch',{name:'Send the result of “Send me the cost per lead” to the team chat'})).toHaveAttribute('aria-checked','true');
+ expect(fake.settings.cron.get(own(ads))!.find(each=>each.name==='Send me the cost per lead')!.deliver).toBe('bot-chat');
  await expect(overlay.locator('.sov-h-meta')).toHaveText('3 on out of 3 · across two agents.');
  expect(fake.settings.cron.get(own(ads))!.map(each=>each.schedule.expr)).toEqual(['30 16 * * 4','15 8 * * *']);
  expect(fake.settings.cron.get(profile)!.length,'the main Agent\'s profile got nothing').toBe(1);
@@ -118,7 +122,7 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
 
  // Every change is one row of the Company log, naming the Owner, Ads and the Routine.
  const omar='20000000-0000-0000-0000-000000000001';
- for(const [act,routine,schedule] of [['routine_paused','Ads summary',undefined],['routine_resumed','Ads summary',undefined],['routine_run','Ads summary',undefined],['routine_changed','Ads summary','30 16 * * 4'],['routine_created','Send me the cost per lead','15 8 * * *'],['routine_deleted','Send me the cost per lead',undefined]] as const)
+ for(const [act,routine,schedule] of [['routine_paused','Ads summary',undefined],['routine_resumed','Ads summary',undefined],['routine_run','Ads summary',undefined],['routine_changed','Ads summary','30 16 * * 4'],['routine_created','Send me the cost per lead','15 8 * * *'],['routine_team_chat_on','Send me the cost per lead',undefined],['routine_deleted','Send me the cost per lead',undefined]] as const)
   expect(logRows(act),act).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine,...(schedule?{schedule}:{}),change:expect.stringMatching(/^[0-9a-f-]{36}$/)}}]);
  // The log reads them in words, the Routine as the object.
  await page.goto('/c/rs-learning/log');
@@ -126,12 +130,23 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
 });
 
 test('a Contributor reads the Routines of the Agents shown to them, On or Off, with nothing to change, and the route refuses them',async({page})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/settings?section=routines');
+ // #1826: Recurring tasks is the sidebar's own entry after Marketing board, and pressing it opens Settings on its section.
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ const nav=page.locator('.sidebar .sb-nav');
+ await expect(nav.getByRole('link',{name:'Recurring tasks'})).toBeVisible();
+ await nav.getByRole('link',{name:'Recurring tasks'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
  const overlay=section(page);
+ await expect(overlay.getByRole('heading',{name:'Recurring tasks',level:3})).toBeVisible();
+ await expect(page.locator('.sidebar .sb-nav a[href$="/settings?section=routines"]')).toHaveAttribute('aria-current','page');
  await expect(row(page,'Ads summary')).toBeVisible();
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
  await expect(overlay.getByRole('button',{name:/Run|Change|Add a task|Edit/})).toHaveCount(0);
+ // Closing returns to the page the entry was pressed from, not the chat fallback.
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sov-root')).toHaveCount(0);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');
@@ -144,6 +159,8 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
  await expect(section(page).getByRole('heading',{name:'Recurring tasks',level:3})).toHaveCount(0);
+ // Nor is the sidebar entry, which opens the section a Viewer may not read (#1826).
+ await expect(page.locator('.sidebar').getByRole('link',{name:'Recurring tasks'})).toHaveCount(0);
 });
 
 test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Recurring tasks',async({page})=>{
