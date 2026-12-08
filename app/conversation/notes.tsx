@@ -47,3 +47,10 @@ export function CutNote({agent,restarted=false,again}:{agent:string,restarted?:b
  return <p className="note note--icon" data-outcome="cut"><ShellIcon name="alert" className="note__icon"/><span>{cb(restarted?'conversationCutOffRestart':'conversationCutOff',agent)}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
 }
+
+// The page cannot reach gtmworks's server while a Turn works (#1588): the line in the working line's place says so, with
+// the alert icon and a warning's colour, until the first live read comes back, rather than going on as if it were thinking.
+export function NoConnectionLine() {
+ const {c}=useConversationText();
+ return <p className="note note--icon convo-status" role="status" data-outcome="no-connection"><ShellIcon name="alert" className="note__icon"/><span>{c('conversationNoConnection')}</span></p>;
+}
