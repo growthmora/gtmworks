@@ -191,7 +191,7 @@ test('2. stop and steer answer as the pinned Engine did', async()=>{
 
 test('4. an approval asks, and is answered, as the pinned Engine did', async()=>{
  const asked=[]; let reply=null;
- const approving=openSocket({onRequest:(frame,respond)=>{ asked.push(frame); if(frame.method==='approval'&&reply) reply(frame,respond); }});
+ const approving=openSocket({onRequest:(frame,respond)=>{ asked.push(frame); if((frame.method==='approval'||frame.method==='clarify')&&reply) reply(frame,respond); }});
  await approving.ready;
  const guarded=await create(approving);
  const guardedCall=`CALL tool_call ${JSON.stringify({name:'probe_guarded',arguments:{note:'socket'}})}`;
@@ -225,6 +225,33 @@ test('4. an approval asks, and is answered, as the pinned Engine did', async()=>
  const unsaid=await create(silent);
  await turn(silent,unsaid.session_id,`${mark()}\n${guardedCall}\nREPLY ok`);
  line('4.7','a socket that never sent client.capabilities',`${silent.requests.length} requests reached it; the tool answered ${short((await lastTool(unsaid.stored_session_id))?.content)}`);
+ // #1484: a question of three parts asked as one request, each part locked on its own, one skipped with null.
+ const clarifyCall=`CALL clarify ${JSON.stringify({questions:[{question:'Which channel?',choices:['Email','LinkedIn']},{question:'Which tone?',choices:['Warm','Plain']},{question:'Anything to add?'}]})}`;
+ const locks=[];
+ reply=async frame=>{
+  if(frame.method!=='clarify') return;
+  for(const [at,part] of frame.params.questions.entries()) locks.push(await approving.must('clarify.lock',{request_id:frame.id,question_id:part.qid,answer:at===1?null:at===0?part.choices[1]:'Keep it short'}));
+ };
+ const clarifyBefore=asked.length;
+ await turn(approving,guarded.session_id,`${mark()}\n${clarifyCall}\nREPLY ok`);
+ const clarifyRequest=asked.slice(clarifyBefore).find(frame=>frame.method==='clarify');
+ line('4.12','a question of three parts is asked as',clarifyRequest?`one request "clarify", params ${Object.keys(clarifyRequest.params).sort().join(', ')}; parts ${clarifyRequest.params.questions.map(part=>`${part.qid} {${Object.keys(part).sort().join(', ')}}`).join(', ')}`:'no clarify request');
+ line('4.13','clarify.lock per part, the second with null, answers',locks.map(lock=>JSON.stringify(lock)).join(', '));
+ const clarifyTool=JSON.parse((await lastTool(guarded.stored_session_id))?.content||'{}');
+ line('4.14','the stored tool result',JSON.stringify({outcome:clarifyTool.outcome,responses:clarifyTool.responses?.map(one=>({status:one.status,user_response:one.user_response}))}));
+ const lateLock=await approving.must('clarify.lock',{request_id:clarifyRequest?.id??'none',question_id:'q0',answer:'Email'});
+ line('4.15','clarify.lock after the question settled answers',JSON.stringify(lateLock));
+ // An approval left unanswered while its Turn is stopped: the Engine's request.cancel and its reason.
+ reply=null;
+ const cancelBefore=approving.events.filter(event=>event.type==='request.cancel').length;
+ const heldBefore=completes(approving,guarded.session_id).length;
+ const approvalsBefore=asked.filter(frame=>frame.method==='approval').length;
+ await approving.must('prompt.submit',{session_id:guarded.session_id,text:`${mark()}\n${guardedCall}\nREPLY ok`});
+ await until(()=>asked.filter(frame=>frame.method==='approval').length===approvalsBefore+1,'the approval asked');
+ await approving.must('session.interrupt',{session_id:guarded.session_id});
+ await waitTurn(approving,guarded.session_id,heldBefore);
+ const cancelled=approving.events.filter(event=>event.type==='request.cancel').slice(cancelBefore);
+ line('4.16','an approval waiting when its Turn is stopped ends with',cancelled.map(event=>`request.cancel {${Object.keys(event.payload??{}).sort().join(', ')}} reason ${event.payload?.reason}`).join('; '));
  await silent.close(); await approving.close();
 });
 
