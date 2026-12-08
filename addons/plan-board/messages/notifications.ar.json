@@ -74,5 +74,6 @@
   "phoneFailed": "معرفناش نشغّل الإشعارات على الموبايل ده. جرّب تاني.",
   "phoneTurnedOff": "الإشعارات مقفولة على الموبايل ده.",
   "noteAgentFor": "{0} (عن {1})",
-  "noteAgentAnswered": "{0} ردّ عليك في {1}"
+  "noteAgentAnswered": "{0} ردّ عليك في {1}",
+  "pushNeutral": "فيه جديد على بورد الخطة"
 }

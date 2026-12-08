@@ -667,3 +667,19 @@ test('GPT-Live turned on or off for the Company names the engine and which way i
  assert.deepEqual(['logActLiveVoiceOn', 'logActLiveVoiceOff'].map(key => i18n('en').t(key)), ['turned on live voice conversations with', 'turned off live voice conversations with']);
  assert.deepEqual(['logActLiveVoiceOn', 'logActLiveVoiceOff'].map(key => i18n('ar').t(key)), ['شغّل المحادثات الصوتية المباشرة بـ', 'قفل المحادثات الصوتية المباشرة بـ']);
 });
+
+// #1547: a Routine the main Agent sent to the team chat for an Administrator is logged as the plugin's two acts, written
+// by record_main_agent_routine and record_main_agent_routine_team_chat; the second reads exactly as the row Settings'
+// "Send the result to the team chat" writes when turned on (log_routine_change), in both languages.
+test('the main Agent\'s Routine sent to the team chat reads the same line as Settings\' switch turned on', () => {
+ const agent = '6a000000-0000-0000-0000-000000001547';
+ // As log_agent_event writes Settings' row: the Agent's name, the Routine and the change's key (a null schedule stripped).
+ const bySettings = describeEntry({ subject: 'agent', action: 'routine_team_chat_on', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', change: '7a000000-0000-0000-0000-000000001547' } });
+ const byMainAgent = describeEntry({ subject: 'agent', action: 'routine_team_chat_on', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', act: '0123456789abcdef0123456789a11547' } });
+ assert.deepEqual(byMainAgent, bySettings);
+ assert.deepEqual([byMainAgent.act, byMainAgent.obj], [['logActRoutineTeamChatOn', { text: 'Reels Ideas' }], 'Reels ideas']);
+ const made = describeEntry({ subject: 'agent', action: 'routine_created', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', schedule: '0 10 * * 2', act: '0123456789abcdef0123456789a01547' } });
+ assert.deepEqual([made.act, made.obj], [['logActRoutineCreated', { text: 'Reels Ideas' }], 'Reels ideas']);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
+  ['sent the results of a recurring task of Reels Ideas to the team chat', 'خلّى نتايج مهمة متكررة لـReels Ideas توصل لشات الفريق']);
+});

@@ -9216,6 +9216,35 @@ end $_$;
 ALTER FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) OWNER TO postgres;
 
 --
+-- Name: record_main_agent_routine_team_chat(uuid, text, uuid, uuid, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_main_agent_routine_team_chat(c uuid, act text, actor uuid, agent uuid, routine text, acted_at double precision) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'routineInvalid' using errcode='22023'; end if;
+ if routine is null or btrim(routine)='' or length(routine)>200 or public.secret_like(routine)
+  then raise exception 'routineInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
+  then raise exception 'routineAgentUnknown' using errcode='P0002'; end if;
+ -- A Conversation's live read and the slow pass can read the same act at once: one decision, one row.
+ perform pg_advisory_xact_lock(hashtextextended('main_agent_routine:'||act,0));
+ if exists(select 1 from public.company_log g
+   where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=act) then return false; end if;
+ if not public.was_company_owner_at(c,actor,acted_at) then raise exception 'routineNotAllowed' using errcode='42501'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
+   'agent',agent,'routine_team_chat_on',
+   jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'routine',routine,'act',act),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_main_agent_routine_team_chat(c uuid, act text, actor uuid, agent uuid, routine text, acted_at double precision) OWNER TO postgres;
+
+--
 -- Name: record_main_agent_setting(uuid, text, uuid, uuid, text, jsonb, jsonb, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -21159,6 +21188,13 @@ GRANT ALL ON FUNCTION public.record_main_agent_removal(c uuid, act text, actor u
 
 REVOKE ALL ON FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) TO service_role;
+
+--
+-- Name: FUNCTION record_main_agent_routine_team_chat(c uuid, act text, actor uuid, agent uuid, routine text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_main_agent_routine_team_chat(c uuid, act text, actor uuid, agent uuid, routine text, acted_at double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_main_agent_routine_team_chat(c uuid, act text, actor uuid, agent uuid, routine text, acted_at double precision) TO service_role;
 
 --
 -- Name: FUNCTION record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
