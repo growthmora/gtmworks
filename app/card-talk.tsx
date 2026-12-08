@@ -3,6 +3,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { ownDirection } from '@/lib/bidi';
+import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { useKeptText } from './kept-text';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
@@ -42,14 +43,14 @@ export function CommentField({company,card,person,c,onDone}:{company:string,card
   const sent=await post('/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
-  setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':'cwCommentFailed'));
+  setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
   if(sent.body?.error==='cardNotAsking') onDone({});
  }
  return <>
   <div className="composer note-composer" data-composer="note">
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
-    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy}
+    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy} maxLength={commentLimit}
      onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
    </div>
@@ -73,7 +74,8 @@ export function CardCallout({company,card,writer,person,ui,c,sym,onDone}:{compan
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error??'';
-  setSaid(c(refused[error]??failed));
+  // A text past the limit is not a stale Card: it says why and keeps the words without asking the window to read again.
+  setSaid(c(error==='cardTooLong'?'cwTooLong':refused[error]??failed));
   if(refused[error]) onDone({});
  }
  if(kind==='question') {
@@ -88,7 +90,7 @@ export function CardCallout({company,card,writer,person,ui,c,sym,onDone}:{compan
    {head(card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} ui={ui} c={c}/></div>:null)}
    {writer&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
-     <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy}
+     <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy} maxLength={commentLimit}
       aria-describedby="cw-ans-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
       onKeyDown={event=>sends(event,send)}/>
      <span className="set-err" id="cw-ans-err" hidden={!empty}>{c('cwAnswerEmpty')}</span></div>

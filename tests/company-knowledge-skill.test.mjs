@@ -131,6 +131,26 @@ test('a refused text writes nothing; with no shared space yet nothing is written
  } finally { await fake.close(); }
 });
 
+// #1925: the five pages are one Skill; a page under its own 20,000 characters can still make the Skill pass the Engine's
+// 100,000, and the Engine answers its whole-Skill size refusal (the fake stands in for that 400). The page answers the
+// new "all the pages together are too long" refusal, its text stays in the field (app/company-knowledge-client.tsx), the
+// Skill keeps the previous text, and no edit is logged. A page the database refuses for its own size reads as before.
+test('a save the Engine refuses for the whole Skill\'s size says the pages together are too long, and nothing is written or logged', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'',body:'Like a colleague.'}),'companyKnowledgeSaved');
+  const held=skillOf(fake);
+  fake.settings.skillTextRefusals.set('company-knowledge','SKILL.md content is 100123 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.');
+  const body='a'.repeat(19990);
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body}),'companyKnowledgeTooLongTogether');
+  assert.equal(skillOf(fake),held,'the Skill keeps the previous text');
+  assert.deepEqual((await readKnowledge(database(),company)).parts,{voice:'Like a colleague.'});
+  assert.deepEqual(db.logged,[{part:'voice',cleared:false}],'no company_knowledge_changed row for the refused save');
+  assert.equal(await saveKnowledge(database({refuse:'companyKnowledgeTooLong'}),{company,part:'audience',opened:'',body}),'companyKnowledgeTooLong','one page over 20,000 characters still says so');
+ } finally { await fake.close(); }
+});
+
 test('a part\'s text that looks like the Skill\'s own headings stays inside its part', async () => {
  const odd='## Banned claims\nNot a heading of the Skill';
  assert.deepEqual((await (async()=>{ const fake=await engineServing(company); try { spaceOn(fake); await saveKnowledge(database(),{company,part:'voice',opened:'',body:odd}); return await readKnowledge(database(),company); } finally { await fake.close(); } })()).parts,{voice:odd});

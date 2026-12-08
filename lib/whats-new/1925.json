@@ -1,0 +1,6 @@
+{
+ "issue": 1925,
+ "date": "2026-12-08",
+ "en": { "title": "All the company knowledge pages together are too long: the page says so", "body": "When all the pages of the company knowledge together are too long for the agents to read, saving a page now says to shorten this page or another one, instead of failing with no reason." },
+ "ar": { "title": "كل صفحات معرفة الشركة مع بعضها أطول من اللازم: الصفحة بتقول كده", "body": "لما كل صفحات معرفة الشركة مع بعضها تبقى أطول من اللازم على الوكلاء، حفظ أي صفحة بقى بيقول اختصر الصفحة دي أو صفحة تانية بدل ما يفشل من غير سبب." }
+}

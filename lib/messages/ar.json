@@ -882,6 +882,7 @@
   "companyKnowledgeNotAllowed": "الأدمن أو المدير بس اللي يقدر يعدّل معرفة الشركة.",
   "companyKnowledgeInvalid": "ملقيناش الصفحة دي. حدّث الصفحة وجرّب تاني.",
   "companyKnowledgeTooLong": "الصفحة دي أطول من اللازم. اختصرها وجرّب تاني.",
+  "companyKnowledgeTooLongTogether": "كل الصفحات مع بعضها أطول من اللازم عشان الوكلاء يقرؤوها. اختصر الصفحة دي أو صفحة تانية، وبعدين احفظ تاني.",
   "companyKnowledgeSecret": "ده شكله باسورد أو مفتاح أو توكن. كل الوكلاء بيقروا الصفحة دي، فمتحطش فيها أسرار.",
   "companyKnowledgeFailed": "معرفناش نحفظ الصفحة. جرّب تاني.",
   "logActCompanyKnowledge": "عدّل «{0}» في معرفة الشركة",
