@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
-const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
 const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const { readCompanySignIns }=await import(`${process.cwd()}/lib/company-sign-in.mjs`);
 const { companyProfile }=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
@@ -85,8 +85,9 @@ try {
  const conversation=randomUUID();
  const send={person:signedIn.user.id,company,conversation,sendKey:randomUUID(),agent:agent.id,message:'مرحباً، اكتب عنواناً قصيراً.'};
  // A profile the worker has not confirmed yet is none the Engine handle offers: the send is refused with nothing
- // started, so the same send (the same key, so the same Run) is made again until it is ready (#282).
- const sent=await until('the Agent ready for a run',async()=>{ const result=await startConversationRun(owner,service,send); return result.state==='started'?result:null; },180);
+ // started, so the same send (the same key, so the same Turn) is made again until it is ready (#282).
+ // The message is a Turn on the Engine's socket (#1511).
+ const sent=await until('the Agent ready for a Turn',async()=>{ const result=await startConversationTurn(owner,service,send); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until('a reply from the Agent',async()=>sessionReply(owner,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -94,3 +95,5 @@ try {
  assert.ok(asked.some(raw=>raw.includes(marker)),'the Agent still remembers the fact it was told before the update');
  writeProof({step:'memory',state:'remembered',profile:agent.profile,company});
 } finally { model.close(); model.closeAllConnections(); }
+// The socket this process holds for the Turn would keep it alive (#1511).
+process.exit(0);

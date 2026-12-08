@@ -1,0 +1,6 @@
+{
+ "issue": 1924,
+ "date": "2026-12-07",
+ "en": { "title": "Editing Company knowledge right after a save keeps what you saved", "body": "After you save a page of Company knowledge, the editor now stays open with your words until the page is read again, so Edit pressed at once opens the text you just saved and your next save keeps it." },
+ "ar": { "title": "التعديل في معرفة الشركة بعد الحفظ على طول بيحافظ على اللي حفظته", "body": "بعد ما تحفظ صفحة من معرفة الشركة، المحرر بقى بيفضل مفتوح بكلامك لحد ما الصفحة تتقري تاني، فلما تدوس «عدّل» على طول بيفتح على النص اللي لسه حافظه، والحفظ اللي بعده بيحافظ عليه." }
+}

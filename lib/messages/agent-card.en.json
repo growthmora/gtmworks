@@ -11,6 +11,16 @@
   "madeAgentMessage": "Message a customer",
   "madeAgentOpen": "Open {0}",
   "madeAgentTip": "Want to change something? Tell it in its chat.",
+  "madeAgentSeen": "Who sees it",
+  "madeAgentSeenAdmins": "Administrators only",
+  "madeAgentSeenEveryone": "Everyone in the Company",
+  "madeAgentSeenSomeOne": "Administrators and 1 Member",
+  "madeAgentSeenSomeTwo": "Administrators and 2 Members",
+  "madeAgentSeenSomeFew": "Administrators and {0} Members",
+  "madeAgentSeenSomeMany": "Administrators and {0} Members",
+  "madeAgentSeenChosen": "Administrators and the Members chosen",
+  "madeAgentChoose": "Choose",
+  "madeAgentChooseLabel": "Choose who sees {0}",
   "changeOn": "On",
   "changeEditNone": "This change can’t be edited here now: the agent’s settings couldn’t be read. Approve it as it is, or decline it."
 }

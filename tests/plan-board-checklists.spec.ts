@@ -194,6 +194,32 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   } finally { query('drop trigger refuse_1663 on plan_board.item_reminders; drop function plan_board.refuse_1663();'); }
   await expect.poll(async()=>((await call(request,'GET',`cards/${secret}/reminders`)).body as {item:string|null,people:string[]}[]).find(one=>one.item===leftBehind)?.people,{timeout:15000})
    .toEqual([reviewer]);
+  // Nor is the member taken off shown on the card (#1698): not in the board read, the open card (which is also its print
+  // and its JSON export), the Company views or a search for the card's members. Added back to the board, they are on it
+  // again, in their place.
+  expect((await call(request,'PUT','company-views',{boards:[hidden],view:'table'})).status).toBe(200);
+  const managerName=((await call(request,'GET',`boards/${board}`)).body.people as {id:string,name:string}[]).find(one=>one.id===manager)!.name.split(' ')[0];
+  const found=async(q:string)=>((await call(request,'GET',`search?q=${encodeURIComponent(q)}`)).body.cards as {id:string}[]).some(one=>one.id===secret);
+  const shownOn=async()=>({
+   search:await found(`member:${managerName}`),
+   board:(await cardOf(request,hidden,secret)).members,
+   card:((await call(request,'GET',`cards/${secret}`)).body.members as {id:string}[]).map(one=>one.id),
+   views:((await call(request,'GET','company-views')).body.cards as {id:string,members:{id:string}[]}[]).find(one=>one.id===secret)!.members.map(one=>one.id),
+  });
+  expect(await shownOn()).toEqual({search:false,board:[reviewer],card:[reviewer],views:[reviewer]});
+  // Nor is the card's copy to a board they read given them: its form counted only the members it shows.
+  const secretCopy=await call(request,'POST',`cards/${secret}/copy`,{name:'Secret copy',board,list:ideas,position:origin*2,keep:['members']});
+  expect(secretCopy.status).toBe(201);
+  expect((await cardOf(request,board,secretCopy.body.id)).members).toEqual([reviewer]);
+  // Nor is a copy of its list (#2074): added back, they are on the card copied from, not on its copy.
+  const listCopy=await call(request,'POST',`lists/${hiddenList}/copy`,{name:'Hidden again'});
+  expect(listCopy.status).toBe(201);
+  const secretInList=(listCopy.body.cards as {id:string,name:string,members:string[]}[]).find(one=>one.name==='Secret')!;
+  expect(secretInList.members).toEqual([reviewer]);
+  expect((await call(request,'POST',`boards/${hidden}/members`,{person:manager,role:'member'})).status).toBe(201);
+  expect(await shownOn()).toEqual({search:true,board:[reviewer,manager],card:[reviewer,manager],views:[reviewer,manager]});
+  expect((await cardOf(request,hidden,secretInList.id)).members).toEqual([reviewer]);
+  expect((await activity(request,hidden)).filter(entry=>entry.kind==='card.member_removed')).toEqual([]);
 
   // Refused: an empty or too long text, a copy from another board's checklist, two changes at once, a tick that is not
   // one, a member who is nobody of the Company, a due date without its offset, a move to another card's checklist.
@@ -222,6 +248,64 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   }
   expect((await cardOf(viewer.page.request,board,brief.id)).checklists.map(one=>one.name)).toEqual(['Sign-off']);
  } finally { await Promise.all([context.close(),viewer.context.close()]); }
+});
+
+test('a card holds at most 500 checklists and a checklist 200 items: one more, new, copied or moved in, is refused with its reason and changes nothing (#1664)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Checklist limits'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const full=(await call(request,'POST',`lists/${list}/cards`,{name:'Full'})).body.id as string;
+  const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Other'})).body.id as string;
+  // The card's first 499 checklists, and a checklist's first 199 items, written straight to the table.
+  query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by)
+   select c.company_id,c.board_id,c.id,'Checklist '||n,${origin}+n*${step},'${reviewer}' from plan_board.cards c,generate_series(1,499) n where c.id='${full}'`);
+  const long=(await call(request,'POST',`cards/${other}/checklists`,{name:'Long'})).body.made.id as string;
+  query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
+   select k.company_id,k.board_id,k.id,'Item '||n,${origin}+n*${step},'${reviewer}' from plan_board.checklists k,generate_series(1,199) n where k.id='${long}'`);
+  const since=(await activity(request,board))[0].id;
+
+  // The 500th checklist and the 200th item are added.
+  expect((await call(request,'POST',`cards/${full}/checklists`,{name:'Five hundredth'})).status).toBe(201);
+  const last=await call(request,'POST',`checklists/${long}/items`,{name:'Two hundredth'});
+  expect(last.status).toBe(201);
+  const short=(await call(request,'POST',`cards/${other}/checklists`,{name:'Short'})).body.made.id as string;
+  const loose=(await call(request,'POST',`checklists/${short}/items`,{name:'Loose'})).body.made.id as string;
+  const before=await cardsOf(request,board);
+  const entries=(await activity(request,board)).filter(entry=>entry.id>since).length;
+
+  // One more: a new checklist, empty or copied; a new item, at the end or at a place; an item moved in from another.
+  for(const [method,path,body,reason] of [
+   ['POST',`cards/${full}/checklists`,{name:'One more'},'tooManyChecklists'],
+   ['POST',`cards/${full}/checklists`,{name:'One more',copyFrom:short},'tooManyChecklists'],
+   ['POST',`checklists/${long}/items`,{name:'One more'},'checklistFull'],
+   ['POST',`checklists/${long}/items`,{name:'One more',position:origin/2},'checklistFull'],
+   ['PATCH',`items/${loose}`,{checklist:long,position:origin/2},'checklistFull'],
+  ] as const) expect(await call(request,method,path,body),`${method} ${path} ${JSON.stringify(body)}`).toEqual({status:400,body:{error:reason}});
+  // Each refused, nothing changed: the cards as they were, and no activity entry.
+  expect(await cardsOf(request,board)).toEqual(before);
+  expect((await activity(request,board)).filter(entry=>entry.id>since).length).toBe(entries);
+  const [fullCard,otherCard]=before;
+  expect(fullCard.checklists.length).toBe(500);
+  expect(otherCard.checklists.map(one=>[one.name,one.items.length])).toEqual([['Long',200],['Short',1]]);
+  // A full checklist's own items still move within it, and it is copied whole onto a card with room.
+  expect((await call(request,'PATCH',`items/${last.body.made.id}`,{position:origin/2})).status).toBe(200);
+  const copied=await call(request,'POST',`cards/${other}/checklists`,{name:'Copy',copyFrom:long});
+  expect(copied.status).toBe(201);
+  expect(copied.body.made.items.length).toBe(200);
+  // A checklist from before the limits with 201 items is not copied: the copy would pass the limit.
+  query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
+   select k.company_id,k.board_id,k.id,'Older',${origin}+1000*${step},'${reviewer}' from plan_board.checklists k where k.id='${long}'`);
+  const copies=(await cardOf(request,board,other)).checklists.length;
+  expect(await call(request,'POST',`cards/${other}/checklists`,{name:'Copy',copyFrom:long})).toEqual({status:400,body:{error:'checklistFull'}});
+  expect((await cardOf(request,board,other)).checklists.length).toBe(copies);
+  // Its words, in both catalogues.
+  for(const [language,said] of [['en',en],['ar',ar]] as const) {
+   expect(said.tooManyChecklists,`${language} tooManyChecklists`).toContain('500');
+   expect(said.checklistFull,`${language} checklistFull`).toContain('200');
+  }
+ } finally { await context.close(); }
 });
 
 // ---------- in the browser ----------

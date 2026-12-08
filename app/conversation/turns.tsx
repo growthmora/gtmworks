@@ -154,8 +154,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const row=useOpenRow();
  // Reactions on a reply (#1492): the person's choice is drawn at once; a refused one says why on the polite line.
  const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error))});
- // A reply its person may react to: their own Conversation, and the Engine's row of it, which only a Company whose Turns
- // run on the socket is given (lib/conversation-messages.ts). A reply that is only a file takes one too.
+ // A reply its person may react to: their own Conversation, and the Engine's row of it (lib/conversation-messages.ts). A
+ // reply that is only a file takes one too.
  const reactable=(message:ConversationMessage)=>writer&&message.reaction?.row!==undefined;
  useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const isOn=(index:number)=>row.open===drawn[index].element;

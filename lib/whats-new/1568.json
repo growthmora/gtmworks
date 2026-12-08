@@ -1,0 +1,6 @@
+{
+ "issue": 1568,
+ "date": "2026-12-07",
+ "en": { "title": "What an agent learns by itself is in the Activity log", "body": "When an agent learns, improves or removes one of its skills, or updates its memory notes, by itself, the Activity log now shows it under the agent’s name, with the skill named and never a note." },
+ "ar": { "title": "اللي الوكيل بيتعلّمه لوحده بقى في سجل النشاط", "body": "لما الوكيل يتعلّم مهارة أو يحسّنها أو يشيلها، أو يحدّث ملاحظات ذاكرته، لوحده، سجل النشاط بقى بيبيّنها باسم الوكيل، واسم المهارة مكتوب ومن غير أي ملاحظة." }
+}

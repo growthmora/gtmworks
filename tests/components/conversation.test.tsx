@@ -471,12 +471,13 @@ test('a Routine put on another Agent names that Agent and opens Settings › Rec
   steps: { list: [{ tool: 'gtmworks_add_routine', preview: null, state: 'done' as const, routine: { name: 'Weekly hooks', schedule: '0 9 * * 4', agent: { id: 'a-hooks', name: 'Thursday Hooks' } } }], seconds: 4 } };
  const screen = await render(transcript(talk([sent, put])));
  const line = screen.container.querySelector('[data-kind=routine]');
- expect(line?.textContent).toMatch(/^Routine created for Thursday Hooks: Weekly hooks · /);
+ expect(line?.querySelector('span')?.textContent).toBe('Routine created for Thursday Hooks: Weekly hooks · Every Thursday · 9:00 AM');
  await expect.element(screen.getByRole('link', { name: 'See it in Recurring tasks' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(screen.container.querySelector('[data-kind=routine] button')).toBeNull();
  const ar = await render(transcript(talk([sent, put]), 'ar'));
- expect(ar.container.querySelector('[data-kind=routine]')?.textContent).toMatch(/^اتعمل روتين لـ Thursday Hooks: Weekly hooks · /);
- await expect.element(ar.getByRole('link', { name: 'شوفه في المهام المتكررة' })).toBeVisible();
+ expect(ar.container.querySelector('[data-kind=routine] span')?.textContent).toBe('اتعمل روتين لـ Thursday Hooks: Weekly hooks · كل خميس 9:00 الصبح');
+ await expect.element(ar.getByRole('link', { name: 'شوفه في المهام المتكررة' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ expect(ar.container.querySelector('[data-kind=routine] button')).toBeNull();
 });
 
 // #1408: a turn the Engine's restart cut off is drawn as a stopped turn is: its name, its steps and the Routine it made,

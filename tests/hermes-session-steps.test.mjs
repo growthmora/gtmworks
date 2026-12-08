@@ -161,6 +161,24 @@ test('a turn\'s give or make call carries the Apps that wait for a sign-in, with
  } finally { await fake.close(); }
 });
 
+// #1548: the Agent the make tool made is carried with its profile and the Apps it was given, for the reply's "Agent made"
+// card; a refusal, and an answer naming no Agent's own profile, carry none.
+test('a turn\'s make call carries the Agent it made: its profile and the Apps it was given',async()=>{
+ const fake=await fakeHermes();
+ const made='ag-0123456789abcdef0123456789abcdef';
+ try {
+  fake.settings.sessions.set('session-m',{profile,messages:[
+   user(1000,'Make an agent for Reels ideas'),
+   asked(1001,[call('m1','gtmworks_make_agent',{name:'Reels Ideas'}),call('m2','gtmworks_make_agent',{name:'Reels Ideas'}),call('m3','gtmworks_make_agent',{name:'Odd'})]),
+   result(1002,'m1','gtmworks_make_agent',{success:true,profile:made,name:'Reels Ideas',seen:'Only the Company\'s Administrators see Reels Ideas…',apps:[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'../x',state:'working'}]}),
+   result(1003,'m2','gtmworks_make_agent',{success:false,error:'An Agent named Reels Ideas already exists. Choose another name.'}),
+   result(1004,'m3','gtmworks_make_agent',{success:true,profile:'co-0123',name:'Odd',apps:[]}),
+   replied(1005,'I made Reels Ideas.')]});
+  const read=await engineFor(connection(fake)).session('session-m');
+  assert.deepEqual(read.turns[0].steps.map(step=>step.made??null),[{profile:made,apps:['meta-ads','klaviyo']},null,null]);
+ } finally { await fake.close(); }
+});
+
 // Spec #831 (#844): a Card the Agent made in the turn with the Engine's own Kanban tool (v0.23.0 tools/kanban_tools.py
 // _handle_create, registered as kanban_create): only a create whose result is the Engine's `ok` naming the task it made
 // carries the Card, with the title and the board name (the profile) the call gave. A failed create, one still running,
