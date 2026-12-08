@@ -1,0 +1,6 @@
+{
+ "issue": 1885,
+ "date": "2026-12-07",
+ "en": { "title": "A routine the main agent puts on another agent shows under its reply", "body": "When the main agent sets up a routine for another agent in a chat, a line under its reply now names that agent, the routine and when it runs, with a link to Settings › Recurring tasks where it is listed." },
+ "ar": { "title": "الروتين اللي الوكيل الرئيسي بيعمله لوكيل تاني بيبان تحت رده", "body": "لما الوكيل الرئيسي يعمل روتين لوكيل تاني في الشات، بقى فيه سطر تحت رده بيقول اسم الوكيل ده والروتين وإمتى بيشتغل، ومعاه لينك للمهام المتكررة في الإعدادات اللي هتلاقيه فيها." }
+}
