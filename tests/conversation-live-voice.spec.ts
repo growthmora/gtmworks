@@ -11,7 +11,8 @@ import { signIn } from './sign-in';
 // holds the microphone, the Engine's speech-to-text turns each turn into words, the words go as the Conversation's own
 // message and the reply is said by the Engine's voice. The microphone is a tone the test turns up and down, and the
 // browser's audio element one the test ends by hand, so nothing waits a fixed time: every step waits on what the page,
-// the fake Engine or the database shows.
+// the fake Engine or the database shows. Each message is a Turn on the Engine's socket (#1511): a message's `DELAY` line
+// holds it until the test lets it go (tests/fake-hermes-socket.mjs).
 test.use({permissions:['microphone'],launchOptions:{args:['--autoplay-policy=no-user-gesture-required']}});
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -95,8 +96,14 @@ const openConversation=async(page:Page)=>{
  await page.addInitScript(stubs);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Here is the week\./,{timeout:20000});
- return {conversation};
+ return {conversation,session};
 };
+// The Turns the Engine was sent these exact words for, and the Conversation's held Turn let go.
+const turnsOf=(text:string)=>fake.settings.chat.prompts.filter((prompt:string)=>prompt===text).length;
+type LiveChat={live:string,stored:string,running:boolean};
+const runningOn=(session:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).some(chat=>chat.stored===session&&chat.running);
+const release=(session:string)=>fake.settings.chat.release(([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===session)?.live??'');
+const releaseAll=()=>{ for(const chat of [...fake.settings.chat.live.values()] as LiveChat[]) fake.settings.chat.release(chat.live); };
 const panel=(page:Page)=>page.getByRole('region',{name:'Live voice conversation with Lead'});
 const startTalking=async(page:Page)=>{
  await page.getByRole('button',{name:'Talk with Lead'}).click();
@@ -257,50 +264,53 @@ test('a turn that ends with a question, not a reply to say, leaves the conversat
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
  await openConversation(page);
- fake.settings.transcriptionTranscript='Which reel first';
- fake.settings.questions=input=>input.includes('Which reel first')?[{question:'Which of the two reels?',choices:['Monday','Wednesday'],multi_select:false}]:[];
+ // The fake Engine asks on `CALL clarify` (#1511).
+ fake.settings.transcriptionTranscript='Which reel first\nCALL clarify {"question":"Which of the two reels?","choices":["Monday","Wednesday"]}';
  try {
   await startTalking(page);
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
-  await expect(page.getByText('Which of the two reels?')).toBeVisible({timeout:30000});
+  await expect(page.locator('.ask1__q',{hasText:'Which of the two reels?'})).toBeVisible({timeout:30000});
   // Nothing is said, and the panel does not wait for a reply that never comes.
   await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
   expect(await playing(page)).toBe(0);
- } finally { fake.settings.questions=()=>[]; }
+ } finally { releaseAll(); }
 });
 
 test('a reply to a message typed before the call is not said as the call\'s answer, even in the same words; its own reply is',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
- await openConversation(page);
- const said='Move the reel to Friday';
- const runsOf=()=>fake.settings.runs.filter(run=>run.input===said);
- const replies=page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: ${said}`});
- fake.settings.liveHold=true;
+ const {session}=await openConversation(page);
+ // The same words typed and said, each Turn held until it is let go.
+ const said='Move the reel to Friday\nDELAY 60';
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Move the reel to Friday'});
  fake.settings.transcriptionTranscript=said;
  try {
   // A typed request is still with the Agent as the call starts, and the spoken one, in the same words, waits behind it.
   await page.getByRole('textbox',{name:'Message'}).fill(said);
   await page.getByRole('textbox',{name:'Message'}).press('Enter');
-  await expect.poll(()=>runsOf().length,{timeout:20000}).toBe(1);
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
   await startTalking(page);
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
-  await expect(page.locator('.msg[data-author=person]').filter({hasText:said})).toHaveCount(2,{timeout:20000});
+  // Said while the typed one's Turn runs, it waits in the queue above the box for its own Turn (#1500).
+  await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('Move the reel to Friday',{timeout:20000});
   // The typed request's reply lands while the call waits on its own: it is not said, and the call still waits.
-  fake.settings.release(runsOf()[0].id);
+  release(session);
   await expect(replies).toHaveCount(1,{timeout:30000});
   await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
   expect(await playing(page)).toBe(0);
   // Its own reply is.
-  await expect.poll(()=>runsOf().length,{timeout:20000}).toBe(2);
-  fake.settings.release(runsOf()[1].id);
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(2);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  release(session);
   await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
   await expect(replies).toHaveCount(2);
- } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
+  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Move the reel to Friday'})).toHaveCount(2);
+ } finally { releaseAll(); }
 });
 
 test('muting while the reply plays keeps nothing heard before it, and unmuting listens afresh for a talk over it',async({page})=>{
@@ -346,10 +356,14 @@ test('a spoken message whose send answer was lost goes again with its key when s
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
  await openConversation(page);
- const runsOf=()=>fake.settings.runs.filter(run=>run.input==='Plan the launch');
  fake.settings.transcriptionTranscript='Plan the launch';
- // Every answer lost, the route's own replays with the key too, so the page is told it failed.
- fake.settings.loseStarts=20;
+ // Every send reaches gtmworks's server, which starts its Turn, and its answer is lost on the way back to the page, so
+ // the page is told it failed (#1511: the Turn's send key is gtmworks's own, lib/conversation-start.mjs).
+ let losing=true;
+ await page.route('**/api/conversations',async route=>{
+  if(!losing||route.request().method()!=='POST') { await route.fallback(); return; }
+  await route.fetch(); await route.abort('connectionreset');
+ });
  try {
   await startTalking(page);
   await talk(page);
@@ -358,9 +372,9 @@ test('a spoken message whose send answer was lost goes again with its key when s
   // The Engine took it, but its answer was lost: the page says it was not sent, and listens again.
   await expect(page.getByText('Couldn’t send what you said. Say it again.')).toBeVisible({timeout:30000});
   await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
-  expect(runsOf()).toHaveLength(1);
-  fake.settings.loseStarts=0;
-  // Said again in the same words, it goes with the first one's key and words: the Engine starts no second Run.
+  expect(turnsOf('Plan the launch')).toBe(1);
+  losing=false;
+  // Said again in the same words, it goes with the first one's key and words: the Engine starts no second Turn.
   fake.settings.transcriptionTranscript='plan the launch!';
   const asked=transcribed();
   await talk(page);
@@ -368,28 +382,51 @@ test('a spoken message whose send answer was lost goes again with its key when s
   await quiet(page);
   await expect.poll(transcribed).toBe(asked+1);
   await expect(panel(page).getByRole('status').first()).not.toHaveText('Thinking',{timeout:30000});
-  expect(runsOf()).toHaveLength(1);
-  expect(fake.settings.runs.filter(run=>run.input==='plan the launch!')).toHaveLength(0);
- } finally { fake.settings.loseStarts=0; }
+  expect(turnsOf('Plan the launch')).toBe(1);
+  expect(turnsOf('plan the launch!')).toBe(0);
+ } finally { losing=false; await page.unroute('**/api/conversations'); }
 });
 
-test('a voice Run that fails with no reply to say leaves the conversation listening again',async({page})=>{
+test('a voice Turn cut off with no reply to say leaves the conversation listening again',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
- await openConversation(page);
- fake.settings.transcriptionTranscript='Post the reel now';
- fake.settings.ending='failed'; fake.settings.failure='The model refused the request.';
+ const {session}=await openConversation(page);
+ // Held, then cut by the Engine's restart, which the Engine does not run again on its own here (#1511: the fake Engine
+ // fails a Turn no other way).
+ const said='Post the reel now\nDELAY 60';
+ fake.settings.transcriptionTranscript=said;
+ fake.settings.chat.autoContinue=false;
  try {
   await startTalking(page);
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
   await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Post the reel now/,{timeout:20000});
-  await expect.poll(()=>fake.settings.runs.filter(run=>run.input==='Post the reel now').length).toBe(1);
+  await expect.poll(()=>turnsOf(said)).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  fake.settings.chat.restart();
   await expect(panel(page).getByRole('status').first()).toHaveText('Listening',{timeout:30000});
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Post the reel now'})).toHaveCount(0);
   expect(await playing(page)).toBe(0);
- } finally { fake.settings.ending='completed'; fake.settings.failure=undefined; }
+ } finally { fake.settings.chat.autoContinue=true; }
+});
+
+test('a voice Turn whose model call fails leaves the conversation listening again, and nothing is said',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ // The Engine ends the Turn on its model call's error (#1511: an ERROR line, tests/fake-hermes-socket/turns.mjs).
+ const said='Draft the caption\nERROR server_error The model service failed.';
+ fake.settings.transcriptionTranscript=said;
+ await startTalking(page);
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+ await quiet(page);
+ await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Draft the caption/,{timeout:20000});
+ await expect.poll(()=>turnsOf(said)).toBe(1);
+ await expect(panel(page).getByRole('status').first()).toHaveText('Listening',{timeout:30000});
+ await expect(page.getByRole('button',{name:'Try again'})).toBeVisible();
+ expect(await playing(page)).toBe(0);
 });
 
 test('with no level to hear the microphone by, the conversation ends at once and records nothing',async({page})=>{
@@ -436,35 +473,83 @@ test('a turn after a long quiet keeps its first word and little of the quiet bef
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
 
-test('a reply that lands before the call\'s own send is answered is weighed by its Run once it is, even in the same words',async({page})=>{
+test('a reply that lands before the call\'s own send is answered is weighed by its request once it is, even in the same words',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
- await openConversation(page);
- const said='Book the studio';
- const runsOf=()=>fake.settings.runs.filter(run=>run.input===said);
- const replies=page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: ${said}`});
- fake.settings.liveHold=true;
+ const {session}=await openConversation(page);
+ // The same words typed and said, each Turn held until it is let go.
+ const said='Book the studio\nDELAY 60';
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Book the studio'});
  fake.settings.transcriptionTranscript=said;
+ let answer=()=>{};
  try {
   await page.getByRole('textbox',{name:'Message'}).fill(said);
   await page.getByRole('textbox',{name:'Message'}).press('Enter');
-  await expect.poll(()=>runsOf().length,{timeout:20000}).toBe(1);
-  // The spoken request in the same words: the Engine takes it, and its answer to the page is held.
-  fake.settings.holdStarts=true;
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  // The spoken request in the same words waits in the queue for its own Turn (#1500); once handed over, gtmworks's
+  // server starts its Turn, and its answer to the page is held (#1511: the answer names the request the Turn was taken as).
+  let reached=()=>{}; const holding=new Promise<void>(go=>{ reached=go; });
+  await page.route('**/api/conversations',async route=>{
+   if(route.request().method()!=='POST') { await route.fallback(); return; }
+   const response=await route.fetch();
+   await new Promise<void>(go=>{ answer=go; reached(); });
+   await route.fulfill({response});
+  },{times:1});
   await startTalking(page);
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
-  await expect.poll(()=>runsOf().length,{timeout:20000}).toBe(2);
+  await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('Book the studio',{timeout:20000});
   // The typed request's reply lands while the call's send has no answer: it is not said.
-  fake.settings.release(runsOf()[0].id);
+  release(session);
   await expect(replies).toHaveCount(1,{timeout:30000});
-  fake.settings.holdStarts=false; fake.settings.answerStarts();
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(2);
   await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
   expect(await playing(page)).toBe(0);
-  // Once the send names its Run, the call's own reply is said.
-  fake.settings.release(runsOf()[1].id);
+  // Once the send names its request, the held reply is weighed as another request's, and the call's own reply is said.
+  // Its answer is let go only once the route holds it, so the release is never lost.
+  await holding;
+  answer();
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  expect(await playing(page)).toBe(0);
+  release(session);
   await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
   await expect(replies).toHaveCount(2);
- } finally { fake.settings.holdStarts=false; fake.settings.answerStarts(); fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
+ } finally { answer(); releaseAll(); }
+});
+
+
+test('the call\'s own reply that lands before its send is answered is said once the send names its request',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ const {session}=await openConversation(page);
+ const said='Book the van';
+ fake.settings.transcriptionTranscript=said;
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Book the van'});
+ let answer=()=>{};
+ let reached=()=>{}; const holding=new Promise<void>(go=>{ reached=go; });
+ // gtmworks's server starts the Turn, which runs to its end, while its answer to the page is held (#1511).
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()!=='POST') { await route.fallback(); return; }
+  const response=await route.fetch();
+  await new Promise<void>(go=>{ answer=go; reached(); });
+  await route.fulfill({response});
+ },{times:1});
+ try {
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await holding;
+  // The Turn has run to its end on the Engine, its reply written, while the page has no answer to its send: nothing is said.
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:30000}).toBe(false);
+  await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
+  expect(await playing(page)).toBe(0);
+  answer();
+  await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+  await expect(replies).toHaveCount(1);
+  expect(turnsOf(said)).toBe(1);
+ } finally { answer(); }
 });

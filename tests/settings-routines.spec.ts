@@ -148,19 +148,28 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
 
 test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Recurring tasks',async({page})=>{
  test.setTimeout(90000);
- fake.settings.routineAsks=input=>/every day at 7/.test(input)?{name:'Lead summary',prompt:'Send me the new leads',schedule:'0 7 * * *'}:null;
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- const text='Send me the new leads every day at 7';
- await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
- await page.getByLabel('Message',{exact:true}).fill(text);
- await page.getByLabel('Message',{exact:true}).press('Enter');
- await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText(`Reply to: ${text}`,{timeout:30000});
- // The Run was offered the Engine's scheduling tool, and the job is in Lead's own profile alone.
- expect(fake.settings.cron.get(profile)!.map(each=>each.name)).toEqual(['Morning brief','Lead summary']);
- expect(fake.settings.cron.get(own(ads))!.map(each=>each.name)).not.toContain('Lead summary');
- await page.goto('/c/rs-learning/settings?section=routines');
- await expect(row(page,'Lead summary').locator('.panel-row__d')).toHaveText('Every day · 7:00 AM');
- await expect(section(page).locator('.dp-sec .dp-label').first()).toHaveText(/Lead\s*2/);
+ // The Engine's own scheduling tool, as a Turn calls it (#1511): the job is made in the profile of the session the Turn
+ // runs on, as tools/cronjob_tools.py makes it in the calling profile.
+ fake.settings.chat.tools.set('cronjob_manage',{run:(args:{name:string,prompt:string,schedule:string},{live}:{live:string})=>{
+  const home=String(fake.settings.chat.live.get(live)?.profile);
+  const made=job('cc00000000c1',args.name,args.schedule,{prompt:args.prompt,origin:{platform:'tui'}});
+  fake.settings.cron.set(home,[...(fake.settings.cron.get(home)??[]),made]);
+  return {success:true,job_id:made.id,name:made.name,schedule:args.schedule};
+ }});
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  const text='Send me the new leads every day at 7';
+  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
+  await page.getByLabel('Message',{exact:true}).fill(`${text}\nCALL cronjob_manage {"action":"create","name":"Lead summary","prompt":"Send me the new leads","schedule":"0 7 * * *"}\nREPLY Lead summary is set for 7.`);
+  await page.getByLabel('Message',{exact:true}).press('Enter');
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Lead summary is set for 7.',{timeout:30000});
+  // The Turn called the Engine's scheduling tool, and the job is in Lead's own profile alone.
+  expect(fake.settings.cron.get(profile)!.map(each=>each.name)).toEqual(['Morning brief','Lead summary']);
+  expect(fake.settings.cron.get(own(ads))!.map(each=>each.name)).not.toContain('Lead summary');
+  await page.goto('/c/rs-learning/settings?section=routines');
+  await expect(row(page,'Lead summary').locator('.panel-row__d')).toHaveText('Every day · 7:00 AM');
+  await expect(section(page).locator('.dp-sec .dp-label').first()).toHaveText(/Lead\s*2/);
+ } finally { fake.settings.chat.tools.delete('cronjob_manage'); }
 });
 
 // #1258: the Owner edits a Routine's text and name, gives it a model of those the Company may use on Ads and a Skill Ads

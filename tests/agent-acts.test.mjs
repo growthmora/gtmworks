@@ -8,6 +8,9 @@ import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
+// The worker's read of the Company's Agents for their own saves (#1568): none besides the main Agent here.
+const noAgents=()=>{ const asked={select:()=>asked,eq:async()=>({data:[],error:null})}; return asked; };
+
 
 // #1134 (spec #1124) against the Hermes wire fake: an Administrator's private Conversation with the main Agent has its
 // session marked, its Run calls gtmworks's plugin tool to change another Agent's setting, the Agent's own profile holds
@@ -47,7 +50,7 @@ function adopting({unknown=new Set()}={}) {
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
-  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine') {
+  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
@@ -142,7 +145,7 @@ test('a held setting and an unknown Agent are refused, and the slow check writes
    person:owner,agent_profile:agentProfile,agent_name:'SEO',setting:'agent.reasoning_effort',old:'low',new:'high',old_chars:null,new_chars:null,at:1});
   const db=adopting();
   const rows=[{company_id:company,profile:main}];
-  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   const memory={drift:0}; const now=()=>1_800_000_000_000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:1});
   assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_setting').map(call=>call.args.actor),[owner]);
@@ -339,6 +342,22 @@ test('a Routine the main Agent put on an Agent is written as Settings\' routine_
  assert.equal(read.cursor,4);
 });
 
+test('a Routine the main Agent sent to the team chat is written as Settings\' routine_created row, then its routine_team_chat_on row (#1547)', async () => {
+ const act=(seq,setting,old,value)=>({seq,id:`${String(seq).padStart(2,'0')}${'e'.repeat(30)}`,tool:agentRoutineTool,session:'routine-2',person:owner,
+  agent_profile:agentProfile,agent_name:'SEO',setting,old,new:value,old_chars:null,new_chars:null,at:1764590000+seq});
+ // The plugin's two acts for one task, then a delivery act of any other shape, which is no act the database takes.
+ const acts=[act(1,'Reels ideas',null,'0 10 * * 2'),act(2,'Reels ideas','local','bot-chat'),act(3,'Reels ideas','local','telegram'),
+  act(4,'','local','bot-chat'),act(5,'Reels ideas','bot-chat','local')];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}};
+ const db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'routine-2'}});
+ assert.deepEqual(db.calls.filter(call=>call.name.startsWith('record_main_agent_routine')).map(call=>[call.name,call.args]),[
+  ['record_main_agent_routine',{c:company,act:acts[0].id,actor:owner,agent,routine:'Reels ideas',schedule:'0 10 * * 2',acted_at:1764590001}],
+  ['record_main_agent_routine_team_chat',{c:company,act:acts[1].id,actor:owner,agent,routine:'Reels ideas',acted_at:1764590002}]]);
+ assert.equal(read.written,2);
+ assert.equal(read.cursor,5);
+});
+
 test('two Agents called by one name are refused the routine tool, as the plugin refuses them, and nothing is made (#1352 review)', async () => {
  const fake=await engineServing(company);
  try {
@@ -353,5 +372,86 @@ test('two Agents called by one name are refused the routine tool, as the plugin 
   assert.equal(answers.at(-1)?.success,false);
   assert.match(answers.at(-1)?.error,/Several Agents are called SEO/);
   assert.deepEqual([...fake.settings.cron.values()].flat(),[]);
+ } finally { await fake.close(); }
+});
+
+// #1568 (ADR 0046): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is
+// kept by the plugin as an act on that Agent's own profile, with no person (lib/engine/gtmworks-plugin/saves.py). The
+// Conversation's live read of that Agent's session, and the slow check of every Agent's profile, ask the database to write
+// the Activity log row under the Agent's name (record_agent_save), once however often the act is read.
+const saveAct=(seq,held,values)=>({seq,id:`${seq}`.padStart(32,'5'),session:'learned-in',person:'',agent_profile:held,agent_name:'',
+ old:null,old_chars:null,new_chars:null,at:1_800_000_000+seq,held,...values});
+/** The database the save acts ask: each call recorded, an act written once. */
+function saving() {
+ const calls=/** @type {any[]} */([]); const written=new Set();
+ return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+  calls.push({name,args});
+  if(name!=='record_agent_save') return {data:null,error:null};
+  if(written.has(args.act)) return {data:false,error:null};
+  written.add(args.act); return {data:true,error:null};
+ }};
+}
+
+test('an Agent\'s own saves in its Conversation are written once each, under the Agent, by the live read (#1568)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  fake.settings.settingActs.push(
+   saveAct(1,agentProfile,{tool:'skill_manage',setting:'faq-tuesday',new:'learned'}),
+   saveAct(2,agentProfile,{tool:'skill_manage',setting:'social-post-copy',new:'improved'}),
+   saveAct(3,agentProfile,{tool:'skill_manage',setting:'old-hashtags',new:'removed'}),
+   saveAct(4,agentProfile,{tool:'memory',setting:'memory',new:'saved'}),
+   saveAct(5,agentProfile,{tool:'memory',setting:'user',new:'saved'}),
+   // Another session's save, and a save that names another profile than the one it is kept on, are not this read's.
+   saveAct(6,agentProfile,{tool:'skill_manage',setting:'elsewhere',new:'learned',session:'another'}),
+   saveAct(7,agentProfile,{tool:'skill_manage',setting:'borrowed',new:'learned',agent_profile:main}),
+   // A verb or a store this version does not know is passed over.
+   saveAct(8,agentProfile,{tool:'memory',setting:'secrets',new:'saved'}),
+   saveAct(9,agentProfile,{tool:'skill_manage',setting:'x',new:'forgot'}));
+  const on=(await companyEngine(company))?.on(agentProfile);
+  const db=saving();
+  const read=await adoptAgentActs(db,{company,from:{on,session:'learned-in'}});
+  assert.equal(read.written,5);
+  assert.deepEqual(db.calls.map(call=>call.args),[
+   {c:company,act:'5'.repeat(31)+'1',profile:agentProfile,saved:'skill_learned',name:'faq-tuesday',acted_at:1_800_000_001},
+   {c:company,act:'5'.repeat(31)+'2',profile:agentProfile,saved:'skill_improved',name:'social-post-copy',acted_at:1_800_000_002},
+   {c:company,act:'5'.repeat(31)+'3',profile:agentProfile,saved:'skill_removed',name:'old-hashtags',acted_at:1_800_000_003},
+   {c:company,act:'5'.repeat(31)+'4',profile:agentProfile,saved:'memory_saved',name:'memory',acted_at:1_800_000_004},
+   {c:company,act:'5'.repeat(31)+'5',profile:agentProfile,saved:'memory_saved',name:'user',acted_at:1_800_000_005},
+  ]);
+  assert.ok(db.calls.every(call=>call.name==='record_agent_save'));
+  // Read again: the database writes none of them twice.
+  assert.equal((await adoptAgentActs(db,{company,from:{on,session:'learned-in'}})).written,0);
+  // The main Agent's Conversation reads none of another profile's saves.
+  const mainDb=saving();
+  await adoptAgentActs(mainDb,{company,from:{on:(await companyEngine(company))?.on(main),session:'learned-in'}});
+  assert.deepEqual(mainDb.calls,[]);
+ } finally { await fake.close(); }
+});
+
+test('the slow check writes the saves of the main Agent and of every Agent of the Company (#1568)', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  fake.settings.settingActs.push(
+   saveAct(1,main,{tool:'skill_manage',setting:'gtmworks-agents-and-routines',new:'improved',session:'routine-run'}),
+   saveAct(2,agentProfile,{tool:'memory',setting:'memory',new:'saved',session:'background'}));
+  const db=saving();
+  const rows=[{company_id:company,profile:main}];
+  const agents=[{profile:main},{profile:agentProfile}];
+  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args),
+   from:(/** @type {string} */ table)=>{
+    assert.equal(table,'hermes_agents');
+    const asked={select:()=>asked,eq:(/** @type {string} */ column,/** @type {string} */ value)=>{ assert.deepEqual([column,value],['company_id',company]); return Promise.resolve({data:agents,error:null}); }};
+    return asked;
+   }};
+  const memory={drift:0,acts:new Map()}; let at=1_800_000_000_000; const now=()=>at;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:2});
+  assert.deepEqual(db.calls.filter(call=>call.name==='record_agent_save').map(call=>[call.args.profile,call.args.saved,call.args.name]),
+   [[main,'skill_improved','gtmworks-agents-and-routines'],[agentProfile,'memory_saved','memory']]);
+  // The next pass reads on from where each profile's read stopped.
+  at+=600_000;
+  assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0});
+  assert.equal(db.calls.filter(call=>call.name==='record_agent_save').length,2);
  } finally { await fake.close(); }
 });

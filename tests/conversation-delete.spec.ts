@@ -62,7 +62,9 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   expect(download.suggestedFilename()).toBe(`${title}.json`);
   const file=JSON.parse(readFileSync((await download.path())!,'utf8'));
   expect(file.id).toBe(chat.session);
-  expect(file.messages.map((message:{role:string})=>message.role)).toEqual(['user','assistant','tool','assistant']);
+  // Opening the Conversation resumed its session on the Engine's socket (#1511), and the Engine marks a session resumed
+  // there with a `session_meta` row of its own (probe 7.6): it is in the Engine's file, after the messages.
+  expect(file.messages.map((message:{role:string})=>message.role)).toEqual(['user','assistant','tool','assistant','session_meta']);
   expect(file.messages[1].tool_calls[0].function.name).toBe('skills_list');
   expect(rows(`select count(*)::int as n from public.company_log where source='conversation_deletes' and details->>'title'='${title}'`)[0].n,'an export leaves no row').toBe(0);
 

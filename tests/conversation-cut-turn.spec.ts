@@ -9,7 +9,8 @@ import { signIn } from './sign-in';
 // #1408: a turn the Engine's restart cut off ends in the session with the steps it made and neither a reply nor the row
 // that closes a stopped turn. The Conversation draws it as a stopped turn is drawn, read from the Engine's session on
 // every read: its steps, the Routine line for the Routine it made and the "cut off" note, with Try again under them, so
-// its person sees what was done before asking again. The Run still working is drawn as working, never as cut off.
+// its person sees what was done before asking again. The Turn still working is drawn as working, never as cut off
+// (#1511: every private Conversation's message is a Turn on the Engine's socket).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -32,7 +33,10 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
-test.afterEach(()=>{ Object.assign(fake.settings,{messagesFail:()=>false,liveSteps:()=>[],livePace:10,reply:(input:string)=>`Reply to: ${input}`}); });
+test.afterEach(()=>{
+ fake.settings.messagesFail=()=>false;
+ for(const chat of [...fake.settings.chat.live.values()] as {live:string}[]) fake.settings.chat.release(chat.live);
+});
 
 // The turn the restart cut, as the Engine's session held it (#1408, "Lead Sorter"): the person's message, the Agent made,
 // the Routine set up, each with its result, and nothing after.
@@ -83,12 +87,11 @@ test('a turn the Engine\'s restart cut keeps its steps and the Routine it made, 
  await drawnCut(page);
  await page.setViewportSize({width:390,height:844});
  await page.screenshot({path:test.info().outputPath('cut-turn.png')});
- // Try again is under the steps: one Run on the same words, its reply under the cut turn, which keeps its note.
- const starts=fake.settings.counts().runStart??0;
+ // Try again is under the steps: one Turn on the same words, its reply under the cut turn, which keeps its note.
+ const sent=fake.settings.chat.prompts.length;
  await cutOf(page).getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Make me an Agent/,{timeout:30000});
- expect(fake.settings.counts().runStart??0,'one Run started for the press').toBe(starts+1);
- expect(fake.settings.runs.at(-1)?.input).toBe('Make me an Agent that sorts the new leads every Thursday at 2');
+ expect(fake.settings.chat.prompts.slice(sent),'one Turn started for the press').toEqual(['Make me an Agent that sorts the new leads every Thursday at 2']);
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Make me an Agent'})).toHaveCount(1);
  await expect(cutOf(page)).toHaveCount(1);
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
@@ -106,24 +109,29 @@ test('a cut turn in the middle of a Conversation is drawn in its own place, with
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
 });
 
-test('the same turn while its Run still works is drawn as working, never as cut off',async({page})=>{
+test('the same turn while its Turn still works is drawn as working, never as cut off',async({page})=>{
  test.setTimeout(150000);
  await opened(page,[]);
- fake.settings.livePace=2500;
- fake.settings.liveSteps=()=>[{tool:'web_search',preview:'leads'},{tool:'read_file',preview:'leads.csv'},{tool:'terminal',preview:'sort'}];
- await send(page,'Sort the leads');
- await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
- // The session now holds the person's message and a step with no reply: read again while the Run works, it is the live
- // turn, as it is in the tab that sent it.
+ // Its three steps are made, then the fake Engine holds the Turn (`HOLD`) with no reply until it is let go.
+ await send(page,['Sort the leads','CALL web_search {"query":"leads"}','CALL read_file {"path":"leads.csv"}','CALL terminal {"command":"sort"}','HOLD'].join('\n'));
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText(/^Used 3 tools/,{timeout:20000});
+ // The session now holds the person's message and the steps with no reply: read again while the Turn works, it is the
+ // live turn, as it is in the tab that sent it.
  await page.reload();
  await expect(page.locator('li[data-live]')).toBeVisible({timeout:20000});
- // A message queued behind it (#877) leaves it the Run working now.
+ // A message queued behind it (#1500) leaves it the Turn working now.
  await send(page,'And the old ones');
+ const held=()=>([...fake.settings.chat.live.values()] as {live:string,prompt?:string,running:boolean}[]).find(chat=>chat.running&&String(chat.prompt??'').startsWith('Sort the leads'));
+ await expect.poll(()=>!!held()).toBe(true);
  const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Sort the leads'});
- // Every look until the reply lands counts a cut note or a "No reply" drawn meanwhile.
- let drawnAsCut=0;
- await expect.poll(async()=>{ drawnAsCut+=await page.locator('[data-outcome=cut],[data-outcome=no-reply]').count(); return reply.count(); },{timeout:60000,intervals:[200]}).toBe(1);
- expect(drawnAsCut,'no cut note while the Run works').toBe(0);
+ // Every look until the reply lands counts a cut note or a "No reply" drawn meanwhile; the Turn is let go after the first.
+ let drawnAsCut=0; let looks=0;
+ await expect.poll(async()=>{
+  drawnAsCut+=await page.locator('[data-outcome=cut],[data-outcome=no-reply]').count();
+  if(++looks===2) fake.settings.chat.release(held()!.live);
+  return reply.count();
+ },{timeout:60000,intervals:[200]}).toBe(1);
+ expect(drawnAsCut,'no cut note while the Turn works').toBe(0);
  await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 3 tools/);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the old ones/,{timeout:60000});
  await expect(page.locator('[data-outcome]')).toHaveCount(0);
@@ -168,7 +176,7 @@ test('a cut turn longer than two pages keeps all its steps and its Try again',as
  await expect(page.locator('.turns .note[data-kind="routine"]')).toHaveCount(60);
  await turn.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Make sixty weekly reports/,{timeout:30000});
- expect(fake.settings.runs.at(-1)?.input).toBe('Make sixty weekly reports');
+ expect(fake.settings.chat.prompts.at(-1)).toBe('Make sixty weekly reports');
 });
 
 test('a cut turn longer than two pages in the middle of a Conversation is drawn where it ended, once',async({page})=>{

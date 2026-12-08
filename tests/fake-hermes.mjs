@@ -113,9 +113,23 @@ function kanbanBoard() {
   /** @param {string} id @param {string} status */
   move(id,status) {
    const task=tasks.find(found=>found.id===id); if(!task) return;
-   task.status=status; if(status==='done') task.completed_at=++clock;
+   task.status=status; if(status==='done') Object.assign(task,{completed_at:++clock,block_kind:null,block_recurrences:0});
    event(id,'status',{status});
    if(status==='done'&&subscriptions.has(id)) this.told?.(task,/** @type {string} */(subscriptions.get(id)),summaryOf(id));
+  },
+  // An Agent's kanban_block from its open Run (#1883; kanban_db.py block_task and _route_block): the Run ends `blocked`
+  // with the reason as its summary, and a block of the same kind as the last one (an unblock between) counts again; at
+  // BLOCK_RECURRENCE_LIMIT (2) the Card goes to `triage` for a human with `block_loop_detected`, else to `blocked`.
+  // `block_kind` and `block_recurrences` survive an unblock; only completing the Card clears them.
+  /** @param {string} id @param {{reason:string,kind?:string|null}} block */
+  block(id,{reason,kind=null}) {
+   const task=tasks.find(found=>found.id===id); if(!task) return;
+   const recurrences=task.block_kind===kind&&task.block_recurrences>0?task.block_recurrences+1:1;
+   const loop=recurrences>=2;
+   const open=runs.find(run=>run.task_id===id&&run.ended_at==null)??this.run(id,{profile:task.assignee});
+   Object.assign(open,{status:'blocked',outcome:'blocked',summary:reason,ended_at:++clock});
+   Object.assign(task,{status:loop?'triage':'blocked',block_kind:kind,block_recurrences:recurrences,claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+   event(id,loop?'block_loop_detected':'blocked',{reason,kind,recurrences,source_status:'running',...loop?{limit:2}:{}},open.id);
   },
   /** @param {Record<string,any>} fields */
   task(fields) {
@@ -221,7 +235,7 @@ function kanbanBoard() {
     if(task.status!=='review'&&!summary?.trim()&&!result?.trim()&&!task.result?.trim()) return {code:400,detail:'completion needs a summary or a result'};
     const closing=open??this.run(id,{status:'done',profile:task.assignee});
     Object.assign(closing,{status:'done',outcome:'completed',summary:summary??result,ended_at:++clock});
-    Object.assign(task,{status:'done',result,completed_at:clock,claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+    Object.assign(task,{status:'done',result,completed_at:clock,claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null,block_kind:null,block_recurrences:0});
     event(id,'completed',null,closing.id);
    } else return {code:400,detail:`unknown status: ${status}`};
    // Cards that waited for this one go on once it is done or archived (recompute_ready).
@@ -308,7 +322,7 @@ function kanbanBoard() {
   reviewerPasses(id,summary) {
    const task=tasks.find(found=>found.id===id); const open=runs.find(run=>run.task_id===id&&run.ended_at==null); if(!task||!open) return;
    Object.assign(open,{status:'done',outcome:'completed',ended_at:++clock,summary});
-   Object.assign(task,{status:'done',completed_at:++clock,claim_lock:null,current_run_id:null,consecutive_failures:0});
+   Object.assign(task,{status:'done',completed_at:++clock,claim_lock:null,current_run_id:null,consecutive_failures:0,block_kind:null,block_recurrences:0});
    event(id,'completed',{summary},open.id);
    if(subscriptions.has(id)) this.told?.(task,/** @type {string} */(subscriptions.get(id)),summary);
   },
@@ -556,7 +570,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The management listener (Hermes's dashboard, a second port): its profiles, and the status it answers with when
   // not 200. A profile made through it has its own Run API key, none until /api/env sets it, as in the pinned release.
   managementStatus:200,profiles:/** @type {Map<string,{soul:string,provider:string,model:string,key:string|null,config:any,credentials:Record<string,string>,display_name?:string|null,description?:string,description_auto?:boolean,bot_title?:string|null,env?:Record<string,string>}>} */(new Map()),failStep:/** @type {''|'model'|'env'|'config'} */(''),modelWriteDelay:0,
-  managementRequests:/** @type {{method?:string,path?:string,authorization?:string,range?:string,body:any}[]} */([]),
+  // `prefix` is the dashboard gate's x-forwarded-prefix, which it sets on every page and API request of an Owner's Hermes
+  // dashboard it sends on (lib/engine-dashboard.mjs); gtmworks's own calls to the listener carry none.
+  managementRequests:/** @type {{method?:string,path?:string,authorization?:string,range?:string,prefix?:string|string[],body:any}[]} */([]),
   // gtmworks's plugin (#884; #1056): a file `/api/files/upload` writes lands in `files` and `fileBytes` as the Engine's
   // managed files routes write it (web_routers/files.py upload_managed_file). `bundledPlugin` says the plugin arrives with
   // the install, mounted read-only where the Engine scans its bundled plugins and enabled by the managed configuration
@@ -581,6 +597,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // #1108: each profile's servers asked through the plugin's route to restart from their saved entry, in the order asked,
   // with the entry each one held then; `serverRestartFail` answers 500 for `<profile>:<server>`.
   serverRestarts:/** @type {Map<string,{server:string,entry:any}[]>} */(new Map()),serverRestartFail:/** @type {Set<string>} */(new Set()),
+  // #1569: each rename the plugin's route wrote, and whether it fails.
+  agentRenames:/** @type {{profile:string,name:string}[]} */([]),agentRenameFail:false,
+  // Answers the agent-names route gives in turn before its usual one: 'ok', 'fail' (500, nothing written) or 'lose' (written,
+  // then the connection dropped with no answer).
+  agentRenameAnswers:/** @type {('ok'|'fail'|'lose')[]} */([]),
   // #885: the Agent a Run asks the plugin's tool to make, chosen from the Run's input: only on a profile whose plugin is
   // loaded (`pluginsLoaded`), the Run calls gtmworks_make_agent inside its turn, after its live steps. As the plugin does
   // (lib/engine/gtmworks-plugin/__init__.py), the tool makes a profile `ag-<hex>` with the given name as its display
@@ -1777,7 +1798,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const chunks=/** @type {Buffer[]} */([]); request.on('data',chunk=>{chunks.push(chunk);}); request.on('end',async()=>{
    const bytes=Buffer.concat(chunks); const raw=bytes.toString('utf8');
    let body=null; try { body=raw?JSON.parse(raw):null; } catch { body=null; }
-   settings.managementRequests.push({method:request.method,path:request.url,authorization:request.headers.authorization,range:request.headers.range,body});
+   settings.managementRequests.push({method:request.method,path:request.url,authorization:request.headers.authorization,range:request.headers.range,prefix:request.headers['x-forwarded-prefix'],body});
    const url=new URL(request.url,'http://management');
    // The vendor's redirect reaches Hermes's OAuth callback with no session token; it answers with its own page.
    const callback=url.pathname.match(/^\/api\/mcp\/oauth\/callback\/([^/]+)$/);
@@ -1904,6 +1925,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{ok:true,session_id:session,ended:held.delete(session)?1:0});
     }
     return send(response,405,{detail:'Method Not Allowed'});
+   }
+   // #1569: an Agent's profile given a new name to show, as the plugin's route does (gtmworks-plugin/names.py): the name
+   // trimmed, 1 to 64 characters, nothing like a secret; the profile's id kept. Another Company's profile may show it.
+   if(url.pathname==='/api/plugins/gtmworks/agent-names') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
+    const turn=settings.agentRenameAnswers.shift();
+    if(settings.agentRenameFail||turn==='fail') return send(response,500,{detail:'Internal Server Error'});
+    const target=typeof body?.target==='string'?body.target:'';
+    const name=typeof body?.name==='string'?body.name.trim():'';
+    if(!/^(co|ag)-[0-9a-f]{32}$/.test(target)) return send(response,422,{detail:{code:'profile'}});
+    if(!name) return send(response,422,{detail:{code:'empty'}});
+    if(name.length>64) return send(response,422,{detail:{code:'tooLong'}});
+    if(/sk-[A-Za-z0-9_-]{20,}|password\s*[:=]/i.test(name)) return send(response,422,{detail:{code:'secret'}});
+    const held=settings.profiles.get(target);
+    if(!held) return send(response,404,{detail:{code:'missing'}});
+    const old=typeof held.display_name==='string'&&held.display_name.trim()?held.display_name.trim():null;
+    if(old!==name) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
+    if(turn==='lose') { request.socket.destroy(); return; }
+    return send(response,200,{ok:true,profile:target,old,name});
    }
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {
@@ -2055,7 +2097,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const session=url.searchParams.get('session');
     const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit'))||200,500));
     const after=url.searchParams.get('after');
-    const all=[...settings.settingActs].map((act,index)=>({...act,seq:act.seq??index+1})).filter(act=>!session||act.session===session);
+    // #1568: an act an Agent's own save kept names the profile whose store holds it (`held`); the team tools' acts are the
+    // main Agent's, read on any profile as before.
+    const all=[...settings.settingActs].map((act,index)=>({...act,seq:act.seq??index+1})).filter(act=>(!act.held||act.held===named)&&(!session||act.session===session))
+     .map(act=>{ const answered={...act}; delete answered.held; return answered; });
     // #1134: a reader behind the newest page asks with `after` and reads the acts in the order they were kept.
     if(after!==null) return send(response,200,{acts:all.filter(act=>act.seq>Number(after)).sort((one,other)=>one.seq-other.seq).slice(0,limit)});
     return send(response,200,{acts:all.sort((one,other)=>other.at-one.at||other.seq-one.seq).slice(0,limit)});

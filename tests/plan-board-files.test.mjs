@@ -2,7 +2,7 @@
 // private bucket, at most 10 MiB; a file sent is listed before it is stored, and the worker deletes what is listed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, settleUpload, storeFile, storeUpload, uploadStored } from '../lib/plan-board-files.mjs';
+import { dropFiles, dropForgottenFiles, fileType, forgetFiles, keepPlanBoardFiles, keptType, listUpload, readFile, settleUpload, storeFile, storeUpload, uploadStored, writeFile, writeWaitingFiles } from '../lib/plan-board-files.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const storage={url:'http://storage.test',key:'service-key'};
@@ -17,10 +17,11 @@ const streamOf=(/** @type {Uint8Array[]} */ ...parts)=>new ReadableStream({start
 
 test('a file is stored in its Company\'s folder under a new id, with the server\'s key, its size and a plain type', async () => {
  const {calls,fetching}=fakeStorage();
- const kept=await storeFile(company,streamOf(new Uint8Array([1,2,3]),new Uint8Array([4])),'Image/PNG; charset=x',{storage,fetching});
+ const kept=await storeFile(company,streamOf(new Uint8Array([1,2,3]),new Uint8Array([4])),'Application/PDF; charset=x',{storage,fetching});
  assert.ok(kept&&'id' in kept);
  assert.equal(kept.size,4);
- assert.equal(kept.type,'image/png');
+ assert.equal(kept.type,'application/pdf');
+ assert.equal(/** @type {Record<string,string>} */(calls[0].init.headers)['content-type'],'application/pdf');
  assert.equal(calls.length,1);
  assert.match(calls[0].url,uuidPath);
  assert.ok(calls[0].url.endsWith(`/${kept.id}`));
@@ -49,6 +50,25 @@ test('a type that is no plain media type is kept as bytes', () => {
  assert.equal(fileType(`${'a'.repeat(64)}/${'b'.repeat(126)}`),`${'a'.repeat(64)}/${'b'.repeat(126)}`);
  assert.equal(fileType(`${'a'.repeat(64)}/${'b'.repeat(127)}`),'application/octet-stream');
  assert.equal(fileType('image/svg+xml'),'image/svg+xml');
+});
+
+/** A PNG of one pixel. */
+const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
+test('an image is kept as the image its bytes are, whatever its sender called it, and a file that only says it is one as bytes (#1719)', async () => {
+ assert.equal(keptType('application/octet-stream',pixel),'image/png');
+ assert.equal(keptType(null,Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;','latin1')),'image/gif');
+ assert.equal(keptType('image/png',Buffer.from([0xff,0xd8,0xff,0xe0])),'image/jpeg');
+ // A script dressed as an image is no image.
+ assert.equal(keptType('image/png',Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')),'application/octet-stream');
+ assert.equal(keptType('image/webp',Buffer.alloc(0)),'application/octet-stream');
+ // Any other file keeps the type its sender gave, an SVG among them, which is never shown in place.
+ assert.equal(keptType('image/svg+xml',Buffer.from('<svg/>')),'image/svg+xml');
+ assert.equal(keptType('text/plain',Buffer.from('notes')),'text/plain');
+ const {calls,fetching}=fakeStorage();
+ const kept=await storeFile(company,streamOf(pixel),'application/octet-stream',{storage,fetching});
+ assert.ok(kept&&'id' in kept);
+ assert.equal(kept.type,'image/png');
+ assert.equal(/** @type {Record<string,string>} */(calls[0].init.headers)['content-type'],'image/png');
 });
 
 test('a file is read and deleted only in its Company\'s folder, by ids alone', async () => {
@@ -326,4 +346,123 @@ test('a gate stopped after its write and before its check leaves the upload list
  assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
  assert.deepEqual(deleted,[`${company}/${kept.id}`]);
  assert.deepEqual(drops.rows,[]);
+});
+
+/**
+ * A fake of the server's database client for the Plan board's files waiting to be written (public.plan_board_file_writes)
+ * and the list of files to delete beside it, as supabase-js's builder reads and deletes them: `writes` with their bytes
+ * as PostgREST writes a bytea, `drops` as fakeDrops keeps them.
+ */
+function fakeFiles(/** @type {any[]} */ writes,/** @type {any[]} */ drops=[]) {
+ const tables=/** @type {Record<string,any[]>} */({plan_board_file_writes:writes,plan_board_file_drops:drops});
+ const query=(/** @type {string} */ name,/** @type {string} */ columns,remove=false)=>{
+  /** @type {[string,unknown][]} */
+  const wheres=[];
+  /** @type {[number,number]|null} */
+  let slice=null;
+  const matching=()=>tables[name].filter(row=>wheres.every(([column,value])=>row[column]===value));
+  const pick=(/** @type {any} */ row)=>Object.fromEntries(columns.split(',').map(column=>[column,row[column]]));
+  const done=()=>{
+   if(remove) { for(const row of matching()) tables[name].splice(tables[name].indexOf(row),1); return {error:null}; }
+   const rows=matching().map(pick);
+   return {data:slice?rows.slice(...slice):rows,error:null};
+  };
+  const builder={eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ wheres.push([column,value]); return builder; },
+   order:()=>builder,limit:(/** @type {number} */ count)=>{ slice=[0,count]; return builder; },range:(/** @type {number} */ from,/** @type {number} */ to)=>{ slice=[from,to+1]; return builder; },
+   maybeSingle:async()=>{ const [row]=matching(); return {data:row?pick(row):null,error:null}; },
+   then:(/** @type {any} */ resolve,/** @type {any} */ reject)=>Promise.resolve().then(done).then(resolve,reject)};
+  return builder;
+ };
+ return {from:(/** @type {string} */ name)=>{ assert.ok(name in tables,name); return {select:(/** @type {string} */ columns)=>query(name,columns),delete:()=>query(name,'',true)}; }};
+}
+const three='0b0a0000-0000-4000-8000-000000000003', four='0b0a0000-0000-4000-8000-000000000004';
+
+test('the worker writes each file waiting: a copy made by the storage from its source, and bytes carried from the Add-on\'s schema with their type (#1719)', async () => {
+ const other='10000000-0000-0000-0000-000000000003';
+ const writes=[{company_id:company,file:two,source:one,type:null,bytes:null},{company_id:other,file:three,source:null,type:'image/png',bytes:`\\x${pixel.toString('hex')}`}];
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await writeWaitingFiles(fakeFiles(writes),{storage,fetching}),2);
+ assert.equal(calls[0].url,'http://storage.test/storage/v1/object/copy');
+ assert.deepEqual(JSON.parse(String(calls[0].init.body)),{bucketId:'plan-board',sourceKey:`${company}/${one}`,destinationKey:`${company}/${two}`});
+ assert.equal(calls[1].url,`http://storage.test/storage/v1/object/plan-board/${other}/${three}`);
+ const headers=/** @type {Record<string,string>} */(calls[1].init.headers);
+ assert.deepEqual([headers['content-type'],headers['x-upsert'],headers.authorization],['image/png','true','Bearer service-key']);
+ assert.ok(Buffer.from(/** @type {Buffer} */(calls[1].init.body)).equals(pixel));
+ assert.deepEqual(writes,[]);
+});
+
+test('a waiting file whose row was deleted meanwhile is not written, one whose write fails waits for the next pass, and one whose source is gone is let go (#1719)', async () => {
+ const writes=[{company_id:company,file:two,source:one,type:null,bytes:null},{company_id:company,file:three,source:one,type:null,bytes:null},
+  {company_id:company,file:four,source:'0b0a0000-0000-4000-8000-0000000000ff',type:null,bytes:null}];
+ // The row naming `two` was deleted: its file is on the list of files to delete.
+ const drops=[{company_id:company,file:two}];
+ let refuse=true;
+ const {calls,fetching}=fakeStorage((_url,init)=>{
+  const {destinationKey}=JSON.parse(String(init.body));
+  if(destinationKey.endsWith(four)) return new Response('{"statusCode":"404","error":"not_found","message":"Object not found"}',{status:400});
+  return refuse?new Response('no',{status:500}):new Response('{}');
+ });
+ const errors=[];
+ const said=console.error;
+ console.error=(/** @type {unknown} */ line)=>{ errors.push(line); };
+ try { await assert.rejects(writeWaitingFiles(fakeFiles(writes,drops),{storage,fetching}),/failed/); } finally { console.error=said; }
+ assert.deepEqual(calls.map(call=>JSON.parse(String(call.init.body)).destinationKey),[`${company}/${three}`,`${company}/${four}`]);
+ assert.deepEqual(writes.map(row=>row.file),[three]);
+ assert.equal(errors.length,1);
+ refuse=false;
+ assert.equal(await writeWaitingFiles(fakeFiles(writes,drops),{storage,fetching}),1);
+ assert.deepEqual(writes,[]);
+ // With no storage the worker writes nothing.
+ assert.equal(await writeWaitingFiles(fakeFiles([{company_id:company,file:two,source:one}]),{storage:null,fetching}),0);
+});
+
+test('a file is written over what a write that failed half way left, and a source missing is told apart from a storage that failed (#1719)', async () => {
+ assert.equal(await writeFile(company,two,{source:one},{storage,fetching:fakeStorage(()=>new Response('{}')).fetching}),true);
+ assert.equal(await writeFile(company,two,{source:one},{storage,fetching:fakeStorage(()=>new Response('',{status:404})).fetching}),'gone');
+ assert.equal(await writeFile(company,two,{source:one},{storage,fetching:fakeStorage(()=>new Response('down',{status:503})).fetching}),false);
+ assert.equal(await writeFile(company,two,{source:one},{storage,fetching:fakeStorage(()=>{ throw new Error('reset'); }).fetching}),false);
+ // Bytes are never "gone": a refusal is a failure, tried again.
+ assert.equal(await writeFile(company,two,{type:'image/png',bytes:pixel},{storage,fetching:fakeStorage(()=>new Response('not found',{status:404})).fetching}),false);
+ await assert.rejects(writeFile(company,'../x',{source:one},{storage,fetching:fakeStorage().fetching}),/Company/);
+});
+
+test('the worker\'s pass writes the waiting files before it deletes, and a failed write holds up no delete (#1719)', async () => {
+ /** @type {string[]} */
+ const order=[];
+ const {fetching}=fakeStorage((url,init)=>{ order.push(init.method==='DELETE'?'delete':'write'); return url.endsWith('/copy')?new Response('down',{status:503}):new Response('[]'); });
+ const drops=fakeDrops([{company_id:company,file:one}]);
+ const files=fakeFiles([{company_id:company,file:two,source:three,type:null,bytes:null}],drops.rows);
+ const db={rpc:drops.db.rpc,from:(/** @type {string} */ name)=>name==='plan_board_file_drops'?{...drops.db.from(name),select:files.from(name).select}:files.from(name)};
+ await assert.rejects(keepPlanBoardFiles(db,{storage,fetching}),/failed/);
+ assert.deepEqual(order,['write','delete']);
+ assert.deepEqual(drops.rows,[]);
+});
+
+test('a copy whose source still waits with its bytes is made once the source is written, never before (#1719)', async () => {
+ const writes=[{company_id:company,file:two,source:three,type:null,bytes:null},{company_id:company,file:three,source:null,type:'image/png',bytes:`\\x${pixel.toString('hex')}`}];
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await writeWaitingFiles(fakeFiles(writes),{storage,fetching}),1);
+ assert.deepEqual(calls.map(call=>call.url),[`http://storage.test/storage/v1/object/plan-board/${company}/${three}`]);
+ assert.deepEqual(writes.map(row=>row.file),[two]);
+ assert.equal(await writeWaitingFiles(fakeFiles(writes),{storage,fetching}),1);
+ assert.deepEqual(JSON.parse(String(calls[1].init.body)),{bucketId:'plan-board',sourceKey:`${company}/${three}`,destinationKey:`${company}/${two}`});
+ assert.deepEqual(writes,[]);
+});
+
+test('a waiting image whose row was deleted is still written while a copy of it waits, so the copy is made from it (#1719)', async () => {
+ // `three` was carried with its bytes; its card was deleted after `two` was copied from it.
+ const writes=[{company_id:company,file:three,source:null,type:'image/png',bytes:`\\x${pixel.toString('hex')}`},{company_id:company,file:two,source:three,type:null,bytes:null}];
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await writeWaitingFiles(fakeFiles(writes,[{company_id:company,file:three}]),{storage,fetching}),2);
+ assert.deepEqual(calls.map(call=>call.url),[`http://storage.test/storage/v1/object/plan-board/${company}/${three}`,'http://storage.test/storage/v1/object/copy']);
+ assert.deepEqual(writes,[]);
+});
+
+test('a pass goes past waiting files whose writes keep failing, trying each once, so none holds up the files after it (#1719)', async () => {
+ const failing=Array.from({length:150},(_,at)=>({company_id:company,file:`0b0a0000-0000-4000-8000-${String(at+1000).padStart(12,'0')}`,source:one,type:null,bytes:null}));
+ const writes=[...failing,{company_id:company,file:two,source:three,type:null,bytes:null}];
+ const {calls,fetching}=fakeStorage((_url,init)=>JSON.parse(String(init.body)).destinationKey.endsWith(two)?new Response('{}'):new Response('down',{status:503}));
+ await assert.rejects(writeWaitingFiles(fakeFiles(writes),{storage,fetching}),/failed/);
+ assert.equal(calls.length,151);
+ assert.deepEqual(writes.map(row=>row.file),failing.map(row=>row.file));
 });
