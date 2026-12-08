@@ -108,6 +108,8 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await expect(page.locator('.msg')).toHaveText([new RegExp(text),new RegExp(`Reply to: ${text}`),/Thanks/,/Reply to: Thanks/]);
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
+  // TEMPORARY (#1945): what of a face's own life still ran after the reload, to name #1706's cause. Reverted before merge.
+  console.log('DIAG1706 '+JSON.stringify(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running'&&!(a instanceof CSSAnimation)).map(a=>{ const t=(a.effect as KeyframeEffect|null)?.target as Element|null; return {kind:a instanceof CSSTransition?`transition ${a.transitionProperty}`:'script',cls:t?String(t.className).slice(0,60):null,parent:t?.parentElement?String(t.parentElement.className).slice(0,40):null}; }))));
   expect(await running(page)).toEqual([]);
  } finally { releaseAll(); }
 });
