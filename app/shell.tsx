@@ -12,6 +12,8 @@ import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
+import { readAgentSeers, setAgentVisible } from './agent-visibility-actions';
+import { AgentSeersProvider } from './agent-seers-client';
 import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import { ShellIcon } from '@/components/shell-icon';
 import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
@@ -153,5 +155,5 @@ export default async function Shell({company,companies,personId,personName,role,
  const callable=agents.map(({id,connection_id,name,speciality})=>({id,connection_id,name,speciality,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
  const place=company?.id?{company:company.id,owner,person:personId}:null;
- return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
+ return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
 }

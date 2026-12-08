@@ -1,5 +1,6 @@
 import { coordinateOf, importSource } from './contract.mjs';
 import { Refused } from './refused.mjs';
+import { mostChecklistItems, mostChecklists } from './store/checklists.mjs';
 import { locationOf } from './store/map.mjs';
 
 // A board brought in from another board product's export (#1398, spec #1365 stories 99 to 101): the export, a JSON file
@@ -294,18 +295,23 @@ export function readExport(exported) {
  const cardIds=new Set(cards.map(card=>card.id));
  const cardName=new Map(cards.map(card=>[card.id,card.name]));
 
- // Checklists with their items, each on its card.
+ // Checklists with their items, each on its card: a card's first 500 and a checklist's first 200 items, as a person may
+ // add (#1664); the rest are said missed.
  const checklists=[];
+ const onCard=new Map();
  for(const one of inOrder(arrayOf(board.checklists))) {
   const id=idOf(one.id), named=cut(lineOf(one.name),512);
   if(!id) continue;
   const items=inOrder(arrayOf(one.checkItems));
   if(!cardIds.has(String(one.idCard))) { miss('checklists',named.text||id,'noCard'); counts.items.out+=items.length; continue; }
+  if((onCard.get(String(one.idCard))??0)>=mostChecklists) { miss('checklists',named.text||id,'tooManyChecklists'); counts.items.out+=items.length; continue; }
+  onCard.set(String(one.idCard),(onCard.get(String(one.idCard))??0)+1);
   if(named.cut) change('checklists',named.text,'tooLong');
   const kept=[];
   for(const item of items) {
    const said=cut(lineOf(item.name),16384);
    if(!said.text) { miss('items',named.text,'noName'); continue; }
+   if(kept.length>=mostChecklistItems) { miss('items',said.text,'checklistFull'); continue; }
    if(said.cut) change('items',said.text,'tooLong');
    kept.push({name:said.text,checked:item.state==='complete',member:person(item.idMember),due:instantOf(item.due)});
    counts.items.in++;

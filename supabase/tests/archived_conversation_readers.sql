@@ -20,7 +20,6 @@ insert into decisions
   'public.archive_conversations(uuid,uuid[])','public.restore_conversations(uuid,uuid[])','public.restore_written_conversation()',
   'public.conversation_sessions_to_mark()','public.conversation_session_marked(uuid,boolean)','public.conversation_session_missing(uuid,boolean)']) fn
  union all select 'public.log_conversations_archived(uuid,uuid[],boolean)','exempt','logs an archive or a restore its person made on the session (#881); the mark is the Engine session''s own since #1098, and it lists no Conversations'
- union all select 'public.conversation_archive_stops(uuid,uuid[])','exempt','names what archiving would stop in the Conversations its caller chose, from their work alone: the archived mark is the Engine session''s own since #1098, and it lists no Conversations'
  union all select fn,'exempt','the worker''s slow drift check (#881): it lists and forgets the rows whose sessions are gone from the Engine, archived or not, and lists none to a person' from unnest(array['public.conversation_drift()','public.forget_conversations(uuid,text[])']) fn
  union all select 'public.conversation_sessions_later(uuid[])','exempt','the worker''s: it puts off the Engine marks of the Conversations the worker names, whichever way they go, and lists none'
  union all select 'public.log_conversation_archive(uuid,boolean,uuid)','exempt','inside the database only: it writes the log row of the one Conversation an archive, a restore or a message just changed, and lists none'
@@ -38,11 +37,7 @@ insert into decisions
  union all select 'public.record_permission_allowed(uuid,uuid,text[])','exempt','who allowed a command for good on the one Conversation its caller names (#883): it reads that row for its Agent, archived or not, and lists no Conversations'
  union all select fn,'exempt','the Agent''s hold for an Always allow on the one Conversation its caller names (#1125): it reads that row for its Agent, archived or not, and lists no Conversations' from unnest(array[
   'public.begin_permission_delivery(uuid,uuid)','public.end_permission_delivery(uuid,uuid,timestamptz)']) fn
- union all select fn,'exempt','the open Run of the one Conversation its caller names (#876), held and let go on its row: archived or not, it lists no Conversations' from unnest(array[
-  'public.hold_conversation_run(uuid,uuid,text)','public.end_conversation_run(uuid,text)']) fn
  union all select 'public.hold_conversation_session(uuid,uuid,text,text)','exempt','keeps the session id the Engine made for the one Conversation its caller names (#1473): archived or not, it lists no Conversations'
- union all select fn,'exempt','the worker''s (#882): it lists the Runs the rows hold, archived or not, and lets go of one the Engine says ended; it lists no Conversations to a person' from unnest(array[
-  'public.held_conversation_runs()','public.let_go_conversation_run(uuid,text,boolean)']) fn
  union all select fn,'exempt','an Agent''s Run in one Conversation, carried by the worker or by the Run''s own tool call: archiving stopped the Run there and closed what it asked (stop_conversation_work), and a Run closing later writes its end and asks nothing (#671)' from unnest(array[
   'public.close_conversation_run(uuid,text,text,text,text,bigint,bigint,boolean)','public.close_conversation_run(uuid,text,text,text,text,bigint,bigint,boolean,jsonb,text[])','public.track_run_question(uuid,text,jsonb,boolean,timestamptz)',
   'public.track_run_permission(uuid,text,jsonb,boolean,timestamptz,timestamptz,text)','public.settle_permission(bigint,text)',
@@ -53,7 +48,7 @@ insert into decisions
   'public.close_handover_follow_up(bigint,text,text,text)','public.handover_writer(bigint)','public.open_conversation_runs(uuid,uuid,bigint)','public.stopped_runs_open()',
   'public.stop_open_handovers(uuid,bigint)','public.pin_run_history(uuid,uuid)','public.queue_unknown_start(public.conversation_run_reservations)']) fn
  union all select fn,'exempt','reads an Agent''s own state across the Conversations it is in (whether it works now, may move, what it was allowed, what it suggested): archiving a Conversation changes nothing the Agent did or holds' from unnest(array[
-  'public.agent_move_blocked(uuid)','public.move_company_profile(uuid)','public.agent_open_run(uuid,uuid)','public.agent_work(uuid)','public.rule_suggestions_sent_to(uuid)']) fn
+  'public.agent_move_blocked(uuid)','public.move_company_profile(uuid)','public.rule_suggestions_sent_to(uuid)']) fn
  union all select fn,'exempt','makes a Conversation, which is current, or finds the one it made before' from unnest(array[
   'public.choose_work_mode(uuid,text)','public.open_lead_conversation(uuid,uuid,uuid,text)']) fn
  union all select fn,'exempt','answers for, or writes in, the one Conversation its caller names (#764, #767): a message stored as its sender''s turn there (a message its person writes in an archived one brings it back), or the stamp of what changed in it; it lists no Conversations' from unnest(array[

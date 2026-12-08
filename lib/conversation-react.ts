@@ -1,7 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { agentEngine } from './engine/handle.mjs';
-import { turnsOnSocket } from './conversation-start.mjs';
 import { emojiOf, rowReactions, type Reaction } from './message-reactions.mjs';
 import { isReplyRow } from './conversation-messages';
 
@@ -15,7 +14,7 @@ type Refused={error:string,status:number};
 // the row is its Agent's reply, then the socket holder writes it with the Engine's own `message.react` on the Conversation's session, which keeps it on that
 // row (docs/engine-probes/message-reactions.md). The Engine refuses a row that is not that session's, so no page reacts
 // on another person's messages. gtmworks stores nothing of it, and it starts no Turn: the Agent hears of it at the start
-// of its next one. Only a Company whose Turns run on the Engine's socket takes one; the session is opened there, never
+// of its next one. The session is opened on the Engine's socket, never
 // made. The answer is the person's own reaction on the row now, as the Engine answered.
 // One reaction at a time for a reply, read, compared and written as one: the Engine's own takes the same emoji off again,
 // so two writes of one choice that both read the row before either wrote would leave none. In this server's process,
@@ -33,7 +32,6 @@ async function reactOnce(db:Database,{company,conversation,row,reaction}:{compan
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
  if(!found?.agent_id||!found.hermes_session_id) return {error:'conversationNotFound',status:404};
- if(!await turnsOnSocket(db,company)) return {error:'conversationFailed',status:409};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};

@@ -305,7 +305,12 @@ test('every app card in the All tab shows its company\'s logo', async () => {
     expect(image?.getAttribute('src'), app.key).toMatch(/^\/logos\/(simple|lobe|brand)\/[a-z0-9-]+\.(svg|png)$/);
     expect(tile(app.key)?.textContent, `${app.key} shows no letters`).toBe('');
   }
-  await expect.poll(() => [...document.querySelectorAll<HTMLImageElement>('.app-card img.tool-logo')].filter(image => !image.complete || image.naturalWidth === 0).map(image => image.src)).toEqual([]);
+  // Each logo is awaited by its own load (#1560, #1948): decode() settles once the file has loaded and drawn, and is
+  // refused for a file that is missing or cannot be drawn, so a broken logo fails here as soon as it is known, and one
+  // that loads slowly on a runner busy with the whole component suite is not judged at the end of a poll's one second.
+  const logos = [...document.querySelectorAll<HTMLImageElement>('.app-card img.tool-logo')];
+  expect((await Promise.all(logos.map(image => image.decode().then(() => null, () => image.src)))).filter(Boolean)).toEqual([]);
+  expect(logos.filter(image => !image.complete || image.naturalWidth === 0).map(image => image.src)).toEqual([]);
   expect(tile('notion')?.querySelector('img.tool-logo')?.getAttribute('src')).toBe('/logos/simple/notion.svg');
   expect(tile('apollo')?.querySelector('img.tool-logo')?.getAttribute('src')).toBe('/logos/brand/apollo.svg');
   expect(tile('own')?.querySelector('img')).toBeNull();

@@ -1,0 +1,6 @@
+{
+ "issue": 1585,
+ "date": "2026-12-07",
+ "en": { "title": "A message too long to send says so", "body": "A message past 20,000 characters now says the limit under the box before it is sent, and Send waits until it is shorter, instead of saying it could not be sent." },
+ "ar": { "title": "الرسالة الطويلة أوي بتقولك إنها طويلة", "body": "الرسالة اللي أطول من 20,000 حرف بقت تقولك الحد تحت المربع قبل ما تتبعت، وزرار الإرسال بيستنى لحد ما تقصّرها، بدل ما تقول إنها ماتبعتتش." }
+}
