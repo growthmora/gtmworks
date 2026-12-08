@@ -94,10 +94,10 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  seen();
  // The sidebar's Agents: Lead alone, marked as main; the Agents page, from the account menu's sections, lists it.
  const agents=page.locator('.sidebar section[aria-labelledby="lbl-agents"]');
- await expect(agents.getByRole('heading',{name:'Agents'})).toBeVisible();
+ await expect(agents.getByRole('heading',{name:'Private chats'})).toBeVisible();
  const leadTile=agents.locator('.agent-tile:not(.agent-tile--new)');
  await expect(leadTile).toHaveCount(1);
- await expect(leadTile).toHaveAccessibleName(/^Lead · Main · /);
+ await expect(leadTile).toHaveAccessibleName(/^Private chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');
  await page.locator('.sidebar #btn-me').click();
  await page.getByRole('menu').getByRole('menuitem',{name:'Agents',exact:true}).click();

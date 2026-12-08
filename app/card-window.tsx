@@ -12,7 +12,7 @@ import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { opensHere } from '@/lib/opens-here';
-import { OwnWords, ownDirection } from '@/lib/bidi';
+import { ownDirection } from '@/lib/bidi';
 import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
@@ -289,7 +289,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
-   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<OwnWords className="cw-run__n" text={run.summary}/>}</div></li>)}</ol>:empty('cwNoRuns');
+   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
   :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):runs(card.runs);
@@ -310,12 +310,12 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
-     {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} c={c} sym={sym(card.symbol)} onDone={talked}/>}
+     {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
      {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} person={me} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
      {card&&card.column==='done'&&(card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
-      {card.summary&&<OwnWords as="p" className="cw-sum" text={card.summary}/>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
+      {card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} ui={ui} c={c}/></div>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
     </div>
     {read.state!=='missing'&&side}
     {read.state!=='missing'&&<section className="cw-feed" aria-label={c('cwFeed')}>

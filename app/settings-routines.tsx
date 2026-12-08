@@ -17,6 +17,22 @@ type T=ReturnType<typeof useI18n>['t'];
 // time in the zone it names). It is read in the browser only, so the server's first draw names none.
 export const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOptions().timeZone||null; } catch { return null; } };
 
+// The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
+// details: both lists mark a new row, and the CSS in app/shell/details.css draws it, animation or not.
+const flashFor=1500;
+export function useFlash() {
+ const [flash,setFlash]=useState<string|null>(null);
+ useEffect(()=>{ if(!flash) return; const timer=setTimeout(()=>setFlash(null),flashFor); return ()=>clearTimeout(timer); },[flash]);
+ return [flash,setFlash] as const;
+}
+// A row brought into view at once, its own switch taking the focus where asked: a Routine just added from Settings (#1782)
+// and the newest Routine "See it in details" opens (#205). Reduced motion scrolls instantly, as the reference does.
+export function revealRoutine(row:HTMLElement|null,focus=false) {
+ if(!row) return;
+ row.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ if(focus) (row.querySelector<HTMLElement>(':scope > .switch')??row).focus({preventScroll:true});
+}
+
 // Recurring tasks (#31; design-reference/app.js: sovRoutinesHTML, routineRowHTML). Every Routine of every Agent the
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
@@ -27,19 +43,42 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  const all=withAny.reduce((count,agent)=>count+(agent.routines?.length??0),0);
  const on=withAny.reduce((count,agent)=>count+(agent.routines?.filter(routine=>routine.on).length??0),0);
  const [adding,setAdding]=useState<string|null>(null);
+ // The Add that opened the form takes the focus back once it closes (#1782): while the new row is on its way, or when the
+ // read that would draw it fails, the person stays on a control rather than on the page's body. A drawn row takes it next.
+ const opener=useRef<string|null>(null);
+ const open=(agent:string)=>{ opener.current=agent; setAdding(agent); };
+ useEffect(()=>{
+  if(adding!==null||opener.current===null) return;
+  const agent=opener.current; opener.current=null;
+  (document.getElementById(`rt-add-${agent}`)??document.getElementById('rt-add'))?.focus();
+ },[adding]);
+ // The row the add made is drawn when the page is read again; then it is brought into view and marked, its switch focused
+ // (#1782), so a Routine added to an Agent far down the list is found without a search. The mark starts with the row, not
+ // with the answer, so a slow read does not eat its moment.
+ const [flash,setFlash]=useFlash();
+ const made=useRef<string|null>(null);
+ const revealed=useRef<string|null>(null);
+ useEffect(()=>{
+  const id=made.current;
+  if(!id||revealed.current===id) return;
+  if(!agents.some(agent=>agent.routines?.some(routine=>routine.id===id))) return;
+  const row=document.getElementById(`rt-${id}`)?.closest<HTMLElement>('.rt-row');
+  if(!row) return;
+  revealed.current=id; setFlash(id); revealRoutine(row,true);
+ },[agents,setFlash]);
  // How many run is new information beside the name; how to make one is the page's optional help (#614).
  const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
  const addable=agents.filter(agent=>agent.state==='found');
  // The head's Add a task is for an Agent that has no Routine yet, so no section of its own to add from.
- const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>setAdding(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;
+ const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>open(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;
  const unread=agents.filter(agent=>agent.state!=='found');
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
-   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)}/>}
+   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ if(routine) made.current=routine.id; }}/>}
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
-     {canManage&&adding===null&&<button type="button" className="link-btn" onClick={()=>setAdding(agent.agent)}>{t('routineAdd')}</button>}</h4>
-    <ul className="panel-card">{agent.routines!.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now}/>)}</ul>
+     {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
+    <ul className="panel-card">{agent.routines!.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
    </section>)}
    {unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
@@ -216,7 +255,8 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
 
 // A new Routine, made in Settings on the chosen Agent's own profile: what to do in the person's words and when, and
 // where its result arrives (#1824: the Agent's team chat, checked by default as a result nobody reads does nothing).
-function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:AgentRoutines[],agent:string,onClose:()=>void}) {
+// `onAdded` hands the Engine's answer back, so the list can mark the row it draws next (#1782).
+function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string,agents:AgentRoutines[],agent:string,onClose:()=>void,onAdded:(routine:Routine|null)=>void}) {
  const router=useRouter();
  const [pending,startTransition]=useTransition();
  const [who,setWho]=useState(agent);
@@ -225,9 +265,9 @@ function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
  useEffect(()=>{ document.getElementById('rt-new')?.focus(); },[]);
- const close=()=>{ onClose(); setTimeout(()=>document.getElementById('rt-add')?.focus()); };
+
  const chatName=agents.find(each=>each.agent===who)?.name??'';
- return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={close}
+ return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={onClose}
   check={()=>{ const ok=what.trim().length>0; setEmpty(!ok); if(!ok) document.getElementById('rt-new')?.focus(); return ok; }}
   footer={<div className="rt-field"><label className="rt-skill"><input type="checkbox" checked={deliver} onChange={event=>setDeliver(event.target.checked)}/>
    <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
@@ -242,7 +282,9 @@ function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:
    const missed=deliver&&routine&&!routine.toTeamChat;
    if(missed) toast(t(unlogged?'routineAddedNoChatNotLogged':'routineAddedNoChat',title));
    else { toast(t('routineAdded',title)); warnUnlogged(t,unlogged); }
-   close(); router.refresh();
+   // Add keeps the focus while the list is read, so a read that fails leaves a control under the person (#1782); the new
+   // row takes the focus once it is drawn (`RoutinesSection`).
+   onClose(); onAdded(routine??null); router.refresh();
   })}>
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-n-agent">{t('routineAgent')}</label>
    <select className="set-input" id="rt-n-agent" value={who} onChange={event=>setWho(event.target.value)}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}

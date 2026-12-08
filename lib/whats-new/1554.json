@@ -1,0 +1,6 @@
+{
+ "issue": 1554,
+ "date": "2026-12-08",
+ "en": { "title": "Home says why two of its figures have no number", "body": "On Home, “Stopped cards” now counts the cards a person stopped or the Engine stopped after failures and opens the board, while “Published this week” and “Bookings this week” say why they are not counted yet instead of reading “Unavailable”." },
+ "ar": { "title": "الصفحة الرئيسية بقت بتقول ليه رقمين من أرقامها مش موجودين", "body": "في الصفحة الرئيسية، «بطاقات متوقفة» بقت بتعد البطاقات اللي حد وقّفها أو المحرك وقّفها بعد فشل متكرر وبتفتح اللوحة، و«نُشر هذا الأسبوع» و«حجوزات الأسبوع» بقوا بيقولوا ليه لسه مش محسوبين بدل ما يبان «غير متاح»." }
+}
