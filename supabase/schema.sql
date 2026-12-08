@@ -1850,6 +1850,7 @@ begin
  select * into o from public.conversations where id=original;
  if not found or o.person_id<>person or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ perform pg_advisory_xact_lock(hashtext('branch_conversation:'||session)::bigint);
  if exists(select 1 from public.conversations v where v.hermes_session_id=session and v.id<>conversation) then return false; end if;
  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
   values(conversation,c,person,o.agent_id,o.agent_name,session,now())
