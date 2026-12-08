@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
+import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { readCompanyBoard } from '@/lib/company-board.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -33,15 +34,20 @@ export async function reading(request:NextRequest,may:May):Promise<Caller|{answe
 }
 
 /** A write: the signed-in person, their session, the Company and what they sent, allowed by the route; or the answer. */
-export async function writing(request:NextRequest,may:May):Promise<Writer|{answer:NextResponse}> {
+export async function writing(request:NextRequest,may:May,rawLimit=64000):Promise<Writer|{answer:NextResponse}> {
  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return {answer:reply({error:'boardNotAllowed'},403)};
  const raw=await request.text();
- if(raw.length>64000) return {answer:reply({error:'cardInvalid'},400)};
+ if(raw.length>rawLimit) return {answer:reply({error:'cardInvalid'},400)};
  let sent:Record<string,unknown>={};
  try { const parsed=JSON.parse(raw); if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)) sent=parsed; } catch { /* an empty body, refused below */ }
  const who=await caller(sent.company,may);
  return 'answer' in who?who:{...who,sent};
 }
+
+// A Card text's room in a JSON body at worst: JSON escapes a JavaScript string unit as `\uXXXX` (six characters), so a
+// body within this never meets the envelope refusal before the text check, even at exactly commentLimit (#1745). The
+// extra 4,096 is for the Company, the Card and the action beside the text.
+export const cardTextJsonChars=commentLimit*6+4096;
 
 // What a refusal says, about the board or about one Card (the Card files route's own front, app/api/board/card/files).
 const refusalWords={

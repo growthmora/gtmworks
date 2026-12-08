@@ -68,14 +68,15 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
   setBusy(false);
   if(sent.ok) { setAnswer(''); if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error??'';
-  setSaid(c(refused[error]??failed));
+  // A text past the limit is not a stale Card: it says why and keeps the words without asking the window to read again.
+  setSaid(c(error==='cardTooLong'?'cwTooLong':refused[error]??failed));
   if(refused[error]) onDone({});
  }
  if(kind==='question') {
   const send=()=>{
    if(busy) return;
    if(!answer.trim()) { setEmpty(true); document.getElementById('cw-ans')?.focus(); return; }
-   void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking',cardTooLong:'cwTooLong'},'cwAnswerFailed');
+   void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
   };
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".

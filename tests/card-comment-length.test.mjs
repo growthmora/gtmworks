@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import './engine-records.mjs';
 import { commentLimit } from '../lib/card-comment-limit.mjs';
 
 // #1745: a Card's comment, answer or Send back reason past 20,000 characters is answered `cardTooLong`, never
@@ -16,7 +17,7 @@ const {NextRequest}=require('next/server');
 const company='10000000-0000-0000-0000-000000000001', person='9a000000-0000-0000-0000-000000000001';
 
 function loadRoute(file,given={}) {
- const db={auth:{getUser:async()=>({data:{user:{id:person}}})}};
+ const db={auth:{getUser:async()=>({data:{user:{id:person}}})},rpc:async()=>({data:[],error:null})};
  const imports={
   'next/server':require('next/server'),
   '@/lib/supabase':{supabase:async()=>db},
@@ -50,14 +51,20 @@ const post=(route,path,body)=>route.POST(new NextRequest(`http://app.test${path}
 
 test('the comments route answers a comment and an answer past 20,000 characters cardTooLong, and asks no Engine', async () => {
  const route=loadRoute('app/api/board/card/comments/route.ts');
- for(const answer of [false,true]) {
-  const response=await post(route,'/api/board/card/comments',{company,card:'t_00000001',body:'x'.repeat(commentLimit+1),answer});
+ // 64,001 characters is past the old 64,000-unit envelope check too: the text check, not the envelope, answers it.
+ for(const body of ['x'.repeat(commentLimit+1),'x'.repeat(64001)]) for(const answer of [false,true]) {
+  const response=await post(route,'/api/board/card/comments',{company,card:'t_00000001',body,answer});
   assert.deepEqual([response.status,await response.json()],[400,{error:'cardTooLong'}]);
  }
+ // A text at the limit whose JSON escapes take it past the old 64,000-unit check is not refused as too long.
+ const escaped=await post(route,'/api/board/card/comments',{company,card:'t_00000001',body:'\u0001'.repeat(commentLimit)});
+ assert.equal(escaped.status,503,'it reaches the Engine check, not an envelope refusal');
 });
 
 test('the review route answers a Send back reason past 20,000 characters cardTooLong, and asks no Engine', async () => {
  const route=loadRoute('app/api/board/card/review/route.ts');
- const response=await post(route,'/api/board/card/review',{company,card:'t_00000001',action:'sendBack',reason:'x'.repeat(commentLimit+1)});
- assert.deepEqual([response.status,await response.json()],[400,{error:'cardTooLong'}]);
+ for(const reason of ['x'.repeat(commentLimit+1),'x'.repeat(64001)]) {
+  const response=await post(route,'/api/board/card/review',{company,card:'t_00000001',action:'sendBack',reason});
+  assert.deepEqual([response.status,await response.json()],[400,{error:'cardTooLong'}]);
+ }
 });

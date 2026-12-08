@@ -49,7 +49,8 @@ test.each(['en', 'ar'] as const)('in the %s interface the answer box stops at 20
  const posted: unknown[] = [];
  refused('/api/board/card/comments', posted);
  const c = say(language);
- const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} c={c} sym={<span/>} onDone={() => {}}/>);
+ const done = vi.fn();
+ const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} c={c} sym={<span/>} onDone={done}/>);
  const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans')!;
  expect(box.getAttribute('maxlength')).toBe('20000');
  await screen.getByRole('textbox').fill('Too long answer.');
@@ -57,6 +58,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the answer box stops at 20
  await expect.poll(() => screen.container.querySelector('[role="alert"]')?.textContent).toBe(c('cwTooLong'));
  expect(box.value, 'the words stay in the box').toBe('Too long answer.');
  expect(posted).toEqual([{ company, card: 't_1', body: 'Too long answer.', answer: true }]);
+ expect(done, 'a too-long answer does not read the Card again and lose the box').not.toHaveBeenCalled();
 });
 
 test.each(['en', 'ar'] as const)('in the %s interface the Send back reason stops at 20,000 characters and a too-long reason says why, keeping it', async language => {
