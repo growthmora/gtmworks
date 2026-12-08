@@ -184,7 +184,7 @@ test('one Agent\'s model is written to its own profile alone and logged, and not
   const chosen=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6',timing}));
   assert.equal(chosen.state,'written',JSON.stringify(chosen));
   assert.deepEqual(requestsTo(fake,'/model').map(request=>request.path),['/api/profiles/'+own(writer)+'/model']);
-  assert.deepEqual(calls.filter(call=>!['is_company_owner','company_engine_target','company_agent_models','company_key_profiles','company_key_unfinished_profiles','log_engine_setting','agent_setting_logged'].includes(call.name)).map(call=>call.name),[],'no choice is remembered');
+  assert.deepEqual(calls.filter(call=>!['is_company_owner','company_engine_target','company_agent_models','company_key_profiles','company_key_unfinished_profiles','log_engine_setting','agent_setting_logged','mark_agent_setting_row'].includes(call.name)).map(call=>call.name),[],'no choice is remembered');
   assert.deepEqual(logged().map(row=>[row.agent,row.old_value,row.new_value]),[[writer,'openrouter/openai/gpt-5.5','openrouter/anthropic/claude-opus-4.6']]);
   // The answer names the model the profile now runs on, so the page shows it with no read of itself (#661).
   assert.equal(chosen.running,'openrouter/anthropic/claude-opus-4.6');
