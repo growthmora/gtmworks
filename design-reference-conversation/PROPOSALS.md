@@ -193,7 +193,7 @@ Nothing below was added to `tokens.css`. Each item is drawn in `2-commands-skill
 24. **PROPOSED · Commands only run from the start of the message.** A “/” later offers Skills and Agents only.
 25. **PROPOSED · A command cannot be sent with an attachment.** Send is off until the file is removed or the command is.
 26. **PROPOSED · Chips sit above the words, not inside them.** Chips inside the sentence would need the box to become a rich text field instead of a textarea. That is a larger change, and it affects dictation, paste and the draft that is restored.
-27. **PROPOSED · Search looks at names only**: Conversation titles, views, actions and settings, not the words inside messages. Searching inside messages needs an index on the Engine side.
+27. **CHANGED · Search looks inside messages too** (Omar, 2026-12-07, decision 0144; #1551): the one search box lists the person's own Conversations found under “In messages”, by the Engine's own full-text search over its sessions, with the matched snippet; names are still matched as before. No index is kept in gtmworks: the Engine does the search, gtmworks cuts the answer to the person's own Conversations. Team chats are not searched.
 28. **PROPOSED · Ctrl K / ⌘ K is taken by gtmworks** for its search everywhere in the app, including inside the box.
 29. **PROPOSED · Plugins may add exactly three things around the box**: a banner above it, rows in “+” below the product's own, and pills beside its controls. Each must show its plugin's name, and a banner can always be dismissed.
 
