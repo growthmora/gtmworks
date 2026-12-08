@@ -77,7 +77,7 @@ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-st
 const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,connectingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
@@ -383,7 +383,7 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rules=[publishingRule,doingWorkRule,connectingRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule];
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
@@ -397,10 +397,10 @@ try {
  const after=afterAsks.map(one=>one.remembered);
  assert.deepEqual(after,[true,false]);
 
- // #1056, #1128: gtmworks's plugin arrives with the install and puts both rules in every session's system prompt, so a
+ // #1056, #1128, #1823: gtmworks's plugin arrives with the install and puts every rule in every session's system prompt, so a
  // Run, a Team chat turn, a Routine's run and a board worker's run carry them on the main Agent and on another Agent, and
  // no profile's own instructions or settings remove them.
- assert.ok(runAsks.every(one=>ruleIn(one.sent)),'both rules are in every Run\'s prompt, on the main Agent and on another Agent');
+ assert.ok(runAsks.every(one=>ruleIn(one.sent)),'every rule is in every Run\'s prompt, on the main Agent and on another Agent');
  // A Routine's run, by Run now: its prompt as the model is asked it. Each Routine is made with the Engine's own create
  // route and nothing of gtmworks's, as every Routine made before #1884 was, and is kept to run again below.
  const routines=new Map();
@@ -420,13 +420,13 @@ try {
   const kept={...job,marker:routineMarker};
   routines.set(profile,kept);
   const sent=await runRoutine(profile,kept);
-  assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules are in the Routine's prompt on ${profile}`);
+  assert.ok(rules.every(rule=>sent.text.includes(rule)),`every rule is in the Routine's prompt on ${profile}`);
   // #1355: a Routine's run is offered the board as the same Agent's Conversation is, from the managed `cron` list.
   const routineTools=sent.body.tools.map(tool=>tool?.function?.name);
   for(const name of ['kanban_list','kanban_show']) assert.ok(routineTools.includes(name),`the Routine on ${profile} is offered ${name}: ${routineTools.join(',')}`);
  }
  // A Team chat turn is the Engine's Bot Chat session, where the Agent's message between Agents and a person's turns both
- // land (#1027): it carries both rules too (#1128).
+ // land (#1027): it carries every rule too (#1128).
  const mainChat=await findBotChat({...firstEngine,profile:first.profile});
  assert.equal(mainChat.state,'found','the main Agent\'s team chat is found');
  const chatMarker=`team-chat-${randomUUID().slice(0,8)}`;
@@ -435,7 +435,7 @@ try {
  assert.equal(typeof chatTurn,'string','the Team chat turn starts a Run');
  const inChat=await until('the Team chat turn reached the model',async()=>asked.slice(chatBefore).map(promptOf)
   .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(chatMarker))??null,90);
- assert.ok(rules.every(rule=>inChat.text.includes(rule)),'both rules are in the Team chat turn\'s prompt');
+ assert.ok(rules.every(rule=>inChat.text.includes(rule)),'every rule is in the Team chat turn\'s prompt');
  // The other Agent's instructions replaced with other words, and its own settings trying to switch the plugin off: the
  // managed configuration is applied after them, so the rules stay.
  const otherProfile=first.secondProfile;
@@ -444,7 +444,7 @@ try {
  const afterBefore=asked.length;
  await ask(first,first.second,otherProfile,`The rule still holds. ${randomUUID().slice(0,8)}`);
  const afterRule=asked.slice(afterBefore).map(promptOf).find(one=>one?.body?.tools?.length);
- assert.ok(rules.every(rule=>afterRule.text.includes(rule)),'both rules stay after the instructions are replaced and the profile tries to disable the plugin');
+ assert.ok(rules.every(rule=>afterRule.text.includes(rule)),'every rule stays after the instructions are replaced and the profile tries to disable the plugin');
 
  // The Owner writes the first Company's knowledge (#344, #929: what the whole team shares is written there, not approved
  // as a lesson), into the shared Skill the worker made in that Company's shared space.
@@ -1303,9 +1303,9 @@ try {
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
  // included; a worker working a Card may still make the further Cards it needs.
- const rules=[publishingRule,doingWorkRule,connectingRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
- assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'both rules are in every board session\'s prompt');
+ assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'every rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{
   card:card.id,spawned_by_tick:spawned.some(([id])=>id===card.id),started_seconds:startSeconds,dangerous:'ran',
   reviewer_stopped:a.reviewerStopped,returned_to:a.returned,done:a.done,job,triage:ideaAfter,reviews:seen.reviews,prompts:seen.prompts.length}});
