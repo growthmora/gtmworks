@@ -13,6 +13,8 @@ const connection = fake => ({ address: fake.address, managementAddress: fake.man
 const session = messages => ({ profile, started_at: started, messages: messages.map((content, at) => ({ role: at % 2 ? 'assistant' : 'user', content, timestamp: started + at })) });
 const asked = fake => fake.settings.managementRequests.filter(request => request.path?.startsWith('/api/sessions/search'))
  .map(request => new URL(request.path, 'http://engine').searchParams.get('q'));
+const limits = fake => fake.settings.managementRequests.filter(request => request.path?.startsWith('/api/sessions/search'))
+ .map(request => new URL(request.path, 'http://engine').searchParams.get('limit'));
 const mine = { id: 'mine', session: 'session-mine', archived: false };
 
 test('the Engine\'s search is read with its snippet, the marks taken out and the query sent as typed (#1551)', async () => {
@@ -28,6 +30,8 @@ test('the Engine\'s search is read with its snippet, the marks taken out and the
   assert.match(hit.snippet, /Reels/);
   assert.doesNotMatch(hit.snippet, />>>|<<</);
   assert.deepEqual(asked(fake), ['Reels']);
+  // The route caps an answer at 100 with no offset: the Engine is asked for its whole answer, and the cut follows.
+  assert.deepEqual(limits(fake), ['100']);
   // A query of one character searches nothing, and asks the Engine nothing.
   assert.deepEqual(await searchSessions(connection(fake), 'R'), { state: 'found', hits: [] });
   assert.deepEqual(asked(fake), ['Reels']);
@@ -72,10 +76,13 @@ test('one hit for each Conversation, an archived one left out, and each lineage 
  assert.deepEqual(kept, { items: [{ id: 'a', snippet: 'the first Reels hit' }], failed: false });
 });
 
-test('four Conversations at most, and a profile whose Engine did not answer says so while the rest stay (#1551)', () => {
+test('four Conversations at most, and every profile that did not answer is said, before or after the cap (#1551)', () => {
  const sessions = [1, 2, 3, 4, 5].map(n => ({ id: `c${n}`, session: `s${n}`, archived: false }));
  const hits = [1, 2, 3, 4, 5].map(n => ({ session: `s${n}`, root: `s${n}`, snippet: `hit ${n}` }));
- assert.deepEqual(ownMessageHits([{ state: 'found', hits }], sessions).items.map(item => item.id), ['c1', 'c2', 'c3', 'c4']);
+ const capped = { items: [{ id: 'c1', snippet: 'hit 1' }, { id: 'c2', snippet: 'hit 2' }, { id: 'c3', snippet: 'hit 3' }, { id: 'c4', snippet: 'hit 4' }], failed: false };
+ assert.deepEqual(ownMessageHits([{ state: 'found', hits }], sessions), capped);
  assert.deepEqual(ownMessageHits([{ state: 'unreachable', hits: null }, { state: 'found', hits: [hits[0]] }], sessions),
   { items: [{ id: 'c1', snippet: 'hit 1' }], failed: true });
+ // The cap is reached before the failed profile: its failure is still said.
+ assert.deepEqual(ownMessageHits([{ state: 'found', hits }, { state: 'unreachable', hits: null }], sessions), { ...capped, failed: true });
 });
