@@ -6,6 +6,7 @@ import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { handSent } from '@/lib/sending';
+import { SidebarLive } from '@/app/sidebar-live';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -409,6 +410,42 @@ test('a message sent before the transcript arrives and refused is not drawn once
  await arrive();
  await expect.element(box).toHaveValue('Plan the December campaign');
  expect(turnOf('Plan the December campaign')).toHaveLength(0);
+});
+
+// #1947: a Turn another tab of the person started (a message this tab queued while the last Turn's end was still read, which
+// the other tab handed to the Engine from the queue they share, #1500) is named by the sidebar's poll. This page follows it
+// even when the poll names it while a read is still open, one that then finds no Turn: that read began before the Turn
+// did. Without that, the page drew the message as one with no reply while its Turn worked.
+test('a Turn the sidebar names while a read that finds none is still open is followed once that read ends', async () => {
+ const initial = talk([]);
+ const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Pick a city', created_at: at };
+ const lives: string[] = []; let first: ReadableStreamDefaultController<Uint8Array> | null = null; let polls = 0; let named = false;
+ const lines = (...each: object[]) => new TextEncoder().encode(each.map(line => `${JSON.stringify(line)}\n`).join(''));
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/sidebar')) {
+   const body = { agents: {}, chats: [{ id: initial.conversation.id, at, title: 'Pick a city', ...(named ? { turn: 't-2' } : {}) }] };
+   return { ok: true, json: async () => { polls++; return body; } } as unknown as Response;
+  }
+  if (url.startsWith('/api/conversation-live?')) {
+   lives.push(url);
+   // The first read is the one open when the poll names the Turn: it answers that no Turn was open when it asked.
+   if (lives.length === 1) return new Response(new ReadableStream<Uint8Array>({ start: controller => { first = controller; } }));
+   return new Response(new ReadableStream<Uint8Array>({ start: controller => controller.enqueue(lines({ run: 't-2', steps: [] })) }));
+  }
+  if (url.includes('&intent=usage')) return Response.json({});
+  return found([asked]);
+ });
+ render(<div className="gw"><LanguageProvider language="en"><SidebarLive person="p-1" company="co-1" agents={[]} states={{}}>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open/></ConversationView>
+ </SidebarLive></LanguageProvider></div>);
+ await expect.poll(() => lives.length).toBe(1);
+ named = true;
+ await expect.poll(() => polls, { timeout: 8000 }).toBeGreaterThan(0);
+ await new Promise(drawn => requestAnimationFrame(drawn));
+ await act(async () => { first!.enqueue(lines({ end: 'none' })); first!.close(); });
+ await expect.poll(() => lives.length, { timeout: 5000 }).toBe(2);
+ await expect.poll(() => liveLine()?.textContent).toContain('Thinking');
+ expect(document.querySelector('[data-outcome="no-reply"]'), 'the message is not drawn as one with no reply').toBeNull();
 });
 
 // #1921: the transcript's first read fails (the Engine slow) while this page follows the Turn its person just started:
