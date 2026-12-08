@@ -4,9 +4,9 @@ import { render } from 'vitest-browser-react';
 import { PageMarks, ShellPlace, placeOf, useShellPlace } from '@/app/shell-place';
 import { SidebarEntry } from '@/app/sidebar-entry';
 
-// The segments the Company's layout has below it, as the app's router gives them (useSelectedLayoutSegments).
-const route = vi.hoisted(() => ({ segments: [] as string[] }));
-vi.mock('next/navigation', () => ({ useSelectedLayoutSegments: () => route.segments, usePathname: () => `/c/rs-learning/${route.segments.join('/')}` }));
+// The segments the Company's layout has below it, and its search, as the app's router gives them (useSelectedLayoutSegments).
+const route = vi.hoisted(() => ({ segments: [] as string[], search: '' }));
+vi.mock('next/navigation', () => ({ useSelectedLayoutSegments: () => route.segments, usePathname: () => `/c/rs-learning/${route.segments.join('/')}`, useSearchParams: () => new URLSearchParams(route.search) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #789: the Shell is drawn once by the Company's layout, so which page is open comes from the segments under it.
