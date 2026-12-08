@@ -29,7 +29,7 @@ export type RunStepRoutine={name:string,schedule:string,agent?:{id:string,name:s
 // An App the main Agent gave an Agent that waits for the Administrator's sign-in for that Agent (#1135).
 export type RunStepSignIn={app:string,agent:{id:string,name:string}};
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
-export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[]};
+export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[]};
 export type RunSteps={list:RunStep[],seconds:number|null};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.

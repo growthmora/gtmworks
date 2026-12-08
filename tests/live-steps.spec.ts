@@ -58,15 +58,15 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(now).toContainText('web_search',{timeout:20000});
  await expect.poll(()=>chat.pending.size,{timeout:20000}).toBe(1);
  for(const pending of [...chat.pending.values()]) pending.settle({choice:'once'},'resolved');
- // Both calls ended, the second skipped, and the Turn holds before its reply.
+ // Both calls ended, the second failed, and the Turn holds before its reply.
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
  await expect(now).toHaveText('Writing the reply…');
- // Opened again mid-Turn: the steps so far and the line, not an empty line.
+ // Opened again mid-Turn: the steps so far and the line, not an empty line, the failed call with its error under it.
  await page.reload();
  await expect(now).toHaveText('Writing the reply…',{timeout:20000});
  await live.locator('.steps__toggle').click();
- await expect(live.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_fileSkipped']);
+ await expect(live.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_fileFailednot found']);
  // The reply lands with the steps drawn once where the live list was, still open.
  fake.settings.chat.release(chat.live);
  const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${words}`});
@@ -76,13 +76,13 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(page.locator('.steps')).toHaveCount(1);
  await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 2 tools\b/);
  await expect(reply.locator('.steps__toggle')).toHaveAttribute('aria-expanded','true');
- await expect(reply.locator('.steps__list .step')).toHaveCount(2);
+ await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
  await expect(reply.locator('.steps__list')).not.toContainText('/opt/data');
  // Read again from the session, the turn's two calls are the reply's list.
  await page.reload();
  await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 2 tools\b/,{timeout:20000});
  if(await reply.locator('.steps__toggle').getAttribute('aria-expanded')!=='true') await reply.locator('.steps__toggle').click();
- await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvSkipped']);
+ await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
  // One message was one Turn, on the profile of the Agent the Conversation is with, and no Run (#1511).
  expect(fake.settings.chat.prompts).toEqual([text]);
  expect(chat.profile,'on the profile the Conversation\'s Agent is on').toBe(profile);
