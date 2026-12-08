@@ -16,13 +16,13 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 | Label | Meaning |
 | --- | --- |
-| `needs-triage` | A maintainer has not looked at it yet |
+| `needs-triage` | Maintainer needs to evaluate this issue |
 | `needs-info` | Waiting on the reporter |
 | `ready-for-agent` | Fully specified, an agent can build it unattended |
 | `ready-for-human` | Needs a person to build it |
 | `good first issue` | Small and self-contained, a good first pull request |
 | `help wanted` | Outside pull requests welcome |
-| `flaky` | A browser test that failed on a first try, recorded automatically |
+| `flaky` | A browser test that passed only on its retry, recorded automatically on `main` or in the merge queue |
 | `wontfix` | Will not be done |
 
 A `good first issue` needs no deep knowledge of the Engine. Its body says the file to open, the change wanted, and a test or check that shows it works. Keep a few open at all times: when the last is taken, a newcomer sees an empty list.
