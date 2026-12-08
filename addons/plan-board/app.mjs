@@ -352,7 +352,7 @@ export function planBoardServer({key,store}) {
    try {
     const file=await store.fileOf(by,fileAsked[1]);
     const save=new URL(request.url??'/','http://plan-board').searchParams.has('download');
-    return response.writeHead(200,fileAnswer(file,fileAsked[1].toLowerCase(),save)).end();
+    return response.writeHead(200,fileAnswer(file,file.send??fileAsked[1].toLowerCase(),save)).end();
    } catch(error) {
     if(!(error instanceof Refused)) throw error;
     return at.role===visitor?missing(response):json(response,error.status,{error:error.reason});
