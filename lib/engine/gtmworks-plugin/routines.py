@@ -8,6 +8,9 @@ schedule another Agent's work on itself. This names the profile instead. The job
 its text, a five-field schedule, the zone it is read in when one is named, and delivery ``local``, so its result is kept
 with the Routine, where Settings shows its last result, and reaches no chat until an Administrator turns on "Send the
 result to the team chat" on it. What it leans on is listed in docs/engine-probes/team-routine.md.
+
+It also reads every job of a named profile, paused ones included, for the main Agent's read-team tool (#1886): the same
+profile-scoped call the Engine's cron route's list makes, and no write.
 """
 from __future__ import annotations
 
@@ -58,6 +61,14 @@ def secret_like(text: str) -> bool:
 
 class Refused(Exception):
     """The Engine would not make the job; its words, kept short, reach the Agent's reply."""
+
+
+def listed(profile: str) -> list[dict]:
+    """Every job the named profile holds, the paused ones included, through the Engine's own cron store for that profile:
+    the call the cron route's list makes for a named profile. Reads, and writes nothing."""
+    from hermes_cli.web_server_cron import _call_cron_for_profile
+    jobs = _call_cron_for_profile(profile, "list_jobs", True)
+    return [job for job in jobs if isinstance(job, dict)] if isinstance(jobs, list) else []
 
 
 def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None, deliver: str = DELIVER) -> dict:

@@ -1,16 +1,18 @@
 """gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, #1135, spec #1124): the main
-Agent's team tools, ``gtmworks_make_agent``, ``gtmworks_change_agent_setting``, ``gtmworks_give_apps`` (#1135),
-``gtmworks_add_routine`` (#1352) and ``gtmworks_remove_agent`` (#1136), on the main Agent's profile only, and the
-rules every Agent keeps in its system prompt: publish or spend only when a person asks, do the work in the conversation
-with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for an Administrator, and connect
-an App only for an Administrator, only one already on the Apps screen (#1133).
+Agent's team tools, ``gtmworks_read_team`` (#1886), ``gtmworks_make_agent``, ``gtmworks_change_agent_setting``,
+``gtmworks_give_apps`` (#1135), ``gtmworks_add_routine`` (#1352) and ``gtmworks_remove_agent`` (#1136), on the main
+Agent's profile only, and the rules every Agent keeps in its system prompt: publish or spend only when a person asks, do
+the work in the conversation with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for
+an Administrator, and connect an App only for an Administrator, only one already on the Apps screen (#1133).
 
 The plugin arrives with the install, mounted read-only where the Engine scans its bundled plugins (scripts/
 engine-template.yml), and the managed configuration enables it for every profile (scripts/engine-managed.yml). The Engine
 loads it for every profile at its start, so no profile holds a copy and no worker restarts a gateway for it
 (docs/engine-probes/profile-setup.md, questions 3 and 4).
 
-The tools write what is the Agent's own directly in the Engine. The make tool writes the new Agent's Run key, its start
+The tools write what is the Agent's own directly in the Engine. The read tool answers every Agent of the team, with what it
+does, and the Routines on each profile, the main Agent's own included, from the Engine's own profiles and cron jobs, and
+changes nothing (#1886). The make tool writes the new Agent's Run key, its start
 folder in the Work sandbox, the line that reads the Company's shared Skills folder and its lock on the shared Skill
 (#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort or its
 instructions, through the same shape gtmworks's settings screens write, and answers the value before and after. No
@@ -108,7 +110,10 @@ TEAM_RULE = ("## Managing the team\n"
              "When an Administrator of this Company asks you in a private conversation, you manage the team: make an "
              "Agent with the gtmworks_make_agent tool, change another Agent's model, Fallback model, thinking effort "
              "or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
-             "the gtmworks_remove_agent tool. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
+             "the gtmworks_remove_agent tool. Before you make an Agent, put a Routine on an Agent, or make a Card for an "
+             "Agent, read the team with the gtmworks_read_team tool: it answers every Agent, what it does and the "
+             "Routines it already runs, yours included. Use an Agent that already does the job instead of "
+             "making another, and never add a Routine an Agent already runs. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
              "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. "
              "Recurring work belongs to the Agent that does it: put its Routine on that Agent with the "
              "gtmworks_add_routine tool, the Agent you have just made included, and never schedule another Agent's "
@@ -219,6 +224,23 @@ GIVE_SCHEMA = {
         },
         "required": ["agent", "app"],
     },
+}
+
+# The read tool (#1886): the Company's team and the Routines each Agent already runs, from the Engine's own profiles and
+# each profile's cron jobs. The main Agent read the team by searching past sessions and guessing before it, and made a
+# second Agent and a second Routine for one job. It changes nothing, and gtmworks stores no copy of what it answers.
+READ_TOOL = "gtmworks_read_team"
+NOT_OWNER_READ = ("Only an Administrator of this Company can see the team. An Administrator asks for this in a private "
+                  "Conversation with the main Agent.")
+READ_SCHEMA = {
+    "name": READ_TOOL,
+    "description": ("Read the Company's team: every Agent, what it does and its profile, the main Agent included, and the "
+                    "Routines each one already runs, with each Routine's schedule, timezone, where its result goes, "
+                    "whether it is on and its next run. Read it before you make an Agent, put a Routine on an Agent, or "
+                    "make a Card for \"the right Agent\", and use an Agent that already does the job instead of making "
+                    "another. Only an Administrator of the Company may ask in a private Conversation with the main "
+                    "Agent; for anyone else the tool refuses and says why."),
+    "parameters": {"type": "object", "properties": {}, "required": []},
 }
 
 
@@ -345,6 +367,48 @@ def _shared_skills(path) -> None:
                 raise RuntimeError(f"the shared Skill {skill} could not be locked")
     finally:
         reset_hermes_home_override(token)
+
+
+def _routine_answered(job: dict) -> dict:
+    """One Routine as people read it: its name, schedule and zone, where its result goes, whether it is on, and its next
+    run. A paused Routine has no next run, as the Engine's own list leaves it out (lib/engine/routines.mjs)."""
+    on = job.get("enabled") is not False and job.get("state") != "paused"
+    deliver = job.get("deliver")
+    if isinstance(deliver, list):
+        deliver = ",".join(part for part in deliver if isinstance(part, str))
+    return {"id": job.get("id"), "name": job.get("name"),
+            "schedule": job.get("schedule_display") or job.get("schedule") or "",
+            "timezone": job.get("timezone"),
+            "deliver": deliver.strip() if isinstance(deliver, str) and deliver.strip() else routines.DELIVER,
+            "state": "on" if on else "paused",
+            "next_run_at": job.get("next_run_at") if on else None}
+
+
+def read_team(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    # The team tools' gate, as the make tool's: a mark for App sign-ins alone lets none.
+    if not marks.allows(marks.read(session), "make"):
+        return _refused(NOT_OWNER_READ)
+    try:
+        from hermes_cli import profiles
+        here = _profile()
+        agents = []
+        for profile in profiles.list_profiles():
+            name = str(getattr(profile, "name", ""))
+            shown = (getattr(profile, "display_name", "") or "").strip()
+            # The main Agent, and every Agent with a profile of its own and a name people call it by, as _team has it.
+            main = name == here and bool(MAIN_PROFILE.match(name))
+            if not main and not (name.startswith("ag-") and shown):
+                continue
+            agents.append({"name": shown or ("Lead" if main else name),
+                           "speciality": " ".join(str(getattr(profile, "description", "") or "").split()),
+                           "profile": name,
+                           "main": main,
+                           "routines": [_routine_answered(job) for job in routines.listed(name)]})
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        return _refused(f"The Engine could not read the team ({type(exc).__name__}).")
+    agents.sort(key=lambda one: (not one["main"], one["name"].casefold()))
+    return _answer(True, agents=agents)
 
 
 def make_agent(args: dict, **kwargs) -> str:
@@ -1117,6 +1181,8 @@ def register(ctx) -> None:
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)
+        ctx.register_tool(name=READ_TOOL, toolset="gtmworks", schema=READ_SCHEMA, handler=read_team,
+                          description=READ_SCHEMA["description"])
         ctx.register_tool(name=TOOL, toolset="gtmworks", schema=SCHEMA, handler=make_agent, description=SCHEMA["description"])
         ctx.register_tool(name=SETTING_TOOL, toolset="gtmworks", schema=SETTING_SCHEMA, handler=change_agent_setting,
                           description=SETTING_SCHEMA["description"])

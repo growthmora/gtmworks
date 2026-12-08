@@ -32,6 +32,9 @@ What gtmworks does with it:
   delivery `local`, checked before the Engine is asked (`lib/engine/gtmworks-plugin/routines.py`). Its answer names where
   the result goes: kept with the Routine, read in Settings › Recurring tasks, and in no chat until an Administrator turns
   on "Send the result to the team chat". With `to_team_chat` (#1547) it sends `bot-chat` instead, below.
+- The main Agent's read-team tool (`gtmworks_read_team`, #1886) reads every Agent of the team and each profile's jobs with
+  the same named-profile call, `_call_cron_for_profile(profile, "list_jobs", True)`: paused jobs included, each profile's
+  store alone, and nothing written. This probe lists both profiles' jobs through it, on the pinned image.
 - At each Engine pin bump, run this probe again: it is the check that `_create_cron_job_sync` and `CronJobCreate` are
   still where the plugin imports them, and still keep a job on the profile they are named.
 
