@@ -321,6 +321,57 @@ for (const [language, bottom, two, named] of [['en', 'Scroll to bottom', '2 new 
  await expect.element(plain).not.toBeInTheDocument();
 });
 
+// #1574: a person who has not scrolled is at the end, though the transcript's own size changes after the page last drew
+// it: the composer takes its height as a long message is typed, a long answer's picture or diagram comes in once it
+// landed, a message folds as it is measured. And the scroll the page makes to follow is the page's, never the person's.
+test('a Conversation at its end keeps it when the transcript changes size, and a reply landing after the page scrolled itself is followed', async () => {
+ await page.viewport(1440, 800);
+ session = talk(2);
+ const id = `cv-end-${++opens}`;
+ const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
+ const tree = (height: number) => <div className="gw" style={{ height: `${height}px` }}><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider></div>;
+ const screen = await render(tree(800));
+ // The transcript, not the placeholder drawn in its place while the messages are read (both are `.transcript`).
+ const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
+ const fromEnd = () => { const each = view(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
+ const turns = () => view().querySelectorAll('.turns > li').length;
+ // What a tab that comes back reads, at most once a second.
+ const readAgain = async (count: number) => {
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange'));
+  await expect.poll(turns, { timeout: 3000 }).toBe(count);
+ };
+ await expect.poll(turns).toBe(4);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+ // The composer grows as a long message is typed: the transcript is shorter, and the person never scrolled.
+ await screen.rerender(tree(500));
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+ // A long answer's picture comes in after it landed: the content grows with nothing told to the page, and the person
+ // is still at the end.
+ const grown = document.createElement('li');
+ grown.className = 'turn';
+ grown.dataset.author = 'agent';
+ grown.style.height = '400px';
+ view().querySelector('.turns')!.append(grown);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+ grown.remove();
+ // A reply landing after that growth is followed to the end too.
+ session = talk(3);
+ await readAgain(6);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+ // The person scrolls up: the next reply lands with the thread still where they left it, and Scroll to bottom shows.
+ scrollTo(view(), Math.max(0, view().scrollTop - 400));
+ const away = view().scrollTop;
+ await expect.element(screen.getByRole('button', { name: 'Scroll to bottom', exact: true })).toBeVisible();
+ session = talk(4);
+ await readAgain(8);
+ expect(view().scrollTop, 'the thread never jumps while it is read').toBe(away);
+ // The reply landed below: Scroll to bottom counts it, as #1480 has it.
+ await expect.element(screen.getByRole('button', { name: /^Scroll to bottom, 1 new message$/ })).toBeVisible();
+ expect(fromEnd(), 'still away from the end they left').toBeGreaterThan(240);
+});
+
 test('on a phone there is no rail: "Your prompts" in the head opens a sheet that holds the keyboard, jumps, and gives the keyboard back', async () => {
  const { screen, transcript } = await open(talk(4), { width: 390 });
  expect(screen.container.querySelector<HTMLElement>('.rail')?.offsetParent, 'the rail is drawn but not shown').toBeNull();
