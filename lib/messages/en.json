@@ -1651,6 +1651,7 @@
   "routineNoEngine": "Recurring tasks can’t be read right now.",
   "routineAdded": "Added “{0}”",
   "routineAddedNoChat": "Added “{0}” — the team chat couldn’t be made, so its result stays with the task.",
+  "routineAddedNoChatNotLogged": "Added “{0}” — the team chat couldn’t be made, so its result stays with the task. The change wasn’t written in the log.",
   "routineSaved": "Saved the new time",
   "routineStarted": "“{0}” started",
   "routineDeleted": "Deleted “{0}”",

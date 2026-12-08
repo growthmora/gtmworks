@@ -793,6 +793,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   cronHeld:/** @type {Set<()=>void>} */(new Set()),finishCronRuns(){ for(const end of [...this.cronHeld]) end(); },
   // What each run now used (#1258), and the job fields a change leaves as they were, as an Engine that did not keep them.
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
+  // A create that keeps the job without the delivery it asked for (#1824), as an Engine that dropped the field would.
+  cronDropDeliver:false,
   // The Engine's default Kanban board (spec #831): its tasks, links and comments, served on the management listener's
   // /api/plugins/kanban routes as the pinned release serves them (plugins/kanban/dashboard/plugin_api.py).
   kanban:kanbanBoard(),
@@ -2881,7 +2883,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
     if(typeof body?.schedule!=='string') return send(response,422,{detail:'schedule'});
     if(!String(body.prompt||'').trim()) return send(response,400,{detail:'A prompt, skill or script is required.'});
-    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,deliver:typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
+    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
     cronStore(named).push(job);
     // A create whose answer is lost after the job was made (loseCronCreates of them): the connection closes unanswered.
     if(settings.loseCronCreates>0) { settings.loseCronCreates--; request.socket.destroy(); return; }

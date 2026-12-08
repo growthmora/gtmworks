@@ -35,12 +35,13 @@ for (const [role, offered] of [['owner', true], ['manager', true], ['contributor
 }
 
 // The checked choice goes with the add; a Routine the server made without the chat answers its switch off, and the toast
-// says the result stays with the task rather than claiming a delivery that is not there.
-function serve(toTeamChat: boolean) {
+// says the result stays with the task rather than claiming a delivery that is not there. A log write that failed too is
+// said in that same toast, since one toast replaces another.
+function serve(toTeamChat: boolean, logged = true) {
  const sent: Record<string, unknown>[] = [];
  vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
   sent.push(JSON.parse(String(init.body)));
-  return Promise.resolve(new Response(JSON.stringify({ routine: { ...routine('new', true), toTeamChat }, logged: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  return Promise.resolve(new Response(JSON.stringify({ routine: { ...routine('new', true), toTeamChat }, logged }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
  });
  return sent;
 }
@@ -67,4 +68,11 @@ test('a cleared choice is sent as local, and the add is toasted as before', asyn
  await addTask(screen, 'Check the ads', true);
  await expect.poll(() => toast.mock.calls).toEqual([['Added “Check the ads”']]);
  expect(sent[0]).toMatchObject({ action: 'create', prompt: 'Check the ads', toTeamChat: false });
+});
+
+test('a chat that could not be made and a log write that failed read as one toast, neither hiding the other', async () => {
+ serve(false, false);
+ const screen = await view(true);
+ await addTask(screen, 'Check the ads');
+ await expect.poll(() => toast.mock.calls).toEqual([['Added “Check the ads” — the team chat couldn’t be made, so its result stays with the task. The change wasn’t written in the log.']]);
 });

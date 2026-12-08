@@ -237,9 +237,11 @@ function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:
    // A failed add still refreshes the list, so a Routine the Engine did make shows rather than inviting a second one.
    if(error) { setFailed(error); router.refresh(); return; }
    const title=what.trim().length>40?`${what.trim().slice(0,40)}…`:what.trim();
-   // The chat could not be made, so the Routine was made with its result kept on the task: the toast says so.
-   toast(t(deliver&&routine&&!routine.toTeamChat?'routineAddedNoChat':'routineAdded',title));
-   warnUnlogged(t,unlogged);
+   // The chat could not be made, so the Routine was made with its result kept on the task: the toast says so, and with
+   // a failed log write it says that too rather than one toast replacing the other.
+   const missed=deliver&&routine&&!routine.toTeamChat;
+   if(missed) toast(t(unlogged?'routineAddedNoChatNotLogged':'routineAddedNoChat',title));
+   else { toast(t('routineAdded',title)); warnUnlogged(t,unlogged); }
    close(); router.refresh();
   })}>
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-n-agent">{t('routineAgent')}</label>
