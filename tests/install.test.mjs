@@ -1434,9 +1434,9 @@ case "$*" in
   esac;;
 esac
 `,{mode:0o755});
- const run=extra=>{
+ const run=(extra,script='scripts/install.sh')=>{
   rmSync(join(directory,'commands'),{force:true});
-  const result=spawnSync('sh',['scripts/install.sh','addon','plan-board'],{cwd:directory,encoding:'utf8',
+  const result=spawnSync('sh',[script,'addon','plan-board'],{cwd:directory,encoding:'utf8',
    env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),...extra}});
   return {result,commands:existsSync(join(directory,'commands'))?readFileSync(join(directory,'commands'),'utf8'):''};
  };
@@ -1460,6 +1460,18 @@ esac
   assert.match(unread.result.stderr,/Could not read which migrations/);
   assert.doesNotMatch(unread.commands,nothingReplaced,'nothing starts when the applied migrations cannot be read');
  }
+ // A release install keeps its installer at the install's root and repairs with the gtmworks command: its refusal names
+ // that, which a person of that install can run, not the source checkout's scripts/install.sh.
+ const release=readFileSync(join(directory,'scripts/install.sh'),'utf8')
+  .replace('release_image=\n','release_image=test/web@sha256:abc\n')
+  .replace('sandbox_image=\n','sandbox_image=test/sandbox@sha256:abc\n');
+ writeFileSync(join(directory,'install.sh'),release,{mode:0o755});
+ rmSync(join(directory,'scripts/install.sh'));
+ writeFileSync(join(directory,'docker-compose.install.yml'),'image: test/web@sha256:abc\n');
+ const refusal=run({APPLIED:'001_first.sql\n'},'install.sh');
+ assert.notEqual(refusal.result.status,0);
+ assert.match(refusal.result.stderr,/Run gtmworks install first/);
+ assert.doesNotMatch(refusal.commands,nothingReplaced,'a release install refuses before it starts anything either');
 });
 
 // #981: an update applies its migrations while the previous release's app and worker keep reading, and a query locking

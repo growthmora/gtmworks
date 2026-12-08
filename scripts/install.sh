@@ -1671,7 +1671,11 @@ backup_before_drop() {
 # the Add-on would start, report its version, and then fail every request that needs the migration. It reads the applied
 # names as `backup_before_drop` does and refuses before anything is built, pulled, started or written when one is missing.
 addon_migrations_applied() {
-  unread="Could not read which migrations this install's database has applied, so the $1 Add-on was not installed or updated and nothing was built or started: run sh scripts/install.sh, then run this again."
+  # How this install applies its migrations: a source checkout's installer, or the gtmworks command a release install
+  # keeps (its installer is ./install.sh at the install's root, not under scripts/).
+  install_command='sh scripts/install.sh'
+  [ -z "$release_image" ] || install_command='gtmworks install'
+  unread="Could not read which migrations this install's database has applied, so the $1 Add-on was not installed or updated and nothing was built or started: run $install_command, then run this again."
   recorded=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
     "select to_regclass('gtmworks_install.schema_migrations') is not null;") \
     || { echo "$unread" >&2; return 1; }
@@ -1687,7 +1691,7 @@ addon_migrations_applied() {
     grep -Fxq "${file##*/}" .install-lock/applied || missing="$missing ${file##*/}"
   done
   [ -n "$missing" ] || return 0
-  echo "This checkout carries migrations this install's database has not applied (${missing# }): installing or updating an Add-on does not migrate, so nothing was built or started. Run sh scripts/install.sh first, then run this again: the Add-on runs as it did." >&2
+  echo "This install's database has not applied migrations this copy carries (${missing# }): installing or updating an Add-on does not migrate, so nothing was built or started. Run $install_command first, then run this again: the Add-on runs as it did." >&2
   return 1
 }
 # What the backup before a drop stopped, started again as it was: `compose start` and `docker start` recreate nothing, so
