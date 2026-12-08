@@ -45,8 +45,10 @@ test('a lost send offers Send again with its words and file, sends only on the p
   ('${first}','${company}','${omar}','${lead}','Lead',null),('${second}','${company}','${omar}','${lead}','Lead',null)`);
  const other=await context.newPage();
  await Promise.all([open(page,first),open(other,second)]);
- // A file the first send carries, as the tab chose it.
+ // A file the first send carries, as the tab chose it. The chip waits for the composer to take it: a loaded shard can
+ // still be reading the file when the next line presses Enter.
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('The brief.')}]);
+ await expect(page.getByRole('list',{name:'Attached to your message'}).getByText('brief.txt')).toBeVisible({timeout:20000});
  // Both handles the submit without taking it or answering: the Engine's socket stays open, and the session keeps no row.
  fake.settings.chat.holdOnSubmit=2;
  await box(page).fill('Plan the lost launch');
