@@ -1,6 +1,5 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { largestFile } from '../addons/plan-board/contract.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, mailHostOf, receivingDomain, receivingSecret } from './lane.mjs';
@@ -31,9 +30,13 @@ let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
 // The Add-on's reader of a message, an ES module of the Add-on's own, read as one: imported here, Playwright would compile
 // it and its contract.mjs to CommonJS, which another spec's import of the Add-on's store then could not read.
 let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
+// The largest file a card takes, read as the Add-on's own module with readMessage: a static import would have Playwright
+// compile contract.mjs to CommonJS for the other spec's native import of the Add-on's store.
+let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
+ ({largestFile}=await import(pathToFileURL(resolve('addons/plan-board/contract.mjs')).href) as typeof import('../addons/plan-board/contract.mjs'));
  catcher=await smtpCatcher({host:mailHostOf(),port:2525});
 });
 test.afterAll(async()=>{ await catcher?.close(); });
