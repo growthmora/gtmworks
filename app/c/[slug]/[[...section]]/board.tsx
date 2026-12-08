@@ -8,6 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { BoardPager, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
 import { isTaskId } from '@/lib/task-id.mjs';
+import { opensHere } from '@/lib/opens-here';
 import { cardColumns, columnLabel, moveTarget, statusOfColumn, type CardColumn } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
 import { useBoard, useWaitingCards, type BoardCard, type BoardLine } from '@/app/board-read';
@@ -106,7 +107,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  useEffect(()=>{ const moved=()=>{ steps.current=new URLSearchParams(location.search).has('card')?Math.max(0,steps.current-1):0; };
   window.addEventListener('popstate',moved); return ()=>window.removeEventListener('popstate',moved); },[]);
  const showCard=(id:string)=>{ history.pushState(null,'',cardHref(id)); steps.current+=1; };
- const openCard=(event:MouseEvent<HTMLAnchorElement>,id:string)=>{ if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0) return; event.preventDefault(); showCard(id); };
+ const openCard=(event:MouseEvent<HTMLAnchorElement>,id:string)=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(id); };
  const closeCard=()=>{ const id=open;
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',`${base}/board`);
   if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus()); };

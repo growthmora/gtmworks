@@ -125,6 +125,28 @@ test('at 390 a Viewer\'s board also keeps one row of tools', async () => {
  expect(oneRow()).toBeLessThanOrEqual(2);
 });
 
+// #1513: a press that opens a Card elsewhere (a modified press, or a link asking for another window or a download) is
+// left to the browser; only a plain press opens the Card over the board.
+test('a modified press on a Card\'s link leaves it to the browser and opens no Card over the board', async () => {
+ const push = vi.spyOn(history, 'pushState').mockImplementation(() => {});
+ const stay = (event: Event) => event.preventDefault();
+ window.addEventListener('click', stay);
+ try {
+  const screen = await showBoard('en');
+  await expect.element(screen.getByRole('article').first()).toBeVisible();
+  const link = screen.getByRole('link', { name: 'December ad copy' }).element();
+  link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, altKey: true }));
+  expect(push, 'an alt press is left to the browser').not.toHaveBeenCalled();
+  expect(document.querySelector('.cw'), 'no Card window over the board').toBeNull();
+  // The same link with no modifier is the board's to open.
+  link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+  expect(push).toHaveBeenCalledWith(null, '', '/c/rs-learning/work/board?card=t_copy');
+ } finally {
+  window.removeEventListener('click', stay);
+  push.mockRestore();
+ }
+});
+
 test('at 1440 the views switch is in the board\'s one row of tools, and "New card" says its name', async () => {
  await page.viewport(1440, 900);
  const screen = await showBoard('en');
