@@ -15,13 +15,22 @@ import { reportWait } from './waits';
 // (app/c/[slug]/conversations/[id]/conversation.tsx): a reload shows the words the Engine dropped.
 // After a reload (#1500) a send the Engine queued behind another Turn is still drawn as waiting its turn (`kept`): it is
 // ended only by its own Run's end, a Stop that let it go, or a live read that finds no Turn open (`settle`).
+// A send whose answer was lost and whose Turn never began (#1940) is `lost`: the Engine may never have had it. While no
+// read of the session holds it, it is drawn as not sent, with "Send again"; kept too, so a reload offers its words again.
 // A send the Engine took as a Turn on its socket (#1511) names the Engine's row of its message too (`row`): the session's
 // copy of it carries that row and no Run's stamp.
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true};
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true};
+// What a send carried besides its words, as this tab chose it (#1940): its files, links and linked Conversations, kept in
+// this tab's memory only, so "Send again" sends them with the words while the tab that chose them holds them.
+export type Carried={files:File[],links:string[],chats:string[]};
 // `again` (#1500): the server had taken this send already, and answered the Turn it started then.
 export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
-export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>boolean;
+export type Send=(key:string,body:string,files:readonly {name:string}[],carried?:Carried)=>(failure:string|null,accepted?:Accepted|null)=>boolean;
+const carriedBy=new Map<string,Carried>();
+const carriedKey=(conversation:string|undefined,key:string)=>`${conversation??''}:${key}`;
+/** What this tab still holds of a send's files, links and linked Conversations; nothing after a reload. */
+export const carriedOf=(conversation:string,key:string):Carried=>carriedBy.get(carriedKey(conversation,key))??{files:[],links:[],chats:[]};
 // The messages this tab sent to one Conversation, as it keeps them: every accepted send, until a read of the session
 // holds it and the page lets it go.
 const keptAt=(conversation:string)=>`gw-sending:${conversation}`;
@@ -39,7 +48,8 @@ function remembered(conversation:string|undefined):Sending[] {
 // `end` (#1101) marks the messages a Run of this page carried as ended: whatever the Engine kept or dropped, they are the
 // person's, never the Agent working, once their Run is over; a send answered after its Run's end is ended as it is answered.
 // `settle` (#1500) ends the queued sends a reload kept once no Turn is open: the Engine holds none of them any more.
-export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void,settle:()=>void} {
+// `end` told `lost` (#1940) marks them lost as well: their answer was lost and their Turn never began.
+export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null,lost?:boolean)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void,settle:()=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
@@ -56,12 +66,13 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
   // The Runs whose end this page was told (#1101). A Run can fail and end before the send that started it is answered,
   // while the page still follows the Conversation after an earlier reply: the answer naming that Run then ends its
   // message at once.
-  const over=new Set<string>();
+  const over=new Map<string,boolean>();
   // Above the ids kept from an earlier page load (#1101): a new send must not share a kept message's id, or letting its
   // stored row go would remove the kept one.
   let sent=list.reduce((high,sending)=>Math.max(high,sending.id),0);
-  const start:Send=(key,body,files)=>{
+  const start:Send=(key,body,files,carried)=>{
    accepted.delete(key); const id=++sent; pressed.set(id,performance.now());
+   if(carried&&(carried.files.length||carried.links.length||carried.chats.length)) carriedBy.set(carriedKey(conversation,key),carried);
    // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
    change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
    return (failure,answer)=>{
@@ -75,6 +86,7 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
      const next={...sending,posting:false,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
      // A Run answers its message: whatever end a Run before it had marked is not this send's, unless it is its own.
      if(ended) next.ended=true; else delete next.ended;
+     if(ended&&over.get(run as string)) next.lost=true; else delete next.lost;
      return next;
     }));
     return ended;
@@ -96,12 +108,12 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
   const unbegun=(run:string)=>{
    change(current=>{ const gone=current.filter(sending=>sending.run===run); for(const sending of gone) accepted.delete(sending.key); return gone.length?current.filter(sending=>sending.run!==run):current; });
   };
-  const end=(run:string|null)=>{
+  const end=(run:string|null,lost=false)=>{
    if(!run) return;
-   over.add(run);
+   over.set(run,lost);
    // A message handed from the Agent's empty chat carries no Run id (#876) until the live read names it; the Run that
    // just ended is then its own. A send still on its way is left for its answer.
-   change(current=>current.map(sending=>sending.run===run||(sending.handed&&!sending.run&&!sending.posting)?{...sending,ended:true as const}:sending));
+   change(current=>current.map(sending=>sending.run===run||(sending.handed&&!sending.run&&!sending.posting)?{...sending,ended:true as const,...(lost?{lost:true as const}:{})}:sending));
   };
   // A Run the live read names is the one a handed message (#876) started: it is kept under that Run like a send's own.
   const claim=(run:string)=>{
