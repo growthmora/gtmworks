@@ -80,9 +80,18 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // turn lost in a restart still holds them (#1407): they run once it is discarded, so they stay waiting meanwhile.
  useEffect(()=>{ if(!run.following&&!run.working&&!run.lostRun) settle(); },[run.following,run.working,run.lostRun]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
- // already open, follows it as it would one it found open when it opened.
- const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;
- useEffect(()=>{ if(turnElsewhere&&!run.following) run.follow(false,true); },[turnElsewhere]); // eslint-disable-line react-hooks/exhaustive-deps
+ // already open, follows it as it would one it found open when it opened, and reads the session too, so the person's
+ // message is drawn while the Turn runs (#1699). A Turn that began and ended between two polls is no longer named; the
+ // Conversation's newer activity (`at`) says it happened, so the page reads the session and draws what the Turn left.
+ const elsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id);
+ const elsewhereSeen=useRef<{turn?:string,at?:string}|null>(null);
+ useEffect(()=>{
+  const now=elsewhere?{turn:elsewhere.turn,at:elsewhere.at}:null;
+  const before=elsewhereSeen.current; elsewhereSeen.current=now;
+  if(!now||run.following) return;
+  if(now.turn) { run.follow(false,true); void engine.refresh(); return; }
+  if(!before||before.at!==now.at) void engine.refresh();
+ },[elsewhere?.turn,elsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps

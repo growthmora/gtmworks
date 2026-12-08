@@ -132,7 +132,8 @@ test('a tab that opens while the first message\'s session is being made reads no
 });
 
 // #1699: a tab open on a new Conversation before its first message holds no session for it. The sidebar's poll names the
-// Turn another tab's send started, and the tab follows it: the person's message, the Agent working, then the reply.
+// Turn another tab's send started, and the tab follows it and reads the session: the person's message, the Agent
+// working, then the reply.
 test('a tab open on a new Conversation before its first message follows the Turn another tab starts, with no reload',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=fresh();
@@ -149,6 +150,29 @@ test('a tab open on a new Conversation before its first message follows the Turn
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/followed in the other tab/,{timeout:20000});
  await expect(other.locator('li[data-live]')).toHaveCount(0);
  await expect(other.locator('.msg[data-author=person]')).toHaveCount(1);
+});
+
+// #1699: the sidebar's poll names a Turn only while it is open. A Turn that begins and ends between two polls is never
+// named; the Conversation's newer activity is, so the tab reads the session and draws the message and the reply it left.
+test('a Turn that ends between two sidebar polls is read by a tab open on the Conversation, with no reload',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const other=await context.newPage();
+ // The tab's first poll answers before the send; the next is held until the Turn ended, so no poll names it open.
+ let polls=0; let letGo=()=>{}; const next=new Promise<void>(resolve=>{ letGo=resolve; });
+ await other.route('**/api/sidebar?**',async route=>{ if(++polls>1) await next; await route.continue(); });
+ const firstPoll=other.waitForResponse(response=>response.url().includes('/api/sidebar?'),{timeout:20000});
+ await open(other,conversation);
+ await firstPoll;
+ await send(page,'REPLY ended before the poll');
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/ended before the poll/,{timeout:20000});
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===false; } catch { return false; } },{timeout:20000}).toBe(true);
+ letGo();
+ await expect(other.locator('.msg[data-author=person]')).toHaveText(/ended before the poll/,{timeout:20000});
+ await expect(other.locator('.msg[data-author=agent]')).toHaveText(/ended before the poll/,{timeout:20000});
+ await expect(other.locator('li[data-live]')).toHaveCount(0);
 });
 
 test('a Turn that ends before the page\'s live read opens draws its reply once, with no Agent left working',async({page})=>{
