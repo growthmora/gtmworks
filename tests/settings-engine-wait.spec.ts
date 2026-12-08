@@ -126,8 +126,9 @@ test('with every management read held until the page has drawn, each Settings pa
  // Each page is drawn once before it is measured, the Engine answering (#1565): a lane's server and browser draw a page
  // slower the first time, and in CI's 20-run repeat 17 of 18 misses were a lane's first test, the first draw of an
  // Agent's page, while every later repeat passed. A page that waits on the Engine draws at once here and still misses
- // the budget below, where the Engine is held.
- for(const each of pages) { await page.goto(each.address); await expect(each.stored(page),`${each.name}: drawn before it is measured`).toBeVisible(); }
+ // the budget below, where the Engine is held. The Engine answers here, so a part may already have taken the place of
+ // what gtmworks stores (an Owner's Agent name becomes its own field once About is read): either shows the page drawn.
+ for(const each of pages) { await page.goto(each.address); await expect(each.stored(page).or(each.filled(page)).first(),`${each.name}: drawn before it is measured`).toBeVisible(); }
  const open=countOpen(page);
  const asked=pagesAsked(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
