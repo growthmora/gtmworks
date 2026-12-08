@@ -390,3 +390,52 @@ test('a message sent before the transcript arrives and refused is not drawn once
  await expect.element(box).toHaveValue('Plan the December campaign');
  expect(turnOf('Plan the December campaign')).toHaveLength(0);
 });
+
+// #1921: the transcript's first read fails (the Engine slow) while this page follows the Turn its person just started:
+// the message sent and the live Turn are drawn all the same, and the session is read again until a read lands.
+test('a first read that fails while the page follows a Turn draws the message sent and the live Turn, and reads the session again', async () => {
+ let failing = true; let reads = 0;
+ const sent = { id: 3, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at, run: 't-1' };
+ routes({ post: async () => Response.json({ conversation: 'cv-2', run: 't-1', engine: true }),
+  read: async () => { reads++; return failing ? Response.json({ error: 'conversationUnread' }, { status: 503 }) : found([sent]); } });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.element(box).toHaveValue('');
+ await arrive();
+ await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+ await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ expect(document.querySelector('[data-outcome="unread"]'), 'no line that the Conversation could not be read').toBeNull();
+ // Read again while the Turn is followed, with no Try again pressed.
+ await expect.poll(() => reads, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
+ failing = false;
+ await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('data-kind'), { timeout: 10000 }).not.toBe('sending');
+ expect(turnOf('Plan the December campaign')).toHaveLength(1);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
+});
+
+// #1921: a first read that never will answer (the session gone, or the reader no longer allowed) asks no second read: the
+// retry is for one that may answer later.
+test('a first read that never will answer while a Turn is followed is not read again', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).includes('&intent=usage') || String(url).includes('&intent=branches')) return Promise.resolve(Response.json({}));
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-1', engine: true }));
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  reads++; return Promise.resolve(Response.json({ state: 'missing' }));
+ });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await arrive();
+ await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+ // The retry would ask a second after the first read; one that never will answer asks no more.
+ await new Promise(resolve => setTimeout(resolve, 1500));
+ expect(reads).toBe(1);
+});

@@ -42,7 +42,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
 });
 test.afterAll(async()=>{ await fake.close(); });
-test.afterEach(()=>{ fake.settings.chatRefused=false; fake.settings.chat.replyFrom=null; fake.settings.chat.fallbackFor=null; });
+test.afterEach(()=>{ fake.settings.chatRefused=false; fake.settings.chat.replyFrom=null; fake.settings.chat.fallbackFor=null; fake.settings.chat.storeLater=false; fake.settings.chat.unstored.clear(); });
 
 // The live session the fake Engine holds for a Conversation's stored session.
 type LiveChat={stored:string,live:string,running:boolean,queue:unknown[],pending:Map<string,{settle:(answer:object,how:string)=>void,locked:Record<string,unknown>}>};
@@ -128,6 +128,26 @@ test('a tab that opens while the first message\'s session is being made reads no
  made();
  await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  await expect(other.locator('[data-outcome=unread]')).toHaveCount(0);
+ allow(await storedOf(conversation));
+ for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
+});
+
+test('a tab that opens after the Engine made the first message\'s session, before it stored it, reads no message yet, then follows the Turn live (#1921)',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ // The Engine made the session and answered its id, which the row takes, but its routes do not read it yet.
+ fake.settings.chat.storeLater=true;
+ await send(page,working);
+ await expect.poll(()=>storedOf(conversation),{timeout:20000}).toMatch(/^\d{8}_/);
+ const other=await context.newPage();
+ const first=other.waitForResponse(response=>response.url().includes('intent=read'),{timeout:20000});
+ await open(other,conversation);
+ expect(await (await first).json()).toEqual({state:'none'});
+ await expect(other.locator('[data-outcome=unread]')).toHaveCount(0);
+ fake.settings.chat.unstored.clear();
+ await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  allow(await storedOf(conversation));
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });

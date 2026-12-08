@@ -84,6 +84,9 @@ export function sessionsOf(ctx) {
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // The session the next session.create makes is answered, but the Engine's routes do not read it until the test takes it
+  // out of `unstored` (#1921): an Engine that has made a session and not stored it yet.
+  storeLater:false,unstored:/** @type {Set<string>} */(new Set()),
   // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
   // waiting on, or drops the socket under it.
   beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
@@ -237,6 +240,7 @@ export function sessionCalls(ctx) {
    const cwd=typeof params.cwd==='string'&&params.cwd&&params.cwd_explicit===true?params.cwd:'~';
    settings.sessions.set(stored,{profile,messages:[],started_at:at(),source:'tui',model:engine.modelOf(profile),cwd});
    state.made.add(stored);
+   if(state.storeLater) { state.storeLater=false; state.unstored.add(stored); }
    const chat=liveChat(stored,profile); chat.socket=ws;
    ok({session_id:chat.live,stored_session_id:stored,message_count:0,messages:[],info:infoOf(chat)});
    broadcast('sessions.changed',{reason:'created',session_id:stored});
