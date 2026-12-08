@@ -557,7 +557,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 4.11 the same in a Run: the same refusal
 4.12 a question of three parts is asked as: one request "clarify", params questions, session_id; parts q0 {choices, multi_select, qid, question}, q1 {choices, multi_select, qid, question}, q2 {choices, multi_select, qid, question}
 4.13 clarify.lock per part, the second with null, answers: {"status":"ok","remaining":["q1","q2"]}, {"status":"ok","remaining":["q2"]}, {"status":"ok","remaining":[]}
-4.14 the stored tool result: {"outcome":"submitted","responses":[{"status":"answered","user_response":"LinkedIn"},{"status":"skipped","user_response":null},{"status":"an
+4.14 the stored tool result: {"outcome":"submitted","responses":[{"status":"answered","user_response":"LinkedIn"},{"status":"skipped","user_response":null},{"status":"answered","user_response":"Keep it short"}]}
 4.15 clarify.lock after the question settled answers: {"status":"expired"}
 4.16 an approval waiting when its Turn is stopped ends with: request.cancel {id, method, reason} reason interrupted
 --- 5. the commands list

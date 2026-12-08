@@ -390,7 +390,7 @@ await main(async()=>{
  answer('4.12','a question of three parts is asked as',clarifyRequest?`one request "clarify", params ${Object.keys(clarifyRequest.params).sort().join(', ')}; parts ${clarifyRequest.params.questions.map(part=>`${part.qid} {${Object.keys(part).sort().join(', ')}}`).join(', ')}`:'no clarify request');
  answer('4.13','clarify.lock per part, the second with null, answers',locks.map(lock=>JSON.stringify(lock)).join(', '));
  const clarifyTool=JSON.parse((await storedMessages(guarded.stored_session_id)).findLast(row=>row.role==='tool')?.content||'{}');
- answer('4.14','the stored tool result',short(JSON.stringify({outcome:clarifyTool.outcome,responses:clarifyTool.responses?.map(one=>({status:one.status,user_response:one.user_response}))})));
+ answer('4.14','the stored tool result',JSON.stringify({outcome:clarifyTool.outcome,responses:clarifyTool.responses?.map(one=>({status:one.status,user_response:one.user_response}))}));
  const lateLock=await approving.must('clarify.lock',{request_id:clarifyRequest?.id??'none',question_id:'q0',answer:'Email'});
  answer('4.15','clarify.lock after the question settled answers',JSON.stringify(lateLock));
  // An approval left unanswered while its Turn is stopped: the Engine's request.cancel and its reason.
@@ -400,6 +400,7 @@ await main(async()=>{
  const approvalsBefore=asked.filter(frame=>frame.method==='approval').length;
  await approving.must('prompt.submit',{session_id:guarded.session_id,text:`${mark()}\n${guardedCall}\nREPLY ok`});
  for(let i=0;i<100&&asked.filter(frame=>frame.method==='approval').length===approvalsBefore;i++) await sleep(100);
+ if(asked.filter(frame=>frame.method==='approval').length===approvalsBefore) fail('an approval asked before its Turn is stopped','no approval request in 10 s');
  await approving.must('session.interrupt',{session_id:guarded.session_id});
  await waitTurn(approving,guarded.session_id,heldBefore,{timeout:30000});
  const cancelled=approving.events.filter(event=>event.type==='request.cancel').slice(cancelBefore);

@@ -238,7 +238,7 @@ test('4. an approval asks, and is answered, as the pinned Engine did', async()=>
  line('4.12','a question of three parts is asked as',clarifyRequest?`one request "clarify", params ${Object.keys(clarifyRequest.params).sort().join(', ')}; parts ${clarifyRequest.params.questions.map(part=>`${part.qid} {${Object.keys(part).sort().join(', ')}}`).join(', ')}`:'no clarify request');
  line('4.13','clarify.lock per part, the second with null, answers',locks.map(lock=>JSON.stringify(lock)).join(', '));
  const clarifyTool=JSON.parse((await lastTool(guarded.stored_session_id))?.content||'{}');
- line('4.14','the stored tool result',short(JSON.stringify({outcome:clarifyTool.outcome,responses:clarifyTool.responses?.map(one=>({status:one.status,user_response:one.user_response}))})));
+ line('4.14','the stored tool result',JSON.stringify({outcome:clarifyTool.outcome,responses:clarifyTool.responses?.map(one=>({status:one.status,user_response:one.user_response}))}));
  const lateLock=await approving.must('clarify.lock',{request_id:clarifyRequest?.id??'none',question_id:'q0',answer:'Email'});
  line('4.15','clarify.lock after the question settled answers',JSON.stringify(lateLock));
  // An approval left unanswered while its Turn is stopped: the Engine's request.cancel and its reason.
