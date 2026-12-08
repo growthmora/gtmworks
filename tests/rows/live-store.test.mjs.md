@@ -1,0 +1,1 @@
+| `live-store.test.mjs` | #1511: a send made from the composer before the transcript was drawn is counted by the store the two share, with the name of the Turn it started, so the transcript follows that Turn by its name; a send that named none leaves no name. | 0.1 s | tests/components/message-sending.test.tsx (a live read asks for the sent Turn by its name) | new (#1511) |

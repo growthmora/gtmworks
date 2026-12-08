@@ -1,0 +1,10 @@
+{
+  "savedSearchSave": "Save this search",
+  "savedSearchSaved": "This search has been saved.",
+  "savedSearchIsSaved": "This is a saved search",
+  "savedSearches": "Saved searches",
+  "savedSearchDelete": "Delete saved search {0}",
+  "savedSearchDeleteFailed": "Unable to delete saved search",
+  "savedSearchSaveFailed": "Unable to save this search. Try again.",
+  "savedSearchTooMany": "You can save up to {0} searches. Delete one to save this search."
+}

@@ -3,7 +3,6 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { agentEngine, actOnGoal, followShelf, readShelf, stopProcess } from '@/lib/engine/handle.mjs';
-import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
 
@@ -22,11 +21,11 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 type Db=Awaited<ReturnType<typeof supabase>>;
 type Opened={state:'open'}|{state:'none'|'refused',error:string,status:number};
 
-// The person's own Conversation on a Company whose Turns run on the socket, its session held here.
+// The person's own Conversation, its session held here.
 async function opened(db:Db,company:string,conversation:string,person:string):Promise<Opened> {
  const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
  if(!found) return {state:'refused',error:'conversationNotFound',status:404};
- if(!found.agent_id||!found.hermes_session_id||!await turnsOnSocket(db,company)) return {state:'none',error:'',status:200};
+ if(!found.agent_id||!found.hermes_session_id) return {state:'none',error:'',status:200};
  const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
  if(target.state==='missing'||target.state==='profileMissing') return {state:'refused',error:'conversationNotFound',status:404};
  if(target.state!=='found') return {state:'refused',error:'conversationUnreachable',status:503};

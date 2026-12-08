@@ -29,6 +29,8 @@ export async function POST(request:NextRequest) {
   if(Object.hasOwn(sent,'project')) return reply({error:'cardLineInvalid'},400);
   const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,line:sent.line});
   if(made.state==='made') return await withBoard(who,{made:made.id});
+  // A retry whose key had made a Card, sent changed (#1744): nothing is changed, and the answer names that Card.
+  if(made.state==='alreadyMade') return reply({error:'cardAlreadyMade',made:made.id},409);
   const [error,status]=failures[made.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }

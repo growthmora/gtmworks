@@ -5,12 +5,13 @@ import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // Spec #831 (#844, covering #470): an Agent in a Conversation makes Cards with the Engine's own Kanban tool, for another
-// Agent of its Company. Since #883 a Conversation is its Agent's Engine session and its Run carries no brief of
-// gtmworks's: the fake Engine's model calls kanban_create for the Agent the person names, given to that Agent's profile
-// as the real Engine's did in the install proof (docs/engine-probes/kanban-board.md, sections 4, 5 and 8). The
+// Agent of its Company. Since #883 a Conversation is its Agent's Engine session, and since #1511 its message is a Turn on
+// the Engine's chat socket that carries no brief of gtmworks's: the fake model calls kanban_create as the message's own
+// `CALL` line says (tests/fake-hermes-socket.mjs), given to that Agent's profile as the real Engine's did in the install
+// proof (docs/engine-probes/kanban-board.md, sections 4, 5 and 8). The
 // Conversation shows one row under the reply, drawn from the step the Engine reported for the call, that names the Card
 // and its Agent and opens it over the board; gtmworks keeps nothing for it and makes no Handover. When the Card is done
-// the Engine wakes the session that made it with the result, so the Conversation's next Run, on that same session, holds it.
+// the Engine wakes the session that made it with the result, so the Conversation's next Turn, on that same session, holds it.
 // RS Learning: Lead, the main Agent, and Ads, made from the meta role on a profile of its own, seen by the Contributor,
 // the Manager and the Viewer as well as the Owner.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -29,8 +30,15 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  for(const name of [profile,adsProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(name),credentials:{}});
- // The fake model: "give Ads …" makes one Card for Ads' profile. Nothing else makes a Card.
- fake.settings.kanbanAsks=input=>/^Give Ads /.test(input)?{title:'Plan the March ads',body:input,assignee:adsProfile}:null;
+ // The Engine's own kanban_create on a Turn (tools/kanban_tools.py _handle_create): the Card is made by the Turn's profile
+ // and subscribes the session it was made from, which the notifier wakes when it is done.
+ fake.settings.chat.tools.set('kanban_create',{run:(args:{title:string,body?:string,assignee:string},{stored,live})=>{
+  const kanban=fake.settings.kanban;
+  const task=kanban.create({title:args.title,body:args.body??null,assignee:args.assignee});
+  Object.assign(task,{created_by:fake.settings.chat.live.get(live)?.profile,session_id:stored});
+  kanban.subscribe(task.id,stored);
+  return {ok:true,task_id:task.id,status:task.status,workspace_kind:'scratch',workspace_path:null,project_id:null,gated:false,subscribed:true};
+ }});
  query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','${manager}','${contributor}','${viewer}')`);
  const page=await browser.newPage();
  try {
@@ -59,22 +67,25 @@ const send=async(page:Page,text:string)=>{
 const cardRow=(page:Page)=>page.locator('.turns [data-kind="card"]');
 const madeBy=(title:string)=>fake.settings.kanban.tasks.filter(task=>task.title===title);
 const handovers=()=>rows(`select count(*)::int as n from public.agent_handovers where company_id='${company}'`)[0].n;
+// The person's ask, with the fake model's call of kanban_create for Ads' profile and its reply (#1511).
+const giveAds=(words:string)=>`${words}\nCALL kanban_create ${JSON.stringify({title:'Plan the March ads',body:words,assignee:adsProfile})}\nREPLY Ads has the March plan.`;
+const storedOf=(conversation:string)=>String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
 
 test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversation shows one row that opens it, and every Member sees the Card on the board',async({page,browser})=>{
  test.setTimeout(120000);
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
- await send(page,'Give Ads the March plan');
- await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Reply to: Give Ads the March plan',{timeout:30000});
- // The Run's model made the Card with the Engine's own tool: given to Ads, made by Lead's profile, ready for the dispatcher.
+ await send(page,giveAds('Give Ads the March plan'));
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
+ // The Turn's model made the Card with the Engine's own tool: given to Ads, made by Lead's profile, ready for the dispatcher.
  const [made]=madeBy('Plan the March ads');
  expect(made).toMatchObject({assignee:adsProfile,created_by:profile,status:'ready'});
  // One row under the reply, from the step the Engine reported: the Card and its Agent, and no Handover.
  await expect(cardRow(page)).toHaveText('Card made for Ads · Plan the March adsOpen the card',{timeout:15000});
  await expect(page.locator('.turns [data-handover]')).toHaveCount(0);
  expect(handovers()).toBe(0);
- // Nothing the browser holds names a profile.
- expect(await page.content()).not.toContain(adsProfile);
+ // Nothing the browser holds names a profile, but for the person's own words, whose call names it.
+ expect(await page.evaluate(()=>{ const copy=document.documentElement.cloneNode(true) as HTMLElement; copy.querySelectorAll('.msg[data-author=person]').forEach(each=>each.remove()); return copy.outerHTML; })).not.toContain(adsProfile);
  await page.screenshot({path:test.info().outputPath('card-row.png')});
  // The row opens the Card over the board.
  await cardRow(page).getByRole('link',{name:'Open the card'}).click();
@@ -90,24 +101,34 @@ test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversa
  }
 });
 
-test('when the Card is done, the Engine tells the session that made it, and the Conversation\'s next Run there holds its summary',async({page})=>{
+test('when the Card is done, the Engine tells the session that made it, and the Conversation\'s next Turn there holds its summary',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
- await send(page,'Give Ads the March plan, part two');
- await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Reply to: Give Ads the March plan, part two',{timeout:30000});
+ await send(page,giveAds('Give Ads the March plan, part two'));
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ const stored=storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
- const first=fake.settings.runs.find(run=>run.card&&run.input==='Give Ads the March plan, part two')!;
+ expect(made.session_id,'the Card was made from the Conversation\'s session').toBe(stored);
  // Ads works the Card and ends it with its summary, as the Engine's worker does.
  const kanban=fake.settings.kanban;
  kanban.run(made.id,{profile:adsProfile,status:'done',outcome:'completed',summary:'Three ads for March, EGP 9,000 in all.',ended_at:Math.floor(Date.now()/1000)});
  kanban.move(made.id,'done');
  await send(page,'What came of the March plan?');
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('Reply to: What came of the March plan?',{timeout:30000});
- const next=fake.settings.runs.at(-1)!;
- expect(next.session).toBe(first.session);
- expect(next.told).toEqual([expect.stringContaining('Result: Three ads for March, EGP 9,000 in all.')]);
- // The Engine's own turn is not the person's: the Conversation draws their two messages only.
+ // The next Turn ran on that same session, which the notifier's message, with the Card's summary, reached before it.
+ const live=[...fake.settings.chat.live.values()].filter(chat=>chat.stored===stored);
+ expect(live.find(chat=>chat.prompt==='What came of the March plan?')?.profile).toBe(profile);
+ const said=(fake.settings.sessions.get(stored)?.messages??[]).filter(row=>row.role==='user').map(row=>String(row.content));
+ const told=said.findIndex(content=>content.startsWith('[kanban]')&&content.includes('Result: Three ads for March, EGP 9,000 in all.'));
+ expect(told).toBeGreaterThanOrEqual(0);
+ expect(said.indexOf('What came of the March plan?')).toBeGreaterThan(told);
+ // The Engine's own turn is not the person's: the Conversation draws their two messages only, also read again whole.
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+ await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
+ await page.reload();
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('Reply to: What came of the March plan?',{timeout:30000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
  await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
 });

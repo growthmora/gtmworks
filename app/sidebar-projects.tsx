@@ -36,7 +36,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
  const [renaming,setRenaming]=useState<string|null>(null);
  const [deleting,setDeleting]=useState<Placed|null>(null);
  const [picking,setPicking]=useState(false);
- if(!projects?.read?.on) return null;
+ if(!projects?.read) return null;
  const {act,refresh}=projects;
  const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name})));
  const shown=all.filter(project=>!project.hidden); const hidden=all.filter(project=>project.hidden);

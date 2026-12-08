@@ -43,7 +43,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // `askOf`: the Owners a Manager or a Contributor tells when they want an Agent, named on a fresh Lead's chat (#17). In a team, a line at the top says the
 // chat is between this person and the Agent only (#25). `noModel` (#422): the Company has no model at all, so one line
 // above the composer says so before anyone writes, with the way to Settings for the Owner (`owner`) and the Owner to
-// ask for anyone else. `importable` (#1498): the Company's Conversations run on the Engine's socket, so a writer may
+// ask for anyone else. `importable` (#1498): outside a project (#1497: the Engine imports a session where its log says), a writer may
 // continue a Claude Code or Codex session with the Agent on screen instead of writing (app/conversation-import.tsx).
 // `project` (#1497): a new Conversation in one of the opened Agent's projects (?project=, the sidebar's "New Conversation in
 // this project"): the head names the project, the empty chat says where the Agent works, and the first message names it,
