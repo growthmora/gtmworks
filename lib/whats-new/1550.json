@@ -2,5 +2,5 @@
  "issue": 1550,
  "date": "2026-12-08",
  "en": { "title": "An agent’s card on Home opens that agent", "body": "Tapping an agent’s card on Home opens your conversation with it, the same place its tile in the menu opens; the card it is working on stays a link of its own." },
- "ar": { "title": "الوكيل في الرئيسية بيتفتح بمجرد ما تدوس عليه", "body": "دوس على الوكيل نفسه في الرئيسية يفتحلك المحادثة بتاعتك معاه، نفس المكان اللي بيفتحه من القائمة؛ والمهمة اللي شغال عليها بتفضل لينك لوحده." }
+ "ar": { "title": "الوكيل في الرئيسية بيتفتح بمجرد ما تدوس عليه", "body": "دوس على الوكيل نفسه في الرئيسية يفتحلك المحادثة بتاعتك معاه، نفس المكان اللي بيفتحه من القائمة؛ والبطاقة اللي شغال عليها بتفضل لينك لوحده." }
 }

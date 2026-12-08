@@ -119,6 +119,7 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .home-agents .agent-card::after { content:""; position:absolute; inset:0; }
 .home-agents .authored-title { position:relative; z-index:1; }
 @media (hover:hover) { .home-agents .panel:hover { background:var(--gw-bg-hover); } }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) { .home-agents .panel:hover .face { transform:translateY(-2px); } }
 .home-recent h2 { font-size:var(--gw-fs-base); }
 .home-recent { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
 .home-dashboard article { min-width:0; }
