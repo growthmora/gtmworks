@@ -1,0 +1,6 @@
+{
+ "issue": 1513,
+ "date": "2026-12-08",
+ "en": { "title": "A modified press on a link is left to the browser everywhere", "body": "Pressing a link with a modifier key, or on a link that asks for a new tab or a download, no longer opens a Card, a Card it waits for or the Numbers period in place; the browser opens it the way the press asks." },
+ "ar": { "title": "الضغط المعدّل على اللينك بقى يتساب للمتصفح في كل مكان", "body": "الضغط على لينك مع زرار معدّل، أو على لينك بيطلب تاب جديد أو تحميل، مبقاش بيفتح بطاقة أو بطاقة بتستناها أو فترة الأرقام مكانها؛ المتصفح بيفتحه بالطريقة اللي الضغط بيطلبها." }
+}

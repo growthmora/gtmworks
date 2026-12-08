@@ -14,7 +14,7 @@ import {randomUUID} from 'node:crypto';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,readRun as rawRun,waitRun,sleep,docker,restartEngine} from '../engine-stack/engine.mjs';
 
 const {prepareServer,startAppSignIn,finishAppSignIn,testServer,testApp,readApps}=await import('../../../lib/engine/apps.mjs');
-const {readRun,permitRun}=await import('../../../lib/engine/runs.mjs');
+const {readRun}=await import('../../../lib/engine/runs.mjs');
 const {listProfiles,readAgent,removeAgent}=await import('../../../lib/engine/agents.mjs');
 const {readRoutines}=await import('../../../lib/engine/routines.mjs');
 const {readSessionList}=await import('../../../lib/engine/sessions.mjs');
@@ -335,7 +335,8 @@ async function approval() {
     asked={status:record.status,control};
     gtmworks=(await readRun({...conn(profile),run:started.run_id})).permission??null;
     if(choice) {
-     gtmAnswer=await permitRun({...conn(profile),run:started.run_id,permission:control.prompt_id,choice});
+     // #1916: the driver's answer went with the Conversation's Run; the body it sent then is posted here instead.
+     gtmAnswer='gone (#1916: permitRun left with the Conversation\'s Run)';
      const old=await api(`${runs(profile)}/${started.run_id}/approval`,{method:'POST',body:{choice,request_id:control.prompt_id}});
      oldShape=`${old.status} ${old.json?.error?.code??old.text.slice(0,60)}`;
      const answered=await api(`${runs(profile)}/${started.run_id}/approval`,{method:'POST',body:{request_id:control.prompt_id,execution_generation:control.execution_generation,choice}});

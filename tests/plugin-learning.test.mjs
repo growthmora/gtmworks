@@ -53,11 +53,15 @@ asked = {}
 for setting, value in (('memory.write_approval', 'true'), ('skills.write_approval', 'true'), ('learning_mode', 'ask')):
     asked[setting] = json.loads(module.change_agent_setting({'agent': 'Writer', 'setting': setting, 'value': value}, session_id='s'))
 
+# A session no Administrator is in is refused before any setting is read (#1134).
+module.marks.read = lambda session: None
+unmarked = json.loads(module.change_agent_setting({'agent': 'Writer', 'setting': 'agent.reasoning_effort', 'value': 'high'}, session_id='s'))
+
 # The main Agent's profile still holds "Asks first" from before #1483.
 write(home / 'config.yaml', {'memory': {'write_approval': True}, 'skills': {'write_approval': True},
                              'model': {'default': 'anthropic/claude-sonnet-4-6'}})
 module._same_tools(made)
-print(json.dumps({'asked': asked, 'writes': writes, 'made': read(made / 'config.yaml')}))
+print(json.dumps({'asked': asked, 'unmarked': unmarked, 'writes': writes, 'made': read(made / 'config.yaml')}))
 `;
 
 test('the main Agent\'s tools set no learning mode: either write approval is held, and a new profile is given neither', () => {
@@ -66,11 +70,13 @@ test('the main Agent\'s tools set no learning mode: either write approval is hel
  try {
   const run=spawnSync('python3',['-c',script,plugin,home,made],{encoding:'utf8'});
   assert.equal(run.status,0,run.stderr||run.stdout);
-  const {asked,writes,made:config}=JSON.parse(run.stdout);
+  const {asked,unmarked,writes,made:config}=JSON.parse(run.stdout);
   for(const setting of ['memory.write_approval','skills.write_approval']) {
    assert.equal(asked[setting].success,false,setting);
    assert.match(asked[setting].error,/holds this setting for every Agent/,setting);
   }
+  assert.equal(unmarked.success,false,'a session no Administrator is in changes no setting');
+  assert.match(unmarked.error,/Only an Administrator of this Company can change an Agent's settings/);
   assert.equal(asked.learning_mode.success,false);
   assert.equal(asked.learning_mode.error,"I can change an Agent's model, Fallback model, thinking effort or instructions.");
   assert.deepEqual(writes,[],'no profile was opened for a refused setting');

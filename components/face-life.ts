@@ -1,4 +1,5 @@
 import { temperaments, type Temperament, type TemperamentNumbers } from '@/lib/agent-look';
+import { opensHere } from '@/lib/opens-here';
 
 // The life of every Agent face of 24px or more (components/agent-face), one module for the whole page
 // (design-reference-orb/agent-orb-v2.html: mount, the scheduler, lookFrame, play, MOM, birth, stillFrames). It is set up
@@ -263,8 +264,7 @@ let hop:Hop|null=null, hopEnds=0;
 const address=()=>location.pathname+location.search;
 const facesOf=(agent:string)=>[...document.querySelectorAll<HTMLElement>('.face--live')].filter(face=>face.dataset.agent===agent);
 const followsLink=(host:Element|null|undefined,event:MouseEvent)=>{
- if(!(host instanceof HTMLAnchorElement)||!host.href||(host.target&&host.target!=='_self')||host.hasAttribute('download')) return false;
- if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return false;
+ if(!(host instanceof HTMLAnchorElement)||!host.href||!opensHere(event,host)) return false;
  const url=new URL(host.href,location.href);
  return url.origin===location.origin&&url.pathname+url.search!==address();
 };
