@@ -305,6 +305,11 @@ test('a handover tried again writes its card or comment once, by the message\'s 
   expect(first).toEqual({status:201,body:{card:expect.any(String)}});
   expect(await deliver(request,address,one)).toEqual({status:201,body:{card:first.body.card}});
   expect(cards()).toBe(1);
+  // The board closed after the first handover: the retry still answers 201 with the first card, and writes nothing.
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
+  expect(await deliver(request,address,one)).toEqual({status:201,body:{card:first.body.card}});
+  expect(cards()).toBe(1);
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:false})).status).toBe(200);
 
   // Two messages with different Message-IDs to that address are two cards.
   expect((await deliver(request,address,{from:'manager@example.com',subject:'Two cards',text:'x',headers:['Message-ID: <1840-two-a@example.com>']})).status).toBe(201);

@@ -230,12 +230,13 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    const files=message.files??[];
    const address=keyAddress(to);
    if(found) return takenAs(()=>inCompany(by,async db=>{
+    // The message's key, taken before the board is locked: a handover tried again answers the first card, even once the
+    // board is closed, and it writes nothing (#1840).
+    const first=await takeKey(db,by.company,address,message.key);
+    if(first) return {card:first.card};
     // The address's board is locked first, as every change of a list locks its board before the list (store/lists.mjs):
     // no list moves off it until the card is made (#1836).
     await lockedBoard(db,by,found.board,{cards:true});
-    // The message's key, taken before its card is made: a handover tried again answers the first card and writes nothing.
-    const first=await takeKey(db,by.company,address,message.key);
-    if(first) return {card:first.card};
     // Their list while it is open on the board, or else the board's first open list.
     const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,
      [found.board,found.list]);
