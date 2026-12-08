@@ -28,7 +28,8 @@ issue into a GitHub issue; the PC lane builds the fix. Nothing changes for an in
    unset nothing is imported for it, nothing is sent, and no network call is made. A release install that never sets it
    behaves exactly as before. `SENTRY_DSN` is an optional container value in `.env.install.example`, passed to the web
    and worker containers by name (`lib/install-env.mjs`).
-2. **Errors only.** `tracesSampleRate: 0`, no session replay, no profiling, no browser SDK, no source-map upload,
+2. **Errors only.** `tracesSampleRate: 0`, no release-health sessions (the SDK's `Http` and `ProcessSession`
+   integrations are not started), no session replay, no profiling, no browser SDK, no source-map upload,
    `sendDefaultPii: false`, and this SDK's data collection switched off.
 3. **What is sent:** every `server_action_failed` that threw (not one the action handled), every `client_error` the
    browser reported through `POST /api/client-errors` within the route's own limit, every request error Next hands to

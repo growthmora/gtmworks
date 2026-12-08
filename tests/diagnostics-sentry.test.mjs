@@ -31,6 +31,10 @@ test('with SENTRY_DSN one throwing action sends exactly one event, with its tags
   assert.equal(options[0].tracesSampleRate, 0);
   assert.equal(options[0].sendDefaultPii, false);
   assert.equal(typeof options[0].beforeSend, 'function');
+  // Errors only: the default Http and ProcessSession integrations (release-health sessions, outside beforeSend) are
+  // removed; an error-capturing integration stays.
+  const kept = options[0].integrations([{ name: 'OnUncaughtException' }, { name: 'Http' }, { name: 'ProcessSession' }]);
+  assert.deepEqual(kept.map(integration => integration.name), ['OnUncaughtException']);
 
   const form = new FormData();
   form.set('company', '0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90'); form.set('slug', 'rs-learning');
@@ -77,7 +81,7 @@ test('beforeSend redacts the message, each exception value and each frame\'s var
     event_id: 'abc123',
     tags: { event: 'server_action_failed', action: 'saveThing', path: '/c/rs?code=123456', company: 'rs-learning', release: 'v9.9.9', person: 'a@example.test' },
     message: `failed with ${token} and code 123456`,
-    exception: { values: [{ type: 'Error', value: `cause ${token} and 654321`, stacktrace: { frames: [{ filename: 'lib/x.mjs', function: 'run', lineno: 3, colno: 4, vars: { password: token, code: '123456', count: 2 } }] } }] },
+    exception: { values: [{ type: 'Error', value: `cause ${token} and 654321`, stacktrace: { frames: [{ filename: `lib/${token}/x.mjs?token=abc123`, function: token, lineno: 3, colno: 4, vars: { password: token, code: '123456', count: 2 } }] } }] },
     request: { data: { password: 'secret' }, cookies: { session: 'cookie-value' }, headers: { authorization: 'Bearer secret' }, query_string: 'code=123456' },
     breadcrumbs: [{ message: 'the last step' }], user: { id: 'person-id' }, extra: { token },
   }, {});
@@ -88,10 +92,21 @@ test('beforeSend redacts the message, each exception value and each frame\'s var
   assert.doesNotMatch(clean.exception.values[0].value, /ZZZZ|654321/);
   assert.match(clean.exception.values[0].value, /\[redacted\].*\[digits\]/);
   const [frame] = clean.exception.values[0].stacktrace.frames;
-  assert.equal(frame.filename, 'lib/x.mjs');
+  assert.equal(frame.filename, 'lib/[redacted]/x.mjs', 'a frame filename drops its query and is redacted');
+  assert.equal(frame.function, '[redacted]', 'a frame function name is redacted');
   assert.match(frame.vars.password, /\[redacted\]/);
   assert.match(frame.vars.code, /\[digits\]/);
   for (const key of ['request', 'breadcrumbs', 'user', 'extra']) assert.equal(clean[key], undefined, `${key} is not sent`);
+});
+
+test('a separately loaded copy of the reporter sends through the one started instance', async () => {
+  const env = { SENTRY_DSN: 'https://key@sentry.example/1', GTMWORKS_VERSION: 'v9.9.9' };
+  const { events } = await started(env);
+  // Next compiles a route or an action into its own server entry; this is that entry's second copy of the module.
+  const copy = await import('../lib/error-reporting.mjs?second-entry');
+  copy.reportActionFailure('fromCopy', new Error('boom'), { env, slug: 'rs-learning' });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].tags.action, 'fromCopy');
 });
 
 test('only the server imports the reporter, and no browser SDK is installed', () => {
