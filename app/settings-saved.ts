@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { useI18n } from '@/lib/i18n-client';
 import { toast } from './toast';
 
 // A setting the person saved, shown at once and held on the page (#661). The click marks the choice and the row says
@@ -47,19 +48,23 @@ export async function send(path:string,body:object):Promise<Answer> {
 /** When the server finished a save, from its answer. */
 export const savedAt=(answer:Answer)=>{ const at=Number(answer.data?.savedAt); return Number.isFinite(at)?at:Date.now(); };
 
-/** A save's line on the page: its own words, or that the Company log row it needs is missing (#1545). */
+/** A save's line on the page: the words for what it did. A save whose Company log row is missing is said by `useSave`,
+ * with a retry, so its success line never covers that warning (#1545). */
 export function savedToast(t:(key:string,...values:string[])=>string,answer:Answer,text:string) {
- const unlogged=answer.data?.logged===false;
- toast(unlogged?t('settingNotLogged'):text,{icon:unlogged?'shield':'check'});
+ if(answer.data?.logged===false) return;
+ toast(text);
 }
 
 /**
  * One saved value: `value` is what the control shows (the choice being saved while `saving`), `error` the route's code
  * of the last save that failed. A second choice made while one is saving is marked at once and sent once the first has
  * answered, so the Engine ends on the last choice; only the newest one's answer clears the "Saving" state or shows an
- * error, and the answer says whether it is that newest one (`newest`).
+ * error, and the answer says whether it is that newest one (`newest`). A save the Engine kept whose Company log row the
+ * database did not take says so whatever its turn — an older one was overtaken but its row is still missing — and the
+ * newest one offers the same value again, which completes the row without changing it (#1545).
  */
 export function useSave<T>(key:string,server:T,readAt:number) {
+ const {t}=useI18n();
  const confirmed=useSaved(key,server,readAt);
  const [pending,setPending]=useState<{value:T}|null>(null);
  const [error,setError]=useState('');
@@ -73,6 +78,12 @@ export function useSave<T>(key:string,server:T,readAt:number) {
   const answer=await sent;
   if(answer.ok) holdSaved(key,confirmedOf(answer),savedAt(answer));
   const newest=turn===latest.current;
+  if(answer.ok&&answer.data?.logged===false) {
+   // The same value again changes nothing in the Engine and completes the row; its success is said once it is in, and a
+   // retry whose row still failed leaves its own warning up.
+   const retry=newest?{label:t('tryAgain'),run:()=>{ void save(value,request,confirmedOf).then(again=>{ if(again.ok&&again.data?.logged!==false) toast(t('changeSaved')); }); }}:undefined;
+   toast(t('settingNotLogged'),{icon:'shield',...(retry?{action:retry}:{})});
+  }
   if(newest) {
    setPending(null);
    if(!answer.ok) setError(answer.error||'settingFailed');
