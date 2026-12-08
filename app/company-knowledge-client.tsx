@@ -6,7 +6,7 @@ import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { SetCount } from './settings-count';
-import { knowledgeLimit } from '@/lib/company-knowledge.mjs';
+import { knowledgeCharacters, knowledgeLimit } from '@/lib/company-knowledge.mjs';
 import { saveCompanyKnowledge } from './company-knowledge-actions';
 import { toast } from './toast';
 
@@ -81,7 +81,7 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,as
     <InfoTip about={title} id="know-edit-hint">{t('knowEditHint')}</InfoTip></span>
     <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-count know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
      value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); }}/>
-    <div className="set-hint-row set-hint-row--end"><SetCount id="know-edit-count" count={draft.trim().length} limit={knowledgeLimit}/></div>
+    <div className="set-hint-row set-hint-row--end"><SetCount id="know-edit-count" count={knowledgeCharacters(draft)} limit={knowledgeLimit}/></div>
     {error&&<span className="set-err" id="know-edit-err" role="alert">{t(error)}</span>}
    </div>
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={close}>{t('cancel')}</button>

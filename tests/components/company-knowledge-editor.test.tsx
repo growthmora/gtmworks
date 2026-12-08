@@ -166,17 +166,17 @@ test('a page shows its trimmed count under the box, turns to the danger colour p
  const screen = await render(editor('', 1));
  await screen.getByRole('button', { name: 'Edit' }).click();
  const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
- const count = (text: string) => screen.getByText(text);
- await expect.element(count('0 / 20,000')).toBeVisible();
- expect(count('0 / 20,000').element().getAttribute('aria-live')).toBe('off');
+ const shown = (text: string) => screen.getByText(text);
+ await expect.element(shown('0 / 20,000')).toBeVisible();
+ expect(shown('0 / 20,000').element().getAttribute('aria-live')).toBe('off');
  await field.fill('  Two lines.\n  ');
- await expect.element(count('10 / 20,000')).toBeVisible();
+ await expect.element(shown('10 / 20,000')).toBeVisible();
  await field.fill('a'.repeat(20000));
- const full = count('20,000 / 20,000').element();
+ const full = shown('20,000 / 20,000').element();
  expect(full.className).not.toContain('is-over');
  expect(full.getAttribute('aria-live')).toBe('polite');
  await field.fill('a'.repeat(20001));
- const over = count('20,001 / 20,000').element();
+ const over = shown('20,001 / 20,000').element();
  expect(over.className).toContain('is-over');
  // The danger colour is the page's own error colour, not a second red.
  const probe = document.createElement('span'); probe.className = 'set-err'; over.closest('.sov')!.appendChild(probe);
