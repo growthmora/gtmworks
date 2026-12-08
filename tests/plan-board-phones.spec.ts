@@ -101,14 +101,14 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
  };
 }
 /**
- * How far in from the screen's side a place must be to carry to it: the board scrolls while the finger is within 48px of
+ * How far in from the screen's edge a place must be to carry to it: the board scrolls while the finger is within 48px of
  * its side (touch-drag.js), so a finger let rest nearer never sees it stop, and the place scrolls away under it (#1950).
  */
-const clear=60;
+const edgeClear=60;
 /** The middle of an element when it is on the phone's screen, clear of its sides, at a height in it (from its top), else null. */
 const onScreen=(page:Page,element:Locator,down=24)=>async()=>{
  const box=await element.boundingBox(); const width=page.viewportSize()!.width;
- if(!box||box.x+box.width/2<clear||box.x+box.width/2>width-clear) return null;
+ if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
  return {x:box.x+box.width/2,y:box.y+down};
 };
 /** Nothing of the page inside is wider than the phone: it scrolls up and down only. */
@@ -284,7 +284,7 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
    await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
    const height=page.viewportSize()!.height;
-   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=60&&box.y+box.height<=height-60?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
+   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
    expect(await below()).toBeNull();
    await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
    await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
