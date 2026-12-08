@@ -186,7 +186,7 @@ function AssigneeMenu({company,card,agent,person,c,onAssigned,control}:{company:
 // `archive` and `restore` are the board's (#842, app/board-archive.tsx), for a Member who may write: the window stays on
 // the Card, archived and read only, and reads it again once the archive or the restore is done. `board` is the board's
 // Cards, which a Card may wait for (#837).
-export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
+export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],lines=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
  board?:{id:string,title:string,column:string}[],lines?:BoardLine[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
  archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,onClose:()=>void}) {
  const {t,language,locale}=useI18n();
@@ -305,13 +305,13 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines
    </div></header>
    <div className="cw-body">
     <div className="cw-top">
-     <TitleEdit company={company} card={id} title={title} readAt={read.at} editable={editable} c={c} onSaved={saved}/>
+     <TitleEdit key={`title:${id}`} company={company} card={id} title={title} person={writer?me:''} readAt={read.at} editable={editable} c={c} onSaved={saved}/>
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
-     {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} c={c} sym={sym(card.symbol)} onDone={talked}/>}
-     {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
-     {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
+     {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} c={c} sym={sym(card.symbol)} onDone={talked}/>}
+     {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} person={me} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
      {card&&card.column==='done'&&(card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
       {card.summary&&<OwnWords as="p" className="cw-sum" text={card.summary}/>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
@@ -325,7 +325,7 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines
      </div>
      <div className="cw-list" id="cw-list" role="tabpanel" aria-labelledby={`cw-tab-${tab}`} tabIndex={-1}>{panel}</div>
      <div className="cw-comp">{!writer?<p className="ro-line"><ShellIcon name="eye"/><span>{c('cwReadOnly')}</span></p>
-      :card&&!card.archived&&<CommentField key={card.id} company={company} card={card} c={c} onDone={talked}/>}</div>
+      :card&&!card.archived&&<CommentField key={card.id} company={company} card={card} person={me} c={c} onDone={talked}/>}</div>
     </section>}
    </div>
   </div>

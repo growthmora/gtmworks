@@ -26,7 +26,7 @@ const open = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') =>
   activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'madeWaiting', at: null, agent: null }], runs: [], files: [], ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
-  <CardWindow company={company} id={id} seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></LanguageProvider>);
  await expect.poll(() => document.querySelector('.cw-call')).not.toBeNull();
  const activity = async () => {

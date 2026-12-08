@@ -40,8 +40,8 @@ function harness() {
   };
   return <div className="gw"><LanguageProvider language="en"><div className="cw">
    {kind === 'title'
-    ? <TitleEdit company="co-1" card="t_1" title={read.card.title} readAt={read.at} editable c={c} onSaved={reread}/>
-    : <DescriptionEdit company="co-1" card="t_1" body={read.card.description} readAt={read.at} ui="ltr" c={c} onSaved={reread}/>}
+    ? <TitleEdit company="co-1" card="t_1" person="p1" title={read.card.title} readAt={read.at} editable c={c} onSaved={reread}/>
+    : <DescriptionEdit company="co-1" card="t_1" person="p1" body={read.card.description} readAt={read.at} ui="ltr" c={c} onSaved={reread}/>}
   </div></LanguageProvider></div>;
  }
  return { reads, Window };

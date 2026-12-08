@@ -41,7 +41,7 @@ const styled = async () => {
 const opened = async (read: CompanyCard) => {
  await styled();
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/card?') ? Response.json({ card: read }) : new Promise<Response>(() => {}));
- const screen = await render(<LanguageProvider language="en"><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} seen={null} writer={false} cardHref={id => `#${id}`}
+ const screen = await render(<LanguageProvider language="en"><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} me="p1" seen={null} writer={false} cardHref={id => `#${id}`}
   fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/></div></div></LanguageProvider>);
  return screen;
 };
