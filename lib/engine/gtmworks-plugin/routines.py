@@ -19,8 +19,10 @@ SCHEDULE = re.compile(r"^[0-9*,/-]{1,20}( [0-9*,/-]{1,20}){4}$")
 ZONE = re.compile(r"^[A-Za-z_+-]{1,40}(/[A-Za-z0-9_+-]{1,40}){0,2}$")
 NAME_LIMIT = 200
 PROMPT_LIMIT = 4000
-# Where the result goes: the Engine's own `local`, as a task added in Settings starts.
+# Where the result goes: the Engine's own `local`, as a task added in Settings starts, or the job's own profile's Bot Chat,
+# the Agent's team chat (cron/scheduler_delivery.py parse_bot_chat_deliver_token), as Settings' switch writes it.
 DELIVER = "local"
+TEAM_CHAT = "bot-chat"
 # What looks like a secret, as the database's public.secret_like refuses it for a Routine Settings adds
 # (check_routine_change) and for one this tool adds (record_main_agent_routine), and lib/secret-text.mjs for a form.
 # tests/secret-text.test.mjs keeps the three lists equal, so a name the Activity log would refuse is never scheduled.
@@ -40,6 +42,11 @@ SECRET_CASE_INSENSITIVE = [
     r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
     r"bearer\s+[A-Za-z0-9._~+/-]{20,}",
     r"""(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
+    # #1926: a password written in a sentence: a password word (English or Arabic), then within about 40 characters on the
+    # same line ":", "=", "is" or «هو»/«هي», then a first word of six or more characters (a final full stop or comma left
+    # out) that holds a digit or one of @#$%&*_! in its first 64 (a bound, so a long word costs no more). A password of
+    # letters only, written this way, still passes.
+    r"(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\r\n][^\r\n:=]{0,40})?([ \t]*[:=]|[ \t](is|\u0647\u0648|\u0647\u064a)[ \t])[ \t]*(?=[^\s]{5,63}[^\s.,])[^\s]{0,63}[0-9@#$%&*_!]",
 ]
 _SECRETS = ([re.compile(one) for one in SECRET_CASE_SENSITIVE]
             + [re.compile(one, re.IGNORECASE) for one in SECRET_CASE_INSENSITIVE])
@@ -53,11 +60,13 @@ class Refused(Exception):
     """The Engine would not make the job; its words, kept short, reach the Agent's reply."""
 
 
-def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None) -> dict:
+def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None, deliver: str = DELIVER) -> dict:
     """One job made on the named profile by the Engine's own create path, answered as the Engine keeps it."""
     from hermes_cli.web_models import CronJobCreate
     from hermes_cli.web_server_cron import _create_cron_job_sync
-    body = CronJobCreate(name=name, prompt=prompt, schedule=schedule, deliver=DELIVER,
+    if deliver not in (DELIVER, TEAM_CHAT):
+        raise Refused("no such delivery")
+    body = CronJobCreate(name=name, prompt=prompt, schedule=schedule, deliver=deliver,
                          **({"timezone": timezone} if timezone else {}))
     try:
         job = _create_cron_job_sync(body, profile)

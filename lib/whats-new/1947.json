@@ -1,0 +1,6 @@
+{
+ "issue": 1947,
+ "date": "2026-12-08",
+ "en": { "title": "A queued message sent from another tab no longer shows “No reply”", "body": "When a message you queued in one tab is handed to the agent by your other open tab, the first tab now follows the agent’s work on it, instead of showing the message with “No reply” and “Try again” while the agent is still working." },
+ "ar": { "title": "الرسالة اللي في الطابور وبعتها تاب تاني مابقتش بتبان «مفيش رد»", "body": "لما رسالة حطيتها في الطابور في تاب، يبعتها للوكيل تاب تاني فاتحه، التاب الأولاني بقى بيتابع شغل الوكيل عليها، بدل ما يبيّن الرسالة بـ«مفيش رد» و«جرّب تاني» والوكيل لسه شغال." }
+}

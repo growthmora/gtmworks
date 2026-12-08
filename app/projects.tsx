@@ -5,18 +5,17 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
-import { useSidebarChats } from './sidebar-live';
+import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
 
 // A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
 // own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
 // 0033: gtmworks stores none). This provider reads them once for the sidebar (app/sidebar-projects.tsx), the open
 // Conversation's head (ProjectHead) and a new Conversation started in one (app/c/[slug]/chat), and holds the idea panel
-// (IDEA.md) that the sidebar's menu and the head's bulb open. A Company whose Conversations do not run on the Engine's
-// socket reads `on: false`, and nothing of a project is drawn.
+// (IDEA.md) that the sidebar's menu and the head's bulb open.
 
 type Project={id:string,name:string,folder:string,color:string|null,hidden:boolean,active:boolean,conversations:string[]};
-type AgentProjects={agent:string,name:string,unreachable?:true,projects:Project[]};
-type Read={on:boolean,agents:AgentProjects[]};
+type AgentProjects={agent:string,name:string,mark?:string,unreachable?:true,projects:Project[]};
+type Read={agents:AgentProjects[]};
 export type Placed=Project&{agent:string,agentName:string};
 type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<void>,
  act:(body:Record<string,unknown>)=>Promise<{ok:true,data:Record<string,unknown>}|{ok:false,error:string}>,
@@ -29,7 +28,7 @@ export const useProjects=()=>useContext(ProjectsContext);
 /** The Conversations shown under a project in the sidebar, which the flat list leaves out. */
 export function useGroupedConversations():Set<string> {
  const read=useProjects()?.read;
- return useMemo(()=>new Set(read?.on?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).flatMap(project=>project.conversations)):[]),[read]);
+ return useMemo(()=>new Set(read?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).flatMap(project=>project.conversations)):[]),[read]);
 }
 
 /** A project's colour on its mark, as the faces set theirs (design: markStyle). */
@@ -46,23 +45,68 @@ async function readProjects(company:string):Promise<Read|null> {
 
 export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
- const refresh=useCallback(async()=>{ const got=await readProjects(company); if(got) setRead(got); },[company]);
- // Read once, and again whenever the sidebar's poll brings a different list of Conversations: one just started in a
- // project joins it there.
+ // `pending`: a read a changed mark asked for failed and is asked again, whatever the poll tells meanwhile, until any read
+ // lands; `failures` sets how long the next try waits.
+ const pending=useRef(false); const failures=useRef(0);
+ // Each read is drawn only when it is newer than the one drawn: two on their way at once (a changed mark, a new
+ // Conversation, a person's own act) never put an older list back when the first asked lands last.
+ const issued=useRef(0); const drawnRead=useRef(0);
+ const readInOrder=useCallback(async()=>{
+  const mine=++issued.current; const got=await readProjects(company);
+  if(got) { pending.current=false; failures.current=0; }
+  if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); }
+  return got;
+ },[company]);
+ const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
+ // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
+ // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
  const polled=useSidebarChats(); const listed=polled?.map(chat=>chat.id).join(',');
  useEffect(()=>{
   // `listed` is what this read follows: only its change matters.
-  let gone=false; void listed;
-  void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); });
-  return ()=>{ gone=true; };
- },[company,listed]);
+  void listed;
+  const readNow=()=>{ document.removeEventListener('visibilitychange',shown); void readInOrder(); };
+  const shown=()=>{ if(document.visibilityState==='visible') readNow(); };
+  if(document.visibilityState==='visible') readNow(); else document.addEventListener('visibilitychange',shown);
+  return ()=>{ document.removeEventListener('visibilitychange',shown); };
+ },[readInOrder,listed]);
+ // And again when another Member changed an Agent's projects (#1692): the poll carries a mark of each Agent's projects as
+ // the server last read them, and the read carries the mark of what it read. A mark the poll changed that is not the
+ // drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act, read at
+ // once, leaves the poll's older mark to catch up with no second read. Marks that come before the first read is drawn
+ // are compared once it is. A read for a changed mark that fails leaves it pending and is tried again, 5 seconds later
+ // and twice as long after each failure, up to a minute: the poll brings the same marks and asks nothing again. Marks
+ // that land after the tab went into the background wait, still pending, until it shows.
+ const marks=useSidebarProjectMarks();
+ const told=useRef(marks);
+ const [again,setAgain]=useState(0);
+ const retry=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ useEffect(()=>()=>clearTimeout(retry.current),[]);
+ useEffect(()=>{
+  void again;
+  if(!marks||!read||marks===told.current&&!pending.current) return;
+  if(document.visibilityState!=='visible') {
+   const shown=()=>{ if(document.visibilityState==='visible') setAgain(count=>count+1); };
+   document.addEventListener('visibilitychange',shown);
+   return ()=>document.removeEventListener('visibilitychange',shown);
+  }
+  const before=told.current; told.current=marks;
+  const agents=read.agents;
+  if(!pending.current&&!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
+  pending.current=false;
+  void readInOrder().then(got=>{
+   if(got) return;
+   pending.current=true;
+   clearTimeout(retry.current);
+   retry.current=setTimeout(()=>setAgain(count=>count+1),Math.min(5000*2**failures.current++,60000));
+  });
+ },[marks,read,readInOrder,again]);
  const act=useCallback(async(body:Record<string,unknown>)=>{
   const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;
   if(!answer?.ok||!data) return {ok:false as const,error:typeof data?.error==='string'?data.error:'projectUnavailable'};
   return {ok:true as const,data};
  },[company]);
- const placed=useMemo(()=>read?.on?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
+ const placed=useMemo(()=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
  const projectOf=useCallback((conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,[placed]);
  const find=useCallback((agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null,[placed]);
  const [idea,setIdea]=useState<Placed|null>(null);

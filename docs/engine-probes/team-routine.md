@@ -31,6 +31,34 @@ What gtmworks does with it:
 - The tool sends what Settings sends: a name, a text, a five-field schedule of numbers, the zone when one is named and
   delivery `local`, checked before the Engine is asked (`lib/engine/gtmworks-plugin/routines.py`). Its answer names where
   the result goes: kept with the Routine, read in Settings › Recurring tasks, and in no chat until an Administrator turns
-  on "Send the result to the team chat".
+  on "Send the result to the team chat". With `to_team_chat` (#1547) it sends `bot-chat` instead, below.
 - At each Engine pin bump, run this probe again: it is the check that `_create_cron_job_sync` and `CronJobCreate` are
   still where the plugin imports them, and still keep a job on the profile they are named.
+
+## Sent to the team chat (#1547)
+
+Measured on 2026-12-07 on the same image, with gtmworks's plugin and the install's managed configuration mounted as an
+install mounts them. Run it again with `sh docs/engine-probes/team-routine/chat.sh` (about two minutes): it makes a main
+Agent's profile and an Agent's with no team chat, marks an Administrator's session on the main Agent, and has the main
+Agent's Run call `gtmworks_add_routine` with `to_team_chat: true`, then runs the Routine once.
+
+The Engine delivers a job's result into a Bot Chat only when the profile has one (`cron/scheduler_delivery.py`
+`_deliver_to_bot_chat`: "no canonical Bot Chat" otherwise), so the tool first opens the Agent's team chat with the same
+two Engine calls `lib/engine/bot-chat.mjs` `openBotChat` makes when Settings' switch is turned on
+(`lib/engine/gtmworks-plugin/teamchat.py`): `profiles.configure {name, ui_meta: {"hermes-bots": {title}}}` on the
+management listener's socket (`/api/ws`, its key `HERMES_DASHBOARD_SESSION_TOKEN`), then `profiles.list`'s
+`canonical_session`, else `POST /p/<profile>/api/sessions {title: "Bot Chat"}` on the Run API (its key `API_SERVER_KEY`),
+each on the address `scripts/engine-listener-address.sh` gives the listeners. The tool runs inside the gateway that serves
+the Run API, and its own call to that API is answered: the Run completed in about half a second.
+
+| Step | Answer |
+| --- | --- |
+| T1 the tool's answer | success, `delivered_to: bot-chat`, the note naming the Agent's team chat |
+| T2 the job on the Agent's profile | `deliver: bot-chat`, its schedule `0 10 * * 2` and zone `Africa/Cairo` kept |
+| T3 the Agent's team chat | none before; its `Bot Chat` session (`local-…`) after |
+| T4 gtmworks's `readRoutines`, what Settings › Recurring tasks draws | `toTeamChat: true`: the switch reads on |
+| T5 a run of the Routine (`POST …/trigger`) | its result is a turn in the team chat: `[Cronjob "Reels ideas" output — …]` |
+
+A team chat that cannot be opened (a listener that does not answer, a refusal) leaves the job made with `local`, and the
+answer says the result stays with the task (`tests/plugin-agent-routine.test.mjs`). At each Engine pin bump, run this probe
+again with the one above it.
