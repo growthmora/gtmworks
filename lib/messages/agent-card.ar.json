@@ -11,6 +11,16 @@
   "madeAgentMessage": "يبعت لعميل",
   "madeAgentOpen": "افتح {0}",
   "madeAgentTip": "عايز تغيّر حاجة فيه؟ قولّه في المحادثة بتاعته.",
+  "madeAgentSeen": "مين يشوفه",
+  "madeAgentSeenAdmins": "الأدمنز بس",
+  "madeAgentSeenEveryone": "كل اللي في الشركة",
+  "madeAgentSeenSomeOne": "الأدمنز وعضو واحد",
+  "madeAgentSeenSomeTwo": "الأدمنز وعضوين",
+  "madeAgentSeenSomeFew": "الأدمنز و{0} أعضاء",
+  "madeAgentSeenSomeMany": "الأدمنز و{0} عضو",
+  "madeAgentSeenChosen": "الأدمنز والأعضاء اللي اتختاروا",
+  "madeAgentChoose": "اختار",
+  "madeAgentChooseLabel": "اختار مين يشوف {0}",
   "changeOn": "شغّال",
   "changeEditNone": "التغيير ده مينفعش يتعدّل هنا دلوقتي: إعدادات الوكيل ماتقرتش. وافق عليه زي ما هو، أو ارفضه."
 }

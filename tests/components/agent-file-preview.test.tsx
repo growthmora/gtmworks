@@ -27,13 +27,21 @@ const rows: Row[] = [
  { name: 'shot.png', isFolder: false, size: 4096, time: at, files: null, latest: null },
  { name: 'logo.svg', isFolder: false, size: 29, time: at, files: null, latest: null },
  { name: 'kept.md', isFolder: false, size: 12, time: at, files: null, latest: null },
+ { name: 'plan.csv', isFolder: false, size: 300, time: at, files: null, latest: null },
+ { name: 'week.csv', isFolder: false, size: 120, time: at, files: null, latest: null },
+ { name: 'big.csv', isFolder: false, size: 614400, time: at, files: null, latest: null },
 ];
+// #1604: Lead's 14-day plan, a week of it, and a CSV the Engine cut by size, whose whole row count is not known.
+const days = (count: number) => `day,post\n${Array.from({ length: count }, (_, at) => `2026-12-${String(at + 5).padStart(2, '0')},Post ${at + 1}\n`).join('')}`;
 const bodies: Record<string, Body> = {
  'brief.md': { name: 'brief.md', kind: 'text', type: 'text/markdown', byteSize: 19, truncated: false, text: '# Brief\n\nSell more.\n' },
  'notes.md': { name: 'notes.md', kind: 'text', type: 'text/markdown', byteSize: script.length, truncated: false, text: script },
  'long.txt': { name: 'long.txt', kind: 'text', type: 'text/plain', byteSize: 614400, truncated: true, text: 'a'.repeat(512 * 1024) },
  'q3.csv': { name: 'q3.csv', kind: 'table', type: 'text/csv', byteSize: 26, truncated: false, text: 'name,spend\nA,10\nB,20\n' },
  'shot.png': { name: 'shot.png', kind: 'image', type: 'image/png', byteSize: 4096, truncated: false, text: null },
+ 'plan.csv': { name: 'plan.csv', kind: 'table', type: 'text/csv', byteSize: 300, truncated: false, text: days(14) },
+ 'week.csv': { name: 'week.csv', kind: 'table', type: 'text/csv', byteSize: 120, truncated: false, text: days(7) },
+ 'big.csv': { name: 'big.csv', kind: 'table', type: 'text/csv', byteSize: 614400, truncated: true, text: days(20) },
  'logo.svg': { name: 'logo.svg', kind: 'none', type: 'image/svg+xml', byteSize: 29, truncated: false, text: null },
 };
 const engine = () => vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
@@ -172,6 +180,31 @@ test('a CSV is drawn as a table of its first rows', async () => {
  expect([...table!.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['name', 'spend']);
  expect([...table!.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent))).toEqual([['A', '10'], ['B', '20']]);
  await expect.element(screen.getByRole('link', { name: 'Download' })).toBeVisible();
+ expect(dialog()!.querySelector('.pv-more'), 'two rows are the whole file').toBeNull();
+});
+
+test('a CSV longer than its first rows says how many of how many it shows (#1604)', async () => {
+ engine();
+ const screen = await drawn();
+ await open(screen, 'plan.csv');
+ await expect.element(screen.getByText('The first 7 of 14 rows.')).toBeVisible();
+ expect([...dialog()!.querySelectorAll('table th')].map(cell => cell.textContent)).toEqual(['day', 'post']);
+ expect([...dialog()!.querySelectorAll('table tbody tr')].map(row => row.querySelector('td')?.textContent))
+  .toEqual(['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
+ expect(dialog()!.textContent).not.toContain('This is the first part');
+ await screen.getByRole('button', { name: 'Close' }).click();
+ await expect.poll(() => dialog()).toBeNull();
+ // A week is drawn whole, and nothing says there is more.
+ await open(screen, 'week.csv');
+ await expect.poll(() => dialog()!.querySelectorAll('table tbody tr').length).toBe(7);
+ expect(dialog()!.querySelector('.pv-more')).toBeNull();
+ await screen.getByRole('button', { name: 'Close' }).click();
+ await expect.poll(() => dialog()).toBeNull();
+ // Cut by size, the whole count is unknown: the body says it is the first part and how big the file is, and counts no rows.
+ await open(screen, 'big.csv');
+ await expect.element(screen.getByText('This is the first part. The whole file is 600 KB.')).toBeVisible();
+ expect(dialog()!.querySelectorAll('table tbody tr')).toHaveLength(7);
+ expect(dialog()!.textContent).not.toMatch(/The first \d+ of/);
 });
 
 test('Download in the dialog saves the same file as the row\'s button, with the reference\'s toast', async () => {
@@ -198,6 +231,10 @@ test('in Arabic the preview reads as the reference words it', async () => {
  await expect.poll(() => dialog()).toBeNull();
  await open(screen, 'long.txt');
  await expect.element(screen.getByText('ده أول جزء بس. الملف كامل 600 KB.')).toBeVisible();
+ await screen.getByRole('button', { name: 'اقفل' }).click();
+ await expect.poll(() => dialog()).toBeNull();
+ await open(screen, 'plan.csv');
+ await expect.element(screen.getByText('أول 7 من 14 صف.')).toBeVisible();
 });
 
 test('a file whose work sandbox is stopped says so in the preview, in English and in Arabic, and still offers Download', async () => {

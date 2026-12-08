@@ -18,6 +18,17 @@
 .gw .ac-never { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .gw .ac-never li { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-xs); color: var(--gw-text-1); }
 .gw .ac-never .gw-icon { width: 13px; height: 13px; color: var(--gw-text-2); }
+.gw .ac-seen__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.gw .ac-seen .link-btn { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-weight: var(--gw-fw-semibold); color: var(--gw-primary); cursor: pointer; }
+@media (hover: hover) { .gw .ac-seen .link-btn:hover { background: var(--gw-bg-hover); } }
+.gw .ac-seers { display: flex; flex-direction: column; margin: 6px 0 0; padding: 0; list-style: none; }
+.gw .ac-seers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 36px; }
+.gw .ac-seers li + li { border-top: 1px solid var(--gw-border-3); }
+.gw .ac-seers__who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.gw .ac-seers__role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .ac-seers .switch[aria-checked="false"]::after { background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-pill); }
+@media (prefers-reduced-motion: reduce) { .gw .ac-seers .switch::after { transition: none; } }
+.gw .ac-seers .set-err { flex-basis: 100%; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw .ac-actions { display: flex; gap: 8px; padding: 14px 16px 16px; }
 .gw :is(.ac-actions, .reply-card .card__actions) .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold);
@@ -109,12 +120,16 @@
    with a check in the reference's outcome line. The card keeps the standard card frame, not the lettered card's border. */
 .gw .ask1__head { display: grid; gap: 2px; padding: 14px 16px 0; }
 .gw .ask1__q { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; white-space: pre-line; }
-.gw .ask1__opts { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+.gw .ask1__opts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 12px 16px 0; }
 .gw .ask1__or { margin: 0; padding: 8px 16px 16px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+/* A choice longer than the card wraps inside its chip (#1638), as the reference's wrapping chip does (.cx-quick .chip):
+   the chip is at most the options row's width and grows from 34px. Its radius is a fixed 18px rather than full, which
+   still rounds a one-line 34px chip into the reference's pill but keeps a tall chip's corners off its first and last
+   lines. */
 .gw .reply-card .chip {
-  display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--gw-r-full);
-  background: var(--gw-bg-pane); font-size: var(--gw-fs-sm);
-  line-height: 1; color: var(--gw-text-1); white-space: nowrap; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+  display: inline-flex; align-items: center; box-sizing: border-box; min-height: 34px; max-width: 100%; padding: 6px 12px; border-radius: var(--gw-r-bubble);
+  background: var(--gw-bg-pane); font-size: var(--gw-fs-sm); text-align: start;
+  line-height: 1.5; color: var(--gw-text-1); white-space: normal; overflow-wrap: anywhere; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 @media (hover: hover) { .gw .reply-card .chip:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .reply-card--ask1.is-resolved .card__outcome { padding-top: 8px; }

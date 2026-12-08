@@ -76,6 +76,51 @@ test('an answer to a Card stopped on a question is the comment, a move to ready 
  } finally { await fake.close(); }
 });
 
+// #1883: an Agent that asks for the same OK again (a draft, Karim's change, the redone draft) is routed by the Engine to
+// `triage` "for a human" with `block_loop_detected` (kanban_db.py _route_block). The Card still waits on a person: it is
+// a question in Waiting on you, its window asks the latest blocked Run's question, a plain comment leaves it waiting, and
+// an answer is the comment and a move to ready, so its Agent takes it up again. A Card in triage with no such event is an
+// idea.
+test('a Card whose Agent asks a second time waits on you as a question, and an answer sends it back to its Agent', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Thursday hooks',status:'ready',assignee:profileOf(ads)}).id;
+  const idea=kanban.task({title:'A podcast',status:'triage',assignee:profileOf(ads)}).id;
+  kanban.dispatch();
+  kanban.block(id,{reason:'Here is the first draft. OK?',kind:'needs_input'});
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'Add two more hooks.',answer:true}),{state:'answered'});
+  kanban.block(id,{reason:'Here is the draft with your two hooks. OK?',kind:'needs_input'});
+  assert.equal(kanban.tasks.find(task=>task.id===id).status,'triage');
+  const board=async()=>Object.fromEntries((await readCompanyBoard(boardReader(),{company,me:omar})).cards.map(card=>[card.id,[card.column,card.symbol?.kind??null]]));
+  assert.deepEqual(await board(),{[id]:['waiting','question'],[idea]:['ideas',null]});
+  const asked=(await readCompanyCard(reader(),{company,card:id})).card;
+  assert.equal(asked.column,'waiting');
+  assert.deepEqual(asked.symbol,{kind:'question'});
+  assert.equal(asked.question,'Here is the draft with your two hooks. OK?');
+  // The Activity says the Agent stopped on the same question again and the Engine handed it to a person, as its Agent's.
+  assert.deepEqual(asked.activity.filter(event=>event.kind==='block_loop_detected').map(event=>event.agent),[{id:ads,name:'Ads'}]);
+  assert.equal((await readCompanyCard(reader(),{company,card:idea})).card.column,'ideas');
+  // A plain comment is only a comment: the Card still waits on you.
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'Looking at it.'}),{state:'commented'});
+  assert.deepEqual((await board())[id],['waiting','question']);
+  // An idea asks nothing.
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:idea,body:'Go.',answer:true}),{state:'notAsking'});
+  const ticks=kanban.ticks;
+  assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'Approved.',answer:true}),{state:'answered'});
+  assert.equal(kanban.ticks,ticks+1);
+  assert.deepEqual(kanban.patches.filter(patch=>patch.id===id).at(-1).body,{status:'ready'});
+  assert.equal(kanban.tasks.find(task=>task.id===id).status,'running');
+  assert.match(kanban.prompts.at(-1).prompt,/comment from worker `Omar Abdo`:\nApproved\./);
+  // A person's own move into Ideas after the hand-over makes it an idea, though the Engine keeps its count of blocks.
+  const moved=kanban.task({title:'Friday hooks',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.dispatch(); kanban.block(moved,{reason:'OK?'}); kanban.status(moved,'ready'); kanban.dispatch(); kanban.block(moved,{reason:'OK now?'});
+  assert.deepEqual((await board())[moved],['waiting','question']);
+  assert.equal(kanban.status(moved,'triage'),null);
+  assert.deepEqual((await board())[moved],['ideas',null]);
+ } finally { await fake.close(); }
+});
+
 test('an answer to a Card that asks nothing, an empty comment, and a Card of an Agent hidden from the writer write nothing', async () => {
  const fake=await engineServing(company);
  try {

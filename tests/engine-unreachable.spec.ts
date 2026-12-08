@@ -6,14 +6,15 @@ import { signIn } from './sign-in';
 
 // #387: a Company whose Engine is not running says so once in Settings, without a sign-in action that would fail, and a
 // message in a Conversation stays in the box, not sent, with Try again: the Conversation is its Agent's Engine session
-// (#877, #883). When the Engine answers again, Try again sends the same message with no reload.
+// (#877, #883), whose message is a Turn on the Engine's chat socket (#1511). When the Engine answers again, Try again sends
+// the same message with no reload.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=<T>(sql:string):T[]=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as T[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
 
-test('an Engine that is not running says so once in Settings, keeps a message in the box not sent without starting a Run, and Try again sends it when it answers',async({page})=>{
+test('an Engine that is not running says so once in Settings, keeps a message in the box not sent without starting a Turn, and Try again sends it when it answers',async({page})=>{
  const fake=await laneHermes();
  const agent=randomUUID();
  const hadProfile=rows<{profile:string}>(`select profile from public.company_profiles where company_id='${company}'`).length>0;
@@ -26,8 +27,10 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
 
-  // The Engine does not answer: a 500 is a definite no, never an unknown start, so the send records nothing.
+  // The Engine does not answer: a 500 is a definite no, never an unknown start, so the send records nothing. Its chat
+  // socket is refused too, and any socket gtmworks held to it is gone (#1511).
   fake.settings.managementStatus=500; fake.settings.status=500;
+  fake.settings.chatRefused=true; for(const socket of fake.settings.chat.sockets) socket.terminate();
 
   await page.goto('/c/rs-learning/settings?section=models');
   await expect(page.locator('#sub-no-engine')).toHaveText('This company’s agent engine isn’t running. Ask the install owner to start it.');
@@ -41,17 +44,17 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   const send=page.getByRole('button',{name:'Send',exact:true});
   await field.fill('Are you there?');
   await send.click();
-  // The message stays in the box with why it was not sent and Try again; nothing is drawn as sent and no Run started.
+  // The message stays in the box with why it was not sent and Try again; nothing is drawn as sent and no Turn started.
   const line=composer.locator('.composer-error');
   await expect(line).toHaveText(/not sent/i,{timeout:20000});
   await expect(field).toHaveValue('Are you there?');
   await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
-  expect(fake.settings.runs.length).toBe(0);
+  expect(fake.settings.chat.prompts).toHaveLength(0);
 
   // The Engine answers again: Try again sends the same message, with no reload and no second message.
-  fake.settings.status=200; fake.settings.managementStatus=200;
+  fake.settings.status=200; fake.settings.managementStatus=200; fake.settings.chatRefused=false;
   await line.getByRole('button',{name:'Try again'}).click();
-  await expect.poll(()=>fake.settings.runs.length,{timeout:20000}).toBe(1);
+  await expect.poll(()=>fake.settings.chat.prompts,{timeout:20000}).toEqual(['Are you there?']);
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Are you there?'})).toBeVisible({timeout:30000});
   await expect(page.locator('.msg[data-author=person]').filter({hasText:'Are you there?'})).toHaveCount(1);
   await expect(composer.locator('.composer-error')).toHaveCount(0);

@@ -5,7 +5,6 @@ import type { SessionMessage } from './engine.mjs';
 import { agentEngine, heldSession, type ProfileEngine } from './engine/handle.mjs';
 import { idOf, pageMessages, textOf } from './conversation-messages';
 import { listedSessions } from './conversation-list';
-import { turnsOnSocket } from './conversation-start.mjs';
 import { isAsked } from './conversations';
 import { conversationTitle } from './conversation-title.mjs';
 import { getI18n } from './i18n-server';
@@ -57,11 +56,10 @@ async function freeName(engine:ProfileEngine,base:string):Promise<string|null> {
 /**
  * The person's own Conversation `conversation` branched from its Agent's reply `reply` (the id the thread draws it by)
  * into the new Conversation `branch` (an id the page chose, which names the branch: the same press asked again makes no
- * second one). Only on a Company whose Conversations run on the Engine's socket, where the branch is the Engine's.
+ * second one). The branch is the Engine's.
  */
 export async function branchConversation(db:Database,service:Service,{company,person,conversation,reply,branch}:{company:string,person:string,conversation:string,reply:number,branch:string}):Promise<BranchAnswer> {
  const refused=(error:string,status:number):BranchAnswer=>({state:'refused',error,status});
- if(!await turnsOnSocket(db,company)) return refused('conversationFailed',409);
  const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>();
  if(error) return refused('conversationFailed',503);
  if(!found?.agent_id||!found.hermes_session_id) return refused('conversationNotFound',404);
@@ -77,8 +75,7 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  if(read.messages.length>=readMost) return refused('conversationBranchFailed',409);
  // A message the pages read twice (one that came in between two page reads) is counted once.
  const messages=once(read.messages);
- // A branch is made only where the Conversation's Turns run on the socket (checked above).
- const shown=pageMessages(messages,[],[],found.agent_name,{profile:engine.profile,socket:true},true).find(message=>message.id===reply);
+ const shown=pageMessages(messages,[],[],found.agent_name,{profile:engine.profile},true).find(message=>message.id===reply);
  if(!shown||shown.author!=='agent'||shown.kind||shown.stopped||shown.cut||!shown.body.trim()||isAsked(shown)) return refused('conversationNotFound',404);
  const at=messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
  const count=messages.slice(0,at+1).filter(carried).length;
@@ -104,7 +101,7 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  * `branches`, the Conversations branched from it, each with the reply it was branched at. Read from the Engine each time
  * and kept nowhere: a branch's session names its parent, and its last carried message is the reply, under the same id.
  * Only the person's own Conversations with the same Agent are named. `may`: its replies can be branched, as the
- * Conversation is its person's own, with an Agent, on a Company whose Conversations run on the Engine's socket.
+ * Conversation is its person's own, with an Agent.
  * `complete`: false when part of it could not be read yet (the Engine, the rows, a branch the Engine does not list yet),
  * so the page asks again. */
 export type ConversationBranches={may:boolean,complete:boolean,from:{conversation:string,title:string,reply:number,at:string}|null,branches:{conversation:string,reply:number}[]};
@@ -125,11 +122,9 @@ async function partedAt(engine:ProfileEngine,session:string,started:string|null|
 }
 
 export async function conversationBranches(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<ConversationBranches|null> {
- const [{data:found,error},socket]=await Promise.all([
-  db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>(),
-  turnsOnSocket(db,company)]);
+ const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>();
  if(error) return null;
- const may=socket&&!!found?.agent_id;
+ const may=!!found?.agent_id;
  if(!found?.agent_id||!found.hermes_session_id) return {may,complete:true,from:null,branches:[]};
  // Every row of theirs with this Agent, a page at a time past the database API's cap (as lib/conversation-list.ts rowsOf).
  const rows:Row[]=[]; let rowsError=false;
