@@ -2,8 +2,9 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { appsChanged } from '@/app/company-apps-read';
+import { appsChanged, readApps, retestApp, useHeldApps } from '@/app/company-apps-read';
 import { AppsContext } from '@/app/apps-sheet-open';
+import type { AppItem } from '@/app/settings-apps-client';
 import '@/app/shell.css';
 
 const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: vi.fn() }));
@@ -118,12 +119,15 @@ test('a read of the tools that fails, with no good read before it, shows the app
 
 // #458: an app that needs a token or a declared field is typed in the apps sheet, not connected from this row; the row
 // stays Connect and no toast says it connected.
-// #1362: the sheet reads its apps as it opens, before the sign-in there ends; the row is read and tested again once it does.
+// #1362: the sheet reads its apps as it opens, before the sign-in there ends; the row takes its state from the sheet once
+// it says the App is connected (#1592), so its own test never runs again.
 test('after the Owner signs in on the sheet from a waiting row, the row reads Connected', async () => {
  let signedIn = false;
  const reader = { company: 'co-waiting', person: '', language: 'en' };
  vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(url.includes('&test=') ? { state: signedIn ? 'connected' : 'waiting' }
-  : url.includes('agent=') ? { tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] } : { apps: [] })));
+  : url.includes('agent=') ? { tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] }
+  : { apps: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: signedIn ? 'connected' : 'waiting',
+   agents: [{ id: 'ag-1', name: 'Mona', connection: 'cn-1', main: true, own: true, state: signedIn ? 'connected' : 'waiting' }] }] })));
  const open = vi.fn(() => { void appsChanged(reader); });
  try {
   const screen = await render(<AppsContext.Provider value={{ company: 'co-waiting', person: '', open }}><LanguageProvider language="en">
@@ -136,6 +140,57 @@ test('after the Owner signs in on the sheet from a waiting row, the row reads Co
   await appsChanged(reader);
   await expect.element(screen.getByText('Connected')).toBeVisible();
   await expect.element(screen.getByRole('button', { name: 'Sign in to Meta Ads' })).not.toBeInTheDocument();
+ } finally { vi.unstubAllGlobals(); }
+});
+// #1592: the sheet tests every App itself, one after another; after a hand-off the row takes the signed-in App's state
+// from the sheet, and the sheet's other results cost the Agent neither a read nor a test.
+test('after a sign-in from a waiting row, the row reads the sheet\'s answer and runs no test again', async () => {
+ const reader = { company: 'co-sheet', person: '', language: 'en' };
+ const sheet: Record<string, AppItem['state']> = { 'meta-ads': 'waiting', canva: 'connected', notion: 'attention' };
+ let listedUntested = true;
+ const asked: string[] = [];
+ const listed = () => ['meta-ads', 'canva', 'notion'].map(key => ({ key, name: key, mark: 'x',
+  state: listedUntested ? 'checking' : sheet[key],
+  agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: listedUntested ? 'checking' : sheet[key] }] }));
+ vi.stubGlobal('fetch', (url: string) => {
+  const value = String(url); asked.push(value);
+  if (value.includes('&test=')) {
+   const app = new URL(value, 'http://x').searchParams.get('test')!;
+   return Promise.resolve(Response.json({ state: sheet[app], agents: [{ id: 'ag-1', state: sheet[app] }] }));
+  }
+  if (value.includes('agent=')) return Promise.resolve(Response.json({ tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] }));
+  return Promise.resolve(Response.json({ apps: listed() }));
+ });
+ const open = vi.fn(() => { void readApps(reader); });
+ const SheetState = ({ app }: { app: string }) => {
+  const apps = useHeldApps(reader);
+  return <span data-testid={`sheet-${app}`}>{apps?.find(item => item.key === app)?.state ?? 'none'}</span>;
+ };
+ const rowTests = () => asked.filter(one => one.includes('agent=') && one.includes('&test=')).length;
+ const reads = () => asked.filter(one => one.includes('agent=') && !one.includes('&test=')).length;
+ try {
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-sheet', person: '', open }}><LanguageProvider language="en">
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-sheet" agent="ag-1" name="Mona" owner/>
+    {['meta-ads', 'canva', 'notion'].map(app => <SheetState key={app} app={app}/>)}</div></div>
+  </LanguageProvider></AppsContext.Provider>);
+  await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
+  expect(open).toHaveBeenCalledWith(expect.any(HTMLElement), 'meta-ads', 'ag-1');
+  listedUntested = false;
+  await expect.element(screen.getByTestId('sheet-notion')).toHaveTextContent('attention');
+  await expect.element(screen.getByTestId('sheet-meta-ads')).toHaveTextContent('waiting');
+  expect(rowTests(), 'the row\'s own test, from before the sheet opened').toBe(1);
+  // Another App's result on the sheet moves its row, not this Agent's read.
+  const before = reads();
+  await retestApp(reader, 'canva');
+  await expect.element(screen.getByTestId('sheet-canva')).toHaveTextContent('connected');
+  expect(reads(), 'no read for another App\'s result').toBe(before);
+  // The sheet's own test of the App says Connected: the row reads that, once, and tests nothing.
+  sheet['meta-ads'] = 'connected';
+  await appsChanged(reader);
+  await expect.element(screen.getByText('Connected')).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Sign in to Meta Ads' })).not.toBeInTheDocument();
+  await expect.poll(reads).toBe(before + 1);
+  expect(rowTests(), 'no test again when the sheet says Connected').toBe(1);
  } finally { vi.unstubAllGlobals(); }
 });
 test('Connect on a row opens the app\'s page in the sheet when it needs a value typed there', async () => {
@@ -153,11 +208,16 @@ test('after a handoff to the sheet, a connect there is read back into the row', 
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
  let connected = false;
  vi.stubGlobal('fetch', (url: string) => Promise.resolve(new Response(JSON.stringify(url.includes('agent=')
-  ? { tools: [{ ...tools[3], state: connected ? 'connected' : 'missing' }] } : { apps: [] }), { status: 200 })));
+  ? { tools: [{ ...tools[3], state: connected ? 'connected' : 'missing' }] }
+  : { apps: [{ key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: connected ? 'connected' : 'off',
+   agents: [{ id: 'ag-1', name: 'Mona', connection: 'cn-1', main: true, own: true, state: connected ? 'connected' : 'off' }] }] }), { status: 200 })));
  try {
   const screen = await drawn({ owner: true, company: 'co-handoff', tools: undefined });
   await screen.getByRole('button', { name: 'Connect' }).click();
   await expect.poll(() => signInToApp.mock.calls.length).toBe(1);
+  // The sheet says the App is off for this Agent until the sign-in there ends: the row stays Connect, as it should.
+  await appsChanged({ company: 'co-handoff', person: '', language: 'en' });
+  await expect.element(screen.getByRole('button', { name: 'Connect' })).toBeVisible();
   connected = true;
   await appsChanged({ company: 'co-handoff', person: '', language: 'en' });
   await expect.element(screen.getByText('Connected')).toBeVisible();
