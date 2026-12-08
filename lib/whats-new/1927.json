@@ -1,0 +1,6 @@
+{
+ "issue": 1927,
+ "date": "2026-12-08",
+ "en": { "title": "A Company knowledge page shows how many characters it has left", "body": "Each page under Company knowledge now counts its characters under the box, up to 20,000, and the count turns red before Save would refuse the page for being too long." },
+ "ar": { "title": "صفحة معرفة الشركة بقت بتوريك فاضل كام حرف", "body": "كل صفحة في معرفة الشركة بقت بتعدّ الحروف تحتها، لحد 20,000، والعدد بيتحوّل للأحمر قبل ما الحفظ يرفض الصفحة لأنها أطول من اللازم." }
+}
