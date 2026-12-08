@@ -1,0 +1,6 @@
+{
+ "issue": 1745,
+ "date": "2026-12-08",
+ "en": { "title": "A Card text too long to post says so", "body": "A comment, an answer or a Send back reason on a Card now stops at 20,000 characters, and a text past the limit says the limit under the box instead of saying it could not be posted." },
+ "ar": { "title": "كلام طويل أوي على البطاقة بيقولك إنه طويل", "body": "التعليق أو الإجابة أو سبب الإرجاع على البطاقة بقى بيقف عند 20,000 حرف، والكلام اللي أطول من كده بيقولك الحد تحت المربع بدل ما يقول إنه ماتبعتش." }
+}

@@ -90,6 +90,7 @@
   "cwPost": "ابعت التعليق",
   "cwPostTip": "ابعت",
   "cwCommentFailed": "التعليق ما اتبعتش. جرّب تاني.",
+  "cwTooLong": "النص أطول من 20,000 حرف. قصّره.",
   "cwQuestion": "عنده سؤال",
   "cwWaitingOnYou": "مستنيك",
   "cwYourAnswer": "إجابتك",

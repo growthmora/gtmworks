@@ -5,6 +5,7 @@ import { AgentFace } from '@/components/agent-face';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import { OwnWords } from '@/lib/bidi';
+import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
@@ -46,7 +47,7 @@ export function ReviewCallout({company,card,reviewer,ui,c,sym,label,onDone}:{com
   setBusy(false);
   if(sent.ok) { setOpen(false); setReason(''); if(sent.body) onDone(sent.body); return; }
   const gone=sent.body?.error==='cardNotInReview';
-  setSaid(c(gone?'cwNotInReview':action==='pass'?'cwPassFailed':'cwSendBackFailed'));
+  setSaid(c(gone?'cwNotInReview':sent.body?.error==='cardTooLong'?'cwTooLong':action==='pass'?'cwPassFailed':'cwSendBackFailed'));
   if(gone) onDone({});
  }
  const back=<ShellIcon name={ui==='rtl'?'sendBack':'sendBackLtr'}/>;
@@ -57,7 +58,7 @@ export function ReviewCallout({company,card,reviewer,ui,c,sym,label,onDone}:{com
    <div className="cw-call__body"><p className="cw-call__q" dir="auto">{review?.state==='requested'&&review.text||c('runReview')}</p></div></div>
   {reviewer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
-    <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy}
+    <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}
      aria-describedby="cw-reason-err" aria-invalid={empty||undefined} onChange={event=>{ setReason(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
      onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); cancel(); } }}/>
     <span className="set-err" id="cw-reason-err" hidden={!empty}>{c('cwReasonEmpty')}</span></div>

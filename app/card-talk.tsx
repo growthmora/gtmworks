@@ -3,6 +3,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { OwnWords } from '@/lib/bidi';
+import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import './card-talk.css';
@@ -37,14 +38,14 @@ export function CommentField({company,card,c,onDone}:{company:string,card:Compan
   const sent=await post('/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
   if(sent.ok) { setText(''); if(sent.body) onDone(sent.body); return; }
-  setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':'cwCommentFailed'));
+  setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
   if(sent.body?.error==='cardNotAsking') onDone({});
  }
  return <>
   <div className="composer note-composer" data-composer="note">
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
-    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy}
+    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy} maxLength={commentLimit}
      onChange={event=>setText(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
    </div>
@@ -74,7 +75,7 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
   const send=()=>{
    if(busy) return;
    if(!answer.trim()) { setEmpty(true); document.getElementById('cw-ans')?.focus(); return; }
-   void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
+   void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking',cardTooLong:'cwTooLong'},'cwAnswerFailed');
   };
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".
@@ -82,7 +83,7 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
    {head(card.question?<OwnWords as="p" className="cw-call__q" text={card.question}/>:null)}
    {writer&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
-     <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy}
+     <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy} maxLength={commentLimit}
       aria-describedby="cw-ans-err" aria-invalid={empty||undefined} onChange={event=>{ setAnswer(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
       onKeyDown={event=>sends(event,send)}/>
      <span className="set-err" id="cw-ans-err" hidden={!empty}>{c('cwAnswerEmpty')}</span></div>

@@ -66,5 +66,5 @@ export async function withBoard({db,company,person}:Caller,done:object) {
 }
 
 // What each refusal of a Card's write answers.
-export const refusals:Record<string,[string,number]>={invalid:['cardInvalid',400],missing:['cardNotFound',404],notAsking:['cardNotAsking',409],
+export const refusals:Record<string,[string,number]>={invalid:['cardInvalid',400],tooLong:['cardTooLong',400],missing:['cardNotFound',404],notAsking:['cardNotAsking',409],
  idle:['cardNotRunning',409],notStopped:['cardNotStopped',409],noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardUnreachable',503]};
