@@ -19,7 +19,7 @@ export const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOption
 
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
 // details: both lists mark a new row, and the CSS in app/shell/details.css draws it, animation or not.
-export const flashFor=1500;
+const flashFor=1500;
 export function useFlash() {
  const [flash,setFlash]=useState<string|null>(null);
  useEffect(()=>{ if(!flash) return; const timer=setTimeout(()=>setFlash(null),flashFor); return ()=>clearTimeout(timer); },[flash]);
