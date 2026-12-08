@@ -159,6 +159,15 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect((await call(member.request,'POST',`rules/${weekly.body.id}/press`,{})).status).toBe(403);
   expect((await call(admin.request,'POST',`rules/${weekly.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['report']});
   expect((await listCards(admin.request,board,reports)).map(one=>one.name).slice(0,3)).toEqual([fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today)]);
+  // Run now acts as the schedule would: "Join" puts the rule's maker on its list's cards, not the Admin who ran it.
+  const joining=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Joining'})).body.id as string;
+  const joined=(await call(member.request,'POST',`lists/${joining}/cards`,{name:'Brief'})).body.id as string;
+  const mine=await make({name:'Monday join',trigger:{kind:'schedule',every:'week',days:[1],time:'09:00',zone:'UTC',list:joining},actions:[{do:'join'}]});
+  expect(mine.body).toMatchObject({maker:{id:people.reviewer}});
+  const owner=await signedIn(browser,'omar@example.com');
+  try { expect((await call(owner.request,'POST',`rules/${mine.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['join']}); }
+  finally { await owner.context.close(); }
+  expect((await call(admin.request,'GET',`cards/${joined}`)).body.members.map((one:{id:string})=>one.id)).toEqual([people.reviewer]);
   // The log is read for one rule alone too: its two presses, and not the one refused while it ran.
   expect((await call(admin.request,'GET',`boards/${board}/rules/log?rule=${sorter.body.id}`)).body.map((one:Run)=>one.rule)).toEqual([sorter.body.id,sorter.body.id]);
   // A report's list moved to another board: the report is not told there, where others may read it; the run fails.

@@ -47,7 +47,7 @@ const sortAsked=({by,order,field,then})=>({by,order,field,then});
  * it is refused as theirs would be. @param {Connection} db @param {Asker} by @param {string} cardId @param {Action} action
  * @param {Map<string,string>} agentNames @param {string} ruleBoard the rule's board, where a move or copy naming no board goes
  * @param {string} [who] whom "join" and "leave" put on or take off the card: the person who pressed a button (#1393),
- * so "I'm on it" puts its presser on the card; the rule's maker when no one pressed it.
+ * so "I'm on it" puts its presser on the card; otherwise the rule's maker, a scheduled rule run now included.
  */
 async function actOn(db,by,cardId,action,agentNames,ruleBoard,who=by.person) {
  const card=await lockedCard(db,by,cardId);
@@ -196,6 +196,9 @@ export const ruleRunner=({inCompany,words})=>{
   /** @type {string[]} */
   const did=[];
   let why=null;
+  // Join and leave act on the presser of a button only: a scheduled rule run now by an Admin acts on its maker, as its
+  // own run on the clock does.
+  const who=rule.trigger.kind==='button'&&pressed?pressed:by.person;
   try {
    if(calendar&&(rule.trigger.kind==='schedule'||rule.trigger.kind==='button')) {
     // Its actions in their order: a sort or a report once, at its place; each other on each card the list had. The list
@@ -212,12 +215,12 @@ export const ruleRunner=({inCompany,words})=>{
     for(const action of rule.actions) {
      if(action.do==='report') { await reportOn(db,by,rule.board,action,{zone:rule.trigger.zone,link,words}); did.push('report'); }
      else if(action.do==='sort'&&list) { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
-     else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board,pressed??by.person)));
+     else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board,who)));
     }
    } else if(card) {
     const [there]=await db.query('select 1 from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[card,rule.board]);
     if(!there) throw new Refused(404,'cardGone');
-    for(const action of rule.actions) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board,pressed??by.person)));
+    for(const action of rule.actions) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board,who)));
    }
    await db.query('release savepoint rule_run');
   } catch(error) {
