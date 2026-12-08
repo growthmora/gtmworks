@@ -85,7 +85,11 @@ async function toggleStar() {
   held.board.you.starred = starred;
   drawHead();
   starSave = starSave.then(() => api('PUT', `boards/${boardId}/star`, { starred }))
-    .catch(error => { held.board.you.starred = !starred; drawHead(); say(failedWith(error)); });
+    .catch(error => {
+      // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
+      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
+      say(failedWith(error));
+    });
   await starSave;
 }
 async function toggleSwitcher() {
