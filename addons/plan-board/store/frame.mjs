@@ -19,7 +19,9 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * public board's address and is no Member of the Company, has no person and the Role `visitor`.
  * An Agent mentioned on a Plan card acts for the person who mentioned it (#1384): `agent` and `mention` name it and the
  * mention its Run answers. A rule (#1392) runs as the person who made it: `rule` names it, and the changes it makes.
- * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null,act?:string|null,importHosts?:string[]}} Asker
+ * `pushMarked` says whether a mark is the install's for a push to a person of the Company at one registration of a push
+ * address (push.mjs, #1799).
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null,act?:string|null,importHosts?:string[],pushMarked?:(person:string,endpoint:string,made:string,mark:unknown)=>boolean}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
@@ -38,7 +40,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  */
 /**
  * A notification as its person's bell reads it (#1377, store/notifications.mjs), with the Company and person it is for.
- * @typedef {{id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null,number:number}|null,actor:{id:string,name:string|null}|null,about:Record<string,unknown>,company:string,person:string}} Note
+ * @typedef {{id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null,number:number}|null,actor:{id:string,name:string|null,agent?:true,colour?:string|null,for?:string|null}|null,about:Record<string,unknown>,company:string,person:string}} Note
  */
 /**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn

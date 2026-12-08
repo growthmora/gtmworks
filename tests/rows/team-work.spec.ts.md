@@ -2,7 +2,7 @@
 
 ## Cases
 
-| `team-work.spec.ts` "integration: two sends while the Agent is busy run as two turns in order, each after the one before ends" | removed | #883: the database queue and `lib/conversation-runs.mjs` are gone; sends while a Run works wait in the Engine's own session queue (`conversation-send.spec.ts` "in an open Conversation each message is drawn the moment it is sent…"). |
+| `team-work.spec.ts` "integration: two sends while the Agent is busy run as two turns in order, each after the one before ends" | removed | #883: the database queue and `lib/conversation-runs.mjs` are gone; sends while a Turn works wait in the queue above the box (#1500, #1511; `conversation-send.spec.ts` "in an open Conversation a message is drawn the moment it is sent…"). |
 | `team-work.spec.ts` "integration: a queued turn whose start answer was lost is asked again, not failed, and runs once" | removed | #883: no queued turn is stored any more; a start whose answer was lost is asked again with its send key by `lib/conversation-start.mjs` (`conversation-return.spec.ts` "Try again whose answer was lost keeps its send key…"). |
 | `team-work.spec.ts` "integration: a send whose answer was lost is kept as its sender's turn, and the worker's retry sends the note it was first reserved with" | removed | #883: reservations and the worker's retry were the old run layer's; the Engine send is one Run under its send key (`conversation-return.spec.ts`). |
 | `team-work.spec.ts` "integration: stop is refused to another Contributor and works for a Manager" | removed | #883: Stop names the Engine Run and is the Conversation's own person's alone (`conversation-steer.spec.ts` "Stop ends the open Run…"); the old Stop for a Manager is gone. |

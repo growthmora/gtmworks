@@ -42,8 +42,10 @@ function labelOf(tools,name,args) {
  const connector=/^connectors__([a-z0-9-]+)__(\w+)$/.exec(name);
  return connector?labelPayload({kind:'connector',app:titled(connector[1]),action:connector[2].replaceAll('_',' '),name,preview:typeof args?.preview==='string'?args.preview:''}):null;
 }
-// The fake model's reading of a turn's text (engine-stack/fake-model.mjs).
-export function planOf(text) {
+// The fake model's reading of a turn's text (engine-stack/fake-model.mjs). With no REPLY line it answers `fallback`: the
+// fake Engine's own reply to a message, the one its Runs give (`settings.reply`, "Reply to: <message>"), since every
+// private Conversation's message is a Turn (#1511).
+export function planOf(text,fallback='fake reply') {
  const lines=String(text).split('\n');
  const calls=lines.filter(line=>line.startsWith('CALL ')).map(line=>{
   const rest=line.slice(5); const space=rest.indexOf(' ');
@@ -56,6 +58,12 @@ export function planOf(text) {
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,holdAfter:lines.includes('HOLD'),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
-  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
+ return {held:delay>=0,holdAfter:lines.includes('HOLD'),partial:lines.find(line=>line.startsWith('PARTIAL '))?.slice(8)??'',calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||fallback,think,kept:!lines.includes('UNKEPT'),
+  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0,fail:failOf(lines.find(line=>line.startsWith('ERROR ')))};
+}
+// An `ERROR <code> <words>` line (#1511): the model call fails in a way the Engine does not retry, and the Turn ends on
+// those words with that code on its error surface, as a provider's refusal of a key, its credit or its model ends one.
+function failOf(line) {
+ const [code,...words]=String(line??'').slice(6).trim().split(' ');
+ return line&&code?{code,error:words.join(' ')||code}:null;
 }

@@ -9,7 +9,7 @@ import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 
 // #158, the "+" menu's Connect apps, and #1095: no Role is offered a model for a Conversation any more, and a Conversation
 // that held one of its own runs on its Agent's model. RS Learning, worked as a team, runs on its own profile in a fake
-// Engine whose Runs answer as the pinned release's do; Lead, its main Agent, keeps that profile, signed in to Anthropic with
+// Engine whose Turns answer as the pinned release's do (#1511); Lead, its main Agent, keeps that profile, signed in to Anthropic with
 // an OpenRouter key, and one app (Klaviyo) connected. No Role has New channel since Channels were switched off (#922);
 // Connect apps counts the connected apps and opens the apps sheet over the page (#202).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -71,10 +71,12 @@ async function conversationWith(page:Page,first:string) {
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
  return page.url().split('/').pop()!;
 }
-// The Runs started on the Conversation's own Engine session (#883), each with how it was sent: a Run of a Conversation
-// names no provider and no model (#1095).
-const runsOf=(conversation:string)=>{ const session=rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id;
- return fake.settings.runs.filter(run=>run.sessionId===session).map(run=>{ const {provider,model}=JSON.parse(run.body!); return {input:run.input,provider,model}; }); };
+// What the Engine holds of a Conversation's session (#883): every private Conversation's message is a Turn on the Engine's
+// chat socket (#1511), which names no provider and no model of its own (#1095), so it runs on the session's profile. The
+// person's messages on the session, in order, and the live session the Engine runs them on (its profile and model).
+const storedOf=(conversation:string)=>String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id);
+const sentIn=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>message.content);
+const liveOf=(conversation:string)=>([...fake.settings.chat.live.values()] as {stored:string,profile:string,model:string}[]).find(chat=>chat.stored===storedOf(conversation));
 
 test('the Owner\'s menu of a team Company has no New channel or Model, and Connect apps counts the connected app and opens the apps sheet',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
@@ -159,6 +161,7 @@ test('in a Company worked alone the Owner has no New channel',async({page})=>{
 });
 
 test('a Conversation that held a model of its own before the update runs on its Agent\'s model, and its menu offers none',async({page})=>{
+ const runs=fake.settings.runs.length;
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const conversation=await conversationWith(page,'Plan the launch');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
@@ -172,14 +175,16 @@ test('a Conversation that held a model of its own before the update runs on its 
  await field(page).fill('Write the first post');
  await field(page).press('Enter');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:20000});
- // Its next message's Run names no model, so the Engine runs it on the profile's own.
- expect(runsOf(conversation)).toEqual([{input:'Plan the launch'},{input:'Write the first post'}]);
+ // Its next message is a Turn that names no model (#1511), so the Engine runs it on the profile's own.
+ expect(sentIn(conversation)).toEqual(['Plan the launch','Write the first post']);
+ expect(liveOf(conversation)).toMatchObject({profile,model:'claude-opus-4-6'});
+ expect(fake.settings.runs.length,'no Run was started').toBe(runs);
  // The Agent's own model, which its page in Settings shows, is the Engine profile's, and nothing asked to change it.
  expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'anthropic',model:'claude-opus-4-6'});
  expect(fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/model|config/.test(request.path||''))).toEqual([]);
 });
 
-test('the Agent\'s settings set its model, and the Conversation\'s next Run names none',async({page})=>{
+test('the Agent\'s settings set its model, and the Conversation\'s next Turn names none',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const conversation=await conversationWith(page,'Plan the launch');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
@@ -190,8 +195,9 @@ test('the Agent\'s settings set its model, and the Conversation\'s next Run name
  await field(page).fill('Write the first post');
  await field(page).press('Enter');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Write the first post'})).toBeVisible({timeout:20000});
- // Its Run names no model, so the Engine runs it on the model just set on the profile.
- expect(runsOf(conversation).at(-1)).toEqual({input:'Write the first post'});
+ // Its Turn names no model (#1511): it goes to Lead's profile, which holds the model just set.
+ expect(sentIn(conversation).at(-1)).toBe('Write the first post');
+ expect(liveOf(conversation)?.profile).toBe(profile);
  expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'openrouter',model:'openai/gpt-5.5'});
 });
 

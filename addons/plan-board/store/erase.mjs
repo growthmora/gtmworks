@@ -51,7 +51,8 @@ export const eraseStore=({pool})=>({
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select a.company_id,a.file from plan_board.attachments a
       join plan_board.boards b on b.id=a.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       where a.file is not null on conflict do nothing`,[id]);
-     // A board's uploaded background (#1382) goes with it as well.
+     // Its cards' description images (#1719) are listed by their rows' own trigger as they go with their boards below
+     // (0026_description_files.sql). A board's uploaded background (#1382) goes with it as well.
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select b.company_id,b.background_file from plan_board.boards b
       join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       where b.background_file is not null on conflict do nothing`,[id]);
@@ -80,6 +81,9 @@ export const eraseStore=({pool})=>({
      // So do the boards people picked for their Company views (#1389), by the same cutoff.
      await client.query(`delete from plan_board.company_views v using public.addon_erasures e
       where e.id=$1 and v.company_id=e.company_id and v.changed_at<=e.requested_at`,[id]);
+     // So do the searches people saved (#1865), by the same cutoff.
+     await client.query(`delete from plan_board.saved_searches s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.made_at<=e.requested_at`,[id]);
      // So do its board collections (#1383), by the same cutoff; a board's place in one went with the board, and a
      // person's calendar link to it too.
      await client.query(`delete from plan_board.collections c using public.addon_erasures e

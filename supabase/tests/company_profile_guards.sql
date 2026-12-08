@@ -52,8 +52,8 @@ select is(public.reserve_conversation_run('c2000000-0000-0000-0000-000000000003'
  'a member reserves the run on the agent''s current Connection');
 reset role;
 select ok(not public.agent_move_blocked((select agent from aleem)),'the reservation alone holds no move now');
--- The Engine starts the Run: the Conversation's row holds it.
-update public.conversations set open_runs=array['run_reserved'] where id='c2000000-0000-0000-0000-000000000003';
+-- The message is sent: its Conversation was just written in (#1511).
+update public.conversations set last_message_at=now() where id='c2000000-0000-0000-0000-000000000003';
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'a move after the start waits');
@@ -72,7 +72,7 @@ reset role;
 insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id)
  values ('10000000-0000-0000-0000-000000000003','c2000000-0000-0000-0000-000000000003','agent',(select agent from aleem),'Lead','Hi','run_reserved');
 -- The Run ends with that reply, and five quiet minutes pass.
-update public.conversations set open_runs='{}',last_message_at=now()-interval '6 minutes' where id='c2000000-0000-0000-0000-000000000003';
+update public.conversations set last_message_at=now()-interval '6 minutes' where id='c2000000-0000-0000-0000-000000000003';
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once it ended, the company moves');
 reset role;

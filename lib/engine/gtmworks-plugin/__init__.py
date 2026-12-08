@@ -17,7 +17,8 @@ instructions, through the same shape gtmworks's settings screens write, and answ
 learning mode is written (#1483): every Agent learns by itself, and the managed configuration holds both write approvals
 off. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
 a new Agent every one the same way. The routine tool puts a Routine on another Agent's own profile by the Engine's own
-create path, as Settings › Recurring tasks adds one (routines.py). None of it is written or checked again by gtmworks. The removal tool deletes another
+create path, as Settings › Recurring tasks adds one (routines.py), and when the person asked for its result in the chat
+it opens that Agent's team chat and sends the result there, as Settings' switch does (teamchat.py, #1547). None of it is written or checked again by gtmworks. The removal tool deletes another
 Agent's profile with the Engine's own delete_profile, only in a later turn than the one it was first asked in, which its
 ``pre_llm_call`` hook tells it (removals.py); gtmworks then removes the Agent's own rows.
 
@@ -62,7 +63,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, connections, marks, plan, removals, routines, servers
+from . import acts, apps, connections, marks, plan, removals, routines, saves, servers, teamchat
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -102,7 +103,9 @@ TEAM_RULE = ("## Managing the team\n"
              "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. "
              "Recurring work belongs to the Agent that does it: put its Routine on that Agent with the "
              "gtmworks_add_routine tool, the Agent you have just made included, and never schedule another Agent's "
-             "work on yourself with your own cron tool. Tell the person where the tool says the result goes. "
+             "work on yourself with your own cron tool. Before you add it, know where the person wants each run's result: "
+             "a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the "
+             "person did not say where, ask them first. Tell the person where the tool says the result goes. "
              "Removing cannot be undone: its first call removes nothing and tells you what "
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
              "never remove yourself. In any other conversation these tools refuse; tell the person that an Administrator "
@@ -183,6 +186,14 @@ MAIN_GIVE = "The main Agent's own Apps are connected on the Apps screen, not giv
 GIVEN_NOTE = ("An App that works reaches the Agent's next Runs within a few minutes. An App that waits for a sign-in "
               "works once the Administrator signs in to it for that Agent: the button under your reply, or the Apps "
               "screen.")
+
+
+def _seen(name: str) -> str:
+    """Who sees a new Agent (#1548): gtmworks's rule, stated, not read (supabase agent_visible_to): the Company's
+    Administrators always, another Member only once someone gives them it, on the card under the reply or in Settings."""
+    return (f"Only the Company's Administrators see {name} until someone chooses who else does: tell the person so, and "
+            f"that they choose under \"Who sees it\" on the card under your reply, or in Settings › Members.")
+
 
 GIVE_SCHEMA = {
     "name": GIVE_TOOL,
@@ -400,7 +411,7 @@ def make_agent(args: dict, **kwargs) -> str:
         unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
     if unnamed:
         unlogged = {"activity_log_error": " ".join([unnamed, *unlogged.values()])}
-    return _answer(True, profile=profile, name=name, speciality=speciality, apps=given,
+    return _answer(True, profile=profile, name=name, speciality=speciality, seen=_seen(name), apps=given,
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
                       if unread else {}),
                    **unlogged, note=GIVEN_NOTE)
@@ -769,12 +780,26 @@ NOT_OWNER_ROUTINE = ("Only an Administrator of this Company can put a recurring 
                      "for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.")
 MAIN_ROUTINE = ("This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that "
                 "does it: name that Agent, or make one with gtmworks_make_agent first.")
-# What the answer tells the main Agent to say about the result (#1352): where it is kept, how it reaches a chat, and that
-# nothing reaches this one.
+# What the answer tells the main Agent to say about the result (#1352, #1547): where it is kept, and whether it reaches the
+# Agent's team chat, never this private Conversation, which is no Bot Chat and so receives no Routine's result.
+ASK_WHERE = ("A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true. "
+             "When the person did not say where the result goes, ask them before adding the task.")
+# After a task is made with its result kept with it: the rule for the next task, never a reason to add this one again.
+ASK_WHERE_NEXT = (" For a task added later: " + ASK_WHERE + " Never add this task again: it is made.")
 DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the team sees its last result under {agent} in "
                  "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
                  "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
-                 "person exactly this, and never that the result reaches this chat or any other channel.")
+                 "person exactly this, and never that the result reaches this chat or any other channel." + ASK_WHERE_NEXT)
+TEAM_CHAT_NOTE = ("The result of each run arrives in {agent}'s team chat, where everyone who works with {agent} reads it "
+                  "and {agent} answers it: in the menu, under Team chat, \"Team chat with {agent}\". Its last result is also "
+                  "kept with the task under {agent} in Settings › Recurring tasks. It never arrives in this private "
+                  "conversation. Tell the person exactly this, naming the place as their menu shows it in their language.")
+UNOPENED_NOTE = ("{agent}'s team chat could not be opened, so the task sends its result to no chat: the result of each run "
+                 "stays with the task, and anyone on the team sees its last result under {agent} in Settings › Recurring "
+                 "tasks. An Administrator or a Manager can turn on \"Send the result to the team chat\" on the task there "
+                 "later. Tell the person exactly this, and never that the result reaches this chat or any other channel.")
+WHERE_REFUSED = ("Say where each run's result goes: to_team_chat true for the Agent's team chat, false to keep it with the "
+                 "task in Settings › Recurring tasks. " + ASK_WHERE)
 ROUTINE_SCHEMA = {
     "name": ROUTINE_TOOL,
     "description": ("Put a recurring task on another Agent of the Company's team, the one you have just made included: the "
@@ -794,8 +819,14 @@ ROUTINE_SCHEMA = {
                                          "day-of-month month day-of-week, for example 0 9 * * 4 for every Thursday at 9:00.")},
             "timezone": {"type": "string",
                          "description": "The IANA time zone the schedule is read in, for example Africa/Cairo: the person's own."},
+            "to_team_chat": {"type": "boolean",
+                             "description": ("Where each run's result goes. true: it arrives in the Agent's team chat, "
+                                             "where everyone who works with that Agent reads it; use it when the person "
+                                             "asked for the result in the chat. false: it is kept with the task in "
+                                             "Settings › Recurring tasks and reaches no chat. When the person did not "
+                                             "say where, ask them before calling.")},
         },
-        "required": ["agent", "name", "prompt", "schedule"],
+        "required": ["agent", "name", "prompt", "schedule", "to_team_chat"],
     },
 }
 
@@ -812,6 +843,7 @@ def add_routine(args: dict, **kwargs) -> str:
     prompt = str(args.get("prompt") or "").strip()
     schedule = " ".join(str(args.get("schedule") or "").split())
     timezone = str(args.get("timezone") or "").strip() or None
+    to_team_chat = args.get("to_team_chat")
     if not agent:
         return _refused("Say which Agent the recurring task is for, by its name.")
     if not name or len(name) > routines.NAME_LIMIT:
@@ -827,6 +859,8 @@ def add_routine(args: dict, **kwargs) -> str:
                         "for example 0 9 * * 4 for every Thursday at 9:00.")
     if timezone is not None and not routines.ZONE.match(timezone):
         return _refused("Give the time zone by its IANA name, for example Africa/Cairo, or leave it out.")
+    if not isinstance(to_team_chat, bool):
+        return _refused(WHERE_REFUSED)
     try:
         from hermes_cli import profiles
         # Only this Engine's profiles are listed, and an Engine serves one Company (ADR 0018): an Agent of another Company
@@ -838,16 +872,27 @@ def add_routine(args: dict, **kwargs) -> str:
             return _refused(f"Several Agents are called {agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
         if not found:
             return _refused(f"No Agent named {agent} is on the team.")
-        job = routines.create(found.name, name, prompt, schedule, timezone)
+        # The Engine delivers only into a Bot Chat the profile has: the team chat is opened first, as Settings' switch
+        # opens it, and a chat that cannot be opened leaves the result with the task, said in the answer, so the main
+        # Agent never tells the person of a delivery that will not happen.
+        opened = to_team_chat and teamchat.open_chat(found.name, found.display_name)
+        job = routines.create(found.name, name, prompt, schedule, timezone,
+                              routines.TEAM_CHAT if opened else routines.DELIVER)
     except routines.Refused as refusal:
         return _refused(f"The Engine did not make the task: {refusal}.")
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not make the task ({type(exc).__name__}).")
-    # The record gtmworks writes the Activity log from, as a task added in Settings: the task's name and schedule. The
-    # task is made already; a record that could not be kept is said in the answer, so the reply never hides it.
+    # The record gtmworks writes the Activity log from, as a task added in Settings: the task's name and schedule, then,
+    # for one sent to the team chat, its delivery moved from `local` to `bot-chat`, as Settings' switch is logged when
+    # turned on. The task is made already; a record that could not be kept is said in the answer, so the reply never
+    # hides it.
+    delivered = job.get("deliver") or routines.DELIVER
     unlogged = {}
     try:
         acts.add(ROUTINE_TOOL, session, mark["person"], found.name, found.display_name, name, new=schedule)
+        if delivered == routines.TEAM_CHAT:
+            acts.add(ROUTINE_TOOL, session, mark["person"], found.name, found.display_name, name,
+                     old=routines.DELIVER, new=routines.TEAM_CHAT)
     except Exception:  # noqa: BLE001 - said below, never dropped silently
         unlogged = _unlogged("The task is made", " An Administrator sees the task in Settings › Recurring tasks and can "
                                                  "remove it there and add it again.")
@@ -855,8 +900,9 @@ def add_routine(args: dict, **kwargs) -> str:
     return _answer(True, agent=found.display_name, profile=found.name,
                    routine={"id": job["id"], "name": job.get("name") or name, "schedule": shown,
                             "timezone": job.get("timezone") or timezone, "next_run_at": job.get("next_run_at")},
-                   delivered_to=job.get("deliver") or routines.DELIVER,
-                   note=DELIVERY_NOTE.format(agent=found.display_name), **unlogged)
+                   delivered_to=delivered,
+                   note=(TEAM_CHAT_NOTE if delivered == routines.TEAM_CHAT else UNOPENED_NOTE if to_team_chat
+                         else DELIVERY_NOTE).format(agent=found.display_name), **unlogged)
 
 
 # The removal tool (#1136, spec #1124): another Agent's profile deleted with the Engine's own delete_profile, the call
@@ -1012,11 +1058,29 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     return {"action": "block", "message": connections.NOT_OWNER}
 
 
-def _post_tool_call(tool_name="", **kwargs) -> None:
+def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool, in the gateway's own process: the port of each sign-in it left waiting, so the route
-    on the management listener (another process) can hand the person's answer to it (connections.py)."""
+    on the management listener (another process) can hand the person's answer to it (connections.py). After Hermes's own
+    skill_manage and memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile
+    for the Activity log (#1568, saves.py)."""
     if tool_name == HANDLED_TOOL:
         connections.keep(_home())
+    elif tool_name in saves.TOOLS:
+        try:
+            saves.keep(tool_name, args, result, str(session_id or ""), _profile())
+        except Exception:  # noqa: BLE001 - a save not kept only misses its log line: the Engine goes on after a hook's fault
+            pass
+
+
+def _transform_tool_result(tool_name="", result=None, **kwargs):
+    """The connections tool's answer on the Engine's socket, given back its sign-in links (connections.with_links,
+    #1511): the card that held them is one gtmworks does not draw. Any other answer is left as it is."""
+    if tool_name != HANDLED_TOOL:
+        return None
+    try:
+        return connections.with_links(result, _home())
+    except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
+        return None
 
 
 def register(ctx) -> None:
@@ -1027,9 +1091,11 @@ def register(ctx) -> None:
     ctx.register_hook("on_session_end", _turn_ended)
     # A time zone written since the last read is the one each turn reads (#1245).
     ctx.register_hook("pre_llm_call", _clear_cached_time_zone)
-    # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes.
+    # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes. And each
+    # Skill or memory save an Agent makes by itself, on every profile, kept for the Activity log (#1568).
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
+    ctx.register_hook("transform_tool_result", _transform_tool_result)
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     if MAIN_PROFILE.match(_profile()):
