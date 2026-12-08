@@ -103,10 +103,13 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  // stop the fake Engine, which answers from this worker's process, so the test waits on the save's answer and then reads
  // the row once (#1229).
  const details=sheet.getByRole('complementary',{name:'Card details'});
+ await expect(details.getByRole('button',{name:'Publishing date: None'})).toBeVisible();
  const dated=page.waitForResponse(datingSave);
- await details.getByLabel('Publishing date').fill('2026-12-24');
+ // The field the button's picker writes; a native picker cannot be driven from the test itself.
+ await details.locator('#cw-date').fill('2026-12-24');
  expect((await dated).status()).toBe(200);
  expect(laneRows(`select publish_on::text as day from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.day).toBe('2026-12-24');
+ await expect(details.getByRole('button',{name:'Publishing date: Dec 24'})).toBeVisible();
  // The Card window as a person sees it while writing, and the board's filters, kept as screenshots of the run.
  await mkdir('test-results/screenshots',{recursive:true});
  for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/card-edit-${width}.png`}); }
