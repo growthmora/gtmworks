@@ -74,5 +74,6 @@
   "phoneFailed": "Notifications couldn’t be turned on on this phone. Try again.",
   "phoneTurnedOff": "Notifications are off on this phone.",
   "noteAgentFor": "{0} (for {1})",
-  "noteAgentAnswered": "{0} answered you on {1}"
+  "noteAgentAnswered": "{0} answered you on {1}",
+  "pushNeutral": "New activity on the Plan board"
 }
