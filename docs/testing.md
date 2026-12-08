@@ -405,8 +405,9 @@ the parts are timed from run 43642299138.
 Each flaky-test issue was repeated with Playwright's own `--repeat-each=20`, then fixed at its cause, closed with the
 repeat that did not reproduce it, or left open when neither. The rows up to #1284 were repeated on `main` (from #79 on)
 and each was fixed or closed. The rows from #1730, #1737 on (#1887) were repeated on #1898's branch, by temporary
-commits to `ci.sh` that the pull request then reverted; four of them stay open. No test was moved, removed or loosened,
-and no retry was added.
+commits to `ci.sh` that the pull request then reverted; four of them stay open. The Agent page's rows (#1567 to #1723,
+#1949) were repeated on #2030's branch the same way, and every one of them is fixed. No test was moved, removed or
+loosened, and no retry was added.
 
 | Issue | Test | Root cause | Outcome |
 |---|---|---|---|
@@ -435,6 +436,13 @@ and no retry was added.
 | #1861 | `plan-board-board.spec.ts` a Member makes a board … | The board's heading was not shown after the Make a board form (1 run). Not reproduced. | Left open (#1887). |
 | #1848 | `plan-board-attachments.spec.ts` a Member attaches … views an image and a PDF | Focus left the image viewer after six Tabs (1 run). Not reproduced. | Left open (#1887). |
 | #1833 | `plan-board-notifications.spec.ts` a person reads their notifications | A push notification was not shown within 10 s (1 run). Not reproduced. | Left open (#1887). |
+| #1567 | `main-agent-makes-agent.spec.ts` an Owner's ask makes an Agent that appears in the sidebar and the Agents list with its Look | The Run that made the Agent ended, and the worker let it go before the Conversation's live read began. Only that live read adopts what a Run's session made, and the five-minute check that would add it runs on no hosted install. | Fixed (#2030): the worker adopts what a Run's session made before it lets the Run go (`lib/conversation-held-runs.mjs`). 20 repeats in CI: the run linked on #2030. |
+| #1636 | `agent-archive.spec.ts` a Conversation idle past the limit reads as archived with the Engine's own mark | All conversations read its rows and its counts in two reads over the Engine's session-list memory: the Engine's archived mark could land between them ("Archived 1" beside an empty list), and a list drawn from a row before the session's read arrived was never read again. | Fixed (#2030): one read gives the rows and the counts, and a Conversation whose session is still being read makes the list read again (`lib/all-conversations.ts`, `lib/conversation-list.ts`). 20 repeats in CI: the run linked on #2030. |
+| #1599 | `agent-groups.spec.ts` a Manager changes the speed in More but has no Pause or Delete | The voice's speed is drawn while its Agent's read is on its way, and a press before any section had seeded the page's draft was dropped by `setDraftValue`, so the Save bar never came. | Fixed (#2030): a press starts the page's draft when none is there (`app/settings-draft.ts`). 20 repeats in CI: the run linked on #2030. |
+| #1625 | `company-settings-apply.spec.ts` a new Agent the main Agent makes starts with the main Agent's model | The same adoption race as #1567: the Run ended and the worker let it go before the page's live read, so the made Agent's row was never added. | Fixed by #1567's change. 20 repeats in CI: the run linked on #2030. |
+| #1929 | `agent-groups.spec.ts` a Viewer on a phone opens More with a tap and reads every group with no control | The test tapped More while the parts above it were still filling in, so the tap landed where More had been. | Fixed in the test (#2030): it waits for every part above More to be read before the tap. 20 repeats in CI: the run linked on #2030. |
+| #1705 | `agent-advanced-settings.spec.ts` an Administrator changes a text, a number, a yes/no and a choice setting | The test made the number, yes/no and choice saves without waiting for each other, so the Activity log's rows could be kept in another order than the changes were made. | Fixed in the test (#2030): each save is waited for by the toast it raises. 20 repeats in CI: the run linked on #2030. |
+| #1723 | `agent-screen.spec.ts` the Owner wakes an Agent's Screen from its card, watches it refresh in the large view | The card's next picture replaced the one on the page and revoked its blob at once, so a read of the picture being replaced failed with "Failed to fetch". | Fixed in the page (#2030): a picture is let go only after the next is drawn (`app/agent-screen.tsx`). 20 repeats in CI: the run linked on #2030. |
 
 ## Recording an unstable test (#1220)
 
