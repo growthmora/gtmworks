@@ -235,8 +235,10 @@ export async function personConversations(db:Database,company:string,t:Translate
   // the Engine asks its person a question or an approval. Its row holds no Run.
   const turn=!archived&&!held.length&&openTurn(row.id);
   const status:ConversationStatus=turn?turnWaits(row.id)?'waiting':'running':!held.length?'idle':reads.some(read=>read.waiting)?'waiting':'running';
-  // A held Run never read yet is drawn as running until its first read is in: the list is read again then (#1601).
-  const settling=!!on&&reads.some(read=>!read.known);
+  // A held Run never read yet is drawn as running until its first read is in: the list is read again then (#1601). A
+  // Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again too, so
+  // its archived mark arrives with the read rather than after the list was drawn (#1636).
+  const settling=!!on&&reads.some(read=>!read.known)||!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
    created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));

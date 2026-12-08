@@ -14,9 +14,11 @@ export type ConversationTab=ConversationShow;
 export type ListedChat={id:string,title:string,line:string,at:string,created:string,tokens:number|null,status:ConversationStatus,archived:boolean,face:{id:string,name:string}};
 export type ConversationCursor=ConversationViewCursor;
 export type ConversationAsked=Partial<Omit<ConversationChoices,'show'>>;
-// `settling`: a Run a Conversation of this list holds has not been read yet; read the page again shortly (#1601).
-export type ConversationPage=Omit<ConversationView<ListedChat>,'items'>&{items:ListedChat[],next:ConversationCursor|null,settling?:boolean};
-export type ConversationCounts={current:number,archived:number};
+// `settling`: a Run a Conversation of this list holds, or its own session, has not been read yet; read the page again
+// shortly (#1601, #1636). `counts` is read with the list, never beside it: the toolbar's Archived count and its rows come
+// from the one read (#1636).
+export type ConversationPage=Omit<ConversationView<ListedChat>,'items'>&{items:ListedChat[],next:ConversationCursor|null,counts:ConversationCounts,settling?:boolean};
+type ConversationCounts={current:number,archived:number};
 const conversationPageSize=50;
 
 const oneLine=(text:string|null|undefined)=>(text||'').replace(/\s+/g,' ').trim();
@@ -29,14 +31,8 @@ export async function conversationPage(db:Database,company:string,{tab='current'
  // The archived ones hold no work: Archived reads no Run (#1601).
  const conversations=await personConversations(db,company,t,language,{waits:tab!=='archived'}).catch(()=>null);
  if(!conversations) return null;
- const {items,...view}=conversationViewPage(conversations.map(listedOf),{...asked,show:tab},after,conversationPageSize);
- return {...view,items:items.map(({agent,agentName,...chat})=>({...chat,face:{id:agent,name:agentName}})),settling:conversations.some(chat=>chat.settling)};
-}
-
-// The two lists' counts, or null when they could not be read: the toolbar then shows none rather than a zero.
-export async function conversationCounts(db:Database,company:string,t:Translate,language:string):Promise<ConversationCounts|null> {
- const conversations=await personConversations(db,company,t,language).catch(()=>null);
- if(!conversations) return null;
  const shelved=conversations.filter(chat=>chat.archived).length;
- return {current:conversations.length-shelved,archived:shelved};
+ const {items,...view}=conversationViewPage(conversations.map(listedOf),{...asked,show:tab},after,conversationPageSize);
+ return {...view,counts:{current:conversations.length-shelved,archived:shelved},
+  items:items.map(({agent,agentName,...chat})=>({...chat,face:{id:agent,name:agentName}})),settling:conversations.some(chat=>chat.settling)};
 }

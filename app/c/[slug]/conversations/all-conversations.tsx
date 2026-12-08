@@ -12,7 +12,7 @@ import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu } from '@/app/more-menu';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
-import type { ConversationAsked, ConversationCounts, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
+import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
 // A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
@@ -55,9 +55,11 @@ async function readThrough(read:ListPageReader,company:string,asking:Asked,reach
  }
  return joined;
 }
-export default function AllConversations({slug,company,person,tab,counts,first,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,counts:ConversationCounts|null,first:ConversationPage|null,conversationListPage:ListPageReader}) {
+export default function AllConversations({slug,company,person,tab,first,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,conversationListPage:ListPageReader}) {
  const {t,language}=useI18n();
  const [page,setPage]=useState<ShownPage|null>(first);
+ // The toolbar's counts, from the same read as the rows: every later page carries the counts of its own read (#1636).
+ const counts=page?.counts??null;
  const [asked,setAsked]=useState<Asked>({show:tab,filters:noFilters,sort:'updated',q:''});
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.

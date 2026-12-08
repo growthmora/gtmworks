@@ -30,13 +30,14 @@ const list = [
 ];
 const pageOf = (asked: object): ConversationPage => {
  const { items, ...view } = conversationViewPage(list, { ...asked }, null, 50);
- return { ...view, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+ const counts = { current: list.filter(each => !each.archived).length, archived: list.filter(each => each.archived).length };
+ return { ...view, counts, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
 };
 // The server action the page hands in, stood in for.
 const listPage = vi.fn<ListPageReader>();
 beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
 // Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
-const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} counts={{ current: 4, archived: 0 }} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></LanguageProvider>;
+const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></LanguageProvider>;
 const draw = (person?: string) => render(tree(person));
 const titles = () => [...document.querySelectorAll('.cv-list .cv-t')].map(title => title.textContent);
 
@@ -115,7 +116,7 @@ test('a page drawn before a Run was read is read again with the same choices, an
  // The server drew the stockist Conversation's Run as running: its record was not read yet.
  const before = pageOf({});
  const first = { ...before, settling: true, items: before.items.map(item => item.id === 'cv-stock' ? { ...item, status: 'running' as const } : item) };
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={first} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={first} conversationListPage={listPage}/></main></div></LanguageProvider>);
  expect(screen.getByText('Waiting on you', { exact: true }).query()).toBeNull();
  await expect.element(screen.getByText('Waiting on you', { exact: true }), { timeout: 5000 }).toBeVisible();
  expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
@@ -130,7 +131,7 @@ test('a list extended with Show more keeps its rows when its Runs are read again
  let laterReads = 0;
  const later = (): ConversationPage => { const rest = pageOf({}).items.slice(2); return { ...pageOf({}), next: null, settling: true, items: laterReads++ ? rest.map(item => item.id === 'cv-reel' ? { ...item, status: 'waiting' as const } : item) : rest }; };
  listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? later() : readAgain());
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
  await screen.getByRole('button', { name: 'Show more' }).click();
  await vi.waitFor(() => expect(titles()).toHaveLength(4));
  // The list is read again a moment later as far as it reached: every row, the ones Show more brought too, takes its status.
@@ -165,7 +166,8 @@ const twoAPage = (rows: typeof list, change: (rows: typeof list) => void): ListP
  return async (_company, tab, asked, after) => {
   const { items, ...view } = conversationViewPage(rows, { ...asked, show: tab }, after, 2);
   if (after && pending) { pending(rows); pending = null; settling = true; }
-  return { ...view, settling, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+  const counts = { current: rows.filter(each => !each.archived).length, archived: rows.filter(each => each.archived).length };
+  return { ...view, counts, settling, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
  };
 };
 const extendedUnder = async (change: (rows: typeof list) => void) => {
