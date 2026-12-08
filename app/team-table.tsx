@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState, useTransition, type FocusEvent, type UIEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { inviteeName } from '@/lib/invitee-name.mjs';
@@ -9,6 +8,8 @@ import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import { PasswordLinkButton, PasswordLinkMade, type MakePasswordLink, type MadePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
 import { toast } from './toast';
+import { AgentSwitch, type SaveSwitch } from './agent-switch';
+export type { SaveSwitch } from './agent-switch';
 import { roleOrder, type Role } from '@/lib/member-roles.mjs';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, the main Agent shown to all,
@@ -23,7 +24,6 @@ export type TeamLink={id:string,label:string,role:string,made_by_name:string|nul
 // beside their name, as two People may share one.
 export type TeamCandidate={person_id:string,name:string,company:string};
 export type TeamData={members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:string[],candidates:TeamCandidate[]};
-export type SaveSwitch=(company:string,target:string,agent:string,visible:boolean)=>Promise<string>;
 export type CancelLink=(link:string)=>Promise<string>;
 // A Member's Role changed, or the Member removed (#1351): '' when saved, else the catalogue key of why not
 // (app/member-actions.ts). The database stays the only judge of who may.
@@ -32,30 +32,6 @@ export type MemberChangeAnswer=''|'theLastOwnerCannotBeRemovedOrHave'|'couldNotS
 export type ChangeMember=(person:string,change:MemberChange)=>Promise<MemberChangeAnswer>;
 
 const initial=(name:string)=>name.trim().slice(0,1).toUpperCase()||'?';
-
-// One Member × Agent switch, kept as the database holds it. It turns at once and goes back, with the reason, when the
-// database refuses or the save cannot be sent.
-function AgentSwitch({company,target,agent,agentName,personName,on,label,save}:{company:string,target:string,agent:string,agentName:string,personName:string,on:boolean,label:string,save:SaveSwitch}) {
- const {t}=useI18n(); const router=useRouter();
- const [checked,setChecked]=useState(on); const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
- // The table reads its access again after a change, and a refresh can bring another Manager's change: a switch shows the
- // value it is given now, and keeps the one it turned to while its own save is still on its way.
- const given=useRef(on); const waiting=useRef(false);
- useEffect(()=>{
-  if(pending) return;
-  if(given.current!==on) { given.current=on; waiting.current=true; }
-  if(!waiting.current) return;
-  waiting.current=false; setChecked(on);
- },[on,pending]);
- return <><button type="button" className="switch" role="switch" aria-checked={checked} aria-label={label} disabled={pending} onClick={()=>startTransition(async()=>{
-  const next=!checked; setChecked(next); setError('');
-  // A save that throws, rather than answers, turns back here and says so instead of leaving the transition for the
-  // app's error page (#1406): one the browser could not send (fetch's TypeError) as no connection, any other as refused.
-  const failure=await save(company,target,agent,next).catch((thrown:unknown)=>thrown instanceof TypeError?'agentVisibilityNotSent':'agentVisibilityFailed');
-  if(failure) { setChecked(!next); setError(failure); }
-  else { toast(t(next?'settingsAgentShown':'settingsAgentHidden',agentName,personName),{icon:next?'check':'x'}); router.refresh(); }
- })}/>{error&&<span className="set-err" role="alert">{t(error)}</span>}</>;
-}
 
 // A Member's Role and their removal (#931, #1351), on their row of the Team table for whoever may change it: the Role
 // select with Save, and Remove, which asks first in a line that names the Member. An Administrator is offered as a Role

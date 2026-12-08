@@ -27,7 +27,6 @@ test.beforeAll(async({},testInfo)=>{
  for(const profile of [miraProfile,junoProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${juno}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${mira}','${company}','${randomUUID()}','Mira','Content',false,'${miraProfile}'),('${juno}','${company}','${randomUUID()}','Juno','Email',false,'${junoProfile}');

@@ -179,6 +179,10 @@ test('each person\'s due notifications are one email in their language, grouped 
  const many=notesMail({slug:'rs-learning',language:'ar',notes:[note(1,'commented'),note(2,'mentioned','Ads')]},'');
  assert.equal(many.subject,'2 إشعارات جديدة على بورد الخطة');
  assert.equal(many.text,'البورد: Content plan\n- Sara علّق على Brief\n\nالبورد: Ads\n- Sara عملك منشن في Brief\n\nغيّر كل قد إيه بتوصلك الإيميلات دي من إشعارات بورد الخطة.');
+ // An Agent's comment is emailed under the Agent's name, for the Member it acted for; the Member it answered is told it did (#1846).
+ const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
+ assert.equal(notesMail({slug:'rs-learning',language:'en',notes:[{...note(1,'commented'),actor:nour}]},'').subject,'Nour (for Sara) commented on Brief');
+ assert.equal(notesMail({slug:'rs-learning',language:'ar',notes:[{...note(1,'agentAnswered'),actor:nour}]},'').subject,'Nour ردّ عليك في Brief');
  const catcher=await smtpCatcher();
  try {
   const settings=mailSettings({PLAN_BOARD_EMAIL_SMTP:`smtp://127.0.0.1:${catcher.port}`,PLAN_BOARD_EMAIL_FROM:'plan@example.com'});

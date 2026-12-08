@@ -1,6 +1,12 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
 import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
 
+// How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
+const resetIn=words=>{
+ const exact=/\(in (?:(\d+)h )?(\d+)m\)/.exec(String(words)); const rough=/resets in ~(\d+)h/.exec(String(words));
+ return exact?(Number(exact[1]??0)*60+Number(exact[2]))*60:rough?Number(rough[1])*3600:0;
+};
+
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: a turn
 // as the pinned Engine plays one, and the methods that send, steer and stop it.
 
@@ -10,6 +16,8 @@ import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
  */
 export function turnsOf(ctx) {
  const {settings,engine,state,at,store,usageOf,infoOf,emit,push,ask}=ctx;
+ // The fake Engine's reply to a message with no REPLY line: its Runs' own (`settings.reply`), else the fake model's.
+ const replyTo=(/** @type {string} */ text)=>typeof settings.reply==='function'?settings.reply(text,[],[],[]):'fake reply';
 
  // delegate_task on the socket always runs in the background (line 16.1): it answers at once, its sub-agents' spawn and
  // start come while the Turn runs, and the rest of their events after it ended (16.2).
@@ -127,20 +135,37 @@ export function turnsOf(ctx) {
   const tool=state.tools.get(name);
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
+  // A tool that opens a connection card, as `manage_connections` does on every socket session (#1511; the pinned
+  // Engine's tui_gateway/agent_callbacks.py connection_callback, tools/connectors/run.py): the card is an event, not a
+  // request, and the tool waits until the card's connection.respond settles it, or its deadline passes; its answer then
+  // carries no link (`with_urls_in_result=False`).
+  const card=tool.card?.(args);
+  if(card) {
+   const op=`op-${hex(8)}`;
+   const settled=new Promise(resolve=>{
+    const timer=setTimeout(()=>{ state.cards.delete(op); resolve({settled_by:'deadline'}); },state.cardTimeout);
+    state.cards.set(op,{chat,settle:answer=>{ clearTimeout(timer); state.cards.delete(op); resolve(answer); }});
+   });
+   emit(chat,'connection.request',{op_id:op,seq:1,deadline_at:Date.now()/1000+state.cardTimeout/1000,timeout_seconds:state.cardTimeout/1000,tool_call_id:`call-${hex(6)}`,targets:card.targets});
+   const answer=await settled;
+   if(chat.interrupted) return {stopped:true};
+   return {answer:tool.run(args,{stored:chat.stored,live:chat.live,card:answer})};
+  }
   const gate=tool.approval?.(args);
   // A key allowed for the session (`session`) is not asked again on it; one allowed always is kept in the profile's
   // command_allowlist (tools/approval.py _persist_choice) and is asked in no session of that profile.
   const standing=()=>{ const list=settings.profiles.get(chat.profile)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
   if(gate&&!chat.allowed.has(gate.pattern_key)&&!standing().includes(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
-    pattern_keys:[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
+    pattern_keys:gate.pattern_keys??[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
    if(chat.interrupted) return {stopped:true};
    if(got.withdrawn) return {answer:{error:approvalWithdrawn}};
    if(got.timedOut) return {answer:{error:approvalTimedOut}};
    const choice=String(got.choice??'deny');
    if(!['once','session','always'].includes(choice)) return {answer:{error:approvalDenied}};
    if(choice==='session') chat.allowed.add(gate.pattern_key);
-   if(choice==='always') { const home=settings.profiles.get(chat.profile); if(home) home.config={...home.config,command_allowlist:[...new Set([...standing(),gate.pattern_key])]}; }
+   // A flagged command several rules matched keeps each of their keys (tools/approval.py _persist_choice, #1188).
+   if(choice==='always') { const home=settings.profiles.get(chat.profile); if(home) home.config={...home.config,command_allowlist:[...new Set([...standing(),...(gate.pattern_keys??[gate.pattern_key])])]}; }
   }
   return {answer:tool.run(args,{stored:chat.stored,live:chat.live})};
  }
@@ -202,7 +227,7 @@ export function turnsOf(ctx) {
    const taken=images??chat.images??[]; if(images===undefined) chat.images=[];
    state.turnImages.push([...taken]);
   }
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt),prompt);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
@@ -222,6 +247,12 @@ export function turnsOf(ctx) {
   chat.unhold=null;
   // A turn the Engine's restart cut goes no further: nothing of it is written after the cut.
   if(chat.gone) return;
+  if(answer===undefined&&!chat.interrupted) {
+   const fails=plan.fail??state.failWith?.(text,chat)??null;
+   if(fails) return failedTurn(chat,{code:fails.code,retryable:false,provider:'custom'},{text:fails.text??fails.error,error:fails.error,recoverable:false});
+   const walked=walk(chat);
+   if(walked) return failedTurn(chat,walked.surface,walked.end);
+  }
   if(!chat.interrupted) thinks(plan.think[1]);
   let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
@@ -240,15 +271,17 @@ export function turnsOf(ctx) {
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
-    if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer).reply; break; }
+    if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer,replyTo(steer)).reply; break; }
    }
   }
+  if(plan.partial&&plan.holdAfter&&!chat.interrupted) for(const word of plan.partial.match(/\S+\s*/g)??[]) emit(chat,'message.delta',{text:word});
   if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
   state.held.delete(chat.live);
   if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
   if(chat.interrupted) {
-   push(chat,stepped?{role:'assistant',content:'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
+   const cut=plan.partial&&plan.holdAfter?plan.partial:'';
+   push(chat,cut||stepped?{role:'assistant',content:cut||'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
   } else {
    for(const word of reply.match(/\S+\s*/g)??[reply]) emit(chat,'message.delta',{text:word});
@@ -275,15 +308,22 @@ export function turnsOf(ctx) {
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
  // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
- async function limitedTurn(chat,text,resetsAt) {
+ function limitedTurn(chat,text,resetsAt) {
+  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
+  return failedTurn(chat,{code:'rate_limit',retryable:true,provider:'custom',resets_at:resetsAt},
+   {text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,error:rateLimited,recoverable:true});
+ }
+ // A turn the Engine ended on an error (15.1–15.3): the failed_turn row after the person's, which keeps the error and its
+ // surface, and message.complete with status error naming the person's row. Then the next message waiting runs.
+ async function failedTurn(chat,surfaceOf,{text,error,recoverable}) {
   state.held.delete(chat.live);
   const userRow=chat.userRow;
-  const surface={layer:'provider',code:'rate_limit',retryable:true,provider:'custom',model:chat.model,provider_label:'custom',resets_at:resetsAt};
-  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error:rateLimited,error_surface:surface}});
-  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
-  emit(chat,'message.complete',{text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,
-   usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
-   error:rateLimited,recoverable:true,error_surface:surface});
+  // In the probe's order: layer, code, retryable, provider, model, provider_label, then the reset when there is one.
+  const {resets_at:resets,...named}=surfaceOf;
+  const surface={layer:'provider',...named,model:chat.served?.model??chat.model,provider_label:named.provider??'custom',...(resets!==undefined?{resets_at:resets}:{})};
+  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error,error_surface:surface}});
+  emit(chat,'message.complete',{text,usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
+   error,recoverable,error_surface:surface});
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
   const steer=chat.steers.shift();
@@ -293,6 +333,49 @@ export function turnsOf(ctx) {
   // person's message as its row's words and the words its Turn reads.
   if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
+ }
+
+ // The credential pool walked for a person's Turn, as the Run fake walks it for a Run (tests/fake-hermes.mjs, #621, #622,
+ // #642), since every Company's Conversation runs on the socket (#1511): when the profile's provider has subscription
+ // accounts in the root pool, each switched on and not exhausted is asked in turn (`modelCalls`, a move between two in
+ // `switches`) until one has quota (`answeredOn`); one in `outOfQuota` is marked exhausted. With none left, the profile's
+ // own fallback chain (`fallback_providers`, then `fallback_model`) is walked once, in order (`fallbacks`), and the entry
+ // that answered serves the Turn: its session.info names it. Each record is keyed by the session's stored id (`run`),
+ // which the Conversation's row keeps. Null when a model answered, or the provider has no such account. With nothing left,
+ // the Turn ends on the Engine's rate limit (code rate_limit, the reset its words name) after the model calls it made;
+ // with every account already exhausted it makes none and ends at once on the usage-limit line (#642, measured on a Run;
+ // its code on the socket was not measured, so it is no rate limit's).
+ function walk(chat) {
+  const home=chat.profile==='default'?{config:settings.defaultConfig,provider:settings.defaultConfig?.model?.provider}:settings.profiles.get(chat.profile);
+  const provider=home?.provider; const model=chat.model;
+  const pool=settings.defaultPool??{};
+  const accounts=(pool[provider]||[]).filter(row=>row.auth_type==='oauth');
+  if(!provider||!accounts.length) return null;
+  const session=chat.stored; let called=false;
+  const tryAccounts=(on,onModel,rows,record)=>{
+   let using=null;
+   for(const row of rows) {
+    if(row.off||row.last_status==='exhausted') continue;
+    settings.modelCalls.push({run:session,account:row.id,provider:on,model:onModel}); called=true;
+    if(using&&record) settings.switches.push({id:hex(32),provider:on,from:using.id,to:row.id,at:Date.now()/1000});
+    using=row;
+    if(!settings.outOfQuota.has(row.id)) { settings.answeredOn.set(session,row.id); return true; }
+    row.last_status='exhausted';
+   }
+   return false;
+  };
+  if(tryAccounts(provider,model,accounts,true)) return null;
+  const saved=home?.config||{};
+  const entries=raw=>(Array.isArray(raw)?raw:raw&&typeof raw==='object'?[raw]:[]).filter(entry=>entry?.provider&&entry?.model);
+  for(const entry of [...entries(saved.fallback_providers),...entries(saved.fallback_model)]) {
+   settings.fallbacks.push({run:session,provider:entry.provider,model:entry.model});
+   if(tryAccounts(entry.provider,entry.model,pool[entry.provider]||[],false)) { chat.served={provider:entry.provider,model:entry.model}; return null; }
+  }
+  const words=called?settings.noAccountText:settings.usageLimitText;
+  const resets=resetIn(words);
+  return called
+   ?{surface:{code:'rate_limit',retryable:true,provider,...(resets?{resets_at:Math.ceil(at()+resets)}:{})},end:{text:words,error:'HTTP 429: The usage limit has been reached',recoverable:true}}
+   :{surface:{code:'unknown',retryable:false,provider},end:{text:words,error:words,recoverable:false}};
  }
  return {play};
 }
@@ -305,7 +388,9 @@ export function turnsOf(ctx) {
 export function turnCalls(ctx) {
  const {state,store,push,play}=ctx;
  return [
-  [['prompt.submit'],({ws,params,ok,fail,chatOf})=>{
+  [['prompt.submit'],async({ws,params,ok,fail,chatOf})=>{
+   const holding=state.beforeSubmit; state.beforeSubmit=null;
+   if(typeof holding==='function') await holding(); else if(holding) await holding;
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
@@ -317,6 +402,8 @@ export function turnCalls(ctx) {
    const cut=params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null;
    if(cut&&params.confirm_truncate!==true) return fail(4029,'truncation parameters require confirm_truncate=true; an ordinary prompt.submit must not drop session history (update your Hermes client if a rewind was intended)'),true;
    if(cut&&chat.running) return fail(4009,'session busy'),true;
+   // A test's Engine that refuses the next cut with `refuseCut`'s code (#1931): nothing is cut or sent.
+   if(cut&&state.refuseCut!==null) { const code=state.refuseCut; state.refuseCut=null; return fail(code,'refused'),true; }
    // A test's turn the Engine began between a rerun's wait and its cut (#1504): the next cut is refused busy once, after
    // `busyCut` ran (it may write a row, as another client of the Engine's would).
    if(cut&&state.busyCut) { const ran=state.busyCut; state.busyCut=null; ran(chat); return fail(4009,'session busy'),true; }
@@ -340,7 +427,10 @@ export function turnCalls(ctx) {
    }
    const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
    if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,read,undefined,images); return true; }
-   ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
+   const answer=()=>ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
+   // A test may have the answer come once the turn has ended (#1511), as a busy Engine's can after a turn that fails at once.
+   if(state.answerAfterTurn) { state.answerAfterTurn=false; void play(chat,read,undefined,images).then(answer); return true; }
+   answer();
    void play(chat,read,undefined,images);
    return true;
   }],

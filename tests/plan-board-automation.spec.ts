@@ -397,7 +397,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
    await expect(rule).toHaveCount(2);
    // The directory reads as the reading's side menu: Rules, then Scheduled.
-   await expect(panel.locator('.rule-section h3')).toHaveText([t.rulesTitle,t.rulesScheduled]);
+   await expect(panel.locator('.rule-section h4')).toHaveText([t.rulesTitle,t.rulesScheduled]);
    const weekday=new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,2)));
    await expect(rule.nth(1).locator('.rule-says')).toHaveText(`${fill(t.ruleOnList,fill(t.ruleEveryWeek,weekday,'09:00'),'Review')}: ${fill(t.ruleSort,t.ruleSortName,t.ruleDescending)}`);
    // Its editor says whose clock its time is on.

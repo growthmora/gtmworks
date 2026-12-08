@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(28);
 -- #27, #344: the Company knowledge's text is the Engine's shared Skill company-knowledge, so the database keeps no copy
 -- of it and no Run is pinned with it. An Owner and a Manager pass the check of a save, every other Member and a Member
 -- of another Company are refused, and each edit is one row of the Company's log naming the part.
@@ -36,6 +36,12 @@ select throws_ok($$select public.log_company_knowledge('10000000-0000-0000-0000-
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','products',repeat('a',20001))$$,'22023','companyKnowledgeTooLong','a part over 20,000 characters is refused');
 select is(length(public.check_company_knowledge('10000000-0000-0000-0000-000000000001','products',repeat('a',20000)||'  ')),20000,'one of 20,000 characters passes');
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','products','Ads account password: hunter22')$$,'22023','companyKnowledgeSecret','text that looks like a secret is refused');
+-- #1926: a password written in a sentence is refused too; a sentence about passwords is not (tests/secret-text.test.mjs
+-- holds the same lists for the form and the plugin).
+select ok((select bool_and(public.secret_like(t)) from unnest(array['باسورد صفحة الفيسبوك: Safwa@2027!','Facebook page password is Safwa#Page2027','الباسورد بتاع إيميل الشركة هو Mail_Safwa_88']) t),'a password written in a sentence looks like a secret');
+select ok((select not bool_or(public.secret_like(t)) from unnest(array['Password reset: open Settings, then Security','لو نسيت الباسورد اضغط على نسيت كلمة السر','The password field must be 8 characters',E'Password reset:\nstep_1 open settings',E'Password reset\rstep_1: open_settings']) t),'a sentence about a password does not');
+select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience','باسورد صفحة الفيسبوك: Safwa@2027!')$$,'22023','companyKnowledgeSecret','a password written in a sentence is refused');
+select is(public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience','Password reset: open Settings, then Security'),'Password reset: open Settings, then Security','a sentence about a password passes');
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000003','voice','Manager of RS Learning only')$$,'42501','companyKnowledgeNotAllowed','a Manager of another Company cannot edit it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience','Contributor text')$$,'42501','companyKnowledgeNotAllowed','a Contributor cannot edit it');

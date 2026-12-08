@@ -29,6 +29,10 @@ async function ask(page:Page,path:string,{method='GET',body}:{method?:string,bod
  },[path,method,body] as const);
 }
 const reached=(path:string)=>fake.settings.managementRequests.some(request=>new URL(request.path??'/','http://engine').pathname===path);
+// What the dashboard sent on to the Engine: the gate marks each such request with its prefix (lib/engine-dashboard.mjs).
+// gtmworks's own calls to the same listener carry no prefix and go on beside the test, such as the worker's read of each
+// Engine's Provider accounts every 10 s (worker/index.mjs), so they are not counted as the dashboard reaching it (#1237).
+const sentOn=()=>fake.settings.managementRequests.filter(request=>request.prefix!==undefined).length;
 
 // The four, each on its route as the dashboard asks it (hermes_cli/web_routers on the pinned Engine), with where gtmworks
 // does it instead: the Settings section the page links to.
@@ -49,7 +53,7 @@ test('each of the four is refused for an Owner on its route, reaches nothing of 
  await signIn(page,'omar@example.com','/c/rs-learning/settings'); await page.goto('/c/rs-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  for(const asked of refused) {
-  const before=fake.settings.managementRequests.length;
+  const before=sentOn();
   // From the dashboard's own code: a refusal its pages show in their own error line.
   const answer=await ask(page,asked.path,{method:asked.method,body:'body' in asked?asked.body:undefined});
   expect(answer.status,asked.what).toBe(403);
@@ -57,8 +61,12 @@ test('each of the four is refused for an Owner on its route, reaches nothing of 
   const said=JSON.parse(answer.text);
   expect(said.detail,asked.what).toMatch(asked.en);
   expect(said.where,asked.what).toBe(`/c/rs-learning/settings?section=${asked.section}`);
-  expect(fake.settings.managementRequests.length,`${asked.what} reached nothing of the Engine`).toBe(before);
+  expect(sentOn(),`${asked.what} reached nothing of the Engine`).toBe(before);
  }
+ // The count sees what the dashboard does send on: a read it allows reaches the Engine once.
+ const allowed=sentOn();
+ expect((await ask(page,'/api/env')).status).toBe(200);
+ expect(sentOn()).toBe(allowed+1);
  // The same route asked another way is the same route: a trailing slash, a doubled slash, an escaped letter.
  for(const path of ['/api/hermes/update/','//api/hermes/update','/api/hermes/%75pdate','/api/x/../hermes/update']) {
   const answer=await ask(page,path,{method:'POST',body:{}});

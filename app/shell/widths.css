@@ -60,6 +60,11 @@
   .gw :is(.ac-actions, .reply-card .card__actions) .btn::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .note__link { position: relative; }
   .gw .note__link::before { content: ""; position: absolute; inset: -11px 0; }
+  /* The made card's "Choose" and each Member's switch under it (#1548): 44px to the touch, the rows taller to hold them. */
+  .gw .ac-seen .link-btn { min-height: 44px; }
+  .gw .ac-seers li { min-height: 44px; }
+  .gw .ac-seers .switch { position: relative; }
+  .gw .ac-seers .switch::before { content: ""; position: absolute; inset: -12px -6px; }
   /* The gallery's link, chips, search and buttons keep the reference's sizes, each with a 44px tap area. */
   .gw :is(.new-hint__alt, .tpl-cats .chip), .gw.modal .btn { position: relative; }
   .gw .new-hint__alt::before { content: ""; position: absolute; inset: -11px 0; }

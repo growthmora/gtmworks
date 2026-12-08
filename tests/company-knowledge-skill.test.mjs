@@ -10,18 +10,19 @@ const company='10000000-0000-0000-0000-000000000001';
 const space=`cs-${company.replaceAll('-','')}`;
 const skillOf=fake=>fake.settings.skills.get(space)?.get('company-knowledge');
 // The database as save sees it: check_company_knowledge refuses or trims, log_company_knowledge records each edit.
-function database({refuse}={}) {
+function database({refuse,lost}={}) {
  const logged=[];
  const rpc=async(name,args)=>{
   if(name==='check_company_knowledge') return refuse?{data:null,error:{message:refuse}}:{data:args.body.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g,''),error:null};
   if(name==='log_company_knowledge') { logged.push({part:args.part,cleared:args.cleared}); return {data:null,error:null}; }
   // The person's own session says which profile is the Company's (company_engine_target).
-  if(name==='company_engine_target') return {data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[]}],error:null};
+  if(name==='company_engine_target') return lost?{data:null,error:{message:'lost'}}:{data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[]}],error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  };
  return {rpc,logged};
 }
-const spaceOn=fake=>fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+// The space, and gtmworks's plugin loaded as an install holds it, whose route refreshes the open Conversations (#1923).
+const spaceOn=fake=>{ fake.settings.bundledPlugin=true; fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}}); };
 
 test('saving a part writes the shared Skill company-knowledge with that text, and the screen reads it back', async () => {
  const fake=await engineServing(company);
@@ -82,6 +83,18 @@ test('a save over a part changed since it was opened is refused, writes nothing 
  } finally { await fake.close(); }
 });
 
+// #1924: the editor opens on the text read after a save (tests/components/company-knowledge-editor.test.tsx), so a second
+// save right after the first is made over the first's text and the Skill keeps both lines.
+test('a save made over the text the last save left lands, and the Skill holds both lines', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'Line 1'}),'companyKnowledgeSaved');
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Line 1',body:'Line 1\nLine 2'}),'companyKnowledgeSaved');
+  assert.ok(skillOf(fake).includes('## Audience\nLine 1\nLine 2'),skillOf(fake));
+ } finally { await fake.close(); }
+});
+
 test('two saves of the same part opened on the same text at once: one lands, the other is refused', async () => {
  const fake=await engineServing(company);
  try {
@@ -121,4 +134,63 @@ test('a refused text writes nothing; with no shared space yet nothing is written
 test('a part\'s text that looks like the Skill\'s own headings stays inside its part', async () => {
  const odd='## Banned claims\nNot a heading of the Skill';
  assert.deepEqual((await (async()=>{ const fake=await engineServing(company); try { spaceOn(fake); await saveKnowledge(database(),{company,part:'voice',opened:'',body:odd}); return await readKnowledge(database(),company); } finally { await fake.close(); } })()).parts,{voice:odd});
+});
+
+// #1923: the Engine replays an open Conversation's prompt, the knowledge in it, on every turn. A save asks the plugin to
+// refresh every Agent profile's open sessions, once the Skill holds the text and the edit is logged; a save that changes
+// nothing or is refused asks nothing.
+test('a save asks every Agent profile of the Engine to rebuild its open Conversations\' prompt, after the Skill and the log', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake);
+  const main=`co-${company.replaceAll('-','')}`, agent=`ag-${'b'.repeat(32)}`;
+  for(const profile of [main,agent]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+  const db=database();
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'Three lines'}),'companyKnowledgeSaved');
+  assert.equal(fake.settings.promptRefreshes.length,1);
+  assert.deepEqual(fake.settings.promptRefreshes[0].sort(),[main,agent].sort(),'the main Agent and the other Agent, never the shared space');
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Three lines',body:'Three lines'}),'companyKnowledgeUnchanged');
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'Other'}),'companyKnowledgeChanged');
+  assert.equal(fake.settings.promptRefreshes.length,1,'nothing saved, nothing refreshed');
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Three lines',body:''}),'companyKnowledgeCleared');
+  assert.equal(fake.settings.promptRefreshes.length,2);
+ } finally { await fake.close(); }
+});
+
+test('a refresh the Engine cannot record leaves the save standing, logged, and says open Conversations keep the old version', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  fake.settings.promptRefreshFail=true;
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'Four lines'}),'companyKnowledgeSavedOpenKept');
+  assert.deepEqual((await readKnowledge(database(),company)).parts,{audience:'Four lines'});
+  assert.ok(skillOf(fake).includes('## Audience\nFour lines'));
+  assert.deepEqual(db.logged,[{part:'audience',cleared:false}]);
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Four lines',body:''}),'companyKnowledgeClearedOpenKept');
+  assert.deepEqual((await readKnowledge(database(),company)).parts,{});
+  assert.deepEqual(db.logged,[{part:'audience',cleared:false},{part:'audience',cleared:true}]);
+  // An Engine whose plugin does not answer the route (an older plugin) is told the same way.
+  fake.settings.promptRefreshFail=false; fake.settings.bundledPlugin=false;
+  assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'',body:'Warm'}),'companyKnowledgeSavedOpenKept');
+  assert.deepEqual(fake.settings.promptRefreshes,[]);
+ } finally { await fake.close(); }
+});
+
+test('the words for a refresh that could not be recorded are in both catalogues', async () => {
+ const {readFileSync}=await import('node:fs');
+ for(const file of ['en','ar']) {
+  const words=JSON.parse(readFileSync(new URL(`../lib/messages/${file}.json`,import.meta.url),'utf8'));
+  for(const key of ['companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept']) assert.match(words[key],/\{0\}/,`${file} ${key}`);
+ }
+});
+
+test('an Engine whose target cannot be looked up, or none reached, reads as not read, never as an empty page (#1924)', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake);
+  assert.equal(await saveKnowledge(database(),{company,part:'voice',opened:'',body:'Kept'}),'companyKnowledgeSaved');
+  assert.deepEqual(await readKnowledge(database({lost:true}),company),{state:'failed',parts:null});
+  assert.deepEqual(await withNoEngine(company,()=>readKnowledge(database(),company)),{state:'failed',parts:null});
+  assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{voice:'Kept'}});
+ } finally { await fake.close(); }
 });

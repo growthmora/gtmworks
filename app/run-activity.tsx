@@ -10,6 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState } from '@/app/sidebar-live';
 import { StepsList, rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { RunningTime } from '@/app/running-time';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
@@ -20,7 +21,11 @@ import type { Thought } from '@/lib/conversations';
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
 // (`ended`), and also when the stream is cut, refused or never answers, until the reply lands (#763).
-export type LiveRun=LiveView&{ended?:true};
+// On the Engine's socket (#1549) it says when its Turn began (`since`) and when the call made now started (its `since`), on
+// the page's own clock, and once its end was read, when that was (`until`), which stops the count; `calls` holds each
+// call's start by its name, so a view read again that names no call made now forgets none.
+type OnClock={since?:number};
+export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnClock)|null,ended?:true,until?:number,calls?:Record<string,number>}&OnClock;
 
 // The reply that lands after live steps were drawn takes their place (#646): the turn it is drawn in does not rise in
 // again, and its list is drawn open if the person opened the live one. `newest` is the newest reply now. A Run whose
@@ -49,9 +54,9 @@ export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live
 // The line under the transcript while an Agent works: the live line, "Thinking" while no Run's view is drawn yet (#756).
 // One element across them, so the first view read does not rise in over "Thinking". A turn that waits behind another
 // person's Run says whom the Agent works for (`working`), after the line.
-const beforeTheRun:LiveView={run:'',steps:[],now:null};
+const beforeTheRun:LiveRun={run:'',steps:[],now:null};
 // `thinking` (#1487): the model reasons now, after a Step too, so the line says "Thinking" rather than "Writing the reply".
-export function WorkingLine({view,writing,thinking,working,agent,face,c,cb}:{view:LiveView|null,writing?:boolean,thinking?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+export function WorkingLine({view,writing,thinking,working,agent,face,c,cb}:{view:LiveRun|null,writing?:boolean,thinking?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  return <ActivityLine view={view??beforeTheRun} writing={writing} thinking={thinking} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
@@ -59,7 +64,9 @@ export function WorkingLine({view,writing,thinking,working,agent,face,c,cb}:{vie
 // list reads it (Hermes's label of the call, or the tool and the Engine's preview), "Writing the reply" between calls and
 // after the last one, and
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
-function ActivityLine({view,writing,thinking=false,working,agent,face,c,cb}:{view:LiveView,writing?:boolean,thinking?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+// After them, how long the Turn has run (#1549), counted each second until it ends; read by sight only, so the live region
+// is not told a new number each second.
+function ActivityLine({view,writing,thinking=false,working,agent,face,c,cb}:{view:LiveRun,writing?:boolean,thinking?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
  // Hermes's own label of the call where it gave one (#1329), its raw line otherwise; opening it is the steps list's.
  const said=now?(now.label?[<bdi key="tool">{now.label}</bdi>]:rawLine(now,c,cb)):[c((view.steps.length||writing)&&!thinking?'activityWriting':'activityThinking')];
@@ -68,6 +75,7 @@ function ActivityLine({view,writing,thinking=false,working,agent,face,c,cb}:{vie
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>
   <span className="dot dot--working" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>
   <bdi className="activity__who">{agent}</bdi><span key={key} className={`activity__t shimmer${key!==first?' is-swap':''}`}>{said}…</span>
+  <RunningTime since={view.since} until={view.until} className="activity__time" label={time=>c('activityRanFor',time)} quiet/>
   {working&&<span className="activity__for">{working}</span>}
  </p>;
 }
@@ -79,7 +87,7 @@ function ActivityLine({view,writing,thinking=false,working,agent,face,c,cb}:{vie
 // `details` (#1475): what each call of the open Turn opens to, by its `call`, as its live read sent it; the call made now
 // (a Turn on the socket names its calls) is drawn running at the end of the list, so it opens to its arguments and fills in its answer once it ends.
 // `thought` (#1487): a socket Turn's thinking so far, above its Steps, live while the model reasons now (`thinking`).
-export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinking=false,before,details,children}:{view:LiveView|null,agent:string,face:string,c:StepsText,cb:StepsBidiText,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,children?:ReactNode}) {
+export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinking=false,before,details,children}:{view:LiveRun|null,agent:string,face:string,c:StepsText,cb:StepsBidiText,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,children?:ReactNode}) {
  // Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
  // step, working after it. Past replies are 20px and still.
  const state=useAgentState(face,'working');
@@ -93,7 +101,7 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinki
   <div className="sender"><span aria-hidden="true"><AgentFace agent={face} size={24} state={state} live/></span><bdi>{agent}</bdi></div>
   {thought&&<ThinkingBlock thought={thought} live={thinking} c={c}/>}
   {(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
-   opening={details?{live:step=>step.call?details.get(step.call):undefined}:undefined}/>}
+   opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
   {/* Drawn as Markdown as it is written (#1474), never folded while it is. */}
   {!!written&&<AgentBubble text={written} c={c} writing before={before}/>}
   {children}

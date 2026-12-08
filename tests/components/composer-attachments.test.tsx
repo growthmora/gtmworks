@@ -82,6 +82,26 @@ test('a file past 20 MB is left out and named with the limit, and Add a link to 
  await expect.element(screen.getByRole('textbox', { name: 'Add a link' })).toHaveFocus();
 });
 
+// #1586: an empty file is named as empty, whichever way it came in, and the typed words stay. Each way starts from a box
+// of its own, so no line is left over from another.
+const emptyLine = 'A file is empty. If it is still downloading, wait for it to finish, then pick it again.';
+const intoBox: Record<string, (files: File[], field: HTMLTextAreaElement) => Promise<void>> = {
+ picked: async files => picked(files),
+ dropped: async files => { await act(async () => { document.querySelector('.chat')!.dispatchEvent(new DragEvent('drop', { dataTransfer: carrying(files), bubbles: true, cancelable: true })); }); },
+ pasted: async (files, field) => { await act(async () => { field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carrying(files), bubbles: true, cancelable: true })); }); },
+};
+for (const [way, bring] of Object.entries(intoBox)) test(`an empty image ${way} is left out with the empty-file line, not the size one, and the words stay`, async () => {
+ const screen = await box();
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, 'دي صورة الحجوزات');
+ await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+ await bring([file('empty.png', new Uint8Array(0), 'image/png')], field.element() as HTMLTextAreaElement);
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(emptyLine);
+ expect(screen.getByRole('alert').element().textContent).not.toMatch(/too large|20 MB/);
+ expect(tiles()).toEqual([]);
+ await expect.element(field).toHaveValue('دي صورة الحجوزات');
+});
+
 test('files past five are left out and named; the five are attached', async () => {
  const screen = await box();
  await picked(Array.from({ length: 7 }, (_, at) => file(`part-${at + 1}.txt`, `part ${at + 1}`, 'text/plain')));

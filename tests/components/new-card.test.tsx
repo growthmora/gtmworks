@@ -21,11 +21,11 @@ const company = '10000000-0000-0000-0000-000000000001';
 const me = '20000000-0000-0000-0000-000000000003';
 const choices = { me, agents: [{ id: 'a1', name: 'Lead' }, { id: 'a2', name: 'Ads' }], people: [{ id: '20000000-0000-0000-0000-000000000002', name: 'Mona' }, { id: me, name: 'Sami' }] };
 const answer = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-function engine(made: (body: Record<string, unknown>) => Response = () => answer({ made: 't_0000abcd', cards: [], main: null })) {
+function engine(made: (body: Record<string, unknown>) => Response = () => answer({ made: 't_0000abcd', cards: [], main: null }), team: object = choices) {
  const sent: Record<string, unknown>[] = [];
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (init?.method === 'POST') { const body = JSON.parse(String(init.body)); sent.push(body); return made(body); }
-  return answer(url.startsWith(`/api/board/cards?company=${company}`) ? choices : {}, url.startsWith('/api/board/cards') ? 200 : 404);
+  return answer(url.startsWith(`/api/board/cards?company=${company}`) ? team : {}, url.startsWith('/api/board/cards') ? 200 : 404);
  });
  return sent;
 }
@@ -101,6 +101,143 @@ test('a refused Card says so and keeps the form, and a retry sends the same key'
  await screen.getByRole('button', { name: 'Add card' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
+});
+
+// #1777: on a phone a long Assignee or Business line menu lies wholly inside the screen (under its button when it fits,
+// else above it, else no taller than the room left), so its last choice can be pressed; at 1440 it opens under its button.
+const bigTeam = { me, agents: Array.from({ length: 15 }, (_, n) => ({ id: `a${n}`, name: `Agent ${n + 1}` })), people: [{ id: '20000000-0000-0000-0000-000000000002', name: 'Mona' }, { id: '20000000-0000-0000-0000-000000000004', name: 'Karim' }, { id: me, name: 'Sami' }] };
+const inside = (element: Element) => { const box = element.getBoundingClientRect(); return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth; };
+for (const [width, height] of [[390, 844], [390, 700]]) for (const language of ['en', 'ar'] as const) test(`in ${language} at ${width}×${height} the Assignee menu of 15 Agents and 3 people lies inside the screen and its last choice can be pressed`, async () => {
+ await page.viewport(width, height);
+ engine(undefined, bigTeam);
+ const screen = await open(language);
+ const pick = screen.getByRole('button', { name: /^(Assignee|المسؤول):/ });
+ await pick.click();
+ const menu = screen.getByRole('menu');
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(() => inside(menu.element())).toBe(true);
+ const last = menu.getByRole('menuitemradio').last();
+ await expect.element(last).toHaveFocus();
+ await expect.element(last).toBeInViewport({ ratio: 1 });
+ await menu.getByRole('menuitemradio').nth(1).click();
+ await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+ await pick.click();
+ await last.click();
+ await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+ await expect.element(pick).toHaveFocus();
+});
+
+test('at 1440 the Assignee menu still opens under its button; the keyboard moves through it and Escape gives focus back', async () => {
+ await page.viewport(1440, 900);
+ engine(undefined, bigTeam);
+ const screen = await open();
+ const pick = screen.getByRole('button', { name: 'Assignee: No one yet' });
+ await pick.click();
+ const menu = screen.getByRole('menu');
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(() => menu.element().getBoundingClientRect().top >= pick.element().getBoundingClientRect().bottom).toBe(true);
+ expect(inside(menu.element())).toBe(true);
+ await userEvent.keyboard('{Home}');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Assign to me' })).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Agent 1' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+ await expect.element(pick).toHaveFocus();
+ await expect.element(screen.getByRole('dialog')).toBeVisible();
+});
+
+for (const width of [390, 1440]) test(`at ${width} a Business line menu of many lines lies inside the screen and its last choice can be pressed`, async () => {
+ await page.viewport(width, 700);
+ engine();
+ const many = Array.from({ length: 30 }, (_, n) => ({ slug: `line-${n}`, name: `Line ${n + 1}` }));
+ const screen = await open('en', { lines: many });
+ const pick = screen.getByRole('button', { name: 'Business line: Whole company' });
+ await pick.click();
+ const menu = screen.getByRole('menu', { name: 'Business line' });
+ await expect.poll(() => inside(menu.element())).toBe(true);
+ // At its button's end on a wide screen, at its start on a phone (app/new-card.css).
+ const side = () => { const at = menu.element().getBoundingClientRect(), button = pick.element().getBoundingClientRect(); return width > 599 ? Math.round(at.right - button.right) : Math.round(at.left - button.left); };
+ await expect.poll(side).toBe(0);
+ const last = screen.getByRole('menuitemradio', { name: 'Whole company' });
+ await expect.element(last).toHaveFocus();
+ await expect.element(last).toBeInViewport({ ratio: 1 });
+ await userEvent.keyboard('{Home}');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Line 1' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(menu).not.toBeInTheDocument();
+ await expect.element(pick).toHaveFocus();
+ await pick.click();
+ await screen.getByRole('menuitemradio', { name: 'Line 1' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Business line: Line 1' })).toHaveFocus();
+});
+
+test('at 390×700 a team that arrives after the Assignee menu opened is placed inside the screen, the chosen one still in sight', async () => {
+ await page.viewport(390, 700);
+ let arrive = () => {};
+ const arrived = new Promise<void>(resolve => { arrive = resolve; });
+ vi.stubGlobal('fetch', async () => { await arrived; return answer(bigTeam); });
+ const screen = await open();
+ const pick = screen.getByRole('button', { name: 'Assignee: No one yet' });
+ await pick.click();
+ const menu = screen.getByRole('menu');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveFocus();
+ arrive();
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(() => inside(menu.element())).toBe(true);
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toBeInViewport({ ratio: 1 });
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveFocus();
+});
+
+// #1744: an answer lost on the way back (the request threw, or no JSON came) is not "The card wasn’t added": the Card may
+// be on the board already, and the next press sends the same key, so it is not made twice. A retry the server finds
+// changed after the Card was made (cardAlreadyMade) keeps the dialog, says the Card was added with what was sent first,
+// and opens that Card in the Card window, where the person changes it.
+test('a lost answer says so, not that the Card wasn’t added, keeps the form, and the next press sends the same key', async () => {
+ let tries = 0;
+ const sent = engine(() => { if (++tries === 1) throw new TypeError('Failed to fetch'); return answer({ made: 't_0000abcd' }); });
+ const onMade = vi.fn();
+ const screen = await open('en', { onMade });
+ await userEvent.fill(screen.getByPlaceholder('Title'), 'S3 run2 — typo titel');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('The answer didn’t reach you. The card may already be on the board; pressing Add card again won’t add it twice.');
+ await expect.element(screen.getByRole('alert')).not.toHaveTextContent('wasn’t added');
+ await expect.element(screen.getByPlaceholder('Title')).toHaveValue('S3 run2 — typo titel');
+ await screen.getByRole('button', { name: 'Add card' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
+});
+
+test('an answer with no JSON is a lost answer too', async () => {
+ engine(() => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }));
+ const screen = await open('ar');
+ await userEvent.fill(screen.getByPlaceholder('العنوان'), 'ريل');
+ await screen.getByRole('button', { name: 'ضيف البطاقة' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('الرد موصلكش. ممكن البطاقة تكون اتضافت على اللوحة خلاص؛ لو دوست «ضيف البطاقة» تاني مش هتتضاف مرتين.');
+});
+
+for (const language of ['en', 'ar'] as const) test(`in ${language} a changed retry of a Card already made says so, keeps the dialog, and opens that Card`, async () => {
+ let tries = 0;
+ engine(() => ++tries === 1 ? (() => { throw new TypeError('Failed to fetch'); })() : answer({ error: 'cardAlreadyMade', made: 't_e22658c0' }, 409));
+ const onMade = vi.fn(); const onClose = vi.fn(); const onOpen = vi.fn();
+ const screen = await open(language, { onMade, onClose, onOpen });
+ const title = screen.getByPlaceholder(language === 'en' ? 'Title' : 'العنوان');
+ const add = screen.getByRole('button', { name: language === 'en' ? 'Add card' : 'ضيف البطاقة' });
+ await userEvent.fill(title, 'S3 run2 — typo titel');
+ await add.click();
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await userEvent.fill(title, 'S3 run2 — corrected title');
+ await add.click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(language === 'en'
+  ? 'This card was already added, with what you sent first. Open it to change it.'
+  : 'البطاقة دي اتضافت خلاص باللي بعته أول مرة. افتحها عشان تعدّلها.');
+ expect(onMade).not.toHaveBeenCalled();
+ expect(onClose).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('dialog')).toBeVisible();
+ await screen.getByRole('button', { name: language === 'en' ? 'Open the card' : 'افتح البطاقة' }).click();
+ await expect.poll(() => onClose.mock.calls.length).toBe(1);
+ expect(onOpen).toHaveBeenCalledWith('t_e22658c0');
+ expect(onOpen.mock.invocationCallOrder[0]).toBeGreaterThan(onClose.mock.invocationCallOrder[0]);
 });
 
 // #1161 (spec #1050): a Card's Business line is a choice, the Company's lines then Whole company, never a typed name. It
@@ -191,9 +328,9 @@ test('in Arabic the line choice reads «خط العمل» and «الشركة ك�
 });
 
 // The list and the calendar read the board (#845); their socket to the board's live stream never opens here.
-for (const view of ['list', 'calendar'] as const) test(`on the ${view}, + New card leads to New card on the board`, async () => {
+for (const view of ['list', 'calendar'] as const) test(`on the ${view}, New card leads to New card on the board`, async () => {
  engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });
  const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
- await expect.element(screen.getByRole('link', { name: '+ New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
+ await expect.element(screen.getByRole('link', { name: 'New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
 });
 
