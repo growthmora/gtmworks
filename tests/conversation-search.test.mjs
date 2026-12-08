@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeHermes } from './fake-hermes.mjs';
+import { searchSessions } from '../lib/engine/sessions.mjs';
+import { ownMessageHits } from '../lib/conversation-search.mjs';
+
+// #1551: the one search box's "In messages" is the Engine's own full-text search over a profile's sessions, cut to the
+// person's own Conversations. The fake Hermes serves the pinned release's route (tests/fake-hermes.mjs); gtmworks keeps
+// nothing of the search, so these tests prove what it sends and what it keeps of the answer.
+const profile = 'ag-15510000000000000000000000000001';
+const started = Math.floor(Date.now() / 1000) - 60;
+const connection = fake => ({ address: fake.address, managementAddress: fake.managementAddress, profile, key: 'test-only-key' });
+const session = messages => ({ profile, started_at: started, messages: messages.map((content, at) => ({ role: at % 2 ? 'assistant' : 'user', content, timestamp: started + at })) });
+const asked = fake => fake.settings.managementRequests.filter(request => request.path?.startsWith('/api/sessions/search'))
+ .map(request => new URL(request.path, 'http://engine').searchParams.get('q'));
+const mine = { id: 'mine', session: 'session-mine', archived: false };
+
+test('the Engine\'s search is read with its snippet, the marks taken out and the query sent as typed (#1551)', async () => {
+ const fake = await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-mine', session(['Plan the launch week', 'Make three Reels Ideas for the video']));
+  fake.settings.sessions.set('session-other', session(['Reels Ideas another person asked for']));
+  const read = await searchSessions(connection(fake), 'Reels');
+  assert.equal(read.state, 'found');
+  const hit = read.hits.find(each => each.session === 'session-mine');
+  assert.ok(hit, 'the person\'s own session is a hit');
+  assert.equal(hit.root, 'session-mine');
+  assert.match(hit.snippet, /Reels/);
+  assert.doesNotMatch(hit.snippet, />>>|<<</);
+  assert.deepEqual(asked(fake), ['Reels']);
+  // A query of one character searches nothing, and asks the Engine nothing.
+  assert.deepEqual(await searchSessions(connection(fake), 'R'), { state: 'found', hits: [] });
+  assert.deepEqual(asked(fake), ['Reels']);
+ } finally { await fake.close(); }
+});
+
+test('Arabic words are found the same way, the query reaching the Engine unchanged (#1551)', async () => {
+ const fake = await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-mine', session(['اعمل تلات أفكار ريلز للفيديو']));
+  const read = await searchSessions(connection(fake), 'تلات');
+  assert.equal(read.state, 'found');
+  assert.deepEqual(read.hits.map(hit => hit.session), ['session-mine']);
+  assert.match(read.hits[0].snippet, /تلات/);
+  assert.deepEqual(asked(fake), ['تلات']);
+ } finally { await fake.close(); }
+});
+
+test('a Conversation of another person on the same Agent is never listed, even when its words match (#1551)', async () => {
+ const fake = await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-mine', session(['Plan the launch week', 'Make three Reels Ideas for the video']));
+  fake.settings.sessions.set('session-other', session(['Reels Ideas another person asked for']));
+  const read = await searchSessions(connection(fake), 'Reels');
+  assert.ok(read.hits.some(hit => hit.session === 'session-other'), 'the Engine answers with the whole profile');
+  const kept = ownMessageHits([read], [mine]);
+  assert.equal(kept.failed, false);
+  assert.deepEqual(kept.items.map(item => item.id), ['mine']);
+  assert.match(kept.items[0].snippet, /Reels/);
+ } finally { await fake.close(); }
+});
+
+test('one hit for each Conversation, an archived one left out, and each lineage root naming the Conversation it belongs to (#1551)', () => {
+ const kept = ownMessageHits(
+  [{ state: 'found', hits: [
+   { session: 'session-a', root: 'session-a', snippet: 'the first Reels hit' },
+   { session: 'session-a-tip', root: 'session-a', snippet: 'the same Conversation compressed' },
+   { session: 'session-b', root: 'session-b', snippet: 'an archived Conversation' },
+   { session: 'session-c', root: 'session-c', snippet: 'a Conversation with no row of the person\'s' },
+  ] }],
+  [{ id: 'a', session: 'session-a', archived: false }, { id: 'b', session: 'session-b', archived: true }]);
+ assert.deepEqual(kept, { items: [{ id: 'a', snippet: 'the first Reels hit' }], failed: false });
+});
+
+test('four Conversations at most, and a profile whose Engine did not answer says so while the rest stay (#1551)', () => {
+ const sessions = [1, 2, 3, 4, 5].map(n => ({ id: `c${n}`, session: `s${n}`, archived: false }));
+ const hits = [1, 2, 3, 4, 5].map(n => ({ session: `s${n}`, root: `s${n}`, snippet: `hit ${n}` }));
+ assert.deepEqual(ownMessageHits([{ state: 'found', hits }], sessions).items.map(item => item.id), ['c1', 'c2', 'c3', 'c4']);
+ assert.deepEqual(ownMessageHits([{ state: 'unreachable', hits: null }, { state: 'found', hits: [hits[0]] }], sessions),
+  { items: [{ id: 'c1', snippet: 'hit 1' }], failed: true });
+});

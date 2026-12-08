@@ -65,6 +65,9 @@ test('an Administrator is offered every view, the Agents, the writing actions an
  assert.equal(where.newChat, '/c/acme/chat');
  assert.equal(where.plusCommandAgent, '/c/acme/chat?new=agent');
  assert.equal(where.settingsToolKeys, '/c/acme/settings?section=tools');
+ // #1551: an Agent answers to its name, as the wish asked.
+ assert.deepEqual(findInBox(entries, 'mira').items.map(entry => entry.id), ['agent:mira']);
+ assert.deepEqual(findInBox(entries, 'lead').items.map(entry => entry.id), ['agent:lead']);
 });
 
 test('a Contributor is offered no Administrator setting and no Administrator action', () => {
