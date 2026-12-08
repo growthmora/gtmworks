@@ -110,6 +110,8 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
 
  const {days,undated}=calendarMonth(filterCards(cards??[],{line}),month);
  const dated=[...days].sort(([a],[b])=>a-b).flatMap(([,found])=>found);
+ const today=new Date().toISOString().slice(0,10);
+ const dayLabel=(date:string)=>new Date(`${date}T00:00:00Z`).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
  // Beside the grid, where the grid already links a dated Card, its row names it and holds its date.
  const sideRow=(card:BoardCard)=><li key={card.id} className="view-side__row">{card.publishOn?<AuthoredTitle as="span">{card.title}</AuthoredTitle>:<AuthoredTitle href={cardHref(card)}>{card.title}</AuthoredTitle>}{dateOf(card)}</li>;
  const calendarFilters=<div className="work-filters" data-canonical-toolbar="work-filters"><label>{t('month')}{' '}<input data-toolbar-control type="month" disabled={!hydrated} value={month} onChange={e=>setMonth(e.target.value||thisMonth())}/></label>
@@ -123,8 +125,20 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
     <div className="calendar">
      {weekdays.map(day=><div className="day calendar-heading" key={day}>{t(day)}</div>)}
      {Array.from({length:firstWeekday(month)},(_,at)=><div className="day" key={`empty-${at}`}/>)}
-     {Array.from({length:daysIn(month)},(_,at)=><div className="day" key={at}><span className="day__n num">{at+1}</span>
-      {(days.get(at+1)??[]).map(card=><AuthoredTitle key={card.id} href={cardHref(card)}>{card.title}</AuthoredTitle>)}</div>)}
+     {Array.from({length:daysIn(month)},(_,at)=>{
+      // A phone draws the month as these days alone: each that holds a Card, and today even with none (#1781).
+      const date=`${month}-${String(at+1).padStart(2,'0')}`;
+      const found=days.get(at+1)??[];
+      const todayHere=date===today;
+      return <div className={`day${found.length?' has-cards':''}${todayHere?' is-today':''}`} key={at}>
+       <h3 className="day__head">{dayLabel(date)}{todayHere&&<> <span className="day__today">{t('today')}</span></>}</h3>
+       <span className="day__n num">{at+1}</span>
+       {found.map(card=><div className="day__card" key={card.id}>
+        <AuthoredTitle href={cardHref(card)}>{card.title}</AuthoredTitle>
+        <span className="day__meta"><span className="day__status">{columnName(card.column)}</span> <span aria-hidden="true">·</span> {who(card)}</span>
+       </div>)}
+      </div>;
+     })}
     </div>
    </div>
    <aside className="view-side">

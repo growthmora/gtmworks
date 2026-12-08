@@ -255,3 +255,94 @@ test('in Arabic the views name their filters and the undated list in Arabic, and
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
  }
 });
+
+test('on a phone the calendar is the month\'s days and each list row stacks, both fit and sort, keep a finger\'s targets, and read right to left in Arabic', async () => {
+ engine();
+ const visible = (element: Element) => element.getClientRects().length > 0;
+ const height = (element: Element) => element.getBoundingClientRect().height;
+ const trs = () => [...document.querySelectorAll<HTMLElement>('.table tbody tr')];
+ // At 1440 both are drawn as they were: the month's grid and the table.
+ {
+  const screen = await show('calendar');
+  await expect.poll(() => document.querySelectorAll('.calendar .authored-title').length).toBe(2);
+  expect(getComputedStyle(document.querySelector('.calendar')!).display).toBe('grid');
+  expect(visible(document.querySelector('.day__head')!)).toBe(false);
+  await screen.unmount();
+  const list = await show('list');
+  await expect.poll(rows).toHaveLength(4);
+  expect(getComputedStyle(document.querySelector('.table')!).display).toBe('table');
+  await list.unmount();
+ }
+ await page.viewport(390, 900);
+ {
+  const screen = await show('calendar');
+  await expect.poll(() => document.querySelectorAll('.calendar .authored-title').length).toBe(2);
+  // The month's days that hold a Card, and today among them even with none: each day's name and date, then its Cards.
+  const days = [...document.querySelectorAll<HTMLElement>('.calendar > .day')].filter(visible);
+  expect(days.map(day => day.querySelector('.day__head')!.textContent)).toEqual(['Thursday, December 3', 'Thursday, December 10 Today', 'Thursday, December 24']);
+  expect(days[0].textContent).toContain('Launch reel');
+  expect(days[0].textContent).toContain('In progress');
+  expect(days[0].textContent).toContain('Ads');
+  expect(days[2].textContent).toContain('Planned');
+  expect(days[2].textContent).toContain('Ads');
+  // Status is the first word of the day's line, before its Assignee, in this direction.
+  const meta = days[0].querySelector<HTMLElement>('.day__meta')!, status = days[0].querySelector<HTMLElement>('.day__status')!;
+  expect(status.getBoundingClientRect().left - meta.getBoundingClientRect().left).toBeLessThanOrEqual(1);
+  // Nothing of the month is wider than its panel, and the page does not scroll sideways.
+  const wrap = document.querySelector<HTMLElement>('.calendar-wrap')!;
+  expect(wrap.scrollWidth).toBeLessThanOrEqual(wrap.clientWidth);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  // The month, a Card's date and title, and the views' tabs take a finger's 44px.
+  for (const control of [screen.getByLabelText('Month').element(), screen.getByLabelText('Publishing date of Launch reel').element(), screen.getByRole('link', { name: 'Launch reel' }).element(), screen.getByRole('link', { name: 'Calendar' }).element()])
+   expect(height(control)).toBeGreaterThanOrEqual(44);
+  // A month with no Card says so with the line both catalogues already hold.
+  await userEvent.fill(screen.getByLabelText('Month'), '2027-02');
+  await expect.element(screen.getByText('No cards this month.')).toBeVisible();
+  await screen.unmount();
+ }
+ {
+  const list = await show('list');
+  await expect.poll(rows).toHaveLength(4);
+  const wrap = document.querySelector<HTMLElement>('.table-wrap')!;
+  expect(wrap.scrollWidth).toBeLessThanOrEqual(wrap.clientWidth);
+  // The title has its line, and status, Assignee, line and publishing date sit under it.
+  const cells = [...trs().find(row => row.textContent?.includes('Launch reel'))!.querySelectorAll<HTMLElement>('td')];
+  expect(cells[0].getBoundingClientRect().bottom).toBeLessThanOrEqual(cells[1].getBoundingClientRect().top + 1);
+  expect(cells[0].textContent).toContain('Launch reel');
+  expect(cells[1].textContent).toBe('In progress');
+  expect(cells[2].textContent).toContain('Ads');
+  expect(cells[3].textContent).toBe('RS Learning');
+  expect(cells[4].querySelector('input')!.value).toBe('2026-12-03');
+  // Sorting stays, through the header's own buttons.
+  await list.getByRole('button', { name: /Title/ }).click();
+  await expect.poll(rows).toEqual(['December ad copy', 'Ideas for Ramadan', 'Launch reel', 'Shoot at the office']);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  for (const control of [list.getByRole('button', { name: /Title/ }).element(), list.getByLabelText('Publishing date of Launch reel').element(), list.getByRole('combobox', { name: 'Assignee' }).element(), list.getByRole('link', { name: 'Launch reel' }).element()])
+   expect(height(control)).toBeGreaterThanOrEqual(44);
+  await list.unmount();
+ }
+ {
+  // In Arabic the stacked row reads right to left: status at the row's right edge, then Assignee, then the date;
+  // the agenda's day is a right-to-left row too, with its status first, and the empty month says so in Arabic.
+  const list = await show('list', { language: 'ar' });
+  await expect.poll(rows).toHaveLength(4);
+  const row = trs().find(found => found.textContent?.includes('Shoot at the office'))!;
+  const cells = [...row.querySelectorAll<HTMLElement>('td')];
+  const right = (cell: Element) => cell.getBoundingClientRect().right;
+  expect(row.getBoundingClientRect().right - right(cells[1])).toBeLessThanOrEqual(1);
+  expect(right(cells[1]) - right(cells[2])).toBeGreaterThan(0);
+  expect(right(cells[2]) - right(cells[4])).toBeGreaterThan(0);
+  await list.unmount();
+  const calendar = await show('calendar', { language: 'ar' });
+  const heading = calendar.getByRole('heading', { name: /10 ديسمبر/ }).element();
+  await expect.element(calendar.getByRole('heading', { name: /10 ديسمبر/ })).toBeVisible();
+  expect(getComputedStyle(heading).direction).toBe('rtl');
+  const meta = calendar.getByRole('link', { name: 'Launch reel' }).element().closest<HTMLElement>('.day')!.querySelector<HTMLElement>('.day__meta')!;
+  const status = meta.querySelector<HTMLElement>('.day__status')!;
+  expect(meta.getBoundingClientRect().right - status.getBoundingClientRect().right).toBeLessThanOrEqual(1);
+  await userEvent.fill(calendar.getByLabelText('الشهر'), '2027-02');
+  await expect.element(calendar.getByText('لا توجد بطاقات في هذا الشهر.')).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  await calendar.unmount();
+ }
+});

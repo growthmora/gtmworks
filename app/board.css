@@ -211,6 +211,8 @@
 .gw .board-view--page .work-filters { flex-wrap: wrap; }
 .gw .board-view--page .view-calendar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
 .gw .board-view--page .day__n { display: block; }
+/* The phone's day heading and a Card's status and Assignee are drawn only there (#1781). */
+.gw .board-view--page :is(.day__head, .day__meta) { display: none; }
 .gw .board-view--page .muted { color: var(--gw-text-3); }
 .gw .board-view--page .view-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); align-items: start; }
 .gw .board-view--page .view-side__h { margin: 0 0 var(--s3); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); }
@@ -221,6 +223,34 @@
 @media (min-width: 1600px) {
   .gw .board-view--page .view-calendar { grid-template-columns: minmax(0, 1fr) 280px; }
   .gw .board-view--page .view-side { grid-template-columns: minmax(0, 1fr); }
+}
+/* On a phone (#1781) the Calendar is the month as a list of the days that hold Cards, today among them: each day's
+   name and date, then its Cards with their status and Assignee. The List's rows stack: the title, then its status,
+   Assignee, line and date. Both fit the phone with no sideways scroll, and every control takes a finger's 44px. */
+@media (max-width: 767px) {
+  .gw .board-view--page :is(.calendar-wrap, .table-wrap) { overflow-x: visible; }
+  .gw .board-view--page .calendar { display: block; min-width: 0; border: 0; background: none; }
+  .gw .board-view--page .calendar > .calendar-heading,
+  .gw .board-view--page .calendar > .day:not(.has-cards):not(.is-today) { display: none; }
+  .gw .board-view--page .calendar > .day { min-height: 0; padding: var(--s4) 0; background: none; border-bottom: 1px solid var(--gw-border-1); }
+  .gw .board-view--page .calendar > .day:last-child { border-bottom: 0; }
+  .gw .board-view--page .calendar > .day .day__n { display: none; }
+  .gw .board-view--page .day__head { display: block; margin: 0 0 var(--s2); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+  .gw .board-view--page .day__today { margin-inline-start: var(--s2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+  .gw .board-view--page .day__card a { min-height: 44px; display: flex; align-items: center; }
+  .gw .board-view--page .day__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+  .gw .board-view--page .table { min-width: 0; display: block; }
+  .gw .board-view--page .table :is(thead, tbody) { display: block; }
+  .gw .board-view--page .table thead tr { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .gw .board-view--page .table thead th { padding: 0; border: 0; background: none; }
+  .gw .board-view--page .table th button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border-radius: var(--gw-r-full); box-shadow: var(--gw-ring-hairline); }
+  .gw .board-view--page .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding-block: var(--s2); }
+  .gw .board-view--page .table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
+  .gw .board-view--page .table tbody td:first-child { flex: 1 0 100%; }
+  .gw .board-view--page .table tbody td:first-child a { display: inline-flex; align-items: center; min-height: 44px; }
+  .gw .board-view--page .view-side__row .authored-title { display: inline-flex; align-items: center; min-height: 44px; }
+  .gw .board-view--page .view-date,
+  .gw .board-view--page .work-filters :is(select, input) { height: auto; min-height: 44px; }
 }
 
 /* ---------- motion and narrow screens ---------- */
