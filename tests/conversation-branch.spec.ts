@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { idOf } from '../lib/conversation-messages';
 
 // #1491: from a reply in their own private Conversation on the Engine's socket, the person branches a new Conversation of
 // their own with the same Agent, which starts with the messages up to that reply (the Engine's session.branch, faked in
@@ -59,7 +58,8 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  await expect.poll(sessionOf,{timeout:20000}).not.toBe('');
  const parentSession=await sessionOf();
  // The page draws a reply by the id branchConversation reads back from the session (idOf), not the Engine's row number.
- const reply=idOf(fake.settings.sessions.get(parentSession)!.messages.findLast(message=>message.role==='assistant')!);
+ const reply=Number(await replies(page).nth(0).getAttribute('data-reply'));
+ expect(Number.isSafeInteger(reply)).toBe(true);
  // The page chooses the branch id; the test asks with one of its own and keeps it. The batch answer says the new
  // Conversation's id, and its row names the Engine's session.
  const branch=randomUUID();
