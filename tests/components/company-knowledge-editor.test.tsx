@@ -20,6 +20,7 @@ afterEach(() => { save.mockReset(); refresh.mockReset(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
+const together = 'All the pages together are too long for the agents to read. Shorten this page or another one, then save again.';
 // `asked`: the drawing of the page the read answers (a save's refresh draws the page again with a newer one).
 const editor = (body: string, readAt: number, fresh = true, asked = 1, at = company) => <LanguageProvider language="en">
  <div className="gw"><div className="sov">
@@ -120,6 +121,22 @@ test('the page taken as opened stays shown under the field when a later read aga
  await screen.getByRole('button', { name: 'Save' }).click();
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 2', 'My words');
+});
+
+// #1925: the five pages together are one Skill the Engine refuses over 100,000 characters. The page says all the pages
+// together are too long, not "Couldn’t save the page", the person's words stay in the field, and the save is not taken
+// as landed (no toast, no read again).
+test('a save refused because all the pages together are too long says so and keeps the words', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('My words, longer than the other pages allow.');
+ save.mockResolvedValueOnce('companyKnowledgeTooLongTogether');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(together);
+ await expect.element(field).toHaveValue('My words, longer than the other pages allow.');
+ expect(refresh).not.toHaveBeenCalled();
+ expect(document.querySelector('.toast')).toBeNull();
 });
 
 // #1924: after a good save the page is read again by the browser, after the refresh. Until that read lands the editor
