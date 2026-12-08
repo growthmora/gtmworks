@@ -79,7 +79,8 @@ test('in an open Conversation a message is drawn the moment it is sent, its repl
 const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
- fake.settings.sessions.set(session,{profile,messages});
+ // The session's tokens counted, so its usage line is drawn: none is drawn before the Engine counted any (#1549).
+ fake.settings.sessions.set(session,{profile,messages,input_tokens:1200,output_tokens:12});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // The box takes a message from the start, but one sent before the transcript holds the record is drawn only once the
