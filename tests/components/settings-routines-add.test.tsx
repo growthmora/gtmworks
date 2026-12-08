@@ -11,11 +11,11 @@ import '@/app/settings.css';
 
 // #1824: the add form asks where the result arrives, as Hermes Desktop's job form does. The one checkbox is the per-Routine
 // switch's own setting, shown to whoever may turn that switch and checked by default; a chat that cannot be made leaves the
-// result on the task, and the toast says so.
+// result on the task, and the toast says so. #1782: the row just added is found at once, marked and focused.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
-afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockClear(); });
 
 const routine = (id: string, on: boolean): Routine => ({ id, name: `Task ${id}`, prompt: 'Write the weekly recap.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on,
  state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
@@ -75,4 +75,49 @@ test('a chat that could not be made and a log write that failed read as one toas
  const screen = await view(true);
  await addTask(screen, 'Check the ads');
  await expect.poll(() => toast.mock.calls).toEqual([['Added “Check the ads” — the team chat couldn’t be made, so its result stays with the task. The change wasn’t written in the log.']]);
+});
+
+// #1782: the list is grouped by Agent, so a Routine added to one far down the page would otherwise be a scroll and a search
+// away. Once the page is read again with the new row, the row is brought into view, marked with the one flash and its switch
+// takes the focus; the mark starts then, not when the answer came, so a slow read cannot eat it.
+const grouped = (): AgentRoutines[] => [
+ { ...agents[0], routines: Array.from({ length: 12 }, (_, index) => routine(`l${index}`, true)) } as AgentRoutines,
+ { agent: 'a2', name: 'Ads', connection: 'c-a2', main: false, state: 'found', routines: [routine('a-1', true)] },
+];
+const drawn = (list: AgentRoutines[]) => render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={list} canManage now={new Date().toISOString()}/></LanguageProvider>);
+async function addToAds(screen: Awaited<ReturnType<typeof drawn>>) {
+ await screen.getByRole('button', { name: 'Add a task' }).last().click();
+ await screen.getByLabelText('What to do').fill('Check the ads');
+ await screen.getByRole('button', { name: 'Add', exact: true }).click();
+ await expect.poll(() => toast.mock.calls.length).toBe(1);
+ await expect.element(screen.getByLabelText('What to do')).not.toBeInTheDocument();
+}
+const withNew = (list: AgentRoutines[]): AgentRoutines[] => [list[0], { ...list[1], routines: [...list[1].routines!, routine('new', true)] } as AgentRoutines];
+
+test('a task added to an Agent far down the list is brought into view, marked and focused', async () => {
+ serve(true);
+ const list = grouped();
+ const screen = await drawn(list);
+ await addToAds(screen);
+ const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+ await screen.rerender(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={withNew(list)} canManage now={new Date().toISOString()}/></LanguageProvider>);
+ await expect.poll(() => scroll.mock.calls.length).toBe(1);
+ expect(scroll.mock.calls[0][0]).toMatchObject({ block: 'nearest', behavior: 'smooth' });
+ const row = document.querySelector<HTMLElement>('.rt-row[data-rt="new"]')!;
+ await expect.poll(() => row.classList.contains('is-flash')).toBe(true);
+ await expect.element(screen.getByRole('switch', { name: 'Task new', exact: true })).toHaveFocus();
+ expect(document.activeElement).toBe(row.querySelector(':scope > .switch'));
+ await expect.poll(() => row.classList.contains('is-flash'), { timeout: 4000 }).toBe(false);
+});
+
+test('with reduced motion the new row is scrolled to at once', async () => {
+ vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }));
+ serve(true);
+ const list = grouped();
+ const screen = await drawn(list);
+ await addToAds(screen);
+ const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+ await screen.rerender(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={withNew(list)} canManage now={new Date().toISOString()}/></LanguageProvider>);
+ await expect.poll(() => scroll.mock.calls.length).toBe(1);
+ expect(scroll.mock.calls[0][0]).toMatchObject({ behavior: 'auto' });
 });
