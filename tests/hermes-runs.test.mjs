@@ -233,3 +233,26 @@ test('a Hermes answer larger than the limit is not read to its end, and its run 
  } finally { globalThis.fetch=real; }
 });
 
+// A failed Run's cause is read from its event stream under the request's own time: a stream that answered and then
+// stalls names no cause, and never holds the read that asked for the Run (#1101).
+test('a failed Run whose event body stalls after its head names no cause and does not hold its read',async()=>{
+ const { createServer }=await import('node:http');
+ const server=createServer((request,response)=>{
+  if(String(request.url).endsWith('/events')) {
+   response.writeHead(200,{'Content-Type':'text/event-stream'});
+   response.write('data: {"seq":0,"event":"tool.started"}\n\n');
+   return;
+  }
+  response.writeHead(200,{'Content-Type':'application/json'});
+  response.end(JSON.stringify({status:'failed',output:'The model call was refused.'}));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(undefined)));
+ try {
+  const address=`http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */(server.address()).port}`;
+  const began=Date.now();
+  const read=await readRun({address,profile:'writer',key:'test-only-key',run:'run_1'});
+  assert.equal(read.status,'failed');
+  assert.ok(Date.now()-began<8000,'the stalled body did not hold the read');
+ } finally { server.closeAllConnections(); server.close(); }
+});
+
