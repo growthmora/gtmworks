@@ -137,3 +137,38 @@ test('drafts are per person and per Card: another Card and another person on the
  await expect.element(someoneElse.getByRole('textbox', { name: 'Write a comment' })).toHaveValue('');
  expect(draftOf(`card:${first.id}:comment`)).toBeUndefined();
 });
+
+test('a description cleared in the editor comes back open and empty, the change the person made', async () => {
+ const card = cardOf(`t_${++made}`, { description: 'Tell the old students.' });
+ const screen = await open(card);
+ await screen.getByRole('button', { name: 'Edit the description' }).click();
+ await screen.getByRole('textbox', { name: 'Description' }).fill('');
+ expect(draftOf(`card:${card.id}:description`)).toMatchObject({ text: '', from: 'Tell the old students.' });
+ await screen.unmount();
+ const again = await open(card);
+ await expect.element(again.getByRole('textbox', { name: 'Description' })).toHaveValue('');
+ await again.getByRole('button', { name: 'Cancel' }).click();
+ expect(draftOf(`card:${card.id}:description`)).toBeUndefined();
+});
+
+test('a send answered after the box was left and written again leaves the newer draft alone', async () => {
+ const card = cardOf(`t_${++made}`);
+ let answer: (response: Response) => void = () => {};
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/board/card?')) return Response.json({ card });
+  if (url === '/api/board/card/comments') return await new Promise<Response>(resolve => { answer = resolve; });
+  return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+ });
+ const screen = await render(windowOf(card, 'p1'));
+ await expect.poll(() => screen.container.querySelector('#cw-title')?.textContent).toBe(card.title);
+ await screen.getByRole('textbox', { name: 'Write a comment' }).fill('The first comment.');
+ await screen.getByRole('button', { name: 'Post the comment' }).click();
+ // The Card is left and opened again while the send is on its way; the person writes another comment.
+ await screen.unmount();
+ const again = await render(windowOf(card, 'p1'));
+ await expect.element(again.getByRole('textbox', { name: 'Write a comment' })).toHaveValue('The first comment.');
+ await again.getByRole('textbox', { name: 'Write a comment' }).fill('The second comment.');
+ answer(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+ // The first send's answer clears only its own words: the newer comment is still the browser's.
+ await expect.poll(() => draftOf(`card:${card.id}:comment`)?.text).toBe('The second comment.');
+});

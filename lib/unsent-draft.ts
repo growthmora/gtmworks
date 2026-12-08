@@ -65,17 +65,20 @@ export function readDraft(person:string,place:string):KeptDraft|null {
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
  const links=Array.isArray(kept.links)?kept.links.filter(link=>typeof link==='string'):[];
  const chats=Array.isArray(kept.chats)?kept.chats.filter(chat=>typeof chat?.id==='string'&&typeof chat.title==='string').map(chat=>({id:chat.id,title:chat.title})):[];
- if(!kept.text&&!kept.files.length&&!links.length&&!chats.length) return null;
+ // An empty page that changed what it opened on is a draft too: the person cleared it (#1746).
+ if(!kept.text&&!kept.files.length&&!links.length&&!chats.length&&!(typeof kept.from==='string'&&kept.from!==kept.text)) return null;
  const files=kept.files.filter(name=>typeof name==='string');
  return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{}),...(typeof kept.from==='string'?{from:kept.from}:{})};
 }
-// The words, the attachments' names and their send key, its links and its linked Conversations; an empty box keeps nothing.
+// The words, the attachments' names and their send key, its links and its linked Conversations; a box that says what it
+// opened on keeps nothing, and one with no box of its own to say it (a comment, an answer) keeps only what it holds.
 // `from` is the text a title, a description or a knowledge page opened on (#1746), so a save over a change made meanwhile
-// is refused as changed still after a reload (#1743, #1359).
+// is refused as changed still after a reload (#1743, #1359); an empty one is a change too, a page cleared.
 export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[],chats:{id:string,title:string}[]=[],from?:string) {
  if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
- if(text||files.length||links.length||chats.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>({id:chat.id,title:chat.title}))}:{}),...(typeof from==='string'?{from}:{})}; else delete entry.drafts[place];
+ const changed=typeof from==='string'&&from!==text;
+ if(text||files.length||links.length||chats.length||changed) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>({id:chat.id,title:chat.title}))}:{}),...(typeof from==='string'?{from}:{})}; else delete entry.drafts[place];
  writeEntry(entry);
 }
 

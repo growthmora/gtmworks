@@ -43,7 +43,7 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
  const [pending,startTransition]=useTransition();
  const editButton=useRef<HTMLButtonElement>(null); const field=useRef<HTMLTextAreaElement>(null); const moved=useRef(false);
  const busy=pending||closing;
- const kept=useKeptText(person,`knowledge:${part}`); const fromDraft=useRef(false);
+ const kept=useKeptText(person,`knowledge:${company}:${part}`); const fromDraft=useRef(false);
  // An unsaved page comes back after a reload or Back with its editor open, over the page it opened on (#1746): the save
  // made from it is refused as changed if the page changed meanwhile, as any save over a change is (#1359).
  useEffect(()=>{
