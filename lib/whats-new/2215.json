@@ -1,0 +1,6 @@
+{
+ "issue": 2215,
+ "date": "2026-12-09",
+ "en": { "title": "A conversation opened again keeps what it was showing", "body": "Opening a conversation again while its agent works, or waits for a rate limit to reset, draws its steps and reply as before, never “Could not load this page”." },
+ "ar": { "title": "المحادثة اللي بتتفتح تاني بتحتفظ باللي كانت بتعرضه", "body": "لو فتحت المحادثة تاني والوكيل لسه شغال، أو مستني حد استخدام الموديل يرجع، هتلاقي خطواته وردّه زي ما كانوا، مش «تعذّر تحميل هذه الصفحة»." }
+}

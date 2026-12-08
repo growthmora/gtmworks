@@ -8,6 +8,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
+import { useRerun } from '@/app/conversation/rerun';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
@@ -525,4 +526,22 @@ test('Up in an empty box walks back through the messages the person sent in this
  await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('Draft the long launch plan');
  await userEvent.keyboard('{ArrowUp}'); await expect.element(field).toHaveValue('Draft the long launch plan');
  await userEvent.keyboard('{ArrowDown}{ArrowDown}'); await expect.element(field).toHaveValue('');
+});
+
+// #2215: the transcript feeds the frame's live store in a layout effect. A function rebuilt each render made the value
+// new each render, so a store update could draw the page and set it again until React's update limit replaced the page
+// with "Could not load this page". The actions keep their identity while the page draws again.
+test('the rerun actions keep their identity when the page draws again', async () => {
+ const seen: { retry: unknown, rerun: unknown }[] = [];
+ function Probe({ draw }: { draw: number }) {
+  const rerun = useRerun({ company: 'co-1', conversation: 'cv-2', messages: [], follow: () => {}, refresh: () => {}, failed: () => {}, cut: () => {} });
+  seen.push({ retry: rerun.retry, rerun: rerun.rerun });
+  return <span>{draw}</span>;
+ }
+ const screen = await render(<Probe draw={0}/>);
+ const first = seen.at(-1)!;
+ await screen.rerender(<Probe draw={1}/>);
+ const second = seen.at(-1)!;
+ expect(second.retry).toBe(first.retry);
+ expect(second.rerun).toBe(first.rerun);
 });

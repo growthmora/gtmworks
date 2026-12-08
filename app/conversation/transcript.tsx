@@ -24,6 +24,7 @@ import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
 import { engineKey, heldAsk, useEnginePage, useReadAgain } from '@/app/conversation/engine-page';
 import { useEngineRun, type MovedSteer } from '@/app/conversation/engine-run';
+import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
 // The transcript once its record is read, in place of the placeholder.
@@ -359,7 +360,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const held=!!run.retry;
  // A message sent while the placeholder stood (#1896) is drawn as sent from here, before the composer sends through this.
  useLayoutEffect(()=>{ store.drawEarly(sending); },[]); // eslint-disable-line react-hooks/exhaustive-deps
- useLayoutEffect(()=>{ store.set({record:shown,asked:turn=>run.follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The value the frame, its title and its composer draw from; one object while nothing it holds changed, so feeding it
+ // never re-renders them for nothing (#2215).
+ const {follow}=run;
+ const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,steer,busy,held]);
+ useLayoutEffect(()=>{ store.set(live); },[live,store]);
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);
