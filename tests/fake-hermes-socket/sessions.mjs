@@ -91,6 +91,8 @@ export function sessionsOf(ctx) {
   beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
   // The next this many session.events.since are refused, after beforeReplay runs: a test fails a catch-up.
   failReplay:0,
+  // session.events.since answers as the Engine's ring does when it no longer holds the events asked for: truncated, none.
+  truncatedReplay:false,
   // The next turn's settled session.info is lost with its socket: the socket drops right after message.complete.
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
@@ -308,8 +310,8 @@ export function sessionCalls(ctx) {
    const hook=state.beforeReplay; state.beforeReplay=null;
    if(hook&&chat) hook(chat);
    if(state.failReplay>0) { state.failReplay--; return fail(-32603,'replay failed'),true; }
-   const events=(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
-   return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
+   const events=state.truncatedReplay?[]:(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
+   return ok({events,latest_seq:chat?.seq??0,truncated:state.truncatedReplay,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
   }],
   [['session.usage'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;

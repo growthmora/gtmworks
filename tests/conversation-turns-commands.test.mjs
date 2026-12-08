@@ -224,6 +224,46 @@ test('a /bg whose asking session can no longer be resumed ends not known, and it
  } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 
+// #1757, CodeRabbit on the PR: the Engine's replay ring no longer holds the task's end, so nothing here can hear it.
+test('a /bg whose replay is truncated ends not known, and its reply is read once stored',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.holdBackground=true;
+ try {
+  const made=randomUUID();
+  const background=await runSide({conversation,kind:'background',text:'probe 00000003\nREPLY written while away',follow:made});
+  const task=background.session;
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  await until(()=>fake.settings.chat.sockets.size===0,'the asking socket to close');
+  fake.settings.chat.truncatedReplay=true;
+  fake.settings.chat.release('bg');
+  await until(()=>fake.settings.sessions.get(task)?.messages.some(row=>row.role==='assistant'),'the task reply stored');
+  await until(()=>turnEvents(made,0).some(event=>event.kind==='end'),'the task Turn to end');
+  assert.deepEqual(turnEvents(made,0).filter(event=>event.kind==='end').map(event=>[event.outcome,event.cause]),[['unknown','unfollowed']]);
+  assert.deepEqual(fake.settings.sessions.get(task).messages.map(row=>row.content),['probe 00000003\nREPLY written while away','written while away']);
+ } finally { fake.settings.chat.truncatedReplay=false; fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
+});
+
+// #1757, CodeRabbit on the PR: a replay that fails for the task's session alone ends that task not known, and leaves the
+// socket for the Conversations beside it.
+test('a /bg whose replay fails ends not known without closing the socket for other Conversations',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.holdBackground=true;
+ try {
+  const made=randomUUID();
+  await runSide({conversation,kind:'background',text:'probe 00000004\nREPLY written while away',follow:made});
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  await until(()=>fake.settings.chat.sockets.size===0,'the asking socket to close');
+  fake.settings.chat.failReplay=1;
+  fake.settings.chat.release('bg');
+  await until(()=>turnEvents(made,0).some(event=>event.kind==='end'),'the task Turn to end');
+  assert.deepEqual(turnEvents(made,0).filter(event=>event.kind==='end').map(event=>[event.outcome,event.cause]),[['unknown','unfollowed']]);
+  await until(()=>fake.settings.chat.sockets.size>0,'the socket opened again');
+  assert.equal(fake.settings.chat.sockets.size,1,'the socket stays open for the other Conversations');
+ } finally { fake.settings.chat.failReplay=0; fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
+});
+
 test('a /bg\'s end that comes before its task is named still ends its Turn, and a Turn its person sends meanwhile is read before the task again',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
