@@ -540,6 +540,47 @@ for(const language of ['en','ar'] as const) {
  });
 }
 
+test('through the gate, a copied board keeps its labels, and each card copied with it keeps its dates, members and labels (#1683)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Copy source'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const kept=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Kept'})).body.id as string;
+  const done=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Done'})).body.id as string;
+  // Two labels of its own after the six a board starts with, both on one card.
+  const video=(await call(admin.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  const pink=(await call(admin.request,'POST',`boards/${board}/labels`,{name:'Pink',colour:'pink_subtle'})).body.id as string;
+  expect((await call(admin.request,'POST',`cards/${kept}/labels`,{label:video})).status).toBe(200);
+  expect((await call(admin.request,'POST',`cards/${kept}/labels`,{label:pink})).status).toBe(200);
+  // A member, a start, a due date, a weekly repeat with the zone it was set in and a reminder; and one card marked done.
+  expect((await call(admin.request,'POST',`cards/${kept}/members`,{person:people.manager})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${kept}`,{dates:{start:'2026-12-17T09:00:00.000Z',due:'2026-12-20T09:00:00.000Z',repeat:'weekly',reminder:60,zone:'Africa/Cairo'}})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${done}`,{dates:{start:null,due:'2026-12-21T09:00:00.000Z',repeat:null,reminder:null,zone:null}})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${done}`,{complete:true,due:'2026-12-21T09:00:00.000Z'})).body.complete).toBe(true);
+  const source=(await call(admin.request,'GET',`boards/${board}`)).body;
+  const wanted=source.labels.map((one:{name:string,colour:string})=>[one.name,one.colour]);
+  // Copied without its cards: its labels come, in their order, each an entry, and there are no cards.
+  const bare=(await call(admin.request,'POST',`boards/${board}/copy`,{name:'Bare copy',cards:false})).body.id as string;
+  let read=(await call(admin.request,'GET',`boards/${bare}`)).body;
+  expect(read.labels.map((one:{name:string,colour:string})=>[one.name,one.colour])).toEqual(wanted);
+  expect(read.lists.map((one:{name:string,cards:unknown[]})=>[one.name,one.cards.length])).toEqual([['Ideas',0]]);
+  expect((await activity(admin.request,bare)).filter(entry=>entry.kind==='label.created').map(entry=>[entry.after?.name,entry.after?.colour]).reverse()).toEqual(wanted);
+  // Copied with its cards: each keeps its dates, its members who read the copy, and its labels as the copy's own.
+  const copied=(await call(admin.request,'POST',`boards/${board}/copy`,{name:'Copy',cards:true})).body.id as string;
+  read=(await call(admin.request,'GET',`boards/${copied}`)).body;
+  expect(read.labels.map((one:{name:string,colour:string})=>[one.name,one.colour])).toEqual(wanted);
+  const [theirKept,theirDone]=read.lists[0].cards;
+  const sourceKept=source.lists[0].cards.find((one:{name:string})=>one.name==='Kept');
+  expect(theirKept).toMatchObject({name:'Kept',start:sourceKept.start,due:sourceKept.due,repeat:sourceKept.repeat,reminder:sourceKept.reminder,complete:false,members:[people.manager]});
+  expect(theirKept.labels.map((id:string)=>read.labels.find((one:{id:string})=>one.id===id)?.name)).toEqual(['Video','Pink']);
+  expect(theirDone).toMatchObject({name:'Done',complete:true});
+  expect(laneRows(`select repeat_zone from plan_board.cards where id='${theirKept.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
+  // Each label made on the copy is an entry, as a list's move records the labels it makes on the board it goes to.
+  expect((await activity(admin.request,copied)).filter(entry=>entry.kind==='label.created')).toHaveLength(wanted.length);
+ } finally { await admin.context.close(); }
+});
+
 test('a Member of the Company joins a board whose Company editing is on with one press, and its Members add members when it lets them',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const outsider=await signedIn(browser,'agent1@example.com');

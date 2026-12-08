@@ -88,6 +88,23 @@ export async function labelsThere(db,by,to,labelled) {
  }
 }
 /**
+ * A board's labels copied to another board (#1683): each of the source's with its name and colour, made when its own was
+ * so the copy keeps their order, and recorded as `label.created` on the copy, as a label a list's move makes there is
+ * (labelsThere). Returns each source label's copy. @param {Connection} db @param {Asker} by @param {string} from @param {string} to
+ * @returns {Promise<Map<string,string>>}
+ */
+export async function copyLabels(db,by,from,to) {
+ /** @type {Map<string,string>} */
+ const copied=new Map();
+ for(const {id} of await db.query('select id from plan_board.labels where board_id=$1 order by created_at,id',[from])) {
+  const [made]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+   select company_id,$2,name,colour,$3,created_at from plan_board.labels where id=$1 returning id,name,colour`,[id,to,by.person]);
+  await recordActivity(db,by,{board:to,kind:'label.created',after:{label:made.id,name:made.name,colour:made.colour}});
+  copied.set(id,made.id);
+ }
+ return copied;
+}
+/**
  * Refused when a list or a Plan card would cross between a board an Administrator asked to delete and one that stays
  * (#1367): the erasure takes neither one made after the request nor one from before it carried out of its reach.
  * @param {Connection} db @param {string} from @param {string} to
