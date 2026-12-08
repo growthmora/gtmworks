@@ -239,6 +239,8 @@
   .gw .board-view--page .day__today { margin-inline-start: var(--s2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
   .gw .board-view--page .day__card a { min-height: 44px; display: flex; align-items: center; }
   .gw .board-view--page .day__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+  /* A name is a flex item of its own: one that is a single long word wraps inside the line rather than widening it. */
+  .gw .board-view--page .day__meta bdi { min-width: 0; overflow-wrap: anywhere; }
   .gw .board-view--page .table { min-width: 0; display: block; }
   .gw .board-view--page .table :is(thead, tbody) { display: block; }
   .gw .board-view--page .table thead tr { display: flex; flex-wrap: wrap; gap: var(--s2); }

@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type {} from '@vitest/browser-playwright';
 import BoardViews from '@/app/c/[slug]/[[...section]]/board-views';
@@ -345,4 +345,30 @@ test('on a phone the calendar is the month\'s days and each list row stacks, bot
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   await calendar.unmount();
  }
+});
+
+test('the agenda marks today on the reader\'s own calendar day, not the server\'s UTC day', async () => {
+ engine();
+ const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
+ onTestFinished(async () => { await zone(''); });
+ // 02:00 UTC is still December 9 in Los Angeles: the marker follows the reader, not the server.
+ vi.setSystemTime(new Date('2026-12-10T02:00:00Z'));
+ await zone('America/Los_Angeles');
+ await page.viewport(390, 900);
+ const screen = await show('calendar');
+ await expect.element(screen.getByRole('heading', { name: /December 9 Today/ })).toBeVisible();
+ expect(document.querySelector('.is-today .day__head')!.textContent).toContain('December 9');
+ await screen.unmount();
+});
+
+test('an Assignee name wider than a phone\'s line wraps inside the day instead of widening the panel', async () => {
+ engine([card({ id: 't_long', title: 'Long name', person: { id: '20000000-0000-0000-0000-000000000009', name: 'W'.repeat(120) }, publishOn: '2026-12-03' })]);
+ await page.viewport(390, 900);
+ const screen = await show('calendar');
+ await expect.element(screen.getByRole('link', { name: 'Long name' })).toBeVisible();
+ await expect.poll(() => document.querySelectorAll('.day__meta bdi').length).toBe(1);
+ const wrap = document.querySelector<HTMLElement>('.calendar-wrap')!;
+ expect(wrap.scrollWidth).toBeLessThanOrEqual(wrap.clientWidth);
+ expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+ await screen.unmount();
 });
