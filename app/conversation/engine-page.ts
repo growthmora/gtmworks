@@ -106,6 +106,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   // page has and this answer no longer does (an /undo). Compare the newest page only, past the older pages a scroll kept,
   // and ask again rather than leave the page behind.
   if(order<drawnOrder.current) {
+   // A failed read says nothing of the session: it may answer later, so it is not the page the live read waits for.
+   if(readNow.state==='unread'||readNow.state==='unreachable') return 'again';
    const current=pageRef.current;
    const from=current&&readNow.state==='found'?current.messages.findIndex(drawn=>readNow.messages.some(message=>message.id===drawn.id)):-1;
    const drawn=from>=0?current!.messages.slice(from):current?.messages??[];

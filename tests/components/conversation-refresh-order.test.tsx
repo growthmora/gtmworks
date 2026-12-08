@@ -127,3 +127,27 @@ test('a discarded read that no longer holds a drawn message asks again and remov
  answers.splice(0).forEach(answer => answer(found([person])));
  await expect.poll(page, { timeout: 4000 }).toBe('Hello');
 });
+
+test('a discarded read that failed answers again', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([person])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello');
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => asked.length, { timeout: 4000 }).toBe(2);
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(2);
+ const [first, second] = answers.splice(0);
+ second(found([person]));
+ await expect(asked[1]).resolves.toBe('read');
+ // The older read failed: it says nothing of the session, so the wait asks again rather than taking it as read.
+ first(Response.json({ state: 'unread' }));
+ await expect(asked[0]).resolves.toBe('again');
+});
