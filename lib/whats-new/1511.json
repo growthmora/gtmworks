@@ -1,0 +1,6 @@
+{
+ "issue": 1511,
+ "date": "2026-12-07",
+ "en": { "title": "An agent's reply no longer needs your page open, and you can steer it", "body": "In every company, an agent now keeps working on your message in a conversation when you close the page, and you see where it got to when you open the conversation again. While it works, Steer sends it more words without stopping it." },
+ "ar": { "title": "رد الوكيل مبقاش محتاج صفحتك تفضل مفتوحة، وتقدر توجّهه", "body": "في كل الشركات، الوكيل بقى بيكمّل شغله على رسالتك في المحادثة لو قفلت الصفحة، ولما تفتح المحادثة تاني بتشوف وصل لفين. وهو شغال، «وجّه» بتبعتله كلام زيادة من غير ما توقّفه." }
+}

@@ -95,6 +95,37 @@ test('the Owner opens a file\'s preview with the keyboard on Download, and close
  await closedBack(page,library,'brief.md');
 });
 
+// #1607: at phone width the details cover the chat and close on Escape. An Escape inside the preview opened from them
+// closes only the preview, with the keyboard back on the row; the next Escape closes the details onto the title pill.
+test('at 390 wide Escape on a preview closes only the preview, and the next Escape closes the details',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ const pill=page.locator('#btn-details');
+ await pill.click();
+ const details=page.getByRole('complementary',{name:'Details: Librarian',exact:true});
+ await expect(details).toHaveClass(/is-open/);
+ await details.getByRole('tab',{name:'Files',exact:true}).click();
+ const library=details.getByRole('tabpanel').locator('.dp-library');
+ await row(library,'q3.csv').click();
+ await expect(dialog(page).getByRole('link',{name:'Download',exact:true})).toBeFocused();
+ await page.keyboard.press('Escape');
+ await closedBack(page,library,'q3.csv');
+ await expect(details).toHaveClass(/is-open/);
+ await expect(pill).toHaveAttribute('aria-expanded','true');
+ // A press on the table, which takes no focus, leaves the keyboard on no control of the preview: its Escape is still the
+ // preview's alone.
+ await row(library,'q3.csv').click();
+ await dialog(page).locator('table td').first().click();
+ await page.keyboard.press('Escape');
+ await closedBack(page,library,'q3.csv');
+ await expect(details).toHaveClass(/is-open/);
+ await page.keyboard.press('Escape');
+ // Closed over the chat, the panel is out of the accessibility tree, so it is read by its id.
+ await expect(page.locator('#details')).not.toHaveClass(/is-open/);
+ await expect(pill).toHaveAttribute('aria-expanded','false');
+ await expect(pill).toBeFocused();
+});
+
 test('a PNG is drawn, an SVG is never drawn, a CSV is a table, and a long file says how big it is',async({page})=>{
  const library=await openFiles(page,'omar@example.com');
  await row(library,'shot.png').click();

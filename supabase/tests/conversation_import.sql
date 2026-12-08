@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(10);
 -- #1498: a session imported from Claude Code or Codex becomes its person's own Conversation with the Agent they chose
--- (import_engine_conversation). Only the server calls it, naming the person; only where the Company's Conversations run
--- on the socket, for a Member who may write and sees the Agent. A session another person's Conversation holds is refused
+-- (import_engine_conversation). Only the server calls it, naming the person, for a Member who may write and sees the
+-- Agent. A session another person's Conversation holds is refused
 -- to anyone but that person, and a session another Agent's Conversation holds is refused with this Agent.
 -- RS Learning's Owner (…01), Manager (…02) and Viewer (…04). Ads and Ads 2 share one Engine profile.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -23,11 +23,6 @@ select throws_ok($$select public.import_engine_conversation('10000000-0000-0000-
  '42501',null,'nor anyone signed out');
 reset role;
 
-set local role service_role;
-select throws_ok($$select public.import_engine_conversation('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','c1498000-0000-0000-0000-000000000001','a1498000-0000-0000-0000-000000000001','20261205_000000_aaaaaaaaaaaa')$$,
- '55000',null,'refused while the Company''s Conversations do not run on the socket');
-reset role;
-update public.companies set conversation_socket=true where id='10000000-0000-0000-0000-000000000001';
 set local role service_role;
 select is(public.import_engine_conversation('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','c1498000-0000-0000-0000-000000000001','a1498000-0000-0000-0000-000000000001','20261205_000000_aaaaaaaaaaaa'),
  'c1498000-0000-0000-0000-000000000001'::uuid,'the imported session is a new Conversation');

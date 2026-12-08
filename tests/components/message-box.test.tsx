@@ -138,8 +138,9 @@ test('text typed into the server-drawn box before the page hydrates is kept, and
  } finally { act(() => root.unmount()); host.remove(); }
 });
 
-// #1417: an Enter pressed before the page hydrates on text too large to send (lib/attachments.mjs maxRequestBytes) is
-// refused as a press after it is, and the box keeps every word. The host is not drawn, so the browser lays out no 10 MB line.
+// #1417: an Enter pressed before the page hydrates on text too large to send is refused as a press after it is, and the
+// box keeps every word; the line names the words' own limit (#1585, lib/message-length.mjs), which such text is past long
+// before the request's. The host is not drawn, so the browser lays out no 10 MB line.
 test('an early Enter on text too large to send says why and keeps the text in the box', async () => {
  const send = vi.fn<Send>(async () => null);
  const page = <LanguageProvider language="en"><MessageBox placeholder="Write" send={send}/></LanguageProvider>;
@@ -151,7 +152,7 @@ test('an early Enter on text too large to send says why and keeps the text in th
  field.value = typed; field.setAttribute('data-early-send', typed);
  const root = await act(async () => hydrateRoot(host, page));
  try {
-  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('A message can be up to 20,000 characters.');
   expect(host.querySelector('textarea')!.value.length).toBe(typed.length);
   expect(send).not.toHaveBeenCalled();
  } finally { act(() => root.unmount()); host.remove(); }
@@ -370,6 +371,17 @@ test('a file the Agent cannot read is refused before anything is added, and the 
  await expect.element(screen.getByText('brief.pdf')).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+});
+
+// #1586: a 0-byte image (a photo still downloading from a phone's cloud library, or a cut download) is empty, not large.
+test('an empty image is refused as empty, not as too large: no chip is added and the typed words stay', async () => {
+ const screen = await box({ send: async () => null });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, 'دي صورة الحجوزات');
+ await picked([new File([], 'empty.png', { type: 'image/png' })]);
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('A file is empty. If it is still downloading, wait for it to finish, then pick it again.');
+ await expect.element(screen.getByText('empty.png')).not.toBeInTheDocument();
+ await expect.element(field).toHaveValue('دي صورة الحجوزات');
 });
 
 test('in Arabic the chips’ crosses are labelled in Arabic, and a refused pick speaks Arabic', async () => {
@@ -1044,36 +1056,53 @@ const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const flying = () => [...document.querySelectorAll<HTMLElement>('.send-fly')];
 
+// The copy lives 420ms from the press, and the press can take longer than that to come back on a loaded runner (#1582):
+// it is watched for from before the press and read the moment it is added, never looked for after the press returns.
+const flightStyle = ['position', 'left', 'top', 'width', 'height', 'pointerEvents', 'animationName', 'animationDuration', 'animationTimingFunction', 'animationFillMode'] as const;
+type FlightStyle = Record<typeof flightStyle[number], string>;
+// Every copy added to the page from now on, read the moment it is added: when, its style then, and whether it held the focus.
+const watchFlights = () => {
+ const seen: { fly: HTMLElement, at: number, style: FlightStyle, focused: boolean }[] = [];
+ const observer = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+  if (!(node instanceof HTMLElement)) return;
+  for (const fly of node.matches('.send-fly') ? [node] : [...node.querySelectorAll<HTMLElement>('.send-fly')]) {
+   const computed = getComputedStyle(fly);
+   seen.push({ fly, at: performance.now(), style: Object.fromEntries(flightStyle.map(name => [name, computed[name]])) as FlightStyle, focused: fly.contains(document.activeElement) });
+  }
+ })));
+ observer.observe(document.body, { subtree: true, childList: true });
+ onTestFinished(() => observer.disconnect());
+ return seen;
+};
+
 test.each([['sent', null], ['refused', 'conversationFailed']] as const)('a %s message sends a copy of the arrow off over the button, gone 500ms later', async (_, answer) => {
  const screen = await gwBox({ send: vi.fn<Send>(async () => answer) });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hello');
  const button = screen.getByRole('button', { name: 'Send' }).element();
  const at = button.getBoundingClientRect();
+ const seen = watchFlights();
  await userEvent.keyboard('{Enter}');
- await expect.poll(() => flying().length).toBe(1);
- const [fly] = flying();
+ await expect.poll(() => seen.length).toBe(1);
+ const [{ fly, at: added, style, focused }] = seen;
  expect(fly.getAttribute('aria-hidden')).toBe('true');
- const style = getComputedStyle(fly);
  expect([style.position, style.left, style.top, style.width, style.height, style.pointerEvents]).toEqual(['fixed', `${at.left}px`, `${at.top}px`, `${at.width}px`, `${at.height}px`, 'none']);
  expect([style.animationName, style.animationDuration, style.animationTimingFunction, style.animationFillMode]).toEqual(['gw-send-fly', '0.38s', 'cubic-bezier(0.4, 0, 1, 1)', 'forwards']);
+ expect(focused).toBe(false);
  expect(fly.contains(document.activeElement)).toBe(false);
- await pause(500);
+ await pause(Math.max(0, added + 500 - performance.now()));
  expect(flying()).toEqual([]);
 });
 
 test('with reduced motion no copy of the arrow is ever added', async () => {
  await reducedMotion(true);
  onTestFinished(async () => { await reducedMotion(false); });
- const added: string[] = [];
- const watch = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => { if (node instanceof Element && (node.matches('.send-fly') || node.querySelector('.send-fly'))) added.push(node.outerHTML); })));
- watch.observe(document.body, { subtree: true, childList: true });
- onTestFinished(() => watch.disconnect());
+ const seen = watchFlights();
  const send = vi.fn<Send>(async () => null);
  const screen = await gwBox({ send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hello{Enter}');
  await expect.poll(() => send.mock.calls.length).toBe(1);
  await pause(500);
- expect(added).toEqual([]);
+ expect(seen.map(({ fly }) => fly.outerHTML)).toEqual([]);
 });
 
 test('the button\'s new icon pops in once when it turns between send and stop, not on the first draw or on typing', async () => {

@@ -1,0 +1,6 @@
+{
+ "issue": 1638,
+ "date": "2026-12-07",
+ "en": { "title": "A long choice in an agent’s question now shows in full", "body": "When an agent asks you to pick, a long choice now wraps onto more lines inside its button, so you can read every choice in full and tap it, on a phone or a computer." },
+ "ar": { "title": "الاختيار الطويل في سؤال الوكيل بقى بيظهر كامل", "body": "لما وكيل يسألك تختار، الاختيار الطويل بقى بينزل على كذا سطر جوه زرّه، فتقدر تقرا كل الاختيارات كاملة وتدوس عليها، من الموبايل أو الكمبيوتر." }
+}

@@ -67,7 +67,7 @@ test('a page that starts in the middle of a turn reads the page before it, so it
   assert.deepEqual(read.state==='found'&&read.suffix.length,0,'no newer page to read');
   assert.deepEqual(read.state==='found'&&read.messages.map(message=>message.content),['Here is the plan.']);
   const steps=stepsBetween([...(read.state==='found'?read.prefix:[]),...(read.state==='found'?read.messages:[])],0,4);
-  assert.deepEqual(steps,{list:[{tool:'web_search',preview:'accounting courses Cairo',state:'done'},{tool:'read_file',preview:'campaigns.csv',state:'failed'}],seconds:41});
+  assert.deepEqual(steps,{list:[{tool:'web_search',preview:'accounting courses Cairo',state:'done'},{tool:'read_file',preview:'campaigns.csv',state:'failed',error:'not found'}],seconds:41});
  } finally { await fake.close(); }
 });
 

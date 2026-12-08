@@ -1,17 +1,16 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
-import { noProviderError as noProvider, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError } from './fake-hermes.mjs';
+import { noProviderError as noProvider, noProviderCopy, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
 
 // #422, on the app: a Company with no model at all (no provider key in its shared space, no subscription signed in)
 // says so above the composer before anyone writes, and a reply its Engine fails for that cause (no_provider_configured)
 // says so in the chat instead of offering a retry. The Owner gets the way to Settings, Subscription and models; a
-// Member is told to ask the Owner. Once a key is given, the notice is gone. A Conversation's failed Run is read from its
-// Engine Run, which names the cause (#879, #883); nothing of it is stored in gtmworks.
+// Member is told to ask the Owner. Once a key is given, the notice is gone. A Conversation's message is a Turn on the
+// Engine's chat socket (#1511): the Turn's end names the cause, read from the Engine's words; nothing of it is stored in
+// gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -20,6 +19,8 @@ const line='This company has no AI subscription or model key connected yet, so i
 const connect='Connect one in Providers';
 const askOwner='Ask an Administrator of the company to connect one in Settings.';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+// Each Turn's model call fails with these words, as an Engine with no provider ends one (#1511); null lets it reply.
+const failWith=(error:string|null)=>{ fake.settings.chat.failWith=error===null?null:()=>({code:error===noProvider?'auth':'billing',error,...(error===noProvider?{text:noProviderCopy}:{})}); };
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -27,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  // The Company's space and Lead's profile, with no key and no sign-in.
  for(const name of [space,co]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:{}});
- fake.settings.ending='failed'; fake.settings.failure=noProvider;
+ failWith(noProvider);
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -41,7 +42,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const notice=(page:Page)=>page.locator('.composer-area [data-no-model]');
-// The message goes from the empty chat, which moves to the Conversation; the Engine fails its Run for want of a model.
+// The message goes from the empty chat, which moves to the Conversation; the Engine fails its Turn for want of a model.
 async function sendFromEmptyChat(page:Page,text:string) {
  await page.getByLabel('Message',{exact:true}).fill(text);
  await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -71,56 +72,55 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
  await expect(failed.getByRole('link')).toHaveCount(0);
 });
 
-// #1101: a Run that failed before its model call never stored the person's message in the Engine's session, and the chat
-// stopped drawing the Agent as working only once the page let go of it. The words stay the person's in the transcript,
-// this tab keeps them, and a later send is drawn beside them; a reload still draws the kept message.
-test('a failed Run\'s message stays in the chat, a later send is drawn beside it, and both survive a reload',async({page})=>{
- fake.settings.failure=noProvider;
- // The session read cannot answer while the Run fails: the cause is known from the Run's end, and must show anyway.
- fake.settings.managedFail=(method:string,path:string)=>path.includes('/messages')?503:null;
+// #1101: the words of a message whose model call failed stay the person's in the transcript, and the chat stops drawing
+// the Agent as working; a later send is drawn beside them, and a reload still draws them. On the socket (#1511) the Engine
+// keeps the person's row of a failed Turn, with the failed-turn boundary after it, so the reload reads it from the session.
+test('a failed Turn\'s message stays in the chat, a later send is drawn beside it, and both survive a reload',async({page})=>{
+ failWith(noProvider);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  const conversation=await sendFromEmptyChat(page,'Keep this plan for later');
- // The Engine kept no user row for the failed Run: what the reload draws is the browser's copy.
- const session=list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id as string;
- expect(fake.settings.sessions.get(session)?.messages??[],'the Engine stored no row for the failed Run').toEqual([]);
+ // The Engine kept the person's row and the failed-turn boundary, and no reply.
+ // Read without blocking: the fake Engine answers from this process while the page is told the failed Turn's end, and
+ // a blocking read holds every answer it gives meanwhile; one so held lost the Run's cause (#1944, as #1229 and #1404).
+ const session=(await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id;
+ await expect.poll(()=>(fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role!=='system').map(message=>[message.role,message.display_kind??null]),{timeout:20000})
+  .toEqual([['user',null],['assistant','failed_turn']]);
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
  await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
  await expect(page.locator('[data-live]')).toHaveCount(0);
  const kept=page.locator('.turn--user').filter({hasText:'Keep this plan for later'});
  await expect(kept).toBeVisible();
- fake.settings.managedFail=null;
- // A send after the kept message is drawn at once while its Run works, and the kept one stays beside it.
- fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
- const before=fake.settings.runs.length;
- await page.getByLabel('Message',{exact:true}).fill('And the dates?');
+ // A send after the kept message is drawn at once while its Turn works, held by its `DELAY` line until it is let go
+ // (#1511), and the kept one stays beside it.
+ failWith(null);
+ await page.getByLabel('Message',{exact:true}).fill('And the dates?\nDELAY 60');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('.turn--user').filter({hasText:'And the dates?'})).toBeVisible();
  await expect(kept).toBeVisible();
- await expect.poll(()=>fake.settings.runs.length).toBe(before+1);
- fake.settings.release(fake.settings.runs.at(-1)!.id);
+ await expect.poll(()=>fake.settings.chat.held.size,{timeout:20000}).toBeGreaterThan(0);
+ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the dates\?/,{timeout:30000});
  await page.reload();
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  await expect(page.locator('[data-live]')).toHaveCount(0);
- // A send after the reload gets an id above the kept one, so letting its stored row go keeps the kept message.
- fake.settings.liveHold=false; fake.settings.ending='completed'; fake.settings.failure=undefined;
+ // A send after the reload is drawn after the kept message, which stays.
  await page.getByLabel('Message',{exact:true}).fill('And the owner?');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the owner\?/,{timeout:30000});
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
- // The cases after this one fail Runs again for a cause of their own.
- fake.settings.liveHold=false; fake.settings.ending='failed';
+ // The cases after this one fail Turns again for a cause of their own.
+ failWith(noProvider);
 });
 
-// #1101: a kept message is not released by an older message of the same words: only the Run the Engine stamped on a row
-// stands for that send.
+// #1101: a message whose Turn failed is not lost beside an older message of the same words: both stay, and a reload
+// draws both from the session (#1511).
 test('a kept message with the same words as an older stored one stays after a reload',async({page})=>{
- fake.settings.ending='completed'; fake.settings.failure=undefined;
+ failWith(null);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await sendFromEmptyChat(page,'Yes');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Yes/,{timeout:30000});
- fake.settings.ending='failed'; fake.settings.failure=noProvider;
+ failWith(noProvider);
  await page.getByLabel('Message',{exact:true}).fill('Yes');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
@@ -129,17 +129,21 @@ test('a kept message with the same words as an older stored one stays after a re
  await expect(page.locator('.turn--user').filter({hasText:'Yes'})).toHaveCount(2);
 });
 
-// #1101: a first message with an image keeps its words and the image's file name when the Run fails before storing it.
-test('a first message with an image keeps its words and file name after the failed Run',async({page})=>{
- fake.settings.ending='failed'; fake.settings.failure=noProvider;
+// #1101: a first message with an image keeps its words and its image when its Turn fails. On the socket (#1511) the
+// Engine keeps the person's row with the image it staged, under the Engine's own file name, so the image is drawn from
+// the session as the thread draws any person's image.
+test('a first message with an image keeps its words and its image after the failed Turn',async({page})=>{
+ failWith(noProvider);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await page.locator('.composer input[type=file]').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:png});
  await page.getByLabel('Message',{exact:true}).fill('Look at this plan');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('[data-outcome=no-model]')).toContainText(line);
- await expect(page.locator('.turn--user').filter({hasText:'Look at this plan'})).toContainText('plan.png');
+ const sent=page.locator('.turn--user').filter({hasText:'Look at this plan'});
+ await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1);
  await page.reload();
- await expect(page.locator('.turn--user').filter({hasText:'Look at this plan'})).toContainText('plan.png');
+ await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1);
+ await expect.poll(()=>sent.locator('.msg-files .file-thumb img').evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
 });
 
 // #457: a model error a retry cannot fix is read with its own outcome and says so, and the Owner gets the way to the
@@ -153,7 +157,7 @@ test('a reply the Engine fails for no credit, a refused key or sign-in, or a mis
   [signInRefusedError,'key_refused','Lead could not reply: the model provider refused the company’s key or sign-in.'],
   [modelMissingError,'model_missing','Lead could not reply: its model is not available from the provider.'],
  ] as const) {
-  fake.settings.failure=failure;
+  failWith(failure);
   await page.goto('/c/rs-learning/chat');
   await sendFromEmptyChat(page,`Plan the ${outcome} week`);
   const failed=page.locator(`[data-outcome="${outcome.replace('_','-')}"]`);

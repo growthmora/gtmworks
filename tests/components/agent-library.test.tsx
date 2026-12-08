@@ -218,7 +218,7 @@ test('an empty Library and a Library that cannot be read each say so', async () 
  await expect.element((await drawn()).getByText('The Library can’t be read right now. Try again in a minute.')).toBeVisible();
 });
 
-test('in Arabic the Library reads as the reference words it, and the folder chevron turns with the direction', async () => {
+test('in Arabic the Library reads as the reference words it, and the folder chevron points the way on', async () => {
  folders(work);
  const screen = await drawn('ar');
  await expect.element(screen.getByRole('region', { name: 'مكتبة Lead 4' })).toBeVisible();
@@ -228,11 +228,24 @@ test('in Arabic the Library reads as the reference words it, and the folder chev
  await expect.element(screen.getByRole('button', { name: /^الصور اللي عملها/ })).toHaveAccessibleName(/^الصور اللي عملها فاضي$/);
  await expect.element(screen.getByRole('button', { name: /^الفيديوهات اللي عملها/ })).toHaveAccessibleName(/^الفيديوهات اللي عملها فاضي$/);
  await expect.element(screen.getByRole('link', { name: 'نزّل brief.md' })).toBeVisible();
+ // The chevrons are drawn pointing left, the way on in a right-to-left page, and stay so (FLIP, #1639).
+ expect(getComputedStyle(screen.container.querySelector('.lib-chev')!).transform).toBe('none');
  await screen.getByRole('button', { name: /^reports/ }).click();
  await expect.element(screen.getByRole('heading', { name: 'reports 1' })).toBeVisible();
  const arrow = screen.container.querySelector<SVGElement>('.lib-crumbs .gw-icon');
  expect(arrow).not.toBeNull();
- expect(getComputedStyle(arrow!).transform).toContain('-1');
+ expect(getComputedStyle(arrow!).transform).toBe('none');
+});
+
+// #1639: in English a folder row's chevron and the breadcrumb's point right, the way on, as the reference's FLIP turns them.
+test('in English the folder chevron and the breadcrumb point right', async () => {
+ folders(work);
+ const screen = await drawn();
+ await expect.element(screen.getByRole('button', { name: /^reports/ })).toBeVisible();
+ expect(getComputedStyle(screen.container.querySelector('.lib-chev')!).transform).toBe('matrix(-1, 0, 0, 1, 0, 0)');
+ await screen.getByRole('button', { name: /^reports/ }).click();
+ await expect.element(screen.getByRole('heading', { name: 'reports 1' })).toBeVisible();
+ expect(getComputedStyle(screen.container.querySelector('.lib-crumbs .gw-icon')!).transform).toBe('matrix(-1, 0, 0, 1, 0, 0)');
 });
 
 // The server draws the Library above the Files list for the Owner and Managers, and draws none for anyone below them
