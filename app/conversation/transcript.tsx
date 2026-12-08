@@ -100,7 +100,16 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    if(!before||before.turn!==now.turn||before.at!==now.at) void engine.refresh();
    return;
   }
-  if(!run.following&&(!before||before.at!==now.at)) void engine.refresh();
+  if(run.following||before&&before.at===now.at) return;
+  // A failed catch-up stays pending: retry it, as `useReadAgain` does for a followed Turn, until a read lands or the
+  // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
+  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const read=async(wait:number)=>{
+   if(await engine.refresh()!=='again'||stopped) return;
+   timer=setTimeout(()=>void read(Math.min(wait*2,15000)),wait);
+  };
+  void read(1000);
+  return ()=>{ stopped=true; if(timer) clearTimeout(timer); };
  },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
