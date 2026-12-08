@@ -8,8 +8,16 @@
 .rule-head [role="switch"][aria-checked="true"] { background: var(--pb-colour-green); color: var(--pb-on-primary); }
 .rule[data-state="stopped"] .rule-head [role="switch"] { color: var(--pb-danger); }
 .rule-says { overflow-wrap: anywhere; }
+.rule-group { display: grid; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-md); }
+.rule-group > h3 { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-3); }
+.rule-section h4, .rule-activity h4, .rule-templates h4 { margin: 0 0 var(--pb-space-xs); }
+.rule-activity .rule-field { margin-block: var(--pb-space-xs); }
+.rule-log-filter { display: flex; align-items: center; gap: var(--pb-space-xs); margin-block: var(--pb-space-xs); font-size: var(--pb-fs-sm); }
 .rule-log li { display: flex; justify-content: space-between; gap: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
-.rule-log li p { margin: 0; overflow-wrap: anywhere; }
+.rule-log li p { margin: 0; overflow-wrap: anywhere; flex: 1; }
+.rule-severity { flex: none; font-weight: 600; color: var(--pb-text-3); }
+.rule-log li[data-severity="warning"] .rule-severity { color: var(--pb-colour-amber); }
+.rule-log li[data-severity="error"] .rule-severity { color: var(--pb-danger); }
 .rule-log li[data-outcome="failed"] p, .rule-log li[data-outcome="stopped"] p { color: var(--pb-danger); }
 .rule-log time { flex: none; color: var(--pb-text-3); }
 .rule-editor { display: grid; gap: var(--pb-space-md); }

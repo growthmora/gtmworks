@@ -1,0 +1,6 @@
+{
+ "issue": 1640,
+ "date": "2026-12-08",
+ "en": { "title": "A step that failed says Failed, and why", "body": "When a tool a reply used did not work, its row now reads Failed in red and shows the first line of the Engine's error under it, instead of a Skipped that read as if the Agent had chosen to skip it." },
+ "ar": { "title": "الخطوة اللي فشلت بتقول «فشلت» وبتقول السبب", "body": "لما أداة استخدمها الرد متشتغلش، سطرها بقى بيقول «فشلت» بالأحمر وبيوري أول سطر من خطأ الإنجن تحته، بدل «اتخطى» اللي كانت بتوحي إن الوكيل اختار ما يعملهاش." }
+}

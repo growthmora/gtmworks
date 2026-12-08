@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { supabase } from './supabase';
 import { heldRoutines } from './running-routines.mjs';
 import { openTurnsOf } from './open-turns.mjs';
@@ -35,8 +36,11 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // A private Conversation's Turn on the Engine's socket (#1485, ADR 0046) is work as a Conversation's Run is: its row holds
 // no Run, so the Turns this server holds open on the Company's Engine (lib/open-turns.mjs openTurnsOf) make their
 // Agents working, whoever's Conversation it is, as the database counts every Conversation's Run.
+// The database's answer, read once per server render for its client and Company (React's cache; a route handler reads it
+// each call): the Shell's sidebar and an Agent's Settings page under it share one read (#1565).
+const faceRows=cache(async(db:Database,company:string)=>db.rpc('agent_face_states',{c:company}));
 export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
- const {data,error}=await db.rpc('agent_face_states',{c:company});
+ const {data,error}=await faceRows(db,company);
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
  const turns=new Set(openTurnsOf(company).map(open=>open.agent));

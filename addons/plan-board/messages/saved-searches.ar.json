@@ -1,0 +1,10 @@
+{
+  "savedSearchSave": "احفظ البحث ده",
+  "savedSearchSaved": "البحث ده اتحفظ.",
+  "savedSearchIsSaved": "ده بحث محفوظ",
+  "savedSearches": "البحث اللي حفظته",
+  "savedSearchDelete": "امسح البحث المحفوظ {0}",
+  "savedSearchDeleteFailed": "معرفناش نمسح البحث المحفوظ",
+  "savedSearchSaveFailed": "معرفناش نحفظ البحث ده. جرّب تاني.",
+  "savedSearchTooMany": "تقدر تحفظ لحد {0} بحث بس. امسح واحد عشان تحفظ البحث ده."
+}

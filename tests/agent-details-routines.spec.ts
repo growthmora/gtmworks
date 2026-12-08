@@ -239,3 +239,31 @@ test('under a reply in which the Agent made a Routine the Conversation says so, 
  await expect(routines(page,'Ads')).toBeInViewport();
  await page.screenshot({path:test.info().outputPath('routine-created-line.png')});
 });
+
+// #1885: Lead puts a Routine on Ads with gtmworks's routine tool. The line under Lead's reply names Ads, the Routine and
+// when it runs, and its link opens Settings › Recurring tasks, where the Routine is listed under Ads.
+test('under a reply in which Lead put a Routine on another Agent the line names that Agent, and its link opens Settings › Recurring tasks with it listed',async({page})=>{
+ const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
+ const sent=Date.parse('2026-12-07T10:12:00Z')/1000;
+ query(`do $$ begin
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}');
+ end $$;`);
+ const asked={agent:'Ads',name:'Cost per click',prompt:'Send the cost per click',schedule:'0 9 * * 1'};
+ const call={id:'call_1',type:'function',function:{name:'gtmworks_add_routine',arguments:JSON.stringify(asked)}};
+ fake.settings.sessions.set(session,{profile,messages:[
+  {role:'user',content:'Have Ads send me the cost per click every Monday at 9',timestamp:sent+1},
+  {role:'assistant',content:'',tool_calls:[call],timestamp:sent+3},
+  {role:'tool',tool_call_id:'call_1',tool_name:'gtmworks_add_routine',content:JSON.stringify({success:true,agent:'Ads',profile:own(ads),
+   routine:{id:'dd00000000d1',name:'Cost per click',schedule:'0 9 * * 1',timezone:'UTC',next_run_at:tomorrowAt9()},delivered_to:'local'}),timestamp:sent+5},
+  {role:'assistant',content:'Done. Ads will send it every Monday.',timestamp:sent+8}]});
+ jobs(ads).push(job('dd00000000d1','Cost per click','0 9 * * 1'));
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const line=page.locator('.turns .note[data-kind="routine"]');
+ await expect(line).toHaveText('Routine created for Ads: Cost per click · Every Monday · 9:00 AMSee it in Recurring tasks');
+ await expect(line.getByRole('button')).toHaveCount(0);
+ await page.screenshot({path:test.info().outputPath('routine-put-on-agent-line.png')});
+ await line.getByRole('link',{name:'See it in Recurring tasks'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
+ await expect(page.locator(`section[aria-labelledby="rt-h-${ads}"]`).getByText('Cost per click',{exact:true})).toBeVisible();
+ await page.screenshot({path:test.info().outputPath('routine-put-on-agent-settings.png')});
+});

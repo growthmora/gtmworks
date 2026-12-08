@@ -109,3 +109,16 @@ test('Arrow Down and Up move through the entries and wrap, Home and End jump to 
  await expect.element(plus).toHaveAttribute('aria-expanded', 'false');
 });
 
+
+// #1603: a long name is cut on the page, not in the row's name: its accessible name and title hold it whole, and
+// choosing it types the full handle.
+test('an Agent with a long name keeps the full name in its row\'s accessible name and title, and choosing it types the full @ handle', async () => {
+ const long = 'Follow-up Nudge 📌 متابعة العملاء';
+ const screen = await composer({ seen: [{ id: 'a3', connection_id: 'c3', name: long }] });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await screen.getByRole('button', { name: 'More: call someone, attach' }).click();
+ const row = screen.getByRole('menuitem', { name: `${long} @${long}` });
+ await expect.element(row).toHaveAttribute('title', long);
+ await row.click();
+ await expect.element(field).toHaveValue(`@${long} `);
+});

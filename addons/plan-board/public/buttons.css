@@ -1,0 +1,18 @@
+/* Buttons (#1393): a board's card buttons on the open card, its board buttons in its head, and the icons picked for them
+   in the Automation panel, in gtmworks's values (tokens.css), with logical properties so they read right to left. */
+.button-icon { flex: none; inline-size: 16px; block-size: 16px; }
+.automation-button { display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
+.board-buttons { display: inline-flex; align-items: center; gap: var(--pb-space-xs); max-inline-size: 50vw; overflow-x: auto; }
+.board-buttons[hidden] { display: none; }
+.board-buttons .automation-button { font-size: var(--pb-fs-sm); white-space: nowrap; }
+.card-buttons { display: grid; gap: var(--pb-space-xs); }
+.card-buttons h3 { margin: 0; }
+.card-buttons .row { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.button-said { margin: 0; font-size: var(--pb-fs-sm); display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-xs); }
+.button-said[data-failed="true"] { color: var(--pb-danger); }
+.button-icons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.button-icons button { display: inline-grid; place-items: center; inline-size: 36px; block-size: 36px; padding: 0; }
+.button-icons button[aria-pressed="true"] { background: var(--pb-primary); color: var(--pb-on-primary); }
+.report-templates { list-style: none; margin: var(--pb-space-xs) 0 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
+.report-templates li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pb-space-xs); }
+.report-templates .note { margin: 0; }

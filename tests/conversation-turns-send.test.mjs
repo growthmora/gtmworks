@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { heldSession, followTurns, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnRow, turnRows } from '../lib/engine/turns.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). A
@@ -39,6 +40,39 @@ test('while the Engine makes a Conversation\'s session it is held as opening, th
  const opened=await opening;
  assert.equal(opened.state,'open');
  assert.deepEqual(heldSession(conversation),{session:opened.session});
+});
+
+test('a send is held as opening from before its row names a session, and the session it made as made while the send or its Turn is under way (#1921)',async()=>{
+ const conversation=randomUUID();
+ // The send writes its row on the id gtmworks chose and reads its Agent's Engine before it opens the session: a read
+ // then finds a session the Engine does not hold, which is the one being made.
+ let checked=()=>{}; const checking=new Promise(resolve=>{ checked=()=>resolve(undefined); });
+ let opened; let made;
+ const sending=sendOpening(conversation,async()=>{
+  await checking;
+  opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+  // Made here: the Engine may answer a read of it as missing until its first Turn is stored.
+  made=heldSession(conversation);
+  return sendTurn({conversation,text:'DELAY 1\nREPLY stored'});
+ });
+ assert.deepEqual(heldSession(conversation),{opening:true});
+ checked();
+ assert.equal((await sending).state,'started');
+ assert.equal(opened.state,'open');
+ assert.deepEqual(made,{session:opened.session,made:true});
+ // Its Turn runs: still made.
+ assert.deepEqual(heldSession(conversation),{session:opened.session,made:true});
+ fake.settings.chat.release(liveOf(opened.session).live);
+ await ended(conversation);
+ assert.deepEqual(heldSession(conversation),{session:opened.session});
+ // A send refused after the open made a session starts no Turn: the session is the Engine's to answer, not made for good.
+ const refused=randomUUID();
+ const kept=await sendOpening(refused,async()=>{ const open=await openTurns(connection,{conversation:refused,session:null}); return open; });
+ assert.deepEqual(heldSession(refused),{session:kept.session});
+ // A send that throws lets the Conversation go all the same.
+ const other=randomUUID();
+ await assert.rejects(sendOpening(other,async()=>{ throw new Error('refused'); }));
+ assert.equal(heldSession(other),null);
 });
 
 test('a session a Run made is resumed, not made again, and takes its next Turn on the socket',async()=>{
@@ -100,6 +134,70 @@ test('two tabs opening one Conversation at once share its one session and one re
  await ended(conversation);
  assert.deepEqual(read(conversation),['turn','once','end done']);
  assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
+});
+
+// #1589: a message handed to the Engine is a line of the Conversation's events from that moment, with the person's words,
+// so a page that did not send it draws it before the reply begins; a person's other Conversation of the same Agent is
+// told nothing of it.
+test('a message sent from one page is read by the other before the reply, and another Conversation of the Agent is told nothing (#1589)',async()=>{
+ const conversation=randomUUID(); const theirs=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await openTurns(connection,{conversation:theirs,session:null});
+ const stop=new AbortController(); const heard=[];
+ const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { heard.push(event); if(event.kind==='end') break; } })();
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY read from both pages'});
+ await until(()=>heard.some(event=>event.kind==='sent'),'the sent line to reach the other reader');
+ assert.deepEqual(heard.filter(event=>event.kind==='sent').map(event=>[event.turn,event.text]),[[sent.turn,'DELAY 1\nREPLY read from both pages']]);
+ assert.ok(!heard.some(event=>event.kind==='delta'),'before the reply begins');
+ assert.deepEqual(turnEvents(theirs,0),[],'another person\'s Conversation of the same Agent is told nothing');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the Turn\'s hold');
+ await reading; stop.abort();
+ assert.equal(heard.at(-1).outcome,'done');
+});
+
+// #1589: a message sent while a Turn runs is a line of its own at once, named by its Turn, as waiting; its row is the
+// Engine's once its own Turn begins, which is how the page's copy makes way for the session's message.
+test('a message queued behind a Turn is read at once as waiting, and its own Turn then names the Engine\'s row (#1589)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const second=await sendTurn({conversation,text:'DELAY 1\nREPLY second'});
+ assert.equal(second.state,'queued');
+ const stop=new AbortController(); const lines=turnLines(conversation,stop.signal,[],{sends:true});
+ /** @type {{turn:string,text:string,row?:number|null}|null} */
+ let told=null;
+ for await(const line of lines) if(line.sent?.turn===second.turn) { told=line.sent; break; }
+ stop.abort();
+ assert.equal(told?.text,'DELAY 1\nREPLY second');
+ assert.equal(told?.row,null,'no row until the message\'s own Turn begins');
+ const waiting=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content.startsWith('DELAY 1\nREPLY second'));
+ assert.equal(waiting,undefined,'the Engine writes no row of it while it waits');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===second.turn),'the queued Turn to begin');
+ const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content.startsWith('DELAY 1\nREPLY second'))?.id;
+ await until(()=>turnRow(conversation,second.turn)===row,'the Engine\'s row of the queued message');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
+ await ended(conversation,2);
+});
+
+// #1589: a queued message's Turn can end before the read of its row is answered. Its end then names the Engine's row once
+// that answer comes, so another page learns the row and draws the message once with the session's.
+test('a queued message whose Turn ends before its row is answered still names the Engine\'s row (#1589)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ let release=()=>{};
+ fake.settings.chat.beforeHistory=()=>new Promise(resolve=>{ release=resolve; });
+ const second=await sendTurn({conversation,text:'REPLY second'});
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ await ended(conversation,2);
+ // The row its start read is answered only now, after its Turn ended.
+ const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content==='REPLY second')?.id;
+ assert.equal(turnRow(conversation,second.turn),null,'not named before the answer');
+ release();
+ await until(()=>turnRow(conversation,second.turn)===row,'the row its end names once the read answers');
 });
 
 test('a message whose answer is lost is taken as started, never sent again, and its Turn keeps its name',async()=>{

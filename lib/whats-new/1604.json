@@ -1,0 +1,6 @@
+{
+ "issue": 1604,
+ "date": "2026-12-07",
+ "en": { "title": "A CSV's preview says when it shows only its first rows", "body": "Opening a CSV an agent made now says how many of its rows the preview shows, as in “The first 7 of 14 rows.”, so a long plan is never read as a short one." },
+ "ar": { "title": "معاينة ملف CSV بتقول لو بتعرض أول صفوفه بس", "body": "لما تفتح ملف CSV عمله وكيل، المعاينة بقت بتقول بتعرض كام صف من كام، زي «أول 7 من 14 صف.»، عشان الخطة الطويلة ما تتقريش كأنها قصيرة." }
+}
