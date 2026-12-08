@@ -1,0 +1,6 @@
+{
+ "issue": 1834,
+ "date": "2026-12-08",
+ "en": { "title": "Files and @names in a card you email into a Plan board", "body": "A file you attach to a message to a board's email address is kept on the card it makes, and one sent to a card's own address is added to that card's files; `@name` in the subject puts that person on the card and `#label` its label, and both are taken out of the card's name." },
+ "ar": { "title": "ملفات و@أسماء في شغلانة بتبعتها بالإيميل لبورد الخطة", "body": "الملف اللي بترفقه في رسالة على إيميل البورد بيتحفظ على الشغلانة اللي بتعملها، واللي بتبعته على إيميل شغلانة بيتضاف على ملفاتها؛ و@اسم في الموضوع بيحط الشخص ده على الشغلانة و#ليبل بيحط الليبل بتاعها، والاتنين بيتشالوا من اسم الشغلانة." }
+}

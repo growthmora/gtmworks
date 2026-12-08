@@ -60,7 +60,7 @@ type Company = {id:string,slug:string,name:string};
 
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
-// the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the four entries; the
+// the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the entries; the
 // Agents with Lead first; this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
 // account and theme. An Owner also sees Update ready above Connect apps when a newer gtmworks exists (#442).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
@@ -93,7 +93,7 @@ export default async function Shell({company,companies,personId,personName,role,
   </div>
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
-   <div className="sb-nav">{shellNav.map(([path,label,icon])=><div key={path} className="sb-row">
+   <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/board'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}

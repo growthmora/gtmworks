@@ -1,0 +1,6 @@
+{
+ "issue": 1778,
+ "date": "2026-12-08",
+ "en": { "title": "A Card's publishing date opens from a quiet button, not a raw date box", "body": "In the Card window, the publishing date is now the approved quiet row: the date on a button in your language, or only the calendar symbol when there is none; pressing it opens your browser's date picker, and the raw date field appears only when the browser cannot open one." },
+ "ar": { "title": "ميعاد نشر البطاقة بقى بيتفتح من زرار هادي، مش من خانة تاريخ خام", "body": "في نافذة البطاقة، ميعاد النشر بقى الصف الهادي المعتمد: التاريخ على زرار بلغة الواجهة، أو علامة التقويم بس لما مفيش تاريخ؛ تدوس عليه يفتح تقويم المتصفح، وخانة التاريخ الخام بتظهر بس لو المتصفح مش قادر يفتحه." }
+}

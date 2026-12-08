@@ -47,14 +47,20 @@ function labelOf(tools,name,args) {
 // private Conversation's message is a Turn (#1511).
 export function planOf(text,fallback='fake reply') {
  const lines=String(text).split('\n');
- const calls=lines.filter(line=>line.startsWith('CALL ')).map(line=>{
+ const calls=[]; let said=[];
+ for(const line of lines) {
+  // A `SAY` line is words the model writes in the same assistant message as the call after it (#1637): streamed as
+  // message.delta and kept on that call's row as its content.
+  if(line.startsWith('SAY ')) { said.push(line.slice(4)); continue; }
+  if(!line.startsWith('CALL ')) continue;
   const rest=line.slice(5); const space=rest.indexOf(' ');
   const name=space<0?rest:rest.slice(0,space);
   let args={}; try { args=space<0?{}:JSON.parse(rest.slice(space+1)); } catch { args={}; }
   // Hermes's tool_call runs the tool it names (the probe calls its guarded tool through it); one that carries `calls[]`
   // stays the bridge's own call, whose Step events and session row name tool_call (#1329).
-  return name==='tool_call'&&!Array.isArray(args?.calls)&&typeof args?.name==='string'?{name:args.name,args:args.arguments??{}}:{name,args};
- });
+  const call=name==='tool_call'&&!Array.isArray(args?.calls)&&typeof args?.name==='string'?{name:args.name,args:args.arguments??{}}:{name,args};
+  calls.push(said.length?{...call,said:said.join('\n')}:call); said=[];
+ }
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];

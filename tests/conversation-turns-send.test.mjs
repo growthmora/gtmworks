@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { heldSession, followTurns, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnRow, turnRows } from '../lib/engine/turns.mjs';
+import { heldSession, followTurns, lostAnswer, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnRow, turnRows } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -210,6 +210,28 @@ test('a message whose answer is lost is taken as started, never sent again, and 
  assert.deepEqual(read(conversation),['turn','taken ','once','end done']);
  assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.content),['REPLY taken once']);
+});
+
+// A message lost on its way (#1940): the Engine never took it, so no Turn begins and the session holds no row of it. Its
+// Turn ends with its own cause, which the live read tells the page, never sent again by the holder.
+test('a message whose answer is lost and that the Engine never took ends lost, and is not sent again',async t=>{
+ const wait=lostAnswer.wait; lostAnswer.wait=300; t.after(()=>{ lostAnswer.wait=wait; });
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const submits=fake.settings.chat.submitted.length;
+ fake.settings.chat.loseOnSubmit=true;
+ const sent=await sendTurn({conversation,text:'REPLY never taken'});
+ assert.equal(sent.state,'started');
+ assert.equal(openTurn(conversation),sent.turn,'followed while its start is uncertain');
+ const lines=[]; const reading=(async()=>{ for await(const line of turnLines(conversation,AbortSignal.timeout(10000))) lines.push(line); })();
+ await ended(conversation);
+ await reading;
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end');
+ assert.deepEqual({turn:end.turn,outcome:end.outcome,cause:end.cause},{turn:sent.turn,outcome:'failed',cause:'lost'});
+ assert.deepEqual(lines.at(-1),{end:'ended',run:sent.turn,outcome:'failed',lost:true});
+ assert.equal(openTurn(conversation),null);
+ assert.equal(fake.settings.chat.submitted.length,submits,'nothing was sent again');
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user'),[]);
 });
 
 test('a queued message\'s Turn, once it begins and is stopped, names the Engine\'s row of its message',async()=>{

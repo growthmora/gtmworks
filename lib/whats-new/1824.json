@@ -1,0 +1,6 @@
+{
+ "issue": 1824,
+ "date": "2026-12-08",
+ "en": { "title": "Adding a recurring task asks where its result goes", "body": "The Add form under Settings › Recurring tasks now offers “Send the result to the agent’s team chat”, checked by default, so a weekly result arrives in the chat people already read; clear it to keep results on the task." },
+ "ar": { "title": "وإنت بتضيف مهمة متكررة بتتسأل نتيجتها تروح فين", "body": "فورم الإضافة في الإعدادات ← المهام المتكررة بقى فيه «ابعت النتيجة لشات فريق الوكيل»، متعّلم افتراضيًا، فنتيجة كل مرة توصل للشات اللي الناس بتقراه؛ شيل العلامة لو عايز النتيجة تفضل مع المهمة." }
+}

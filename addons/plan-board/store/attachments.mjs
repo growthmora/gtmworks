@@ -74,6 +74,27 @@ export async function attachmentOff(db,by,card,attachment) {
   before:{cover:{attachment:attachment.id,colour:null,size:card.cover_size}},after:{cover:null}});
 }
 
+/**
+ * A file the gate stored attached to a locked card, as the sender sent it, with an activity entry (#1375): a file
+ * uploaded on the card, or one of a message emailed in (#1834, store/email.mjs). A board an Administrator asked to
+ * delete (#1367) takes no new file: it is about to go. With `image`, the file is one a cover is made of.
+ * @param {Connection} db @param {Asker} by @param {any} card @param {Stored} stored @param {unknown} name
+ * @param {{image?:boolean}} [options]
+ */
+export async function fileAttached(db,by,card,stored,name,{image=false}={}) {
+ const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[card.board]);
+ if(erasing.length) throw new Refused(409,'erasing');
+ await takeFile(db,by.company,stored);
+ const said=attachmentName(name);
+ if(image&&!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
+ const [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,file,type,size,created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)
+  returning ${attachmentColumns}`,[by.company,card.board,card.id,said,stored.id,stored.type,stored.size,by.person]);
+ const attachment=attachmentOf(row);
+ await recordActivity(db,by,{...aboutCard(card),kind:'card.attachment_added',after:{attachment}});
+ return attachment;
+}
+
 /** @param {StoreFrame} frame */
 export const attachmentsStore=({inCompany})=>({
 
@@ -87,27 +108,18 @@ export const attachmentsStore=({inCompany})=>({
    */
   attach:(by,cardId,{stored=null,name,url,cover=false})=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
-   let row;
-   if(stored) {
-    // A board an Administrator asked to delete (#1367) takes no new file: it is about to go.
-    const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-     and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[card.board]);
-    if(erasing.length) throw new Refused(409,'erasing');
-    await takeFile(db,by.company,stored);
-    const said=attachmentName(name);
-    if(cover&&!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
-    [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,file,type,size,created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)
-     returning ${attachmentColumns}`,[by.company,card.board,card.id,said,stored.id,stored.type,stored.size,by.person]);
-   } else {
+   let attachment;
+   if(stored) attachment=await fileAttached(db,by,card,stored,name,{image:cover});
+   else {
     if(cover) throw new Refused(400,'notImage');
     const link=linkOf(url);
     const typed=typeof name==='string'?name.replace(/\s+/g,' ').trim():'';
     const said=typed?attachmentName(typed):[...link].slice(0,256).join('');
-    [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,url,created_by) values ($1,$2,$3,$4,$5,$6)
+    const [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,url,created_by) values ($1,$2,$3,$4,$5,$6)
      returning ${attachmentColumns}`,[by.company,card.board,card.id,said,link,by.person]);
+    attachment=attachmentOf(row);
+    await recordActivity(db,by,{...aboutCard(card),kind:'card.attachment_added',after:{attachment}});
    }
-   const attachment=attachmentOf(row);
-   await recordActivity(db,by,{...aboutCard(card),kind:'card.attachment_added',after:{attachment}});
    if(cover) await coverSet(db,by,card,{attachment:attachment.id,colour:null,size:card.cover_size});
    return {...await cardRead(db,card.id),attachment:attachment.id};
   }),

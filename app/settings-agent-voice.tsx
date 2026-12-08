@@ -73,7 +73,7 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
    <div className="set-field"><label className="set-label" htmlFor="set-voice">{t('settingsVoice')}</label>
     <div className="vc-row">
      {choices?<select className="set-input vc-select" id="set-voice" value={chosen} aria-describedby="set-voice-hint" aria-label={t('settingsVoice')}
-       onChange={event=>{ stop(); setDraftValue('voice.voice',event.target.value); }}>
+       onChange={event=>{ stop(); setDraftValue(agent,'voice.voice',event.target.value); }}>
        {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.name||choice.label||choice.id}</option>)}
        {chosen&&!choices.some(choice=>choice.id===chosen)&&<option value={chosen}>{shownVoice||chosen}</option>}
       </select>
@@ -105,13 +105,13 @@ export function AgentVoiceSpeed({agent,speed:saved,editable}:{agent:string,speed
   const direction=(event.key==='ArrowLeft')===rtl?1:-1;
   const next=Math.max(0,Math.min(voiceSteps.length-1,index+direction));
   event.preventDefault();
-  setDraftValue('voice.speed',String(voiceSteps[next]));
+  setDraftValue(agent,'voice.speed',String(voiceSteps[next]));
   document.getElementById(`set-speed-${next}`)?.focus();
  };
  return <div className="panel-card set-card"><div className="set-field"><span className="set-label-row"><span className="set-label" id="set-speed-l">{t('settingsVoiceSpeed')}</span><InfoTip about={t('settingsVoiceSpeed')} id="set-speed-hint">{t('settingsVoiceSpeedHint')}</InfoTip></span>
   <div className="segmented segmented--field" role="radiogroup" aria-labelledby="set-speed-l" aria-describedby="set-speed-hint">
    {voiceSteps.map((step,index)=><button type="button" role="radio" key={step} id={`set-speed-${index}`} className="num" dir="ltr"
-     aria-checked={speed===String(step)} tabIndex={speed===String(step)?0:-1} onClick={()=>setDraftValue('voice.speed',String(step))}
+     aria-checked={speed===String(step)} tabIndex={speed===String(step)?0:-1} onClick={()=>setDraftValue(agent,'voice.speed',String(step))}
      onKeyDown={event=>move(event,index)}>{step}×</button>)}
   </div>
   </div></div>;

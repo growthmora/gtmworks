@@ -170,6 +170,9 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
  // The main Agent's profile still holds "Asks first" from before #1483: the new Agent is given neither approval.
  const main=fake.settings.profiles.get(co)!;
  main.config={...main.config,memory:{...main.config.memory,write_approval:true},skills:{...main.config.skills,write_approval:true}};
+ // The Administrator applied Sonnet as the default model in the test before this one; set it here too, so this test
+ // holds alone.
+ main.provider='anthropic'; main.model='claude-sonnet-4-6';
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const field=page.locator('.composer__input');
  // The main Agent's Turn calls the plugin's tool to make it (#1511: a Turn on the Engine's socket, its call scripted).

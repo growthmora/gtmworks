@@ -7,6 +7,7 @@ import { tickTodo } from '@/lib/card-description.mjs';
 import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card-move';
 import { CardDescription } from './card-description';
 import { CardLineName, useLineWords } from './card-line';
+import { useKeptText } from './kept-text';
 import type { BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 
@@ -90,19 +91,29 @@ const refusedFrom=(sent:Editing)=>{ const behind=nextMoment(); return <T extends
 /**
  * The title: for a Member who may write, a button that becomes a field with Save and Cancel (Enter saves, Escape
  * cancels); for anyone else, and before the Card's read, its text. The window keeps this one heading for every Card it
- * shows, so another Card opened in it starts on its own title with no field open.
+ * shows, so another Card opened in it starts on its own title with no field open. What is typed is kept in the person's
+ * browser (#1746, app/kept-text.ts), and its field opens by itself when a kept title waited.
  */
-export function TitleEdit({company,card,title,readAt,editable,c,onSaved}:{company:string,card:string,title:string,readAt:number,editable:boolean,c:Say,onSaved:Done}) {
+export function TitleEdit({company,card,title,person,readAt,editable,c,onSaved}:{company:string,card:string,title:string,person:string,readAt:number,editable:boolean,c:Say,onSaved:Done}) {
  const [open,setOpen]=useState<Editing&{card:string}|null>(null);
  const editing=open?.card===card&&editable?open:null;
  const setEditing=(next:Editing|null)=>setOpen(next&&{...next,card});
  const caught=caughtUp(editing,title,readAt,setEditing);
  const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
+ const kept=useKeptText(person,`card:${card}:title`); const fromDraft=useRef(false);
+ useEffect(()=>{
+  if(fromDraft.current||!kept.restored||!editable||!title.trim()) return;
+  fromDraft.current=true;
+  setOpen({card,from:kept.from??title,value:kept.text,since:nextMoment(),behind:null});
+ },[kept.restored,editable,title]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when a kept title and the Card's own title are both here
+ // A refusal as changed takes the title as it is now as what the field starts from (#1743): the kept draft follows it.
+ const startedAt=editing?.from;
+ useEffect(()=>{ if(editing&&editing.value===kept.text) kept.write(editing.value,editing.from); },[startedAt]); // eslint-disable-line react-hooks/exhaustive-deps -- only when what the field started from moved
  // On opening only: a refusal keeps the keyboard where it is and the person's words unselected.
  const opened=!!editing;
  useEffect(()=>{ if(opened) { field.current?.focus(); field.current?.select(); } },[opened]);
- const leave=()=>{ setEditing(null); setSaid(''); requestAnimationFrame(()=>opener.current?.focus()); };
+ const leave=()=>{ setEditing(null); setSaid(''); kept.clear(); requestAnimationFrame(()=>opener.current?.focus()); };
  async function save() {
   if(!editing||saving) return;
   if(!editing.value.trim()) { setSaid(c('cwTitleMissing')); field.current?.focus(); return; }
@@ -121,7 +132,7 @@ export function TitleEdit({company,card,title,readAt,editable,c,onSaved}:{compan
   <h2 className="sr-only" id="cw-title" tabIndex={-1}>{title}</h2>
   <label className="sr-only" htmlFor="cw-title-in">{c('cwTitleLabel')}</label>
   <input ref={field} type="text" className="set-input cw-title-in" id="cw-title-in" dir="auto" value={editing.value} maxLength={500} aria-describedby="cw-title-err" aria-invalid={!!said||undefined}
-   onChange={event=>setEditing({...editing,value:event.target.value})}
+   onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } }}/>
   <span className="set-err" id="cw-title-err" role="alert" hidden={!said}>{said}</span>
   {caught&&<p className="cw-now cw-now--title" data-now="title" dir="auto">{title}</p>}
@@ -132,9 +143,11 @@ export function TitleEdit({company,card,title,readAt,editable,c,onSaved}:{compan
 
 /**
  * The description: read drawn with its to-do items ticked in place, an Edit button beside it (or "Add a description"),
- * and in edit, its Markdown in a field with Cancel and Done. A tick shows at once and is sent as that line alone.
+ * and in edit, its Markdown in a field with Cancel and Done. A tick shows at once and is sent as that line alone. What is
+ * typed is kept in the person's browser (#1746, app/kept-text.ts), and the field opens by itself when a kept description
+ * waited.
  */
-export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company:string,card:string,body:string,readAt:number,ui:'rtl'|'ltr',c:Say,onSaved:Done}) {
+export function DescriptionEdit({company,card,body,person,readAt,ui,c,onSaved}:{company:string,card:string,body:string,person:string,readAt:number,ui:'rtl'|'ltr',c:Say,onSaved:Done}) {
  const [editing,setEditing]=useState<Editing|null>(null);
  const caught=caughtUp(editing,body,readAt,setEditing);
  const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
@@ -142,9 +155,18 @@ export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company
  const [ticked,setTicked]=useState<{on:string,body:string}|null>(null);
  if(ticked&&ticked.on!==body) setTicked(null);
  const field=useRef<HTMLTextAreaElement>(null); const pen=useRef<HTMLButtonElement>(null);
+ const kept=useKeptText(person,`card:${card}:description`); const fromDraft=useRef(false);
+ useEffect(()=>{
+  if(fromDraft.current||!kept.restored) return;
+  fromDraft.current=true;
+  setEditing({from:kept.from??body,value:kept.text,since:nextMoment(),behind:null});
+ },[kept.restored,body]); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the kept description and the Card's own read arrive
+ // A refusal as changed takes the description as it is now as what the field starts from (#1743): the kept draft follows it.
+ const startedAt=editing?.from;
+ useEffect(()=>{ if(editing&&editing.value===kept.text) kept.write(editing.value,editing.from); },[startedAt]); // eslint-disable-line react-hooks/exhaustive-deps -- only when what the field started from moved
  const opened=!!editing;
  useEffect(()=>{ if(opened) field.current?.focus(); },[opened]);
- const leave=()=>{ setEditing(null); setSaid(''); requestAnimationFrame(()=>pen.current?.focus()); };
+ const leave=()=>{ setEditing(null); setSaid(''); kept.clear(); requestAnimationFrame(()=>pen.current?.focus()); };
  async function save() {
   if(!editing||saving) return;
   if(editing.value===editing.from) { leave(); return; }
@@ -166,7 +188,7 @@ export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company
  if(editing) return <section className="cw-sec cw-desc-sec is-edit" aria-labelledby="cw-h-desc">{h}
   <label className="sr-only" htmlFor="cw-desc-in">{c('cwDescription')}</label>
   <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" dir="auto" rows={8} value={editing.value} maxLength={20000} aria-describedby="cw-desc-err cw-desc-hint"
-   onChange={event=>setEditing({...editing,value:event.target.value})}
+   onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/>
   <p className="cw-said" id="cw-desc-hint">{c('cwDescriptionHint')}</p>
   <span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>
@@ -184,19 +206,37 @@ export function DescriptionEdit({company,card,body,readAt,ui,c,onSaved}:{company
  </section>;
 }
 
-/** The publishing date: the row's own date field (design-reference-card: cwSideHTML's dateRaw row), cleared to none. */
+/**
+ * The publishing date (design-reference-card: cwSideHTML's #cw-date-b row and its 'cw-date' action): a quiet button with
+ * the date in the interface's language, or only the calendar symbol, that opens the browser's picker on a hidden date
+ * field. A browser that cannot open the picker gets the row's raw date field in the button's place. Cleared is none.
+ */
 export function DateRow({company,card,publishOn,c,label,onSaved}:{company:string,card:string,publishOn:string|null,c:Say,label:string,onSaved:Done}) {
- const [said,setSaid]=useState(''); const [value,setValue]=useState<{on:string|null,value:string}|null>(null);
- if(value&&value.on!==publishOn) setValue(null);
+ const {locale}=useI18n();
+ const [said,setSaid]=useState(''); const [value,setValue]=useState<{card:string,on:string|null,value:string}|null>(null);
+ const [raw,setRaw]=useState(false);
+ const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
+ if(value&&(value.card!==card||value.on!==publishOn)) setValue(null);
+ useEffect(()=>{ if(raw) field.current?.focus(); },[raw]);
  async function save(next:string) {
-  setValue({on:publishOn,value:next}); setSaid('');
+  setValue({card,on:publishOn,value:next}); setSaid('');
   const answer=await changeCard(company,card,{publishOn:next});
   if(answer.ok) { onSaved(answer); return; }
   setValue(null); setSaid(c('cwSaveFailed'));
  }
+ function open() {
+  try { field.current!.showPicker(); } catch { setRaw(true); }
+ }
+ const shown=value?.value??publishOn??'';
+ const words=shown?new Date(`${shown}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'}):'';
+ const change=(next:string)=>{ void save(next); if(!raw) opener.current?.focus(); };
  return <>
-  <div className="cwp"><span className="cwp__ic" title={label} aria-hidden="true"><ShellIcon name="calendar"/></span><label className="sr-only" htmlFor="cw-date">{label}</label>
-   <input type="date" className="set-input cw-input" id="cw-date" value={value?.value??publishOn??''} title={label} onChange={event=>void save(event.target.value)}/></div>
+  {raw?<div className="cwp"><span className="cwp__ic" title={label} aria-hidden="true"><ShellIcon name="calendar"/></span><label className="sr-only" htmlFor="cw-date">{label}</label>
+   <input ref={field} type="date" className="set-input cw-input" id="cw-date" value={shown} title={label} onChange={event=>change(event.target.value)}/></div>
+   :<div className="cwp cwp--date">
+    <button ref={opener} type="button" className={`cwp__b${shown?'':' is-empty'}`} id="cw-date-b" aria-label={c('cwDateIs',words||c('cwNone'))} title={label} onClick={open}>
+     <span className="cwp__ic"><ShellIcon name="calendar"/></span>{shown?<span className="num">{words}</span>:<span className="cwp__add">{c('cwAdd')}</span>}</button>
+    <input ref={field} type="date" className="cwp__date" id="cw-date" value={shown} tabIndex={-1} aria-hidden="true" onChange={event=>change(event.target.value)}/></div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
 }
