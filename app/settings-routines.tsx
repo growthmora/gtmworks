@@ -184,7 +184,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
 // When a Routine runs: every day, every week on one day, or every hour. A new Routine runs on the person's own clock;
 // a changed one keeps the zone it runs in, so the time the form shows (read in that zone) is the time it keeps.
 // A sentence read in the Agent's details that does not say fully when (#205) opens it filled with what it did say.
-export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onCancel,onDelete,deleteLabel,children,check,className=''}:{t:T,idPrefix:string,initial:ScheduleForm|ScheduleDraft|null,className?:string,busy:boolean,submitLabel:string,onSubmit:(form:ScheduleForm)=>void,onCancel:()=>void,onDelete?:()=>void,deleteLabel?:string,children?:React.ReactNode,check?:()=>boolean}) {
+export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onCancel,onDelete,deleteLabel,children,footer,check,className=''}:{t:T,idPrefix:string,initial:ScheduleForm|ScheduleDraft|null,className?:string,busy:boolean,submitLabel:string,onSubmit:(form:ScheduleForm)=>void,onCancel:()=>void,onDelete?:()=>void,deleteLabel?:string,children?:React.ReactNode,footer?:React.ReactNode,check?:()=>boolean}) {
  const [kind,setKind]=useState<ScheduleForm['kind']>(initial?.kind??'daily');
  const [dow,setDow]=useState(initial?.kind==='weekly'?initial.dow??1:1);
  const [time,setTime]=useState(initial&&initial.kind!=='hourly'&&'h' in initial&&initial.h!==undefined?`${String(initial.h).padStart(2,'0')}:${String(initial.m??0).padStart(2,'0')}`:'09:00');
@@ -206,6 +206,7 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
    {kind!=='hourly'&&<div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-time`}>{t('routineTime')}</label>
     <input className="set-input" type="time" id={`${idPrefix}-time`} required value={time} onChange={event=>setTime(event.target.value)}/></div>}
   </div>
+  {footer}
   <div className="panel-form__row panel-form__row--end">
    {onDelete&&<button type="button" className="btn btn--secondary btn--sm rt-delete" disabled={busy} aria-label={deleteLabel} onClick={onDelete}>{t('routineDelete')}</button>}
    <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={onCancel}>{t('routineCancel')}</button>
@@ -213,24 +214,31 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
  </form>;
 }
 
-// A new Routine, made in Settings on the chosen Agent's own profile: what to do in the person's words and when.
+// A new Routine, made in Settings on the chosen Agent's own profile: what to do in the person's words and when, and
+// where its result arrives (#1824: the Agent's team chat, checked by default as a result nobody reads does nothing).
 function NewRoutine({t,company,agents,agent,onClose}:{t:T,company:string,agents:AgentRoutines[],agent:string,onClose:()=>void}) {
  const router=useRouter();
  const [pending,startTransition]=useTransition();
  const [who,setWho]=useState(agent);
  const [what,setWhat]=useState('');
+ const [deliver,setDeliver]=useState(true);
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
  useEffect(()=>{ document.getElementById('rt-new')?.focus(); },[]);
  const close=()=>{ onClose(); setTimeout(()=>document.getElementById('rt-add')?.focus()); };
+ const chatName=agents.find(each=>each.agent===who)?.name??'';
  return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={close}
   check={()=>{ const ok=what.trim().length>0; setEmpty(!ok); if(!ok) document.getElementById('rt-new')?.focus(); return ok; }}
+  footer={<div className="rt-field"><label className="rt-skill"><input type="checkbox" checked={deliver} onChange={event=>setDeliver(event.target.checked)}/>
+   <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
   onSubmit={form=>startTransition(async()=>{
    setFailed(null);
-   const {error,unlogged}=await send(company,who,'create',{prompt:what.trim(),schedule:cronOf(form),timezone:browserZone()});
+   const {error,unlogged,routine}=await send(company,who,'create',{prompt:what.trim(),schedule:cronOf(form),timezone:browserZone(),toTeamChat:deliver});
    // A failed add still refreshes the list, so a Routine the Engine did make shows rather than inviting a second one.
    if(error) { setFailed(error); router.refresh(); return; }
-   toast(t('routineAdded',what.trim().length>40?`${what.trim().slice(0,40)}…`:what.trim()));
+   const title=what.trim().length>40?`${what.trim().slice(0,40)}…`:what.trim();
+   // The chat could not be made, so the Routine was made with its result kept on the task: the toast says so.
+   toast(t(deliver&&routine&&!routine.toTeamChat?'routineAddedNoChat':'routineAdded',title));
    warnUnlogged(t,unlogged);
    close(); router.refresh();
   })}>

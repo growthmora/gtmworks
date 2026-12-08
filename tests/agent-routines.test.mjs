@@ -416,6 +416,49 @@ test('turning the switch on makes the team chat first, is checked and logged as 
  } finally { await fake.close(); }
 });
 
+test('an add asking for the team chat makes the chat first and creates the job delivering into it, logged as the add and the delivery on', async () => {
+ const fake=await twoAgents();
+ try {
+  const {db,logged}=session({agents:rows});
+  let chats=0;
+  const openTeamChat=async()=>{ chats++; return 'found'; };
+  const made=await changeAgentRoutine(db,{company,agent:ads,action:'create',name:'Sunday summary',prompt:'Summarise the week',schedule:'0 9 * * 0',toTeamChat:true,openTeamChat});
+  assert.equal(made.state,'done');
+  assert.equal(made.routine.toTeamChat,true);
+  assert.equal(chats,1,'the chat is made before the job');
+  const job=()=>fake.settings.cron.get(adsProfile).find(each=>each.id===made.routine.id);
+  assert.equal(job().deliver,'bot-chat','delivered in the create call itself');
+  assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].toTeamChat,true,'the new row\'s switch is on');
+  assert.deepEqual(logged.map(plain).map(row=>[row.act,row.routine,row.schedule]),[['routine_created','Sunday summary','0 9 * * 0'],['routine_team_chat_on','Sunday summary',null]]);
+  // The engine's own create takes the delivery too; with none the job is made as before, with `local`.
+  const engineMade=await createRoutine(at(fake,seoProfile),{name:'Rankings',prompt:'Rankings',schedule:'0 11 * * 1',toTeamChat:true});
+  assert.equal(engineMade.routine.toTeamChat,true);
+  assert.equal(fake.settings.cron.get(seoProfile)[0].deliver,'bot-chat');
+  // Cleared, the job is made as before: local, one log row, no chat made.
+  const cleared=await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Keep it on the task',schedule:'0 8 * * *',toTeamChat:false,openTeamChat});
+  assert.equal(cleared.routine.toTeamChat,false);
+  assert.equal(fake.settings.cron.get(adsProfile).find(each=>each.id===cleared.routine.id).deliver,'local');
+  assert.equal(chats,1);
+  assert.equal(plain(logged.at(-1)).act,'routine_created');
+  // A chat that cannot be made: the Routine is still made, with its result on the task, and only the add is logged.
+  const before=logged.length;
+  const missed=await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'No chat here',schedule:'0 7 * * *',toTeamChat:true,openTeamChat:async()=>'unreachable'});
+  assert.equal(missed.state,'done');
+  assert.equal(missed.routine.toTeamChat,false);
+  assert.equal(fake.settings.cron.get(adsProfile).find(each=>each.id===missed.routine.id).deliver,'local');
+  assert.equal(logged.length,before+1);
+  assert.equal(plain(logged.at(-1)).act,'routine_created');
+  // A Create naming no boolean for the delivery is refused before anything is asked.
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Odd',schedule:'0 6 * * *',toTeamChat:'yes',openTeamChat})).state,'invalid');
+  // A Contributor is refused before a chat is made or the Engine is asked.
+  const contributor=session({agents:rows,refuse:'routineNotAllowed'});
+  const posts=cronCalls(fake).filter(request=>request.method==='POST').length;
+  assert.equal((await changeAgentRoutine(contributor.db,{company,agent:ads,action:'create',prompt:'Mine',schedule:'0 6 * * *',toTeamChat:true,openTeamChat})).state,'notAllowed');
+  assert.equal(chats,1,'no chat after a refusal');
+  assert.equal(cronCalls(fake).filter(request=>request.method==='POST').length,posts);
+ } finally { await fake.close(); }
+});
+
 // #1258 (docs/engine-probes/routines.md): a Routine's text and name, its own model and its own Skills are fields of the
 // Engine's job, each written only when given and read back from the Engine's answer; the Agent's model and Skills are no
 // model and no Skill on the job. Another Agent's Routine is never named.
