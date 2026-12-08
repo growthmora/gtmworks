@@ -1,6 +1,6 @@
 {
  "issue": 1777,
- "date": "2026-12-07",
+ "date": "2026-12-08",
  "en": { "title": "New card’s menus stay on a phone’s screen", "body": "On a phone, New card’s Assignee and Business line menus open above their button when there is no room under it, and are never taller than the screen, so their last choices can be reached." },
  "ar": { "title": "قوائم البطاقة الجديدة بقت جوه شاشة الموبايل", "body": "على الموبايل، قائمة المسؤول وقائمة خط العمل في البطاقة الجديدة بتتفتح فوق الزرار لو مفيش مكان تحته، وعمرها ما بتبقى أطول من الشاشة، فتقدر توصل لآخر اختيار فيها." }
 }
