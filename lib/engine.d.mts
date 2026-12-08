@@ -25,9 +25,10 @@ export type QuestionAnswer=string|string[];
 export type AnsweredQuestion='answered'|'gone'|'unreachable';
 export type AnsweredPermission='answered'|'gone'|'unreachable';
 // `routine`: the Routine a create through the Engine's scheduling tool made (#205), its name and schedule as the Engine shows them.
+// A Routine gtmworks's routine tool put on another Agent (#1885) also names the profile it was put on, which stays on the server.
 // `card`: the Card a create through the Engine's Kanban tool made (#844), its task id, its title and the profile it was
 // given to, which only the server reads.
-export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string},card?:{id:string,title:string,profile:string},signIns?:{app:string,profile:string}[]};
+export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string,profile?:string},card?:{id:string,title:string,profile:string},signIns?:{app:string,profile:string}[],made?:{profile:string,apps:string[]}};
 export type SessionTurn={at:number,seconds:number,steps:RunStep[]};
 export type SessionUsage={input:number,output:number};
 export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|null}|{state:'missing'|'refused'|'unreachable',turns:null,usage:null};

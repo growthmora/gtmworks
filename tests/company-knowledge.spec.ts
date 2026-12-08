@@ -29,6 +29,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // gtmworks's plugin, loaded as an install holds it: a save asks its route to refresh the open Conversations (#1923).
+ fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({voice})]]));
@@ -77,6 +79,8 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await field.fill('  Accounting graduates aged 22 to 30.\n• Cairo, Giza and Alexandria\n- Riyadh and Jeddah\n');
  await part.getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.locator('.toast')).toHaveText('“Audience” is saved. Every agent reads the new version from its next job.');
+ // The save asked every Agent profile's open Conversations to read it from their next turn (#1923).
+ expect(fake.settings.promptRefreshes.at(-1)).toContain(profile);
  await expect(part.locator('#know-status')).toHaveCount(0);
  await expect(part.locator('.know-body > p')).toHaveText(['Accounting graduates aged 22 to 30.']);
  await expect(part.locator('.know-ul li')).toHaveText(['Cairo, Giza and Alexandria','Riyadh and Jeddah']);

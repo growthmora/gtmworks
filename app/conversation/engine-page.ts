@@ -9,7 +9,7 @@ import { isAsked } from '@/lib/conversations';
 // and this reads the last 50 messages from the Agent's session on a request of its own (ADR 0030). Scroll to the top
 // reads the 50 before. The last good read stays in this browser while a new read runs, and a read that fails after one
 // says it could not refresh. A Conversation with no Engine session yet holds no message; a first read that fails says it
-// could not be read, with Try again.
+// could not be read, with Try again, or, while the page follows a Turn, is read again (useReadAgain, #1921).
 type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMore:boolean};
 export type Refreshed='read'|'again'|'stop';
 type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
@@ -49,6 +49,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const [first]=useState<EnginePage|null>(()=>sentInto&&sentHere(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null);
  const [page,setPage]=useState<EnginePage|null>(first);
  const [mode,setMode]=useState<'reading'|'engine'|'unread'|'missing'>(first?'engine':'reading');
+ // A first read that failed and may answer later (`again`), unlike one that never will (`stop`, #1921).
+ const [unreadAgain,setUnreadAgain]=useState(false);
  const [failed,setFailed]=useState(false);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
@@ -137,9 +139,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); setFailed(false); if(cut) rememberPage(storage,empty); }
    return 'read';
   }
+  const again=readNow.state==='unread'||readNow.state==='unreachable';
   if(pageRef.current||modeRef.current==='engine') setFailed(true);
-  else setMode('unread');
-  return readNow.state==='unread'||readNow.state==='unreachable'?'again':'stop';
+  else { setMode('unread'); setUnreadAgain(again); }
+  return again?'again':'stop';
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
   newestReads.current+=1;
@@ -214,5 +217,21 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { olderRef.current=false; setOlder(false); }
  };
- return {page,mode,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+ return {page,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+}
+
+// A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another
+// server) is read again on its own, a second after, then less often, up to every ten seconds, until a read lands, one
+// answers it never will (`stop`: signed out, no longer allowed, gone), or the Turn is no longer followed; the Turn's end
+// reads it once more as it does any Conversation.
+export function useReadAgain(refresh:()=>Promise<Refreshed>,on:boolean) {
+ const refreshRef=useRef(refresh);
+ useEffect(()=>{ refreshRef.current=refresh; });
+ useEffect(()=>{
+  if(!on) return;
+  let done=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const after=(wait:number)=>{ timer=setTimeout(()=>{ void refreshRef.current().then(outcome=>{ if(!done&&outcome==='again') after(Math.min(wait*2,10000)); }); },wait); };
+  after(1000);
+  return ()=>{ done=true; clearTimeout(timer); };
+ },[on]);
 }

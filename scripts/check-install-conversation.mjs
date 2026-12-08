@@ -1,17 +1,17 @@
 // CI runs this on stdin inside /app in the installed web container. It proves the Company's Engine (ADR 0010, 0018) answers
 // /health on the compose network, and that the first-run Company's Owner's Arabic message gets its reply with no manual
-// connection step: the worker gives the Company its own Hermes profile (ADR 0014) by itself, the message is one Run on
-// the Conversation's Engine session (#876, #883), and the reply is read from that session, as the Conversation reads it:
-// nothing of it is stored in gtmworks. The Company's Engine comes from the Engine record the installer wrote and first run attached (#380), so this also
-// proves a Run on the first Company answers through the record. The profile is pointed at the fake model provider this
+// connection step: the worker gives the Company its own Hermes profile (ADR 0014) by itself, the message is one Turn on
+// the Engine's socket, in the session the Engine names (#876, #883, #1511), and the reply is read from that session, as
+// the Conversation reads it: nothing of it is stored in gtmworks. The Company's Engine comes from the Engine record the installer wrote and first run attached (#380), so this also
+// proves a Turn on the first Company answers through the record. The profile is pointed at the fake model provider this
 // script serves on http://web:8080/v1, standing in for the Company's own subscription sign-in (#3), so CI needs no
 // subscription.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
-const {startConversationRun}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
-const {agentEngine}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
+const {agentEngine,heldSession}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {companyProfile}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 
 const engineAddress=process.env.HERMES_ADDRESS||'http://gtmworks-engine-first:8642';
@@ -73,14 +73,16 @@ try {
  const conversation=randomUUID();
  // The worker confirms the new profile (its tools, then its shared Skills folder) in its own loops; until then the
  // Engine handle offers no profile and a send is refused with nothing started, so the same send (the same key, so the
- // same Run) is made again until the profile is ready (#282).
+ // same Turn) is made again until the profile is ready (#282).
  const send={person:user.id,company,conversation,sendKey:randomUUID(),message:'مرحباً، اكتب لي عنواناً لمنشور عن إطلاق الدورة.'};
- const sent=await until('the company profile ready for a run',async()=>{ const result=await startConversationRun(person,service,send); return result.state==='started'?result:null; },120);
+ const sent=await until('the company profile ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },120);
  assert.equal(sent.conversation,conversation);
- assert.ok(sent.run,'the Engine named the Run it started');
+ assert.ok(sent.run,'the send named the Turn it started');
  // The reply is in the Conversation's Engine session, read through the Engine handle as the Conversation reads it.
  const {hermes_session_id:session}=await checked(person.from('conversations').select('hermes_session_id').eq('id',conversation).single());
- assert.match(session,/^gtmworks-/,'the database chose the Conversation\'s session');
+ // The Engine named the session on its socket, and the row holds that id from the first Turn on (#1511).
+ assert.ok(session,'the row holds the Conversation\'s session');
+ assert.equal(session,heldSession(conversation)?.session,'the row holds the session the Engine named');
  const said=message=>message?.role==='assistant'?(typeof message.content==='string'?message.content:JSON.stringify(message.content??'')):'';
  const answer=await until('the reply in the Engine session',async()=>{
   const target=await agentEngine(person,{company,agent:agent.id});
@@ -94,3 +96,5 @@ try {
  assert.ok(asked.some(body=>JSON.stringify(body.messages).includes('مرحباً')),'the Arabic message reached the model');
  console.log(JSON.stringify({company,agent:agent.id,conversation}));
 } finally { model.close(); model.closeAllConnections(); }
+// The socket this process holds for the Turn would keep it alive (#1511).
+process.exit(0);

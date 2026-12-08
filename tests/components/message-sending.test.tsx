@@ -5,10 +5,13 @@ import { cdp } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { handSent } from '@/lib/sending';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+// The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
+const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 
 // #756: a sent message is drawn in the transcript the moment its person presses Send, with its text and its files, before
 // the send is answered, and the line under the transcript reads "Thinking" from then; a refused send takes the message
@@ -75,7 +78,7 @@ test.each([
  expect(sent.classList.contains('is-sending')).toBe(true);
  expect(sent.querySelector('.file-chip')?.textContent).toBe('brief.png');
  expect(userTurns().at(-1), 'after everything already said').toBe(sent);
- await expect.element(screen.getByRole('status')).toHaveTextContent(thinking);
+ await expect.poll(()=>liveLine()?.textContent).toContain(thinking);
  expect(document.querySelector('.thinking'), 'not the "is working on a reply" line').toBeNull();
  // The box let the message go; the composer has no chip left.
  await expect.element(box).toHaveValue('');
@@ -92,8 +95,8 @@ test('a refused send takes the drawn message out, puts its words and file back i
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
  expect(turnOf('Plan the December campaign')).toHaveLength(0);
  await expect.element(box).toHaveValue('Plan the December campaign');
- expect(document.querySelector('.composer__files .file-chip')?.textContent).toBe('brief.png');
- expect(document.querySelector('[role="status"]'), 'nothing works').toBeNull();
+ expect(document.querySelector('.att-row [data-tile^="f:"]')?.textContent).toContain('brief.png');
+ expect(liveLine(), 'nothing works').toBeNull();
 });
 
 test('the message the session holds takes the drawn one\'s place once read: one bubble, in the same place, no second rise', async () => {
@@ -173,6 +176,175 @@ test('a Run that fails before its send is answered still ends its message, and t
  expect(document.querySelector('[role="status"] .thinking, .thinking'), 'the Agent is not drawn working').toBeNull();
 });
 
+// #1511: the Turn a send started is asked for by its name until a read tells its end: a read whose body drops before any
+// line asks for it again, so a Turn that ends meanwhile is still told by its own end and cause.
+test('a live read cut before its end line asks for the sent Turn by its name again', async () => {
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   reads.push(String(url));
+   // The first read answers, then its body drops; the ones after wait.
+   return reads.length === 1 ? Promise.resolve(new Response(new ReadableStream({ start(controller) { controller.error(new Error('dropped')); } }))) : never();
+  }
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ run: 't-sent' }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return session([before, hello])();
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => reads.length, { timeout: 10000 }).toBeGreaterThan(1);
+ expect(reads.filter(url => url.includes('&turn=t-sent')).length, JSON.stringify(reads)).toBeGreaterThan(1);
+});
+
+// #1511: a Turn queued behind another is still asked for by its name once the other Turn's end is read, so its own end
+// (a failure before any model call included) reaches the page.
+test('the end of a Turn the sent one waited behind leaves the next read asking for the sent Turn by its name', async () => {
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   reads.push(String(url));
+   // The first read tells the end of the Turn the sent one waited behind; the ones after wait.
+   return reads.length === 1 ? Promise.resolve(new Response(`${JSON.stringify({ end: 'ended', run: 't-before' })}\n`)) : never();
+  }
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ run: 't-sent' }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return session([before, hello])();
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => reads.length, { timeout: 10000 }).toBeGreaterThan(1);
+ expect(reads.at(-1), JSON.stringify(reads)).toContain('&turn=t-sent');
+});
+
+// #1944: the other order. The send is answered while the read that looks for the next Turn is still open, so the page
+// asks to follow again; that open read then finds the send's own Turn already failed and tells its end. The read asked
+// meanwhile lets that line go, as any new follow does, but it asks for the sent Turn by its name (#1511), and the server
+// tells that Turn's end again (lib/conversation-live.mjs, `mine`): the line that says why comes back and stays.
+test('a Turn whose failed end comes on the read open when its send was answered keeps the line that says why', async () => {
+ let write!: (line: object) => void; let close!: () => void;
+ const held = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ const failed = { end: 'ended', run: 'run_2', outcome: 'failed', cause: 'noModel' };
+ const reads: (string | ReadableStream<Uint8Array>)[] = [`${JSON.stringify({ end: 'ended', run: 'run_1' })}\n`, held];
+ const asked: string[] = []; let sends = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   asked.push(String(url));
+   // As the server answers: a read that names an ended Turn is told that Turn's end; one that names none finds none open.
+   const next = reads.shift() ?? `${JSON.stringify(String(url).includes('&turn=run_2') ? failed : { end: 'none' })}\n`;
+   return Promise.resolve(new Response(next));
+  }
+  if (init?.method === 'POST') { sends++; return Promise.resolve(Response.json({ run: 'run_2' })); }
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([before, hello]));
+ });
+ const initial = talk([before, hello]);
+ const screen = await render(<div className="gw"><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></LanguageProvider></div>);
+ await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
+ await expect.poll(() => reads.length).toBe(0);
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Hello');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => turnOf('Hello').length).toBe(2);
+ // The send was answered while the next Turn's read is open: the page asked to follow again.
+ await expect.poll(() => sends).toBe(1);
+ await new Promise(resolve => setTimeout(resolve, 300));
+ write(failed); close();
+ // The read asked meanwhile names the sent Turn, and the one after it finds none open.
+ await expect.poll(() => asked.length).toBe(4);
+ expect(asked[2], JSON.stringify(asked)).toContain('&turn=run_2');
+ await new Promise(resolve => setTimeout(resolve, 300));
+ await expect.poll(() => document.querySelector('[data-outcome="no-model"]')?.textContent).toContain('This company has no AI subscription or model key connected yet');
+ expect(turnOf('Hello'), 'the message sent is kept beside the older one of the same words').toHaveLength(2);
+ expect(document.querySelector('.thinking'), 'the Agent is not drawn working').toBeNull();
+});
+
+// #1944, the other way round: the end told on that open read is an earlier Turn's, not the send's. The send's own Turn
+// ended well; the read asked meanwhile names it and is told so, and the session then holds its reply: the earlier
+// Turn's line is not drawn under it.
+test('an earlier Turn\'s failed end told while a send is answered leaves no line under the send\'s own reply', async () => {
+ let write!: (line: object) => void; let close!: () => void;
+ const held = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ const reads: (string | ReadableStream<Uint8Array>)[] = [`${JSON.stringify({ end: 'ended', run: 'run_1' })}\n`, held];
+ const asked: string[] = []; let sends = 0;
+ const replied = [before, hello, { id: 3, author: 'person' as const, author_name: 'Omar', body: 'Plan the week', created_at: at, run: 'run_3' }, { id: 4, author: 'agent' as const, author_name: 'Mona', body: 'Here is the week.', created_at: at }];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   asked.push(String(url));
+   const next = reads.shift() ?? `${JSON.stringify(String(url).includes('&turn=run_3') ? { end: 'ended', run: 'run_3' } : { end: 'none' })}\n`;
+   return Promise.resolve(new Response(next));
+  }
+  if (init?.method === 'POST') { sends++; return Promise.resolve(Response.json({ run: 'run_3' })); }
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found(asked.length >= 3 ? replied : [before, hello]));
+ });
+ const initial = talk([before, hello]);
+ const screen = await render(<div className="gw"><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></LanguageProvider></div>);
+ await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
+ await expect.poll(() => reads.length).toBe(0);
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => sends).toBe(1);
+ await new Promise(resolve => setTimeout(resolve, 300));
+ write({ end: 'ended', run: 'run_2', outcome: 'failed', cause: 'noModel' }); close();
+ await expect.element(screen.getByText('Here is the week.')).toBeVisible();
+ await expect.poll(() => asked.length).toBeGreaterThanOrEqual(3);
+ expect(asked[2], JSON.stringify(asked)).toContain('&turn=run_3');
+ await new Promise(resolve => setTimeout(resolve, 300));
+ expect(document.querySelector('[data-outcome]'), 'no line of the earlier Turn under the reply').toBeNull();
+});
+
+// #1944, a first message handed from the Agent's empty chat: the page follows its Turn by its name, and a second follow
+// is asked while that read is open (the sidebar's poll names the Turn as the page opens, or the page learns it is open).
+// The read tells the Turn's failed end and lets its name go; the follow asked meanwhile lets the line go, as any new
+// follow does, so it asks for that Turn by its name again and is told its end again: the line that says why stays, and
+// the message is not left as one with no reply.
+test('a first message whose Turn failed keeps the line that says why when a follow was asked while its end was read', async () => {
+ let write!: (line: object) => void; let close!: () => void;
+ const held = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ const failed = { end: 'ended', run: 't-first', outcome: 'failed', cause: 'noModel' };
+ const asked: string[] = [];
+ const first = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the launch week', created_at: at, row: 1 };
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   asked.push(String(url));
+   // The first read is held open; as the server answers after: a read that names the ended Turn is told its end.
+   if (asked.length === 1) return Promise.resolve(new Response(held));
+   return Promise.resolve(new Response(`${JSON.stringify(String(url).includes('&turn=t-first') ? failed : { end: 'none' })}\n`));
+  }
+  if (init?.method === 'POST') return never();
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([first]));
+ });
+ const initial = talk([]);
+ handSent(initial.conversation.id, { key: 'k-first', body: 'Plan the launch week', run: 't-first' });
+ const page = (open: boolean) => <div className="gw"><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open={open}/></ConversationView></LanguageProvider></div>;
+ const screen = await render(page(false));
+ await expect.poll(() => asked.length).toBe(1);
+ expect(asked[0], 'the first read names the handed Turn').toContain('&turn=t-first');
+ // A second follow is asked while that read is open.
+ await screen.rerender(page(true));
+ await new Promise(resolve => setTimeout(resolve, 300));
+ write(failed); close();
+ await expect.poll(() => asked.length).toBeGreaterThanOrEqual(2);
+ expect(asked[1], JSON.stringify(asked)).toContain('&turn=t-first');
+ await new Promise(resolve => setTimeout(resolve, 500));
+ await expect.poll(() => document.querySelector('[data-outcome="no-model"]')?.textContent).toContain('This company has no AI subscription or model key connected yet');
+ expect(document.querySelector('[data-outcome="no-reply"]'), 'not a message left with no reply').toBeNull();
+});
+
 // #1896: the box takes a message while the transcript is still on its way (#172), and the transcript's first read of the
 // session can begin before the Engine made it, so it holds nothing of that message. The message is drawn as sent all the
 // same once the transcript arrives, while its Turn runs; a refused one is never drawn, and its words are in the box.
@@ -203,7 +375,7 @@ test.each([
  await expect.element(box).toHaveValue('');
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('aria-busy')).toBeNull();
  expect(turnOf('Plan the December campaign')[0].getAttribute('data-kind')).toBe('sending');
- await expect.element(screen.getByRole('status')).toHaveTextContent('MonaThinking…');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
 });
 
 test('a message sent before the transcript arrives and refused is not drawn once it does, and its words are in the box', async () => {
@@ -217,4 +389,53 @@ test('a message sent before the transcript arrives and refused is not drawn once
  await arrive();
  await expect.element(box).toHaveValue('Plan the December campaign');
  expect(turnOf('Plan the December campaign')).toHaveLength(0);
+});
+
+// #1921: the transcript's first read fails (the Engine slow) while this page follows the Turn its person just started:
+// the message sent and the live Turn are drawn all the same, and the session is read again until a read lands.
+test('a first read that fails while the page follows a Turn draws the message sent and the live Turn, and reads the session again', async () => {
+ let failing = true; let reads = 0;
+ const sent = { id: 3, author: 'person' as const, author_name: 'Omar', body: 'Plan the December campaign', created_at: at, run: 't-1' };
+ routes({ post: async () => Response.json({ conversation: 'cv-2', run: 't-1', engine: true }),
+  read: async () => { reads++; return failing ? Response.json({ error: 'conversationUnread' }, { status: 503 }) : found([sent]); } });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.element(box).toHaveValue('');
+ await arrive();
+ await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+ await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ expect(document.querySelector('[data-outcome="unread"]'), 'no line that the Conversation could not be read').toBeNull();
+ // Read again while the Turn is followed, with no Try again pressed.
+ await expect.poll(() => reads, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
+ failing = false;
+ await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('data-kind'), { timeout: 10000 }).not.toBe('sending');
+ expect(turnOf('Plan the December campaign')).toHaveLength(1);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
+});
+
+// #1921: a first read that never will answer (the session gone, or the reader no longer allowed) asks no second read: the
+// retry is for one that may answer later.
+test('a first read that never will answer while a Turn is followed is not read again', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).includes('&intent=usage') || String(url).includes('&intent=branches')) return Promise.resolve(Response.json({}));
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-1', engine: true }));
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  reads++; return Promise.resolve(Response.json({ state: 'missing' }));
+ });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await arrive();
+ await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+ // The retry would ask a second after the first read; one that never will answer asks no more.
+ await new Promise(resolve => setTimeout(resolve, 1500));
+ expect(reads).toBe(1);
 });

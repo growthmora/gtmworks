@@ -11,6 +11,8 @@ import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+// The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
+const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 
 // #646: while an Agent works, the line under the transcript names the step it is on now and the turn's steps list fills
 // in. A Conversation draws them from the view of its open Run the page reads live (#876, `live`). Before any view, the line reads "Thinking" (#763), and the
@@ -43,7 +45,7 @@ test.each([
 ] as const)('in the %s interface, the line names the Agent and its step now, the steps list fills in, and the reply takes its place', async (language, thinking, now, writing, one, two) => {
  const screen = await render(chat(language, working));
  // Before the Run's first view, the line already reads "Thinking" (#756).
- await expect.element(screen.getByRole('status')).toHaveTextContent(`Ads${thinking}`);
+ await expect.poll(()=>liveLine()?.textContent).toContain(`Ads${thinking}`);
  await screen.rerender(chat(language, working, run([], null)));
  await expect.poll(() => step()?.textContent).toBe(thinking);
  expect(line()?.querySelector('.dot--working')).not.toBeNull();
@@ -94,11 +96,11 @@ test('a reader who opens the chat mid-Run sees the step now and the steps so far
 
 test('while no view of the Run has been read, the line reads "Thinking", never "is working on a reply" (#763), and the reply still lands', async () => {
  const screen = await render(chat('en', { ...working, pending: false }, null, true));
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
  expect(document.body.textContent).not.toContain('working on a reply');
  await screen.rerender(chat('en', landed));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 test('a Run whose events ended keeps the step it showed until the reply is drawn (#763)', async () => {
@@ -132,10 +134,10 @@ test.each<[string, () => Promise<Response>]>([
  const fake = onPage(answer, [messages([asked])]);
  const screen = await render(fake.page);
  await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
  expect(document.body.textContent).not.toContain('working on a reply');
  await expect.poll(() => fake.lives.mock.calls.length, { timeout: 4000 }).toBeGreaterThan(1);
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
 });
 
 test('when the Run\'s events end, the session is read at once, and the line holds until the reply is drawn (#763)', async () => {
@@ -150,7 +152,7 @@ test('when the Run\'s events end, the session is read at once, and the line hold
  expect(step()?.textContent).toBe('Writing the reply…');
  land();
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
@@ -167,13 +169,13 @@ test('a Run that made an Agent and ended while the page is drawn again with no o
  await screen.rerender(fake.redrawn(false));
  land();
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+ await expect.poll(()=>liveLine()).toBeNull();
  expect(live(), 'no empty live turn is left working').toBeNull();
 });
 
 test('a turn waiting behind another person\'s Run says whom the Agent works for', async () => {
  const screen = await render(chat('en', { ...working, working: 'Mona Adel', workingFor: 'Mona Adel' }));
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…Working for Mona Adel');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…Working for Mona Adel');
 });
 
 test('with reduced motion the step does not breathe or rise in: text only', async () => {
@@ -200,7 +202,7 @@ test('a queued turn: once the first Run\'s reply lands its live steps go at once
  expect(document.querySelectorAll('.steps').length).toBe(1);
  expect(document.querySelector('[data-author="agent"]')?.classList.contains('msg-in')).toBe(false);
  // The next Run is not read yet: "Thinking", not the plain line (#756).
- await expect.element(screen.getByRole('status')).toHaveTextContent('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
  await screen.rerender(chat('en', waiting, run([], { tool: 'sheets', preview: 'budget' }, 'run_2')));
  await expect.poll(() => step()?.textContent).toBe('sheets · budget…');
 });

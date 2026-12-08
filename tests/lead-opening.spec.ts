@@ -6,7 +6,8 @@ import { signIn } from './sign-in';
 // #434, on the app with the fake Engine: Lead opens a new Company's first Conversation, in its Owner's language, once
 // the Company has a model; before that the #422 notice shows and nothing is opened. It happens once: a reload, a second
 // visit to Lead's chat, or signing out and in again opens nothing more. The Owner's answer is met with the first Agent
-// to make and the "Make it?" chips.
+// to make and the "Make it?" chips: since #1511 its message is a Turn on the Engine's chat socket, whose fake model asks
+// that question with the Engine's own clarify as the message's `CALL` line says (tests/fake-hermes-socket.mjs).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const omar='20000000-0000-0000-0000-000000000001';
 const companies={en:{id:'10000000-0000-0000-0000-000000000001',slug:'rs-learning',lead:'e4340000-0000-0000-0000-000000000001'},
@@ -23,9 +24,8 @@ test.beforeAll(async({},testInfo)=>{
  // Each Company's space and Lead's profile; RS Learning starts with no key, RS Consultations with one.
  for(const [language,{id}] of Object.entries(companies)) for(const name of Object.values(profilesOf(id)))
   fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:language==='ar'?{...key}:{}});
- // The Owner's answer is met with the first Agent to make, asked with the Owner's chips.
- fake.settings.questions=input=>input.startsWith('We sell')?[{question,choices:['Make it','Not now']}]:[];
- fake.settings.reply=(input:string,answers:(string|null)[]=[])=>answers[0]==='Make it'?'Course Writer is on the team now.':`Reply to: ${input}`;
+ // The answer the Owner chose is what the model's reply says.
+ fake.settings.chat.replyFrom=(reply:string,answers:{responses?:{user_response?:unknown}[]}[])=>answers.some(answer=>answer?.responses?.[0]?.user_response==='Make it')?'Course Writer is on the team now.':reply;
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id in ('${companies.en.id}','${companies.ar.id}') and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -86,16 +86,13 @@ test('the Owner\'s answer is met with the first Agent to make and the Make it ch
  const {id,slug}=companies.en;
  const [{id:conversation}]=openings(id);
  await signIn(page,'omar@example.com',`/c/${slug}/conversations/${conversation}`);
- await page.getByLabel('Message',{exact:true}).fill('We sell Excel courses to accountants. The goal now is 100 sign-ups this month.');
+ await page.getByLabel('Message',{exact:true}).fill(`We sell Excel courses to accountants. The goal now is 100 sign-ups this month.\nCALL clarify ${JSON.stringify({question,choices:['Make it','Not now']})}`);
  await page.getByRole('button',{name:'Send',exact:true}).click();
  const asked=page.getByRole('group',{name:question});
  await expect(asked.getByRole('button',{name:'Make it'})).toBeVisible({timeout:30000});
- // The Run was told its opening and to propose the first Agents, with the Owner's question for each.
- const run=fake.settings.runs.find(each=>String(each.input).startsWith('We sell'))!;
- // On the Engine (#882) the opening goes as the Run's history, the message before the Owner's, and the instructions name it.
- expect(run.instructions).toContain('You opened this conversation, before they wrote anything, with the message before theirs.');
- expect(JSON.stringify(run.history)).toContain('What does RS Learning sell?');
- expect(run.instructions).toContain('propose the first two or three agents to make for this company');
+ // The answer went to the Engine as the Conversation's Turn, on Lead's own profile (#1511).
+ expect(fake.settings.chat.prompts.filter(prompt=>prompt.startsWith('We sell'))).toHaveLength(1);
+ expect([...fake.settings.chat.live.values()].filter(chat=>String(chat.prompt).startsWith('We sell')).map(chat=>chat.profile)).toEqual([profilesOf(id).co]);
  await asked.getByRole('button',{name:'Make it'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Course Writer is on the team now.',{timeout:30000});
  // Answered, Lead's chat is an empty chat again: a second Conversation starts there, and nothing is opened again.

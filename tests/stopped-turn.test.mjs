@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCutRow, isLimitRow, isStopRow, stoppedTurn } from '../lib/stopped-turn.ts';
+import { isCutRow, isFailedRow, isStopRow, stoppedTurn } from '../lib/stopped-turn.ts';
 
 // #1330: a turn its person stopped stays in the Conversation, read back from the Engine's session as the pinned release
 // keeps it (docs/engine-probes/stopped-turn.md): the row that closes it, the words the Agent had written by then, and a
@@ -59,15 +59,17 @@ test('the row that closes a turn cut short after its calls is told from a stop',
  assert.equal(isCutRow({role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true}}),false);
 });
 
-test('the row the Engine closes a turn a rate limit ended with is told, and is no stop (#1493)', () => {
+test('the row the Engine closes a failed turn with is told, a rate limit\'s included, and is no stop (#1493, #1511)', () => {
  // As the probe's line 15.3 reads it: the failed-turn boundary, its error surfaced with the limit's code and reset.
  const limited={role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',
   display_metadata:{error_surface:{layer:'provider',code:'rate_limit',retryable:true,resets_at:1765000000}}};
- assert.equal(isLimitRow(limited),true);
- assert.equal(isLimitRow({...limited,display_metadata:JSON.stringify(limited.display_metadata)}),true);
+ assert.equal(isFailedRow(limited),true);
+ assert.equal(isFailedRow({...limited,display_metadata:JSON.stringify(limited.display_metadata)}),true);
  assert.equal(isStopRow(limited),false);
- // Another error, a stop's boundary and a reply are not.
- assert.equal(isLimitRow({...limited,display_metadata:{error_surface:{layer:'provider',code:'auth'}}}),false);
- assert.equal(isLimitRow({...limited,display_metadata:null}),false);
- assert.equal(isLimitRow({role:'assistant',content:'Done.',finish_reason:'stop'}),false);
+ // Any other error the turn failed with is told too: the boundary is the Engine's line, never the Agent's reply.
+ assert.equal(isFailedRow({...limited,display_metadata:{error_surface:{layer:'provider',code:'auth'}}}),true);
+ assert.equal(isFailedRow({...limited,display_metadata:{error:'The model answered with an error.'}}),true);
+ // A stop's boundary, which names no error, and a reply are not.
+ assert.equal(isFailedRow({...limited,display_metadata:null}),false);
+ assert.equal(isFailedRow({role:'assistant',content:'Done.',finish_reason:'stop'}),false);
 });

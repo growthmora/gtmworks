@@ -115,7 +115,7 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  expect(fake.settings.managementRequests.some(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toBe(false);
 });
 
-test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since keeps the words and says so',async({page,browser})=>{
+test('two people editing one Card: the second save does not undo the first one\'s other field, and a save over a change made since is refused once with the words kept, and the next one lands over the Card as it is now',async({page,browser})=>{
  const id=put({title:'Launch email',status:'todo',body:'Tell the old students.'});
  // The row a Card the board made has beside it: with no Agent, it is what lets the Manager, who does not see Seo, open
  // the Card (#912, lib/company-board.mjs shownWithoutAgent).
@@ -148,9 +148,30 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('button',{name:'Done',exact:true}).click();
   await expect.poll(()=>task(id).body).toBe('Tell the old students about the new group, with the price.');
   await theirs.getByRole('button',{name:'Done',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here: check the card, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
   await expect(theirs.getByRole('textbox',{name:'Description'})).toHaveValue('Only the 2025 group.');
   expect(task(id).body).toBe('Tell the old students about the new group, with the price.');
+  // The description as it is now is drawn under their field, and their next Done is made over it and lands (#1743).
+  await expect(theirs.locator('[data-now="description"]')).toHaveText('Tell the old students about the new group, with the price.');
+  await theirs.getByRole('button',{name:'Done',exact:true}).click();
+  await expect.poll(()=>task(id).body).toBe('Only the 2025 group.');
+  await expect(theirs.locator('.de')).toHaveText('Only the 2025 group.');
+  // The same for the title: both open it, Omar saves first, the Manager's Save is refused once with their words kept and
+  // the title as it is now under the field, and their next Save lands.
+  await theirs.getByRole('button',{name:'Launch email to old students'}).click();
+  await theirs.getByRole('textbox',{name:'Card title'}).fill('Launch email: 2025 group');
+  await sheet.getByRole('button',{name:'Launch email to old students'}).click();
+  await sheet.getByRole('textbox',{name:'Card title'}).fill('Launch email with the price');
+  await sheet.getByRole('textbox',{name:'Card title'}).press('Enter');
+  await expect.poll(()=>task(id).title).toBe('Launch email with the price');
+  await theirs.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('textbox',{name:'Card title'})).toHaveValue('Launch email: 2025 group');
+  await expect(theirs.locator('[data-now="title"]')).toHaveText('Launch email with the price');
+  expect(task(id).title).toBe('Launch email with the price');
+  await theirs.getByRole('button',{name:'Save',exact:true}).click();
+  await expect.poll(()=>task(id).title).toBe('Launch email: 2025 group');
+  await expect(theirs.getByRole('heading',{level:2})).toHaveText('Launch email: 2025 group');
  } finally { await context.close(); }
 });
 
@@ -273,6 +294,52 @@ test('the board\'s Assignee filter offers a Member the Agents they see only, and
   await member.getByRole('menu',{name:'Assignee'}).getByRole('menuitemradio',{name:'No one'}).click();
   await expect(cardOn(member,adsCard)).toHaveCount(0);
  } finally { await context.close(); }
+});
+
+// #1776: the menu took the account menu's `bottom` with its own `top` and was squeezed to a 9-pixel strip, its choices
+// clipped inside it. At a wide and a phone width it shows every choice, each filters the board, and the account menu
+// still opens upwards.
+test('the board\'s Assignee filter opens a menu that shows every choice, at 1440 and 390 wide, and each one filters the board',async({page})=>{
+ const owner='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
+ const adsCard=put({title:'Ads plans the spring sale',status:'todo',assignee:adsProfile});
+ const seoCard=put({title:'Seo writes the guide',status:'todo',assignee:seoProfile});
+ const nobodys=put({title:'Nobody has the newsletter yet',status:'todo'});
+ const mine=put({title:'Omar checks the prices',status:'todo'});
+ const managers=put({title:'The manager books the venue',status:'todo'});
+ await signIn(page,'omar@example.com',board);
+ for(const [card,person] of [[mine,owner],[managers,manager]]) {
+  expect((await page.request.patch('/api/board/cards',{data:{company:rs,card,assignee:`member:${person}`}})).status()).toBe(200);
+ }
+ const ours=[adsCard,seoCard,nobodys,mine,managers];
+ const picks:[string,string[]][]=[['Me',[mine]],['No one',[nobodys]],['Ads',[adsCard]],['مدير',[managers]],['Everyone',ours]];
+ // On a phone the Assignee choices are the first group of the board's one Filter menu (#1780), which shares the
+ // Assignee menu's `.bf-menu` and so its place; it holds more than the Assignee choices, so it may stop at its max-height.
+ for(const [width,button,name] of [[1440,'#bf-who','Assignee'],[390,'#bf-all','Filter']] as const) {
+  await page.setViewportSize({width,height:900});
+  await page.goto(board);
+  for(const [choice,shownCards] of picks) {
+   await page.locator(button).click();
+   const menu=page.getByRole('menu',{name});
+   await expect(menu).toBeVisible();
+   const {client,scroll,most}=await menu.evaluate(element=>({client:element.clientHeight,scroll:element.scrollHeight,most:parseFloat(getComputedStyle(element).maxHeight)}));
+   expect(client,`the menu at ${width} is ${client}px high`).toBeGreaterThan(100);
+   expect(Math.abs(client-Math.min(scroll,most)),`the menu at ${width} is ${client}px high of ${scroll}px, max ${most}px`).toBeLessThanOrEqual(2);
+   const item=menu.getByRole('menuitemradio',{name:choice,exact:true});
+   await item.scrollIntoViewIfNeeded();
+   // The choice's middle is the choice itself, not something drawn over it or clipped away.
+   expect(await item.evaluate(element=>{ const box=element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)); })).toBe(true);
+   await item.click();
+   for(const card of ours) await expect(cardOn(page,card)).toHaveCount(shownCards.includes(card)?1:0);
+  }
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('#btn-me').click();
+ const account=page.locator('#me-menu');
+ await expect(account).toBeVisible();
+ const [menuBox,buttonBox]=[(await account.boundingBox())!,(await page.locator('#btn-me').boundingBox())!];
+ expect(menuBox.y+menuBox.height).toBeLessThanOrEqual(buttonBox.y+4);
+ expect(menuBox.height).toBeGreaterThan(100);
 });
 
 test('a Viewer is offered none of these changes and is refused each on the server, with nothing asked of the Engine',async({page})=>{

@@ -43,7 +43,6 @@ test.beforeAll(async({},testInfo)=>{
  // The main Agent's profile holds gtmworks's plugin, loaded, so it makes an Agent when the Administrator asks (#885).
  fake.settings.fileBytes.set(`/opt/data/profiles/${co}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(co,'gtmworks plugin.');
- fake.settings.agentAsks=input=>/an agent for the newsletter/i.test(input)?{name:'Writer',speciality:'Writes the newsletter.',instructions:'You write the newsletter.'}:null;
  fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-apply-0123';
  fake.settings.defaultCredentials.anthropic='claude-token-playwright-apply-0123';
  fake.settings.subscriptionModels['openai-codex']=['gpt-5.5'];
@@ -173,7 +172,8 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
  main.config={...main.config,memory:{...main.config.memory,write_approval:true},skills:{...main.config.skills,write_approval:true}};
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const field=page.locator('.composer__input');
- await field.fill('Make me an agent for the newsletter');
+ // The main Agent's Turn calls the plugin's tool to make it (#1511: a Turn on the Engine's socket, its call scripted).
+ await field.fill(`Make me an agent for the newsletter\nCALL gtmworks_make_agent ${JSON.stringify({name:'Writer',speciality:'Writes the newsletter.',instructions:'You write the newsletter.'})}`);
  await field.press('Enter');
  await expect.poll(()=>fake.settings.agentsMade.length,{timeout:30000}).toBe(1);
  const writerProfile=fake.settings.agentsMade[0]; const writer=idOf(writerProfile);

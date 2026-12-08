@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import type { RunStepCard, RunStepSignIn } from '@/lib/conversations';
+import type { RunStepCard, RunStepRoutine, RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { appsChanged } from '@/app/company-apps-read';
@@ -11,15 +11,21 @@ import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { useConversationText } from '@/app/conversation/text';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
 
 // Under a reply in which the Agent made a Routine (#205; design-reference: routineFromChat's note): its name and when it
 // runs, and the way to it in the details beside the chat (design-reference: showRoutines).
 // The schedule is in words as the Routine's row has it (lib/routine-schedule.mjs), in the interface's language.
-export function RoutineLine({routine,details,rise}:{routine:{name:string,schedule:string},details:boolean,rise:string}) {
- const {t}=useI18n();
+// A Routine the main Agent put on another Agent (#1885) names that Agent, and its way is Settings › Recurring tasks, where
+// it is listed under that Agent; the details beside the chat list the speaker's own Routines only.
+export function RoutineLine({slug,routine,details,rise}:{slug:string,routine:RunStepRoutine,details:boolean,rise:string}) {
+ const {t}=useI18n(); const {cb,c}=useConversationText();
  const schedule=scheduleLabel(t,{expr:formOf(routine.schedule)?routine.schedule:null,display:routine.schedule});
- return <li className={`note note--icon${rise}`} data-kind="routine"><ShellIcon name="repeat" className="note__icon"/><span><bdi>{t('chatRoutineMade',routine.name,schedule)}</bdi></span>
-  {details&&<button type="button" className="link-btn note__link" onClick={showRoutines}>{t('chatRoutineSee')}</button>}</li>;
+ return <li className={`note note--icon${rise}`} data-kind="routine"><ShellIcon name="repeat" className="note__icon"/>
+  {routine.agent?<><span>{cb('chatRoutineMadeFor',routine.agent.name,<bdi dir="auto">{routine.name}</bdi>,schedule)}</span>
+   <Link className="link-btn note__link" href={overlayHref(slug,'routines')}>{c('chatRoutineSeeSettings')}</Link></>
+  :<><span><bdi>{t('chatRoutineMade',routine.name,schedule)}</bdi></span>
+   {details&&<button type="button" className="link-btn note__link" onClick={showRoutines}>{t('chatRoutineSee')}</button>}</>}</li>;
 }
 
 // Under a reply in which the Agent made a Card with the Engine's own Kanban tool (spec #831, #844; design-reference:

@@ -61,3 +61,27 @@ test('a part still on screen when the reader changes stops showing the first rea
  await screen.rerender(draw('person-b',url));
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('nothing');
 });
+
+// #1924: a part drawn again after a save (a newer `asked`) keeps showing its last read while the new one is on its way,
+// and says which drawing that read answers, so a caller can tell it is from before the save.
+function AskedPart({url,asked}:{url:string,asked:number}) {
+ const read=useSettingsPart<{who:string}>(url,asked,data=>typeof data?.who==='string');
+ return <><p data-testid="shown">{read.data?.who??'nothing'}</p><p data-testid="for">{`${read.state}@${read.asked}`}</p></>;
+}
+const drawAsked=(url:string,asked:number)=><LanguageProvider language="en"><PartsReader person="person-a"/><AskedPart url={url} asked={asked}/></LanguageProvider>;
+
+test('a read kept while the part is read again for a newer drawing says it answers the older one until the new one lands',async()=>{
+ const url=partUrl('co-asked','knowledge');
+ const answers=held();
+ const screen=await render(drawAsked(url,1));
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]('before');
+ await expect.element(screen.getByTestId('for')).toHaveTextContent('read@1');
+ await screen.rerender(drawAsked(url,2));
+ await expect.poll(()=>answers.length).toBe(2);
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('before');
+ await expect.element(screen.getByTestId('for')).toHaveTextContent('read@1');
+ answers[1]('after');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('after');
+ await expect.element(screen.getByTestId('for')).toHaveTextContent('read@2');
+});

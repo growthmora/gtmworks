@@ -164,6 +164,9 @@ test('the first install on a server is a request the updater carries out, and th
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.1.0 is the newest.');
   // A failure is said plainly, and the Administrator may ask again.
   await page.locator('#addon-plan-board-update').click();
+  // The updater answers a request once it is recorded: written before, the request's own write puts it back to waiting
+  // (#1950).
+  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Waiting for the server to update it.');
   query(`update public.install_addons set state='failed', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('The server could not finish. Try again, or ask whoever runs your server.');
   await expect(page.locator('#addon-plan-board-update')).toBeEnabled();

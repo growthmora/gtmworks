@@ -74,6 +74,8 @@
   "importWhyNameOnly": "اتوصّل باسمه بس: اللي كتبه بيفضل باسمه",
   "importWhyTooManyFields": "البورد بيشيل 50 Custom Field بس",
   "importWhyTooManyOptions": "القايمة المنسدلة بتشيل 50 اختيار بس",
+  "importWhyTooManyChecklists": "الكارت بيشيل 500 تشيك ليست بس",
+  "importWhyChecklistFull": "التشيك ليست بتشيل 200 بند بس",
   "importWhyValueInvalid": "القيمة بتاعته مش من اللي الـ Field بياخدها",
   "importWhyStartAfterDue": "البداية بتاعته كانت بعد ميعاده، فاتشالت",
   "importWhyLinkInvalid": "العنوان بتاعه مش عنوان ويب",

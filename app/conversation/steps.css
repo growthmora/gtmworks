@@ -47,6 +47,9 @@
 .gw .step { flex-wrap: wrap; }
 .gw .step--run .step__dot { background: var(--gw-accent); animation: gw-breathe 1.4s ease-in-out infinite; }
 .gw .step__state--run > span { animation: gw-breathe 1.4s ease-in-out infinite; }
+/* How long the call running now has run (#1549): only its number changes, it never breathes. */
+.gw .step__state--run > .step__time { animation: none; font-variant-numeric: tabular-nums; }
+.gw .step__time::before { content: "·"; margin-inline-end: 3px; }
 .gw .sdet {
   display: grid; flex: 1 0 100%; gap: 12px; min-width: 0; max-width: 560px; margin: 4px 0 8px; padding: 12px;
   border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-block-ring); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
