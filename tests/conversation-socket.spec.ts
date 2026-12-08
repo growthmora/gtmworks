@@ -184,16 +184,22 @@ test('a Turn that ends between two sidebar polls is read by a tab open on the Co
  // The tab's first poll answers before the send; the next is held until the Turn ended, so no poll names it open.
  let polls=0; let letGo=()=>{}; const next=new Promise<void>(resolve=>{ letGo=resolve; });
  await other.route('**/api/sidebar?**',async route=>{ if(++polls>1) await next; await route.continue(); });
+ // The first read the newer activity asks for fails, as an Engine away for a moment: the tab must read again on its own.
+ let failing=false, reads=0;
+ await other.route('**/api/conversations?**intent=read**',async route=>{ if(failing&&++reads===1) return route.fulfill({status:503,body:''}); await route.continue(); });
  const firstPoll=other.waitForResponse(response=>response.url().includes('/api/sidebar?'),{timeout:20000});
  await open(other,conversation);
  await firstPoll;
  await send(page,'REPLY ended before the poll');
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/ended before the poll/,{timeout:20000});
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===false; } catch { return false; } },{timeout:20000}).toBe(true);
+ failing=true;
  letGo();
  await expect(other.locator('.msg[data-author=person]')).toHaveText(/ended before the poll/,{timeout:20000});
  await expect(other.locator('.msg[data-author=agent]')).toHaveText(/ended before the poll/,{timeout:20000});
  await expect(other.locator('li[data-live]')).toHaveCount(0);
+ // One failure, one read again: the retry stops once a read lands.
+ await expect.poll(()=>reads,{timeout:4000}).toBe(2);
 });
 
 test('a Turn that ends before the page\'s live read opens draws its reply once, with no Agent left working',async({page})=>{
