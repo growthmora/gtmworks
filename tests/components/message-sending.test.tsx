@@ -30,6 +30,8 @@ const found = (messages: ConversationRecord['messages']) => Response.json({ stat
 const routes = ({ post, read = never, ends = false }: { post: (init: RequestInit) => Promise<Response>, read?: () => Promise<Response>, ends?: boolean }) => {
  const posts: RequestInit[] = [];
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  // A word that starts with "@" asks the reference picker for the Agent's folder (#1501): it holds nothing here.
+  if (String(url).startsWith('/api/conversation-references?')) return Promise.resolve(Response.json({ entries: [], tools: [] }));
   if (String(url).startsWith('/api/conversation-live?')) return ends ? Promise.resolve(new Response(`${JSON.stringify({ end: 'ended' })}\n`)) : never();
   if (init?.method === 'POST') { posts.push(init); return post(init); }
   if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
@@ -97,6 +99,24 @@ test('a refused send takes the drawn message out, puts its words and file back i
  await expect.element(box).toHaveValue('Plan the December campaign');
  expect(document.querySelector('.att-row [data-tile^="f:"]')?.textContent).toContain('brief.png');
  expect(liveLine(), 'nothing works').toBeNull();
+});
+
+// #1632: words whose last line would read back as an image attached to the message are refused by the send; the box
+// says why in the person's language and keeps the words as they were, and no message is drawn.
+test.each([
+ ['en', 'Message', 'Send', 'The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.'],
+ ['ar', 'الرسالة', 'ابعت', 'آخر سطر في رسالتك شكله زي صورة مرفقة، فمينفعش تتبعت. غيّر السطر ده وابعت تاني.'],
+] as const)('in the %s interface, words ending in an image marker are refused with their own line and stay in the box', async (language, label, send, line) => {
+ const posts = routes({ post: async () => Response.json({ error: 'conversationImageMarkerRefused' }, { status: 400 }), read: session([before, hello]) });
+ const screen = await conversation(talk([before, hello]), language);
+ const box = screen.getByRole('textbox', { name: label, exact: true });
+ const words = 'Whose is this?\n@image:/opt/data/profiles/co-1/images/upload_ab12cd.png';
+ await box.fill(words);
+ await screen.getByRole('button', { name: send, exact: true }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(line);
+ expect(posts).toHaveLength(1);
+ await expect.element(box).toHaveValue(words);
+ expect(turnOf('Whose is this?')).toHaveLength(0);
 });
 
 test('the message the session holds takes the drawn one\'s place once read: one bubble, in the same place, no second rise', async () => {

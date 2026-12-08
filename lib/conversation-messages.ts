@@ -8,7 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
-import { engineImagePath, pastedContent, referencePattern, referenceValue } from './attachments.mjs';
+import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
@@ -68,10 +68,10 @@ const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.
 // so words typed in that shape with no image are never read as one (the Engine pairs the two the same way,
 // agent/image_replay.py _split_rebuilt_row). The Engine puts its own question in place of words a
 // message with images alone has none of; that question is not the person's.
+// The lines are lib/attachments.mjs's, which also refuses a send whose words would read back as them (#1632,
+// imageMarkerWords), so a marker in a row written from then on is the Engine's own.
 // shortcut: a person who types exactly the Engine's question with an image reads no words; upgrade if the Engine ever
 // marks the question as its own.
-const imageHint=/^\[Image attached at: (.+)\]$/;
-const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 18) keeps the person's row as it
@@ -82,14 +82,13 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
 // A Conversation the message links (#1505) heads it the same way, as an `@session:<profile>/<id>` line (lib/conversation-links.mjs).
 const refLine=new RegExp(`^@(file|url):${referencePattern}$|^@session:\\S+$`);
-const socketImage=new RegExp(`^@image:${referencePattern}$`);
 const unquoted=referenceValue;
 type MessageRef={kind:'file'|'url'|'session',value:string,line:string};
 // Who a page is read for: the Agent's profile.
 export type Reader={profile:string};
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
- for(let found=socketImage.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
+ for(let found=imageRefLine.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
  let head=0;
  for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { const session=found[1]?null:linkedSession(found[0]);
   if(!found[1]&&!session) break;
@@ -108,8 +107,8 @@ export function messageParts(message:SessionMessage|undefined,profile:string):{b
  const sent=socketParts(text);
  if(sent) return {body:sent.body,paths:[],images:sent.images,refs:sent.refs};
  const lines=text.split('\n'); let markers=0; const images:string[]=[];
- while(lines.length&&imageMarker.test(lines.at(-1)!)) { lines.pop(); markers++; }
- for(let hint=imageHint.exec(lines.at(-1)??'');hint;hint=imageHint.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
+ while(lines.length&&screenshotLine.test(lines.at(-1)!)) { lines.pop(); markers++; }
+ for(let hint=imageHintLine.exec(lines.at(-1)??'');hint;hint=imageHintLine.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
  if(!images.length||markers!==images.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[],refs:[]};
  lines.pop();
  const body=lines.join('\n');
