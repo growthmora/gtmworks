@@ -9,9 +9,10 @@ Engine's own callback route does not know; and, for one profile, its hub Skills 
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer; and, for one profile, a file
 uploaded, a folder made and a file or an empty folder deleted in its own folder of the Company's work folder, in the work
 sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only; and, for any Agent's
-profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); and a
-refresh of the stored system prompt of every Agent profile's open sessions, so a Company knowledge edit reaches them on
-their next turn (#1923, prompts.py). Only the hub check
+profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); an
+Agent's profile given a new name to show, its id kept (#1569, names.py), which the Engine's management listener cannot
+write for a named profile; and a refresh of the stored system prompt of every Agent profile's open sessions, so a Company
+knowledge edit reaches them on their next turn (#1923, prompts.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ hub = _beside("hub")
 library = _beside("library")
 plan = _beside("plan")
 prompts = _beside("prompts")
+names = _beside("names")
 
 router = APIRouter()
 
@@ -78,6 +80,23 @@ def mark(body: Mark):
 @router.delete("/owner-sessions")
 def forget(person: str = Query(min_length=1, max_length=200)):
     return {"ok": True, "person": person, "removed": marks.forget(person)}
+
+
+class AgentName(BaseModel):
+    target: str = Field(min_length=1, max_length=64)
+    name: str = Field(max_length=1000)
+
+
+# An Agent renamed from its page in Settings (#1569): Hermes's own set_profile_display_name, the profile id kept. A refusal
+# says which in `detail.code`: empty, tooLong, secret or profile (422), missing (404).
+@router.post("/agent-names")
+def agent_name(body: AgentName):
+    try:
+        return {"ok": True, **names.rename(body.target, body.name)}
+    except names.Invalid as error:
+        raise HTTPException(status_code=422, detail={"code": error.code, "message": str(error)}) from None
+    except names.Unknown:
+        raise HTTPException(status_code=404, detail={"code": "missing"}) from None
 
 
 class PlanGrant(BaseModel):

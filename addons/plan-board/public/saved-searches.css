@@ -1,0 +1,13 @@
+/* Saved searches (#1865): the button beside Search, the search row wrapping to make room for it, and the person's saved
+   searches on the search page. */
+.search-row { flex-wrap: wrap; }
+.search-row input { flex: 1 1 240px; width: auto; }
+.search-is-saved { align-self: center; margin: 0; }
+.saved-searches { margin-block-end: var(--pb-space-md); }
+.saved-searches h2 { font-size: var(--pb-fs-base); margin: 0 0 var(--pb-space-xs); }
+.saved-searches ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.saved-search { display: inline-flex; align-items: center; gap: var(--pb-space-xs); padding-inline-start: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); max-width: 100%; }
+.saved-search a { overflow-wrap: anywhere; }
+.saved-search a[aria-current="page"] { font-weight: var(--pb-fw-semibold); }
+.saved-search-delete { min-width: 32px; min-height: 32px; padding: 0 var(--pb-space-xs); border: 0; background: none; color: var(--pb-text-2); }
+@media (max-width: 600px) { .saved-search-delete { min-width: 44px; min-height: 44px; } }

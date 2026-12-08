@@ -74,6 +74,8 @@
   "importWhyNameOnly": "matched to a name only: what they wrote keeps their name",
   "importWhyTooManyFields": "a board holds 50 Custom Fields",
   "importWhyTooManyOptions": "a dropdown holds 50 options",
+  "importWhyTooManyChecklists": "a card holds 500 checklists",
+  "importWhyChecklistFull": "a checklist holds 200 items",
   "importWhyValueInvalid": "its value isn’t one the field takes",
   "importWhyStartAfterDue": "its start was after its due date, so it has no start",
   "importWhyLinkInvalid": "its address isn’t a web address",

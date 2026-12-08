@@ -43,7 +43,6 @@
    chevron pointing onward in either direction. */
 .gw .sb-all { color: var(--gw-text-2); margin-bottom: 12px; }
 .gw .sb-all .gw-icon:last-child { color: var(--gw-text-3); width: 14px; height: 14px; }
-[dir="ltr"] .gw .sb-all .gw-icon:last-child { transform: scaleX(-1); }
 /* The approvals entry: its own link to the Inbox, drawn as the reference's count pill. It stays at zero, quieter,
    so the Inbox is always reachable. */
 .gw .sb-count {
