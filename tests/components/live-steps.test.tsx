@@ -89,7 +89,7 @@ test('a reader who opens the chat mid-Run sees the step now and the steps so far
  const screen = await render(chat('en', working, run([found, { tool: 'ga4', preview: null, state: 'failed' }], { tool: 'sheets', preview: 'budget split over 30 days' })));
  await expect.poll(() => step()?.textContent).toBe('sheets · budget split over 30 days…');
  await screen.getByRole('button', { name: 'Used 2 tools', exact: true }).click();
- expect([...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--skipped']);
+ expect([...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--failed']);
 });
 
 test('while no view of the Run has been read, the line reads "Thinking", never "is working on a reply" (#763), and the reply still lands', async () => {

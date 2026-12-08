@@ -51,7 +51,7 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(now).toHaveText('Writing the reply…');
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool');
- // A path is never shown, and a failed call is the reference's skipped step.
+ // A path is never shown, and a failed call reads Failed.
  fake.settings.emit(run,{event:'tool.started',tool:'read_file',preview:'/opt/data/work/campaigns.csv',tool_call_id:'call_2'});
  await expect(now).toHaveText('read_file…');
  fake.settings.emit(run,{event:'tool.completed',tool:'read_file',duration:0.1,error:true,tool_call_id:'call_2'});
@@ -60,7 +60,7 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await page.reload();
  await expect(now).toHaveText('Writing the reply…',{timeout:20000});
  await live.locator('.steps__toggle').click();
- await expect(live.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_fileSkipped']);
+ await expect(live.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_fileFailed']);
  // The reply lands with the session's own record of the Run's steps, drawn once where the live list was. The session
  // holds the person's message four seconds before the reply, and the turn's two calls between.
  const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
@@ -80,7 +80,7 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(page.locator('.steps')).toHaveCount(1);
  await expect(reply.locator('.steps__toggle')).toHaveText('Used 2 tools · 4 sec');
  await expect(reply.locator('.steps__toggle')).toHaveAttribute('aria-expanded','true');
- await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvSkipped']);
+ await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
  expect(fake.settings.requests.some(request=>request.path===`/p/${profile}/v1/runs/${run}/events`),'read from the profile the Run is on').toBe(true);
  // The fake Engine counts what it was asked, by kind (#762): one message started one Run.
  expect(fake.settings.counts().runStart).toBe(1);

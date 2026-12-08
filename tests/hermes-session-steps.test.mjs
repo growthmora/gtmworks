@@ -28,7 +28,7 @@ test('a session\'s turns are read from Hermes: each turn\'s tool calls in order,
    replied(2003,'15,000 a month.')],input_tokens:29000,output_tokens:32});
   const read=await engineFor(connection(fake)).session('session-1');
   assert.deepEqual(read,{state:'found',turns:[
-   {at:1000,seconds:41,steps:[{tool:'web_search',preview:'accounting courses Cairo',state:'done'},{tool:'read_file',preview:'campaigns.csv',state:'failed'},{tool:'terminal',preview:'ls',state:'started'}]},
+   {at:1000,seconds:41,steps:[{tool:'web_search',preview:'accounting courses Cairo',state:'done'},{tool:'read_file',preview:'campaigns.csv',state:'failed',error:'not found'},{tool:'terminal',preview:'ls',state:'started'}]},
    {at:2000,seconds:3,steps:[]}],usage:{input:29000,output:32}});
   assert.ok(fake.settings.managementRequests.some(request=>request.path?.startsWith(`/api/sessions/session-1/messages?profile=${profile}`)),'read from the profile the conversation runs on');
  } finally { await fake.close(); }
@@ -45,7 +45,27 @@ test('a tool the Engine could not run because the work sandbox is not running is
    result(1005,'call_1','terminal',{output:'',exit_code:-1,status:'degraded',reason:'SSH connection failed',retry_hint:'Check that sandbox is up.',error:'Terminal backend degraded: SSH connection failed'}),
    replied(1010,'I could not run that.')]});
   const read=await engineFor(connection(fake)).session('session-down');
-  assert.deepEqual(read.turns?.[0].steps,[{tool:'terminal',preview:'ffmpeg -version',state:'failed',sandbox:true}]);
+  assert.deepEqual(read.turns?.[0].steps,[{tool:'terminal',preview:'ffmpeg -version',state:'failed',error:'Terminal backend degraded: SSH connection failed',sandbox:true}]);
+ } finally { await fake.close(); }
+});
+
+// #1640: a failed step carries the first line of the Engine's error, so its row says why without opening; a failed call
+// that answered no error text carries none, and its row shows no line.
+test('a failed step carries the first line of the Engine\'s error, and a failed one with no error text carries none',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-failed',{profile,messages:[
+   user(1000,'Read this image'),
+   asked(1002,[call('call_1','vision_analyze',{prompt:'اقرأ الخطة'}),call('call_2','terminal',{command:'ls'})]),
+   result(1005,'call_1','vision_analyze',{success:false,error:"sandbox returned non-image data for '/opt/data/work/plan.png'\nthe second line is not the row's"}),
+   result(1006,'call_2','terminal',{output:'',exit_code:1}),
+   replied(1010,'I could not read it.')]});
+  const read=await engineFor(connection(fake)).session('session-failed');
+  const steps=read.turns?.[0].steps??[];
+  assert.deepEqual(steps.map(step=>[step.tool,step.state,step.error??null]),[
+   ['vision_analyze','failed',"sandbox returned non-image data for '/opt/data/work/plan.png'"],
+   ['terminal','failed',null]]);
+  assert.equal('error' in steps[1],false,'no empty line for a call with no error text');
  } finally { await fake.close(); }
 });
 

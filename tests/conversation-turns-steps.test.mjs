@@ -110,6 +110,22 @@ test('a bridge call refused as a whole fails each call it carried, and runs none
  assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
 });
 
+// #1640: a failed Step carries the first line of the Engine's error under its row, and a failed call with no error text
+// carries none.
+test('a failed Step carries the first line of the Engine\'s error, and a failed call with no error text carries none',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('vision_analyze',{run:()=>({success:false,error:"sandbox returned non-image data for '/opt/data/work/plan.png'\nthe second line is not the row's"})});
+ fake.settings.chat.tools.set('read_file',{run:()=>({success:false})});
+ await sendTurn({conversation,text:'CALL vision_analyze {"prompt":"اقرأ الخطة"}\nCALL read_file {"path":"gone.md"}\nREPLY Tried.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='failed').map(event=>event.step);
+ assert.deepEqual(steps.map(step=>[step.tool,step.error??null]),[
+  ['vision_analyze',"sandbox returned non-image data for '/opt/data/work/plan.png'"],
+  ['read_file',null]]);
+ assert.equal('error' in steps[1],false,'no empty line for a call with no error text');
+});
+
 // #1475: what a Step opens to, live: its arguments as it starts, then its answer and how long it took as it ends, and for a
 // bridge call each call's own; a key it holds is left out of both.
 test('a Step opens to its arguments as it starts and to its answer as it ends, a bridge call\'s each to its own',async()=>{

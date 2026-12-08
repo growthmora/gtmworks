@@ -1,7 +1,8 @@
 'use client';
 // The tool calls the Engine reported for a reply's Run (#141; design-reference: stepsHTML, toggle-steps): how many and
 // how long, on a button that opens and closes their list, one line per call and whether it ended ("Done") or failed
-// ("Skipped", the reference's other state). A call reads as Hermes's own label of it where Hermes gave one (#1329), and
+// ("Failed", in the danger colour with an alert, and the first line of the Engine's error under it, #1640). A call reads
+// as Hermes's own label of it where Hermes gave one (#1329), and
 // pressing it shows the raw detail beneath: the tool's name and the Engine's preview, the line a call with no label reads
 // as. Opened, the lines rise one after another and each check draws itself, only for a moment after opening (`is-just`).
 // Drawn by a Conversation, which supplies the words of its own catalogue; Hermes's labels are its own words, never in it.
@@ -79,10 +80,11 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
  };
  const line=step.label?<bdi>{step.label}</bdi>:rawLine(step,c,cb);
  const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span></span>:null)
-  :<span className="step__state">{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:c('stepSkipped')}</span>;
- return <li className={`step step--${step.state==='failed'?'skipped':running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
+  :<span className={`step__state${step.state==='failed'?' step__state--fail':''}`}>{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:<><ShellIcon name="alert"/>{c('stepFailed')}</>}</span>;
+ return <li className={`step step--${running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
   <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>
   {state}
+  {step.state==='failed'&&step.error&&<p className="step__error" dir="auto">{step.error}</p>}
   {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??null} id={detail} c={c} cb={cb}/>}
  </li>;
 }

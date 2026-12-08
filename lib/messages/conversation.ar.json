@@ -39,7 +39,7 @@
   "stepsMinutesMany": "{0} دقيقة",
   "stepsMinutesSeconds": "{0} و{1}",
   "stepDone": "تم",
-  "stepSkipped": "اتخطى",
+  "stepFailed": "فشلت",
   "stepSearchingTools": "بيدوّر على أدوات",
   "stepReadingTools": "بيقرا تفاصيل الأدوات",
   "stepsUsedTook": "{0} · {1}",
