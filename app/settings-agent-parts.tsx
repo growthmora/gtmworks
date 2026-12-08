@@ -7,7 +7,7 @@ import type { AgentArchive as ArchiveRead } from '@/lib/agent-archive.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
+import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
 // The parts of an Agent's page in Settings that its own Engine profile keeps (#161, #162, #166, #176, #179, #180, #182,
@@ -24,6 +24,16 @@ const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,goo
 const none:StandingPermission[]=[];
 
 function Line({children}:{children:ReactNode}) { return <div className="panel-card"><p className="panel-empty">{children}</p></div>; }
+
+// The Agent's name (#1569): the Owner and the Managers rename it on its own profile, as About, once the About read says
+// it is its own (one read, shared with About's); every other Role, and an Agent still on the Company's shared profile,
+// whose rename the server always refuses, reads the row, which gtmworks's own name draws at once.
+export function NamePart({company,agent,name,handle,canManage,asked}:{company:string,agent:string,name:string,handle:string,canManage:boolean,asked:number}) {
+ const {t}=useI18n();
+ const read=useAgentPart<AboutRead|null>(company,agent,'about',asked);
+ if(canManage&&read.data?.state==='found'&&read.data.own) return <AgentName agent={agent} name={name}/>;
+ return <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsName')}</span><span className="panel-row__d ro-val" id="set-name-val"><bdi>{name}</bdi> · <bdi dir="ltr">{handle}</bdi></span></span></li>;
+}
 
 // About is the Agent's profile description (#161): editable by the Owner and Managers on its own profile, once read.
 export function AboutPart({company,agent,name,canManage,asked}:{company:string,agent:string,name:string,canManage:boolean,asked:number}) {

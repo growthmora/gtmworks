@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
-import { fake, connection, until, read, ended, rows, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { fake, connection, until, read, ended, rows, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
+import { fakeHermes } from './fake-hermes.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). A
 // rate limit's reset (#1493): a Turn the Engine ended for its provider's rate limit is retried at the limit's reset, as
@@ -44,17 +45,32 @@ test('a rate-limited first message is retried too, the session cut to nothing be
  assert.deepEqual(rows(session),['user REPLY first try','assistant first try']);
 });
 
+// #1953: a Node timer counts on the process's monotonic clock and can fire before Date.now() reaches its target (a
+// millisecond in one of twenty, more under load); the Engine reads the reset on the wall clock and refuses a retry sent
+// before it. Here every timer of half a second or more fires after half its time, so the retry's fires well before the
+// reset (the holder's short waits are left alone): the retry waits out what is left of the reset, and is not refused.
+test('a retry whose timer fires before the reset waits for it, so the Engine does not refuse it again (#1953)',async t=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const original=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',(run,ms,...rest)=>original(run,ms>=500?ms/2:ms,...rest));
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY not refused at the reset'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','end failed','turn','not ','refused ','at ','the ','reset','end done']);
+ assert.deepEqual(rows(session),['user REPLY not refused at the reset','assistant not refused at the reset']);
+});
+
 test('a message staging an image lets the scheduled retry go first, so the retry never carries its image (#1501, Codex)',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
  await ended(conversation);
  const retry=turnEvents(conversation,0).at(-1).retry.turn;
- assert.equal(letRetryGo({conversation}),true);
+ assert.equal(await letRetryGo({conversation}),true);
  const let_=turnEvents(conversation,0).at(-1);
  assert.deepEqual([let_.turn,let_.outcome,let_.cause],[retry,'stopped','rateLimit']);
  assert.equal(scheduledRetry(conversation),null);
- assert.equal(letRetryGo({conversation}),false);
+ assert.equal(await letRetryGo({conversation}),false);
 });
 
 test('Cancel stops the retry before it is sent, and leaves the person\'s message to send again',async()=>{
@@ -242,8 +258,8 @@ test('a Regenerate that starts its Turn ends the retry stopped, and the retry ne
  assert.equal(scheduledRetry(conversation),null);
  if(rerun.state==='started') await until(()=>endsOf(conversation,rerun.turn).length,'the Regenerate to end');
  assert.deepEqual(endsOf(conversation,retry).map(event=>[event.outcome,event.cause]),[['stopped','rateLimit']]);
- // Past the reset: the retry never ran.
- await until(()=>Date.now()>at+300,'the retry\'s reset to pass');
+ // Past the reset, and the second the Engine is given to settle it (#1953): the retry never ran.
+ await until(()=>Date.now()>at+1300,'the retry\'s reset to pass');
  assert.equal(turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===retry),false);
  assert.deepEqual(rows(session),['user REPLY regenerated','assistant regenerated']);
 });
@@ -263,7 +279,7 @@ test('the retry cannot fire while a Regenerate reads the session, and fires at o
  const rerun=rerunTurn({conversation,row:userRowOf(session,'REPLY one'),text:'REPLY regenerated',latest:true});
  await until(()=>reading,'the Regenerate to read the session');
  const submitted=fake.settings.chat.submitted.length;
- await until(()=>Date.now()>(scheduled?.at??0)+300,'the retry\'s reset to pass');
+ await until(()=>Date.now()>(scheduled?.at??0)+1300,'the retry\'s reset to pass');
  assert.equal(fake.settings.chat.submitted.length,submitted);
  assert.deepEqual(scheduledRetry(conversation),scheduled);
  assert.equal(endsOf(conversation,scheduled?.turn).length,0);
@@ -318,4 +334,30 @@ test('a fire begun before a hold whose read then fails lets go of nothing: the r
  await until(()=>endsOf(conversation,scheduled?.turn).length,'the retry to end');
  assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
  assert.deepEqual(rows(session),['user REPLY one, stale','assistant one, stale','user REPLY limited, stale','assistant limited, stale']);
+});
+
+test('a retry held while the Conversation opens on another link is ended on the chat that holds it now (#1931, CodeRabbit)',async t=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY limited, reopened'});
+ await ended(conversation);
+ const scheduled=scheduledRetry(conversation);
+ assert.ok(scheduled);
+ // The Regenerate reads the session on this link and holds the retry there; the Conversation is opened on another link
+ // meanwhile, and its new chat carries the held retry.
+ let release=()=>{}; let reading=false;
+ fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+ const rerun=rerunTurn({conversation,row:userRowOf(session,'LIMIT 1\nREPLY limited, reopened'),text:'REPLY regenerated',latest:true});
+ await until(()=>reading,'the Regenerate to read the session');
+ const other=await fakeHermes();
+ t.after(()=>other.close());
+ other.settings.profiles.set(PROFILE,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ const reopened=await openTurns({address:other.address,managementAddress:other.managementAddress,key:KEY,profile:PROFILE},{conversation,session:null});
+ assert.equal(reopened.state,'open');
+ assert.deepEqual(scheduledRetry(conversation),scheduled);
+ release();
+ assert.equal((await rerun).state,'started');
+ // The retry ended once the Engine took the cut is the new chat's: it is no longer scheduled, and its Turn ended stopped.
+ assert.equal(scheduledRetry(conversation),null);
+ assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>[event.outcome,event.cause]),[['stopped','rateLimit']]);
 });

@@ -356,7 +356,7 @@ test('a done Card whose parent opened again comes back stopped, its refused move
  } finally { await fake.close(); }
 });
 
-test('what a person does to a Card long after its restore is drawn as theirs, even where the restore was cut short', async () => {
+test('what a person does to a Card long after its restore is drawn as theirs, even where the restore was cut short, which keeps its Now on no one', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
@@ -368,7 +368,38 @@ test('what a person does to a Card long after its restore is drawn as theirs, ev
   kanban.event(id,'assigned',{assignee:profileOf(ads)});
   kanban.events.at(-1).created_at+=3600;
   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
-  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['archived',null],['restored',null],['assigned','Lead'],['assigned','Ads']]);
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['archived',null],['restored',null],['assigned',null],['assigned','Lead'],['assigned','Ads']]);
+ } finally { await fake.close(); }
+});
+
+// #1562: a restore cut short never gives the Agent back, so the line saying the Card has no Agent stays, after Restored.
+test('a done Card whose every landing the Engine refused reads Archived, Restored and then Now on no one', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
+  const run=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Sent the weekly report.',ended_at:1});
+  kanban.event(id,'completed',{summary:'Sent'},run.id);
+  // The restore cleared the Agent and moved the Card out; the Engine took neither done nor a park, so it stopped there.
+  for(const [kind,payload] of [['archived',null],['assigned',{assignee:null}],['status',{status:'ready'}]]) kanban.event(id,kind,payload);
+  // The clearing a second before the move out, which past midnight would fall on the day before.
+  kanban.events.at(-2).created_at=kanban.events.at(-1).created_at-1;
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['completed',null],['archived',null],['restored',null],['assigned',null]]);
+  assert.equal(card.activity.at(-1).at,card.activity.at(-2).at,'drawn at its restore\'s time, on its day');
+ } finally { await fake.close(); }
+});
+
+test('a restore refused more than once before its move out, which gives no Agent back, keeps every clearing line', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
+  const run=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Sent the weekly report.',ended_at:1});
+  kanban.event(id,'completed',{summary:'Sent'},run.id);
+  for(const [kind,payload] of [['archived',null],['assigned',{assignee:null}],['assigned',{assignee:null}],['status',{status:'todo'}]]) kanban.event(id,kind,payload);
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.to?.agent?.name??null]),[['created',null],['completed',null],['archived',null],['restored',null],['assigned',null],['assigned',null]]);
  } finally { await fake.close(); }
 });
 

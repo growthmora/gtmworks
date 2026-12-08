@@ -27,15 +27,17 @@ GTMWORKS_UPDATE_DOWNLOADED=
 # The updater's minute tick runs `disks` (below) under this lock, which it holds for a moment even when it finds nothing to
 # do (#904). Any other run waits up to this many seconds for the lock before it refuses, so running the install line again
 # never meets a tick; an install that runs longer still keeps it, so two installs never run at once. The tick itself never
-# waits: while a person's install holds the lock it skips to the next minute.
+# waits: while a person's install holds the lock it skips to the next minute. A run that could not take the lock exits 75
+# (EX_TEMPFAIL), a status none of the installer's own refusals uses otherwise: the updater leaves a request it meets with
+# that status waiting (#1596).
 install_lock_wait=60
 exec 9>.install.lock
 flock -n 9 || { [ "${1:-}" != disks ] && echo "Waiting up to $install_lock_wait seconds for the updater's check or another install step to finish..." \
-  && flock -w "$install_lock_wait" 9; } || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 1; }
+  && flock -w "$install_lock_wait" 9; } || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 75; }
 # shortcut: an installer from before #67 locks with the folder and its owner file, not flock; while one still runs it keeps
 # its folder. Remove this once no install can still run a pre-#67 installer.
 old_pid=; if [ -f .install-lock/owner ]; then read -r _ old_pid _ < .install-lock/owner || true; fi
-case "$old_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$old_pid" 2> /dev/null; then echo 'Another install is running (or remove stale .install-lock).' >&2; exit 1; fi;; esac
+case "$old_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$old_pid" 2> /dev/null; then echo 'Another install is running (or remove stale .install-lock).' >&2; exit 75; fi;; esac
 rm -rf .install-lock
 mkdir .install-lock
 fi

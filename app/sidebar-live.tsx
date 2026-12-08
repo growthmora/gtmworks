@@ -19,7 +19,9 @@ const redrawEvery=12;
 // the last two to the Shell's props until the first poll answers.
 // `team`: the reader's team chats with something new, each Agent with its chat's last message time (#1028; null when that
 // read failed: the marks shown stay).
-export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null};
+// `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
+// read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
+export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>};
 type Live=SidebarNow;
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
@@ -113,8 +115,10 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
  const chats=Array.isArray(answer.chats)?answer.chats:prior.chats;
  const approvals=typeof answer.approvals==='number'?answer.approvals:prior.approvals;
  const team=answer.team&&typeof answer.team==='object'?answer.team:prior.team;
- const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team};
- if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team) return was?.basis===basis?was:{basis,now:prior};
+ const projects=answer.projects&&typeof answer.projects==='object'?answer.projects:prior.projects;
+ const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
+  projects:same(prior.projects,projects)?prior.projects:projects};
+ if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
@@ -124,6 +128,8 @@ export const useSidebarChats=()=>useLive(live=>live.chats,undefined);
 export const useSidebarApprovals=()=>useLive(live=>live.approvals,undefined);
 // The reader's team chats with something new as the poll last read them (#1028); undefined until it has answered.
 export const useSidebarTeam=()=>useLive(live=>live.team??undefined,undefined);
+// The marks of the Agents' projects as the poll last read them (#1692); undefined until it has answered.
+export const useSidebarProjectMarks=()=>useLive(live=>live.projects,undefined);
 // Asks the sidebar's poll at once.
 export const useSidebarRefresh=()=>useContext(Now)?.refresh;
 // An Agent's state for this reader as the sidebar last read it; `drawn` (the state the page was drawn with) outside the

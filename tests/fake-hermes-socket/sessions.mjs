@@ -39,10 +39,17 @@ export function sessionsOf(ctx) {
   // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
   // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
+  // A person's Turn whose model call fails in a way the Engine does not retry (#1511), as an `ERROR <code> <words>` line of
+  // its text does, without the words in the message: (the turn's text, the live session) → the error surface's code, the
+  // Engine's error words and the text its message.complete says (the error's words when none), or null to run it.
+  failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // A tool's connection card waits this long for its connection.respond (tools/connectors/operation.py: 600 s); a test
+  // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
+  cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
   // after the drop, so its request.cancel is read only with the missed events (a lost answer).
   dropOnAnswer:false,
@@ -57,8 +64,6 @@ export function sessionsOf(ctx) {
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
-  // Awaited before the next prompt.submit is read: a test has the Engine answer it later (#1931).
-  beforeSubmit:/** @type {(()=>Promise<unknown>|void)|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
@@ -92,8 +97,13 @@ export function sessionsOf(ctx) {
   historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
+  // Awaited before the next prompt.submit is read: a test holds an Engine slow to take a message, while the page draws it
+  // as sent (#756, #1945). A function is called first, so a test can act as the cut reaches the Engine (#1931).
+  beforeSubmit:/** @type {Promise<unknown>|(()=>Promise<unknown>|void)|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
+  // Every projects.* call the socket answered, in order (#1692).
+  projectsAsked:/** @type {{method:string,profile:string}[]} */([]),
   // What llm.oneshot answers, and what it was last asked (a test reads both).
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
@@ -105,7 +115,7 @@ export function sessionsOf(ctx) {
   // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
   staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
   // The images each turn was handed, in the order the turns began.
-  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),
+  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),detachFails:0,
   pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
   toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
    {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],

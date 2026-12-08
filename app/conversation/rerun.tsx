@@ -5,6 +5,8 @@ import { postMessageAnswer } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { ConversationMessage } from '@/lib/conversations';
 import { leadingReferences } from '@/lib/reference-text.mjs';
+import { messageTooLong } from '@/lib/message-length.mjs';
+import { useI18n } from '@/lib/i18n-client';
 
 // Regenerate and edit (#1504; design-reference-conversation/6-acting-on-a-message.html, "Regenerate" and "Editing a sent
 // message"): the Conversation run again from one of the person's messages, the Engine's own way (lib/conversation-rerun.ts).
@@ -39,7 +41,7 @@ export function drawnRerun(record:ConversationRecord,rerunning:Rerunning|null):C
  * it was and says why (`failed`); an edit keeps its words in the editor. Once the Engine took it, the messages this tab
  * sent and still draws on their own (`cut`) are let go: the cut took any after the message, and a read holds the rest.
  */
-export function useRerun({company,conversation,messages,follow,refresh,failed,cut}:{company:string,conversation:string,messages:ConversationMessage[]|undefined,follow:()=>void,refresh:()=>void,failed:(error:string)=>void,cut:()=>void}) {
+export function useRerun({company,conversation,messages,follow,refresh,failed,cut}:{company:string,conversation:string,messages:ConversationMessage[]|undefined,follow:(turn?:string)=>void,refresh:()=>void,failed:(error:string)=>void,cut:()=>void}) {
  const [pressed,setRerunning]=useState<Rerunning|null>(null);
  const keys=useRef(new Map<string,string>());
  // Once a read of the session no longer holds that row the cut drawn here is the session's own: the Engine wrote the
@@ -64,7 +66,9 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
    const references=asked.body.slice(0,asked.body.length-leadingReferences(asked.body).words.length).trim();
    setRerunning({row:asked.row,body:references?`${references} ${words.trim()}`:words});
   }
-  cut(); follow(); refresh();
+  // The Turn the Engine started is followed by its name (#1511), so one that fails at once is told by its own end.
+  const turn=(answer as {run?:unknown}|null)?.run;
+  cut(); follow(typeof turn==='string'?turn:undefined); refresh();
   return true;
  };
  return {rerunning,retry:(asked=>run(asked)) satisfies Retry,rerun:{regenerate:asked=>void run(asked),edit:(asked,words)=>run(asked,words)} satisfies Rerun};
@@ -95,7 +99,10 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  // Cancel and a rerun pressed give the focus back to Edit; a rerun from the keyboard gives it to the composer (design).
  const back=(where:string)=>requestAnimationFrame(()=>document.querySelector<HTMLElement>(where)?.focus());
  const done=()=>{ close(); say(c('messageEditCancelled')); back(`[data-edit="${message.id}"]`); };
- const changed=!!words.trim()&&words.trim()!==shown.trim();
+ // Words past the limit of one message (#1585) say so under the editor, and the rerun is off while they are there.
+ const {t}=useI18n();
+ const tooLong=messageTooLong(words);
+ const changed=!!words.trim()&&words.trim()!==shown.trim()&&!tooLong;
  const send=async(keyboard:boolean)=>{
   if(!changed||sending) return;
   setSending(true);
@@ -111,6 +118,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
     if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(!sending) done(); }
     else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void send(true); }
    }}/>
+  {tooLong&&<p role="alert" className="composer-error">{t('conversationTooLong')}</p>}
   <p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c(later?'messageEditLineLater':'messageEditLine',agent)}</span></p>
   <div className="editbox__acts">
    <button type="button" className="sbtn sbtn--quiet" disabled={sending} onClick={done}>{c('messageEditCancel')}</button>

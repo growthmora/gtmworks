@@ -12,8 +12,8 @@ carries the spec, the date written on #1460.
 
 ## How it was measured
 
-- **Who and where.** `manager@example.com` (Nour), a Manager of RS Learning, the seeded test Company, with the move
-  switched on for it (`companies.conversation_socket`), each task in one new private Conversation of theirs with Lead.
+- **Who and where.** `manager@example.com` (Nour), a Manager of RS Learning, the seeded test Company (whose
+  Conversations run on the socket, as every Company's have since #1511), each task in one new private Conversation of theirs with Lead.
   Chromium is driven by Playwright and clicks, types, pastes and presses keys as a person does.
 - **The walk is a test.** The seven tasks are the seven tests of `tests/conversation-seven-tasks.spec.ts`, which runs in
   the browser suite whenever that suite runs (`docs/testing.md`: on a pull request that changes the journeys' area, in the
