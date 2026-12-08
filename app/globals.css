@@ -111,13 +111,13 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .home-dashboard { display:grid; gap:24px; }
 .home-agents,.stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .home-agents .panel { padding:16px; position:relative; }
-.home-agents h2 { display:flex; align-items:center; gap:8px; font-size:var(--gw-fs-base); }
+.home-agents h2 { font-size:var(--gw-fs-base); }
 .home-agents p,.home-agents a { font-size:var(--gw-fs-xs); }
 /* Pressing anywhere on an Agent's card on Home opens the person's Conversation with it (#1550): the link over its face
    and name covers the card, and the Card it works on stays above it, so neither link is inside the other. */
-.home-agents .agent-card { display:flex; align-items:center; gap:8px; font-size:var(--gw-fs-base); }
+.home-agents .agent-card { display:flex; width:fit-content; align-items:center; gap:8px; font-size:inherit; }
 .home-agents .agent-card::after { content:""; position:absolute; inset:0; }
-.home-agents .authored-title { position:relative; }
+.home-agents .authored-title { position:relative; z-index:1; }
 @media (hover:hover) { .home-agents .panel:hover { background:var(--gw-bg-hover); } }
 .home-recent h2 { font-size:var(--gw-fs-base); }
 .home-recent { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
