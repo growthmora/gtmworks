@@ -43,6 +43,15 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  const all=withAny.reduce((count,agent)=>count+(agent.routines?.length??0),0);
  const on=withAny.reduce((count,agent)=>count+(agent.routines?.filter(routine=>routine.on).length??0),0);
  const [adding,setAdding]=useState<string|null>(null);
+ // The Add that opened the form takes the focus back once it closes (#1782): while the new row is on its way, or when the
+ // read that would draw it fails, the person stays on a control rather than on the page's body. A drawn row takes it next.
+ const opener=useRef<string|null>(null);
+ const open=(agent:string)=>{ opener.current=agent; setAdding(agent); };
+ useEffect(()=>{
+  if(adding!==null||opener.current===null) return;
+  const agent=opener.current; opener.current=null;
+  (document.getElementById(`rt-add-${agent}`)??document.getElementById('rt-add'))?.focus();
+ },[adding]);
  // The row the add made is drawn when the page is read again; then it is brought into view and marked, its switch focused
  // (#1782), so a Routine added to an Agent far down the list is found without a search. The mark starts with the row, not
  // with the answer, so a slow read does not eat its moment.
@@ -61,14 +70,14 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
  const addable=agents.filter(agent=>agent.state==='found');
  // The head's Add a task is for an Agent that has no Routine yet, so no section of its own to add from.
- const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>setAdding(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;
+ const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>open(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;
  const unread=agents.filter(agent=>agent.state!=='found');
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
    {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ if(routine) made.current=routine.id; }}/>}
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
-     {canManage&&adding===null&&<button type="button" className="link-btn" onClick={()=>setAdding(agent.agent)}>{t('routineAdd')}</button>}</h4>
+     {canManage&&adding===null&&<button type="button" className="link-btn" id={`rt-add-${agent.agent}`} onClick={()=>open(agent.agent)}>{t('routineAdd')}</button>}</h4>
     <ul className="panel-card">{agent.routines!.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===routine.id}/>)}</ul>
    </section>)}
    {unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
@@ -256,9 +265,9 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
  useEffect(()=>{ document.getElementById('rt-new')?.focus(); },[]);
- const close=(focusAdd=true)=>{ onClose(); if(focusAdd) setTimeout(()=>document.getElementById('rt-add')?.focus()); };
+
  const chatName=agents.find(each=>each.agent===who)?.name??'';
- return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={()=>close()}
+ return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={onClose}
   check={()=>{ const ok=what.trim().length>0; setEmpty(!ok); if(!ok) document.getElementById('rt-new')?.focus(); return ok; }}
   footer={<div className="rt-field"><label className="rt-skill"><input type="checkbox" checked={deliver} onChange={event=>setDeliver(event.target.checked)}/>
    <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
@@ -273,9 +282,9 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
    const missed=deliver&&routine&&!routine.toTeamChat;
    if(missed) toast(t(unlogged?'routineAddedNoChatNotLogged':'routineAddedNoChat',title));
    else { toast(t('routineAdded',title)); warnUnlogged(t,unlogged); }
-   // The row the add made takes the focus once the list is read again, not Add (#1782); with no Routine answered, Add
-   // keeps it, as before.
-   close(!routine); onAdded(routine??null); router.refresh();
+   // Add keeps the focus while the list is read, so a read that fails leaves a control under the person (#1782); the new
+   // row takes the focus once it is drawn (`RoutinesSection`).
+   onClose(); onAdded(routine??null); router.refresh();
   })}>
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-n-agent">{t('routineAgent')}</label>
    <select className="set-input" id="rt-n-agent" value={who} onChange={event=>setWho(event.target.value)}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}

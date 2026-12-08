@@ -1,6 +1,6 @@
 {
  "issue": 1782,
  "date": "2026-12-08",
- "en": { "title": "A recurring task you add is in front of you", "body": "After Add in Settings › Recurring tasks, the new task is brought into view and marked, and its switch has the focus, so you can check when it runs or send its result to the team chat without searching the list." },
- "ar": { "title": "المهمة المتكررة اللي بتضيفها بتيجي في وشّك", "body": "بعد «إضافة» في الإعدادات ← المهام المتكررة، المهمة الجديدة بتيجي في وشّك وبتتعلّم، وزرارها بياخد التركيز، فتتأكد من ميعادها أو تبعث نتيجتها لشات فريق الوكيل من غير ما تدوّر في اللستة." }
+ "en": { "title": "A Routine you add is in front of you", "body": "After Add in Settings › Recurring tasks, the new Routine is brought into view and marked, and its switch has the focus, so you can check when it runs or send its result to the team chat without searching the list." },
+ "ar": { "title": "الروتين اللي بتضيفه بييجي في وشّك", "body": "بعد «إضافة» في الإعدادات ← المهام المتكررة، الروتين الجديد بييجي في وشّك وعليه علامة، وزراره بياخد التركيز، فتتأكد من ميعاده أو تبعث نتيجته لشات فريق الوكيل من غير ما تدوّر في اللستة." }
 }

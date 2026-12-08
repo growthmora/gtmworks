@@ -121,3 +121,13 @@ test('with reduced motion the new row is scrolled to at once', async () => {
  await expect.poll(() => scroll.mock.calls.length).toBe(1);
  expect(scroll.mock.calls[0][0]).toMatchObject({ behavior: 'auto' });
 });
+
+// A read that fails after a successful add must not leave the page with no control under the keyboard: Add keeps the
+// focus while the row is missing, and only the drawn row takes it away.
+test('when the new row does not arrive, Add keeps the focus', async () => {
+ serve(true);
+ const list: AgentRoutines[] = [...grouped(), { agent: 'a3', name: 'SEO', connection: 'c-a3', main: false, state: 'found', routines: [] }];
+ const screen = await drawn(list);
+ await addToAds(screen);
+ await expect.poll(() => document.activeElement?.id).toBe('rt-add-a2');
+});
