@@ -159,13 +159,13 @@ export function DescriptionEdit({company,card,body,ui,c,onSaved}:{company:string
  */
 export function DateRow({company,card,publishOn,c,label,onSaved}:{company:string,card:string,publishOn:string|null,c:Say,label:string,onSaved:Done}) {
  const {locale}=useI18n();
- const [said,setSaid]=useState(''); const [value,setValue]=useState<{on:string|null,value:string}|null>(null);
+ const [said,setSaid]=useState(''); const [value,setValue]=useState<{card:string,on:string|null,value:string}|null>(null);
  const [raw,setRaw]=useState(false);
  const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
- if(value&&value.on!==publishOn) setValue(null);
+ if(value&&(value.card!==card||value.on!==publishOn)) setValue(null);
  useEffect(()=>{ if(raw) field.current?.focus(); },[raw]);
  async function save(next:string) {
-  setValue({on:publishOn,value:next}); setSaid('');
+  setValue({card,on:publishOn,value:next}); setSaid('');
   const answer=await changeCard(company,card,{publishOn:next});
   if(answer.ok) { onSaved(answer); return; }
   setValue(null); setSaid(c('cwSaveFailed'));

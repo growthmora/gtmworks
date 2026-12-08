@@ -15,16 +15,17 @@ import ar from '@/lib/messages/card-window.ar.json';
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
-function Row({ publishOn }: { publishOn: string | null }) {
+function Row({ publishOn, card = 't_00000001' }: { publishOn: string | null; card?: string }) {
  const { t, language } = useI18n();
  const text: Record<string, string> = language === 'ar' ? ar : en;
  const c = (key: string, ...values: unknown[]) => (text[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ''));
- return <DateRow company={company} card="t_00000001" publishOn={publishOn} c={c} label={t('publishingDate')} onSaved={() => {}}/>;
+ return <DateRow company={company} card={card} publishOn={publishOn} c={c} label={t('publishingDate')} onSaved={() => {}}/>;
 }
+const tree = (publishOn: string | null, language: 'en' | 'ar' = 'en', card?: string) => <LanguageProvider language={language}><div className="gw"><div className="cw"><div className="cwp-list"><Row publishOn={publishOn} card={card}/></div></div></div></LanguageProvider>;
 const show = async (publishOn: string | null, language: 'en' | 'ar' = 'en') => {
  const sent: unknown[] = [];
  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body)).change); return new Response('{}', { status: 200 }); });
- const screen = await render(<LanguageProvider language={language}><div className="gw"><div className="cw"><div className="cwp-list"><Row publishOn={publishOn}/></div></div></div></LanguageProvider>);
+ const screen = await render(tree(publishOn, language));
  const button = () => screen.container.querySelector<HTMLButtonElement>('#cw-date-b');
  const field = () => screen.container.querySelector<HTMLInputElement>('#cw-date')!;
  return { screen, sent, button, field };
@@ -84,4 +85,17 @@ test('when the browser cannot open the picker, the raw date field takes the butt
  expect(document.activeElement).toBe(field());
  pick(field(), '2026-12-10');
  await expect.poll(() => sent).toEqual([{ publishOn: '2026-12-10' }]);
+});
+
+test('a date picked on one Card never shows on another Card opened before its save lands', async () => {
+ let answer: (response: Response) => void = () => {};
+ vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { answer = resolve; }));
+ const screen = await render(tree(null));
+ const field = () => screen.container.querySelector<HTMLInputElement>('#cw-date')!;
+ pick(field(), '2026-12-09');
+ await expect.poll(() => field().value).toBe('2026-12-09');
+ await screen.rerender(tree(null, 'en', 't_00000002'));
+ answer(new Response('{}', { status: 200 }));
+ await expect.poll(() => screen.container.querySelector('#cw-date-b')?.getAttribute('aria-label')).toBe('Publishing date: None');
+ expect(field().value).toBe('');
 });
