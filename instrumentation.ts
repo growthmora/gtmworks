@@ -1,5 +1,8 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // Opt-in (ADR 0052): without SENTRY_DSN nothing of the reporter is imported or called.
+    const { startErrorReporting } = await import('./lib/error-reporting.mjs');
+    await startErrorReporting();
     const { checkSettings } = await import('./lib/settings.mjs');
     try {
       checkSettings();
@@ -12,4 +15,11 @@ export async function register() {
     const { resumeTurnsAtStart } = await import('./lib/conversation-turns-resume.mjs');
     resumeTurnsAtStart();
   }
+}
+
+// A request Next could not answer: the route's path, its cause and its stack, never its query, headers or body.
+export async function onRequestError(error: unknown, request: { path: string }) {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  const { reportRequestError } = await import('./lib/error-reporting.mjs');
+  reportRequestError(error, request);
 }
