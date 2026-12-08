@@ -85,11 +85,11 @@ test('a Member\'s own longest recording governs their dictation alone, and never
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=your-voice');
  await page.getByRole('combobox', { name: 'Longest recording' }).selectOption('30');
  await expect(page.getByText('Saved: recordings stop at 30 seconds')).toBeVisible();
- await page.getByRole('radio', { name: '1.5s' }).click();
+ await page.getByRole('combobox', { name: 'End of your turn' }).selectOption('1.5');
  await expect(page.getByText('Saved: your turn ends after a 1.5s pause')).toBeVisible();
  await page.reload();
  await expect(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('30');
- await expect(page.getByRole('radio', { name: '1.5s' })).toHaveAttribute('aria-checked', 'true');
+ await expect(page.getByRole('combobox', { name: 'End of your turn' })).toHaveValue('1.5');
  const limitOf = async (on: typeof page) => {
   await on.goto('/c/rs-learning/chat');
   const box = on.getByRole('textbox', { name: 'Message' });
@@ -117,6 +117,11 @@ test('a Member\'s own longest recording governs their dictation alone, and never
  }
  expect(fake.settings.profiles.get(profile)!.config.voice).toEqual({ max_recording_seconds: 45 });
  expect(JSON.parse(query(`select voice_longest_recording, voice_turn_end::text from public.people where id=(select id from auth.users where email='omar@example.com')`))).toEqual([{ voice_longest_recording: 30, voice_turn_end: '1.5' }]);
+ // Back to Each Agent's own clears the override on the person's own row; the Agent profile's pause holds again.
+ await page.goto('/c/rs-learning/settings?section=your-voice');
+ await page.getByRole('combobox', { name: 'End of your turn' }).selectOption('');
+ await expect(page.getByText('Saved: your turn ends after each Agent’s own pause')).toBeVisible();
+ expect(JSON.parse(query(`select voice_longest_recording, voice_turn_end::text from public.people where id=(select id from auth.users where email='omar@example.com')`))).toEqual([{ voice_longest_recording: 30, voice_turn_end: null }]);
 });
 
 test('a Contributor cannot transcribe for a hidden Agent or in another Company', async ({ page }) => {

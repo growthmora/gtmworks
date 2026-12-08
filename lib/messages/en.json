@@ -2298,6 +2298,7 @@
   "yourVoiceStopLabel": "Stop the thinking sound",
   "yourVoiceSavedLimit": "Saved: recordings stop at {0}",
   "yourVoiceSavedTurn": "Saved: your turn ends after a {0} pause",
+  "yourVoiceSavedTurnOwn": "Saved: your turn ends after each Agent’s own pause",
   "yourVoiceSavedSound": "Saved: the thinking sound",
   "yourVoiceUnread": "Couldn’t read your voice preferences right now. Nothing was changed.",
   "settingsAddons": "Add-ons",
