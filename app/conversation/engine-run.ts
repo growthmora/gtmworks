@@ -116,6 +116,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let told:Unfinished|null=null;
+   // The asked Turn whose own end this read told, its name let go (#1944).
+   let toldOwn:string|null=null;
    try {
     // The Turn this page sent is asked for by its name until a read answers.
     // Kept until this read's end line comes: a read cut before it asks for the same Turn again.
@@ -139,7 +141,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
         // Only the asked Turn's own end, or a read that found none open, lets its name go: the end of a Turn it was queued
         // behind leaves the next read asking for it, so its own end, failure cause and all, still reaches the page.
-        if(asked&&mineTurnRef.current===asked&&(endRun===asked||end==='none')) mineTurnRef.current=null;
+        if(asked&&mineTurnRef.current===asked&&(endRun===asked||end==='none')) { mineTurnRef.current=null; if(endRun===asked) toldOwn=asked; }
         // A Turn a rate limit ended names the retry scheduled at its reset; a retry's own end (cancelled, or once it ran)
         // lets it go.
         const scheduled=(line as {retry?:{run:string,in:number}}).retry;
@@ -216,6 +218,10 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
      settleEnd(); setWorking(false);
      void catchUp();
+     // A follow asked while this read told the asked Turn's own failed or stopped end (#1944) lets that end's line go, as
+     // any new follow does: unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name
+     // again, and is told its end again, so the line that says why stays.
+     if(again.current&&toldOwn&&mineTurnRef.current===null) mineTurnRef.current=toldOwn;
      if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); }
      else { again.current=false; setFollowing(false); }
      return;

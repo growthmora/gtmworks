@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { noProviderError as noProvider, noProviderCopy, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError } from './fake-hermes.mjs';
@@ -11,8 +11,6 @@ import { signIn } from './sign-in';
 // Engine's chat socket (#1511): the Turn's end names the cause, read from the Engine's words; nothing of it is stored in
 // gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -82,7 +80,9 @@ test('a failed Turn\'s message stays in the chat, a later send is drawn beside i
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  const conversation=await sendFromEmptyChat(page,'Keep this plan for later');
  // The Engine kept the person's row and the failed-turn boundary, and no reply.
- const session=list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id as string;
+ // Read without blocking: the fake Engine answers from this process while the page is told the failed Turn's end, and
+ // a blocking read holds every answer it gives meanwhile; one so held lost the Run's cause (#1944, as #1229 and #1404).
+ const session=(await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id;
  await expect.poll(()=>(fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role!=='system').map(message=>[message.role,message.display_kind??null]),{timeout:20000})
   .toEqual([['user',null],['assistant','failed_turn']]);
  const failed=page.locator('[data-outcome=no-model]');
