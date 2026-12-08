@@ -575,6 +575,10 @@ a release's install test stops on its anonymous read, and
 `stable`, `latest` and the GitHub Release are not published; afterwards, re-run that
 workflow run's failed jobs.
 
+## Contributing
+
+New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Issues labelled `good first issue` are the easiest way in.
+
 ## Roadmap
 
 Next: the first real Company goes live on gtmworks, then keys for sandbox tools, then triggers and efficiency, then the rest. Building software from gtmworks comes last.
