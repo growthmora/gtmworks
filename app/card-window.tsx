@@ -11,6 +11,7 @@ import { CardCallout, CommentField, RunControl } from './card-talk';
 import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
+import { opensHere } from '@/lib/opens-here';
 import { OwnWords, ownDirection } from '@/lib/bidi';
 import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
@@ -233,7 +234,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const row=(lead:ReactNode,label:string,value:ReactNode)=><div className="cwp"><span className="cwp__s"><span className="cwp__ic" title={label} aria-hidden="true">{lead}</span><span className="sr-only">{label}:</span>{value}</span></div>;
  const chipOpen=(other:CompanyCard['waitsFor'][number])=>other.id==null||other.title==null
   ?<span className="cw-chip__open is-hidden"><ShellIcon name="lock"/><span>{c('cwHiddenCard')}</span></span>
-  :<a className="cw-chip__open" href={cardHref(other.id)} onClick={event=>{ if(event.metaKey||event.ctrlKey||event.shiftKey||event.button!==0) return; event.preventDefault(); showCard(other.id!); }}
+  :<a className="cw-chip__open" href={cardHref(other.id)} onClick={event=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(other.id!); }}
     aria-label={`${other.title} · ${other.column?t(columnLabel(other.column,writer)):''}`} title={other.column?t(columnLabel(other.column,writer)):undefined}>
    {other.done?<ShellIcon name="check"/>:<span className="dot" aria-hidden="true"/>}<bdi className="od-truncate" dir="auto">{other.title}</bdi></a>;
  const chip=(other:CompanyCard['waitsFor'][number],index:number)=><li key={other.id??`hidden-${index}`} className="cw-chip">{chipOpen(other)}</li>;

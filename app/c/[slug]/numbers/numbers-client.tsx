@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { prefersReducedMotion } from '@/lib/motion';
+import { opensHere } from '@/lib/opens-here';
 import { countAt, formatNumber, type NumbersTile } from '@/lib/numbers.mjs';
 
 type Period='7'|'30';
@@ -27,7 +28,7 @@ export function PeriodSwitch({slug,period}:{slug:string,period:Period}) {
  },[period]);
  return <div className="segmented" role="group" aria-label={t('numbersPeriod')} ref={group}>
   {(['7','30'] as const).map(value=><Link key={value} href={`/c/${slug}/numbers${value==='7'?'':'?period=30'}`} aria-current={period===value?'true':undefined}
-   onClick={event=>{ if(value!==period&&event.button===0&&!(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)) { chosen=value; picked=value; } }}>{t(value==='7'?'numbersLast7':'numbersLast30')}</Link>)}
+   onClick={event=>{ if(value!==period&&opensHere(event,event.currentTarget)) { chosen=value; picked=value; } }}>{t(value==='7'?'numbersLast7':'numbersLast30')}</Link>)}
  </div>;
 }
 
