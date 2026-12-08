@@ -8,7 +8,7 @@ import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { sentHere, sentTurn, takeSent } from '@/lib/sending';
+import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
 import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
@@ -50,7 +50,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
- const {record,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial});
+ const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);
@@ -432,6 +432,32 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    run.follow(false,false,answer?.run??null);
   }
  };
+ // Send again (#1940): a message not sent, its answer lost and its Turn never begun, sent as a new message under a new
+ // key, with the files, links and linked Conversations this tab still holds of it; the drawn one goes once the Engine
+ // took the new one. Never sent on its own: only this press sends it. Nothing left to send (files alone, after a reload)
+ // offers no press.
+ const [resending,setResending]=useState(false);
+ const resend=async(kept:Sending,carried:Carried)=>{
+  if(resending) return;
+  setResending(true);
+  const key=crypto.randomUUID();
+  const held=carried.files.length+carried.links.length+carried.chats.length>0;
+  const settled=sending(key,kept.body,(held?kept.files:[]).map(name=>({name})),carried);
+  const fields={company,conversation:conversation.id,message:kept.body,sendKey:key,...(carried.links.length?{links:carried.links}:{}),...(carried.chats.length?{chats:carried.chats}:{})};
+  const {failure,answer}=carried.files.length?await postMessageWithFilesAnswer(fields,carried.files):await postMessageAnswer(fields);
+  const over=settled(failure,answer)===true;
+  setResending(false);
+  if(failure) { toast(t(failure),{icon:'alert'}); return; }
+  release([kept.id]);
+  if(!over) run.follow();
+ };
+ const sendAgainOf=(id:number)=>{
+  const kept=sentHereList.find(each=>each.id===id&&each.lost);
+  if(!writer||!kept) return undefined;
+  const carried=carriedOf(conversation.id,kept.key);
+  if(!kept.body.trim()&&!carried.files.length&&!carried.links.length&&!carried.chats.length) return undefined;
+  return ()=>void resend(kept,carried);
+ };
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
  // sent; its end on the live read then says the limit, under the person's message, with Try again.
  const cancelRetry=async()=>{
@@ -464,7 +490,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
-   retry:cutAgain&&!asking?()=>void askAgain():undefined,question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
+   retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
