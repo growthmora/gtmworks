@@ -1,0 +1,6 @@
+{
+ "issue": 1553,
+ "date": "2026-12-08",
+ "en": { "title": "The menu says which chats are private and which the team shares", "body": "The Agents in the menu now sit under “Private chats”, and their team chats under “Team chats · shared”, so you know which list opens your own conversation with an agent and which opens the one the team reads." },
+ "ar": { "title": "القايمة بتقول شاتاتك الخاصة فين وشاتات الفريق المشتركة فين", "body": "الوكلاء في القايمة بقوا تحت «شاتات خاصة»، وشاتات الفريق تحت «شاتات الفريق · مشتركة»، فتعرف أنهي قايمة بتفتح شاتك انت مع الوكيل وأنهي واحدة بتفتح الشات اللي الفريق كله بيقراه." }
+}
