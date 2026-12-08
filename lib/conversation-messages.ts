@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import { type ChangedFile, type ConversationMessage, type MessageFile, type Thought } from './conversations';
+import { type ChangedFile, type ConversationMessage, type MadeAgent, type MessageFile, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
@@ -416,11 +416,12 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const stopped=waits&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running';
   messages=messages.map(message=>message.files?{...message,files:message.files.map(({work,...file}:NamedFile)=>stopped&&work&&message.author==='agent'?{...file,state:'notNow' as const}:file)}:message);
   messages=messages.map(message=>message.changed?{...message,changed:message.changed.map(({work,...file}:NamedChange)=>stopped&&work?{...file,state:'notNow' as const}:file)}:message);
-  const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
+  const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.made));
   let named=messages as ConversationMessage[];
   if(made) {
-   const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db})]);
-   named=namedMessages(messages,seen??[],engine?.profiles??[]);
+   const born=[...new Set(messages.flatMap(message=>message.steps?.list.flatMap(step=>step.made?[step.made.profile]:[])??[]))];
+   const [seen,engine,agents]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db}),madeAgents(db,company,born,found.person_id??null)]);
+   named=namedMessages(messages,seen??[],engine?.profiles??[],agents);
   }
   named=await withLinkedChats(db,company,named);
   const hasMore=read.more&&read.messages.length>0;
@@ -432,6 +433,15 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   return opening?{state:'found',messages:[opening],nextOffset:0,hasMore:false}:{state:'none'};
  }
  return {state:'none'};
+}
+
+// The Agents the main Agent made in this page's Steps (#1548), by profile, as the reader's session reads their rows: an
+// Agent hidden from the reader, or gone, has no card. It is new to the person who asked for it until they open it.
+async function madeAgents(db:Database,company:string,profiles:string[],person:string|null):Promise<Map<string,Omit<MadeAgent,'apps'>>> {
+ if(!profiles.length) return new Map();
+ const {data,error}=await db.from('hermes_agents').select('id,connection_id,name,speciality,created_at,profile,requested_by,requester_opened_at').eq('company_id',company).in('profile',profiles);
+ if(error||!data) return new Map();
+ return new Map(data.map(row=>[row.profile as string,{id:row.id,connection_id:row.connection_id,name:row.name,job:row.speciality??'',fresh:!!person&&row.requested_by===person&&!row.requester_opened_at,created_at:row.created_at}]));
 }
 
 // The Conversations a page's messages link (#1505), each turned from the session it names into the reader's own
@@ -448,12 +458,14 @@ async function withLinkedChats(db:Database,company:string,messages:ConversationM
 }
 
 // The Conversation's token use (#347), its session detail's, on a request of its own after the messages (ADR 0030): null
-// when the Conversation has no session, the Engine does not know it, or the reader may not see its Agent.
+// when the Conversation has no session, the Engine does not know it, or the reader may not see its Agent. The Engine
+// counts only finished Turns, so before any ended it counts none: that is no usage yet, never "0 tokens used" (#1549).
 /** @param {Database} db @param {string} company @param {Found} found */
 export async function conversationUsage(db:Database,company:string,found:Found):Promise<SessionUsage|null> {
  if(!found.agent_id||!found.hermes_session_id) return null;
  const target=await agentEngine(db,{company,agent:found.agent_id});
- return target.state==='found'?target.engine.sessions.tokenUse(found.hermes_session_id):null;
+ const usage=target.state==='found'?await target.engine.sessions.tokenUse(found.hermes_session_id):null;
+ return usage&&usage.input+usage.output>0?usage:null;
 }
 
 // A Conversation's files, a reply read aloud and one Step opened each read the session as the thread draws it, in a file
