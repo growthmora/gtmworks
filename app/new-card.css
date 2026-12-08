@@ -70,3 +70,5 @@
 .gw.nc-dlg .nc-line { max-width: 200px; flex: none; }
 .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 200px; --nc-menu-side: end; }
 @media (max-width: 599px) { .gw.nc-dlg .nc-line { max-width: 100%; } .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: 0; inset-inline-end: auto; --nc-menu-side: start; } }
+/* A changed retry of a Card already made (#1744): the line says so, and its button opens that Card, its own width. */
+.gw.nc-dlg .nc-already { display: flex; margin-block-start: calc(-1 * var(--s2)); }

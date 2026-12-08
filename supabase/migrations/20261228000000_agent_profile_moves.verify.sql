@@ -17,8 +17,8 @@ select json_build_object(
   from unnest(array['agent_move_blocked','agent_may_move','company_profile_ready','tools_confirmed','tools_pending']) t)
   and position('agent_move_blocked' in pg_get_functiondef('public.agent_move_work()'::regprocedure))>0,
  'every_blocker',(select bool_and(position(t in pg_get_functiondef('public.agent_move_blocked(uuid)'::regprocedure))>0)
-  -- Since #883 a Conversation's work is the Run its row holds (20270430000001), not the old record's ends and reservations.
-  from unnest(array['open_runs','channel_runs','note_runs','5 minutes']) t),
+  -- Since #1511 a Conversation's work is its last five minutes' messages (20270621015111): its Turn is the server's.
+  from unnest(array['channel_runs','note_runs','5 minutes']) t),
  'keeper_never_moves',position('company_profile_keeper' in pg_get_functiondef('public.agent_may_move(uuid)'::regprocedure))>0,
  -- One Hermes (#342): a move sets the Agent's own profile.
  'moved_profile_named',position('agent_engine_profile(agent)' in pg_get_functiondef('public.move_agent_profile(uuid)'::regprocedure))>0,
