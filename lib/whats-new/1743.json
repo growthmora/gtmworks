@@ -1,0 +1,6 @@
+{
+ "issue": 1743,
+ "date": "2026-12-07",
+ "en": { "title": "A card someone else changed while you edited it can be saved again", "body": "When a card’s title or description was changed by someone else while you were editing it, your words stay in the field, the card as it is now shows under it, and your next Save or Done is saved over it instead of being refused every time." },
+ "ar": { "title": "البطاقة اللي حد غيّرها وانت بتعدّلها بقيت تتحفظ تاني", "body": "لما حد يغيّر عنوان البطاقة أو وصفها وانت بتعدّل، كلامك بيفضل في الخانة، والبطاقة زي ما هي دلوقتي بتظهر تحتها، والحفظ أو «تمام» اللي بعده بيتحفظ فوقها بدل ما يترفض كل مرة." }
+}

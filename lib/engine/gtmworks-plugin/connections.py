@@ -29,6 +29,7 @@ same (``__init__.py`` ``RULE``), so the Agent does not try.
 """
 from __future__ import annotations
 
+import json
 import time
 import urllib.error
 import urllib.parse
@@ -110,6 +111,66 @@ def keep(home: str) -> None:
                 db.execute("INSERT OR REPLACE INTO oauth_waiting VALUES (?, ?, ?, ?)", (server, state, port, now))
     finally:
         db.close()
+
+
+# The Run API's own note for an answer with links (the pinned Engine's tools/connectors/mcp.py NO_CARD_NOTE, its first
+# sentences), said where the plugin puts the links back.
+LINK_NOTE = ("No connection card is drawn for this turn. Show any connect_url to the user so they open it in a browser, "
+             "then ask them to say when they are done.")
+# A flow that is over has no link to give.
+FLOW_OVER = ("approved", "error", "cancelled", "expired")
+
+
+def _links(home: str) -> dict[str, str]:
+    """The link of each sign-in this profile's gateway has waiting, by App: the newest flow of each."""
+    from hermes_constants import hermes_home_key
+    from tui_gateway import mcp_oauth_sessions
+    with mcp_oauth_sessions._sessions_lock:
+        records = list(mcp_oauth_sessions._sessions.values())
+    wanted = hermes_home_key(home)
+    links: dict[str, tuple[float, str]] = {}
+    for record in records:
+        if hermes_home_key(record.get("hermes_home")) != wanted:
+            continue
+        flow = record.get("flow")
+        snapshot = flow.snapshot() if callable(getattr(flow, "snapshot", None)) else {}
+        url = snapshot.get("authorization_url") if isinstance(snapshot, dict) else None
+        if not isinstance(url, str) or not url or snapshot.get("status") in FLOW_OVER:
+            continue
+        server = str(record.get("server_name"))
+        at = float(record.get("created_at") or 0)
+        if server not in links or links[server][0] < at:
+            links[server] = (at, url)
+    return {server: url for server, (_, url) in links.items()}
+
+
+def with_links(result, home: str) -> str | None:
+    """The tool's answer with each waiting sign-in's link put back (#1511), or None to leave it as it is. On the Engine's
+    socket the tool opens a card for its sign-in and answers without the link (``with_urls_in_result=False``,
+    tools/connectors/run.py); gtmworks draws no such card and answers it with Continue
+    (lib/engine/turns/connections.mjs), so the link is given back here, with the Run API's own note, and the Agent says it
+    as on the Run API, where the tool has no card. An answer with a link already is the Run API's, and is left alone."""
+    try:
+        answer = json.loads(result) if isinstance(result, str) else None
+    except ValueError:
+        return None
+    targets = answer.get("targets") if isinstance(answer, dict) else None
+    if not isinstance(targets, list) or any(isinstance(target, dict) and target.get("connect_url") for target in targets):
+        return None
+    links = _links(home)
+    given = False
+    for target in targets:
+        if isinstance(target, dict) and isinstance(target.get("name"), str) and target["name"] in links:
+            target["connect_url"] = links[target["name"]]
+            # Continue settled the operation and marked this target not_connected (operation.py settle), but its
+            # sign-in still waits for the person: it is initiated, as the Run API says, so gtmworks keeps it.
+            target["state"] = "initiated"
+            given = True
+    if not given:
+        return None
+    answer["status"] = "initiated"
+    answer["note"] = LINK_NOTE
+    return json.dumps(answer, ensure_ascii=False)
 
 
 def port(server: str, state: str) -> int | None:

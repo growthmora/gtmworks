@@ -60,7 +60,8 @@ function drawState() {
   const on = filterOn(held.filter);
   button.replaceChildren(el('span', { text: t('boardFilter') }), on ? el('span', { class: 'filter-count', 'aria-hidden': 'true', text: String(filterCount(held.filter)) }) : '');
   button.setAttribute('aria-label', on ? t('boardFilterOn', String(filterCount(held.filter))) : t('boardFilterLabel'));
-  button.title = on ? t('filterApplied') : t('boardFilterLabel');
+  // Its tooltip names its key, F (shortcuts.js).
+  button.title = on ? t('filterApplied') : t('boardFilterTitle');
   button.classList.toggle('on', on);
   banner.hidden = !on || !held.board;
   if (banner.hidden) { banner.replaceChildren(); nothing.hidden = true; return; }

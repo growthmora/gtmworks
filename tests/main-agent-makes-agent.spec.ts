@@ -7,9 +7,10 @@ import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #885 (spec #865): an Owner asks the main Agent for a new Agent in a Conversation and gets it. gtmworks marks the
-// Conversation's session as an Owner's for the main Agent's plugin before its Run starts; the main Agent calls the
-// plugin's tool, which makes the Agent's profile in the Engine (the wire fake plays it, tests/fake-hermes.mjs
-// agentAsks); gtmworks sees the call end in the Run's events, reads the Engine's profiles and adds the Agent it lacks,
+// Conversation's session as an Owner's for the main Agent's plugin before its Turn starts; the main Agent calls the
+// plugin's tool, which makes the Agent's profile in the Engine (since #1511 a Turn on the Engine's chat socket, whose fake
+// model calls it as the message's `CALL` line says, tests/fake-hermes-socket.mjs); gtmworks sees the call end in the
+// Turn's events, reads the Engine's profiles and adds the Agent it lacks,
 // and the page draws it in the sidebar and the Agents list with no reload. The new Agent answers its first message, the
 // Activity log names the Owner, and it is shown to Members by the rule that picks their Agents.
 // #886: everyone else is refused. A Manager's and a Contributor's ask makes nothing and waits on nobody, and the main
@@ -39,7 +40,6 @@ test.beforeAll(async({},testInfo)=>{
  // The main Agent's profile holds gtmworks's plugin, loaded (the worker places it on a self-hosted install, #884).
  fake.settings.fileBytes.set(`/opt/data/profiles/${profile}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
- fake.settings.agentAsks=input=>/an agent for (the )?blog/i.test(input)?asked:null;
  query(`update public.people set language='en' where id in ('${omar}','${manager}','${contributor}')`);
  query(`do $$ begin
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -58,13 +58,16 @@ const send=async(page:Page,text:string)=>{
  await hydrated(box);
  await box.fill(text); await box.press('Enter');
 };
+// The person's ask with the fake model's call of the plugin's make tool for the Agent it names (#1511).
+const ads={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'};
+const make=(words:string,agent:{name:string,speciality:string,instructions:string})=>`${words}\nCALL gtmworks_make_agent ${JSON.stringify(agent)}`;
 const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
 let made='';
 
 test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents list with its Look, with no reload, and answers its first message',async({page})=>{
  test.setTimeout(180000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await send(page,'Make me an agent for the blog');
+ await send(page,make('Make me an agent for the blog',asked));
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  // A mark on the page's own window, which a reload would take away.
  await page.evaluate(()=>{ (window as unknown as {kept?:boolean}).kept=true; });
@@ -92,7 +95,9 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  await page.goto(`/c/rs-learning/chat/${agent}`);
  await send(page,'Hello SEO');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Hello SEO',{timeout:30000});
- expect(fake.settings.runs.at(-1)?.profile).toBe(made);
+ // Its Turn ran on its own profile (#1511).
+ expect(fake.settings.chat.prompts.at(-1)).toBe('Hello SEO');
+ expect([...fake.settings.chat.live.values()].filter(chat=>chat.prompt==='Hello SEO').map(chat=>chat.profile)).toEqual([made]);
 });
 
 test('the Activity log says the Owner made the Agent through the main Agent',async({page})=>{
@@ -104,9 +109,9 @@ test('the Activity log says the Owner made the Agent through the main Agent',asy
 test('only the Owner\'s Conversation with the main Agent may make an Agent, and another Agent\'s ask makes nothing',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- // Faye runs on the main Agent's profile here, so her Run is offered the tool too, and it refuses her session: the mark
+ // Faye runs on the main Agent's profile here, so her Turn is offered the tool too, and it refuses her session: the mark
  // names App sign-ins for an Owner's Conversation with any Agent, and making an Agent for the main Agent's alone (#1133).
- await send(page,'Make me an agent for the blog posts');
+ await send(page,make('Make me an agent for the blog posts',asked));
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Make me an agent for the blog posts',{timeout:30000});
  // This profile's Conversations: Lead's, and Faye's (the Agent the first test asked for runs on a profile of its own).
  const sessions=rows(`select person_id,agent_id,hermes_session_id from public.conversations where company_id='${company}' and hermes_session_id is not null`)
@@ -132,16 +137,16 @@ test('the new Agent is shown to a Member only once it is picked for them, as any
 
 const lastReply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
 const waiting=()=>Number(rows(`select count(*)::int as n from public.waiting_items where company_id='${company}'`)[0]?.n);
-const sayTheTool=()=>{ fake.settings.reply=(input,_answers,_choices,told)=>told.map(answer=>answer.success?`I made ${answer.name}.`:answer.error).join(' ')||`Reply to: ${input}`; };
+// The fake's main Agent says what the make tool answered in its Turn (#1511).
+const sayTheTool=()=>{ fake.settings.chat.replyFrom=(reply:string,answers:{success?:boolean,name?:string,error?:string}[])=>answers.map(answer=>answer?.success?`I made ${answer.name}.`:answer?.error??'').join(' ').trim()||reply; };
 
 test('a Manager\'s and a Contributor\'s ask makes no Agent and waits on nobody, and the main Agent says only an Administrator makes Agents',async({page})=>{
  test.setTimeout(120000);
  sayTheTool();
- fake.settings.agentAsks=input=>/an agent for the ads/i.test(input)?{name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'}:null;
  const before=waiting();
  for(const email of ['manager@example.com','reviewer@example.com']) {
   await signIn(page,email,`/c/rs-learning/chat/${lead}`);
-  await send(page,'Make me an agent for the ads');
+  await send(page,make('Make me an agent for the ads',ads));
   await expect(lastReply(page)).toContainText('Only an Administrator of this Company can make an Agent. Ask an Administrator to make it.',{timeout:30000});
   await page.context().clearCookies();
  }
@@ -155,13 +160,12 @@ test('a Manager\'s and a Contributor\'s ask makes no Agent and waits on nobody, 
 test('a name already taken and an Engine that cannot make the profile are refused with their reason, and no Agent appears',async({page})=>{
  test.setTimeout(120000);
  sayTheTool();
- fake.settings.agentAsks=input=>/an agent for (the )?blog/i.test(input)?asked:/an agent for the ads/i.test(input)?{name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'}:null;
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- await send(page,'Make me an agent for the blog');
+ await send(page,make('Make me an agent for the blog',asked));
  await expect(lastReply(page)).toContainText('An Agent named SEO already exists. Choose another name.',{timeout:30000});
  fake.settings.agentMakeFails='OSError: No space left on device';
  try {
-  await send(page,'Make me an agent for the ads');
+  await send(page,make('Make me an agent for the ads',ads));
   await expect(lastReply(page)).toContainText('The Engine could not make the Agent: OSError: No space left on device.',{timeout:30000});
  } finally { fake.settings.agentMakeFails=null; }
  expect(fake.settings.agentsMade,'nothing more was made').toHaveLength(1);
@@ -172,9 +176,8 @@ test('a name already taken and an Engine that cannot make the profile are refuse
 test('an Owner whose Role is changed is refused on their next ask in the same Conversation',async({page,browser})=>{
  test.setTimeout(180000);
  sayTheTool();
- fake.settings.agentAsks=input=>/an agent for the ads/i.test(input)?{name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'}:null;
  query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
- // The Manager, an Owner now, talks to the main Agent: the Run's session is marked as theirs.
+ // The Manager, an Owner now, talks to the main Agent: the Turn's session is marked as theirs.
  await signIn(page,'manager@example.com',`/c/rs-learning/chat/${lead}`);
  await send(page,'Hello Lead');
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
@@ -191,7 +194,7 @@ test('an Owner whose Role is changed is refused on their next ask in the same Co
  } finally { await other.close(); }
  expect(fake.settings.ownerSessions.get(profile)?.has(session),'the mark was taken off').toBe(false);
  // Their next ask, in the same Conversation, is refused.
- await send(page,'Make me an agent for the ads');
+ await send(page,make('Make me an agent for the ads',ads));
  await expect(lastReply(page)).toContainText('Only an Administrator of this Company can make an Agent.',{timeout:30000});
  expect(fake.settings.agentsMade,'nothing more was made').toHaveLength(1);
 });

@@ -1,0 +1,6 @@
+{
+ "issue": 1606,
+ "date": "2026-12-07",
+ "en": { "title": "An agent’s details stop saying “Working now” once it’s done", "body": "The “Working now” line in an agent’s Activity now follows the agent as the top of its details does, so it leaves as soon as the agent turns Idle, with no reload." },
+ "ar": { "title": "تفاصيل الوكيل مبقتش تقول «شغال دلوقتي» بعد ما يخلّص", "body": "سطر «شغال دلوقتي» في نشاط الوكيل بقى ماشي مع الوكيل زي أول التفاصيل بالظبط، فبيختفي أول ما الوكيل يبقى فاضي من غير ما تعمل ريلود." }
+}
