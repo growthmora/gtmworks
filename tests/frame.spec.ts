@@ -288,8 +288,8 @@ test('the account menu rises as it opens and is gone at once when it closes, and
  const gone=()=>page.evaluate(()=>new Promise<boolean>(resolve=>requestAnimationFrame(()=>resolve(!document.getElementById('me-menu')))));
  const closes:[string,()=>Promise<unknown>][]=[
   ['Escape',()=>page.keyboard.press('Escape')],
-  // The sidebar's "Agents" heading: a press on it opens nothing.
-  ['a press outside it',()=>page.locator('.sidebar .sb-label').filter({hasText:'Agents'}).first().click()],
+  // The sidebar's "Private chats" heading: a press on it opens nothing.
+  ['a press outside it',()=>page.locator('.sidebar .sb-label').filter({hasText:'Private chats'}).first().click()],
   ['choosing an item',()=>menu.getByRole('menuitemradio',{name:/^English/}).click()],
  ];
  // The rise's first frame, read as it starts: paused at its beginning, then let go.
