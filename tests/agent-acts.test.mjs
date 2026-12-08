@@ -50,7 +50,7 @@ function adopting({unknown=new Set()}={}) {
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
-  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine') {
+  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
@@ -340,6 +340,22 @@ test('a Routine the main Agent put on an Agent is written as Settings\' routine_
  assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_routine').map(call=>call.args),[
   {c:company,act:acts[0].id,actor:owner,agent,routine:'Weekly report',schedule:'0 9 * * 4',acted_at:1764590000}]);
  assert.equal(read.cursor,4);
+});
+
+test('a Routine the main Agent sent to the team chat is written as Settings\' routine_created row, then its routine_team_chat_on row (#1547)', async () => {
+ const act=(seq,setting,old,value)=>({seq,id:`${String(seq).padStart(2,'0')}${'e'.repeat(30)}`,tool:agentRoutineTool,session:'routine-2',person:owner,
+  agent_profile:agentProfile,agent_name:'SEO',setting,old,new:value,old_chars:null,new_chars:null,at:1764590000+seq});
+ // The plugin's two acts for one task, then a delivery act of any other shape, which is no act the database takes.
+ const acts=[act(1,'Reels ideas',null,'0 10 * * 2'),act(2,'Reels ideas','local','bot-chat'),act(3,'Reels ideas','local','telegram'),
+  act(4,'','local','bot-chat'),act(5,'Reels ideas','bot-chat','local')];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}};
+ const db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'routine-2'}});
+ assert.deepEqual(db.calls.filter(call=>call.name.startsWith('record_main_agent_routine')).map(call=>[call.name,call.args]),[
+  ['record_main_agent_routine',{c:company,act:acts[0].id,actor:owner,agent,routine:'Reels ideas',schedule:'0 10 * * 2',acted_at:1764590001}],
+  ['record_main_agent_routine_team_chat',{c:company,act:acts[1].id,actor:owner,agent,routine:'Reels ideas',acted_at:1764590002}]]);
+ assert.equal(read.written,2);
+ assert.equal(read.cursor,5);
 });
 
 test('two Agents called by one name are refused the routine tool, as the plugin refuses them, and nothing is made (#1352 review)', async () => {

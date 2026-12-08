@@ -211,8 +211,14 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   const secretCopy=await call(request,'POST',`cards/${secret}/copy`,{name:'Secret copy',board,list:ideas,position:origin*2,keep:['members']});
   expect(secretCopy.status).toBe(201);
   expect((await cardOf(request,board,secretCopy.body.id)).members).toEqual([reviewer]);
+  // Nor is a copy of its list (#2074): added back, they are on the card copied from, not on its copy.
+  const listCopy=await call(request,'POST',`lists/${hiddenList}/copy`,{name:'Hidden again'});
+  expect(listCopy.status).toBe(201);
+  const secretInList=(listCopy.body.cards as {id:string,name:string,members:string[]}[]).find(one=>one.name==='Secret')!;
+  expect(secretInList.members).toEqual([reviewer]);
   expect((await call(request,'POST',`boards/${hidden}/members`,{person:manager,role:'member'})).status).toBe(201);
   expect(await shownOn()).toEqual({search:true,board:[reviewer,manager],card:[reviewer,manager],views:[reviewer,manager]});
+  expect((await cardOf(request,hidden,secretInList.id)).members).toEqual([reviewer]);
   expect((await activity(request,hidden)).filter(entry=>entry.kind==='card.member_removed')).toEqual([]);
 
   // Refused: an empty or too long text, a copy from another board's checklist, two changes at once, a tick that is not

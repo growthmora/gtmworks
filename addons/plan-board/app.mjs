@@ -71,7 +71,7 @@ const boardAddress=/^[a-z2-7]{24}$/;
 export function planBoardServer({key,store}) {
  const largestForm=8*1024;
  // The install's push key's public half, which a browser subscribes with (#1377); its private half signs every message.
- const pushKey=pushKeys(key).publicKey;
+ const push=pushKeys(key), pushKey=push.publicKey;
  /** A posted form's fields, or null when it is not a form or is too large. @param {import('node:http').IncomingMessage} request */
  async function formOf(request) {
   if(!String(request.headers['content-type']??'').startsWith('application/x-www-form-urlencoded')) return null;
@@ -136,7 +136,7 @@ export function planBoardServer({key,store}) {
    if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
    if(method!=='GET'&&!viewerMay&&!agent&&!writes(by.role)) { request.resume(); json(response,403,{error:'readOnly'}); return true; }
    try {
-    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
+    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request),pushMarked:(person,endpoint,made,mark)=>push.marked(by.company,person,endpoint,made,mark)},matched.slice(1).map(one=>one.toLowerCase()),request);
     for(const [name,value] of Object.entries(headers??{})) response.setHeader(name,value);
     let body=answered;
     // A card's export: its email address only once the install receives email, to someone who may change the card (a
