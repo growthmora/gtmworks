@@ -77,7 +77,8 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
   async swipe(from:{x:number,y:number},to:{x:number,y:number}) { at=from; await touch('touchStart',from.x,from.y); await glide(to); await touch('touchEnd'); },
   /**
    * Held still on `what` until it is picked up, then carried to `where` gives a point on the screen; while `where` says
-   * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it.
+   * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it,
+   * and comes back from the other side if the page scrolled past it.
    */
   async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
    const box=(await what.boundingBox())!;
@@ -85,12 +86,22 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    await touch('touchStart',at.x,at.y);
    // Held still until the page has picked it up.
    await expect(inner.locator('body.dragging')).toHaveCount(1);
-   const width=page.viewportSize()!.width;
+   const {width,height}=page.viewportSize()!;
+   // The side the finger waits at, and how far in: the board scrolls faster the nearer the finger is to its side.
+   let toward:'left'|'right'|'down'|'up'|undefined=side, inset=6;
    for(let tries=0;tries<600;tries++) {
     const point=await where();
     // Found: off the edge at once, so the board stops, then onto it where it now is.
-    if(point) { await glide(point,1); const settled=await steady(where); if(!settled) continue; await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
-    const edge=side==='down'?{x:at.x,y:page.viewportSize()!.height-6}:{x:side==='left'?6:width-6,y:at.y};
+    if(point) {
+     await glide(point,1); const settled=await steady(where);
+     if(settled) { await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
+     // The board scrolled on past the place while the finger came to it (on a slow runner the finger moves a few frames
+     // after it was seen), so it is now behind: the finger goes back toward the other side, near the scroll zone's inner
+     // end, where the board scrolls slowly (#1950).
+     if(toward) { toward=({left:'right',right:'left',down:'up',up:'down'} as const)[toward]; inset=36; }
+     continue;
+    }
+    const edge=toward==='down'||toward==='up'?{x:at.x,y:toward==='down'?height-inset:inset}:{x:toward==='left'?inset:width-inset,y:at.y};
     if(side&&(at.x!==edge.x||at.y!==edge.y)) await glide(edge,4);
     else await nextFrame(page);
    }
