@@ -1,0 +1,44 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { StepsList } from '@/app/run-steps';
+import { useConversationText } from '@/app/conversation/text';
+import type { RunSteps } from '@/lib/conversations';
+
+// One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
+// Conversation's own steps list, and the words it ended with. A run still going says "Running…" and reads again every
+// five seconds until it ends, as its row's last result does (app/settings-routines.tsx).
+export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,
+ outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string,steps:RunSteps|null,text:string|null};
+
+export function RoutineRun({initial,company,agent,session}:{initial:RoutineRunData,company:string,agent:string,session:string}) {
+ const {t}=useI18n(); const {c,cb}=useConversationText();
+ const [run,setRun]=useState(initial);
+ const read=useCallback(async()=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&run=${encodeURIComponent(session)}`,{cache:'no-store'}).catch(()=>null);
+  const body=await response?.json().catch(()=>null) as {run?:RoutineRunData}|null;
+  return response?.ok&&body?.run?body.run:null;
+ },[company,agent,session]);
+ useEffect(()=>{
+  if(run.outcome!=='running') return;
+  let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
+  const look=async()=>{
+   const next=await read();
+   if(!live) return;
+   if(next) setRun(next);
+   // A read that did not answer is tried again while the run is known to be going; one that ended stops it.
+   if(live&&(!next||next.outcome==='running')) timer=setTimeout(()=>void look(),5000);
+  };
+  timer=setTimeout(()=>void look(),5000);
+  return ()=>{ live=false; clearTimeout(timer); };
+ },[run.outcome,read]);
+ const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed'} as const;
+ const theEnd=run.outcome==='silent'||run.outcome==='empty'||run.outcome==='failed'?t(said[run.outcome]):null;
+ return <>
+  <p className="plan-run-who">{t('routineRunAsked')}</p>
+  <p className="plan-run-text" dir="auto">{run.prompt}</p>
+  {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
+  {!!run.steps?.list.length&&<StepsList steps={run.steps} c={c} cb={cb}/>}
+  {run.outcome==='text'&&run.text?<p className="plan-run-text" dir="auto">{run.text}</p>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
+ </>;
+}

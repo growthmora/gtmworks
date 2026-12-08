@@ -177,6 +177,7 @@
 .gw :is(.sov, .details) .rt-result { display: grid; gap: 4px; margin: var(--s2) 0 0; padding: var(--s2) 10px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
 .gw :is(.sov, .details) .rt-result__at { color: var(--gw-text-3); }
 .gw :is(.sov, .details) .rt-result__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
+.gw :is(.sov, .details) .rt-result__open { justify-self: start; }
 .gw :is(.sov, .details) .rt-running { margin-inline-start: auto; font-size: var(--gw-fs-xs); line-height: 22px; color: var(--gw-text-2); animation: gw-breathe 1.4s ease-in-out infinite; }
 .gw :is(.sov, .details) :is(.rt-row, .rt-new) .set-err { display: block; margin-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw :is(.sov, .details) .rt-form { display: grid; gap: var(--s2); padding: var(--s2) 0 0; }

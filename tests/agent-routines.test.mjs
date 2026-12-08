@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
-import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineChoices } from '../lib/agent-routines.mjs';
+import { readCompanyRoutines, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRun as readAgentRun, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { profileConfig, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
@@ -366,10 +366,15 @@ test('a Routine\'s last result is read from its newest run: none yet, its text, 
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});
   const read=await last();
   assert.equal(read.state,'found'); assert.equal(read.result.outcome,'text'); assert.equal(read.result.text,'Spend 806 EGP, 22 leads.'); assert.ok(read.result.at);
+  // The run's own session, which opens it step by step (#1825).
+  const session=read.result.session;
+  assert.match(String(session),new RegExp(`^cron_${routine.id}_\\d+$`));
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session})).run.running,false);
   await new Promise(resolve=>setTimeout(resolve,5));
   fake.settings.cronReply='[SILENT]';
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});
   assert.deepEqual((await last()).result.outcome,'silent');
+  assert.ok((await last()).result.session,'a silent run opens too');
   await new Promise(resolve=>setTimeout(resolve,5));
   fake.settings.cronReply='   ';
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});
@@ -380,6 +385,47 @@ test('a Routine\'s last result is read from its newest run: none yet, its text, 
   assert.equal((await last()).result.outcome,'failed');
   assert.equal((await readLastResult(at(fake,seoProfile),{id:routine.id})).state,'missing','never through another Agent\'s profile');
  } finally { await fake.close(); }
+});
+
+// #1825: a run opens from its own session, which must be one of the Agent's own jobs' runs; the page reads its prompt,
+// its steps as the Conversation draws them, and the text it ended with, never a copy kept here.
+test('a Routine\'s run is found under its own job alone, and reads its prompt, steps and final text', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Weekly report',prompt:'Write the weekly report for the team',schedule:'0 9 * * 4'});
+  fake.settings.cronReply='Spend 806 EGP, 22 leads.';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  const last=await readLastResult(at(fake,adsProfile),{id:routine.id});
+  const runSession=last.result.session;
+  const found=await readRoutineRun(at(fake,adsProfile),{session:runSession});
+  assert.equal(found.state,'found'); assert.equal(found.routine.id,routine.id); assert.equal(found.run.running,false);
+  assert.equal((await readRoutineRun(at(fake,seoProfile),{session:runSession})).state,'missing','never through another Agent\'s profile');
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:'cron_notarun_1'})).state,'missing','no job of this profile lists it');
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:'../x'})).state,'failed');
+  const page=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:runSession});
+  assert.equal(page.state,'found');
+  assert.deepEqual([page.run.agent,page.run.agentName,page.run.routine,page.run.routineName],[ads,'Meta Ads',routine.id,'Weekly report']);
+  assert.equal(page.run.outcome,'text');
+  assert.equal(page.run.prompt,'Write the weekly report for the team');
+  assert.equal(page.run.text,'Spend 806 EGP, 22 leads.');
+  assert.deepEqual(page.run.steps.list.map(step=>[step.tool,step.state]),[['web_search','done']],'the run\'s one step, as a reply draws it');
+  assert.equal(page.run.steps.seconds,2);
+  // The reader must see the Agent: one who does not is missing, and so is an Agent still on the shared profile.
+  assert.equal((await readAgentRun(session({agents:[rows[1]]}).db,{company,agent:ads,session:runSession})).state,'missing');
+  assert.equal((await readAgentRun(session({agents:[{...rows[0],own:false}]}).db,{company,agent:ads,session:runSession})).state,'missing');
+  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:'../x'})).state,'invalid');
+  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:'cron_notarun_1'})).state,'missing');
+  // A run still going is its own state: no final text yet, and the page reads it again.
+  fake.settings.cronRunTakes=60000;
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id},{every:50});
+  const going=await readLastResult(at(fake,adsProfile),{id:routine.id});
+  assert.equal(going.result.outcome,'running');
+  const running=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session});
+  assert.deepEqual([running.run.outcome,running.run.text,running.run.steps.list.length],['running',null,0]);
+  fake.settings.finishCronRuns();
+  const ended=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session});
+  assert.deepEqual([ended.run.outcome,ended.run.text],['text','Spend 806 EGP, 22 leads.']);
+ } finally { fake.settings.finishCronRuns(); await fake.close(); }
 });
 
 test('turning the switch on makes the team chat first, is checked and logged as a Routine change, and a Contributor changes nothing', async () => {

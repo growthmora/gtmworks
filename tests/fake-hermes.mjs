@@ -2940,7 +2940,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       if(ended) return;
       ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
       Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
-      if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005});
+      // The one tool it used before it answered (#1825): a run opens with its Steps, as a chat reply's does.
+      const call=`call_${Math.round(started*1000)}`;
+      session.messages.push(
+       {role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'web_search',arguments:'{"query":"weekly leads"}'}}],finish_reason:'tool_calls',timestamp:started+1},
+       {role:'tool',tool_call_id:call,content:'{"success":true,"results":[]}',timestamp:started+1.5});
+      if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+2});
       Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
       toBotChat(job,owner);
       // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).

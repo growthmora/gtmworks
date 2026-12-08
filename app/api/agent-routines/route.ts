@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { changeAgentRoutine, readAgentRoutines, readRoutineLastResult } from '@/lib/agent-routines.mjs';
+import { changeAgentRoutine, readAgentRoutines, readRoutineLastResult, readRoutineRun } from '@/lib/agent-routines.mjs';
 import { openTeamChat } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -27,7 +27,8 @@ function refused(state:string) {
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
 }
 // One Agent's Routines for its details (#205): any Member reads them for an Agent they are shown. With `routine`, that
-// Routine's last result (#1029), read from the Engine now and kept nowhere.
+// Routine's last result (#1029), read from the Engine now and kept nowhere; with `run`, one of its runs, by its session
+// (#1825), its page's read while it runs.
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -39,6 +40,12 @@ export async function GET(request:NextRequest) {
   if(routine!==null) {
    const last=await readRoutineLastResult(db,{company,agent,routine});
    return last.state==='found'?reply({result:last.result}):refused(last.state);
+  }
+  // One run of one of the Agent's Routines, by its session (#1825): its page reads it again while it runs.
+  const run=request.nextUrl.searchParams.get('run');
+  if(run!==null) {
+   const read=await readRoutineRun(db,{company,agent,session:run});
+   return read.state==='found'?reply({run:read.run}):refused(read.state);
   }
   const read=await readAgentRoutines(db,{company,agent});
   return read.state==='found'?reply({routines:read.routines}):refused(read.state);
