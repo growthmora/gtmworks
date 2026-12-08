@@ -168,7 +168,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // The Engine's rows of the person's messages the session's read holds: a message another page sent is the session's from
  // then on, and the drawn copy is retired for good, so a cut that later takes its row back does not draw it again (#1589).
  const heldRows=useMemo(()=>new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[])),[drawnPage]);
- useEffect(()=>{ run.retireSends(heldRows); },[heldRows,run.retireSends,run.sends]);
+ const personWords=useMemo(()=>(drawnPage?.messages??[]).flatMap(message=>message.author==='person'?[message.body]:[]),[drawnPage]);
+ const {retireSends,sends:syncedSends,begun,view}=run;
+ const openNow=view?.run??null;
+ // A read of the session retires what it holds, and a row it no longer has once its Turn is done (a cut); a row that
+ // reaches this page after that read retires the copy too. Both let a message whose Turn began before its row came go.
+ useEffect(()=>{ if(drawnPage) retireSends({rows:heldRows,read:true,open:openNow,words:personWords,begun}); },[drawnPage,heldRows,personWords,begun,openNow,retireSends]);
+ useEffect(()=>{ retireSends({rows:heldRows,read:false,open:openNow,words:personWords,begun}); },[syncedSends,begun,heldRows,personWords,openNow,retireSends]);
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
   // A question of several parts is answered on its card only (#1484): the box sends a message.

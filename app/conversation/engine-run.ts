@@ -200,7 +200,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         const {turn,text,files,row}=line.sent;
         if(!retiredSends.current.has(turn)) setSends(now=>{
          const held=now.find(each=>each.turn===turn);
-         return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??null,at:held?.at??new Date().toISOString()}];
+         return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??held?.row??null,at:held?.at??new Date().toISOString()}];
         });
        }
        else if('asking' in line) {
@@ -316,15 +316,16 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // before the page opened (#1511): the live read then says so, and what the Turn did that gtmworks keeps (an Agent the
  // main Agent made, told by a `{made}` line) is kept as that read ends, as it is for a Turn the page saw end.
  useEffect(()=>{ if(open||mineRef.current) follow(false,!mineRef.current); },[open,follow]);
- // The Engine's rows of the person's messages a read of the session holds: a message another page sent is the session's
- // from then on, and its drawn copy is retired for good (#1589), so a later cut that takes the row back draws nothing.
- const retireSends=useCallback((rows:ReadonlySet<number>)=>{
-  if(!rows.size) return;
+ // The person's messages a read of the session holds: a message another page sent is the session's from then on, and its
+ // drawn copy is retired for good (#1589), so a later cut that takes its row back draws nothing. A row a read no longer
+ // holds, of a Turn that is not the one open, was cut; a Turn whose row never reached this page is known by its words.
+ const retireSends=useCallback(({rows,read,open,words,begun}:{rows:ReadonlySet<number>,read:boolean,open:string|null,words:readonly string[],begun:ReadonlySet<string>})=>{
+  const held=(send:ShownSent)=>send.row!==null?rows.has(send.row)||read&&send.turn!==open:begun.has(send.turn)&&words.includes(send.text);
   setSends(now=>{
-   const gone=now.filter(send=>send.row!==null&&rows.has(send.row));
+   const gone=now.filter(held);
    if(!gone.length) return now;
    for(const send of gone) retiredSends.current.add(send.turn);
-   return now.filter(send=>!(send.row!==null&&rows.has(send.row)));
+   return now.filter(send=>!held(send));
   });
  },[]);
  // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and

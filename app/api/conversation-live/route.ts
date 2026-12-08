@@ -143,7 +143,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- const turn=turnLines(conversation,ended.signal,may,{mine})[Symbol.asyncIterator]();
+ const turn=turnLines(conversation,ended.signal,may,{mine,sends:true})[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {

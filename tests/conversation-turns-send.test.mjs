@@ -164,7 +164,7 @@ test('a message queued behind a Turn is read at once as waiting, and its own Tur
  await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
  const second=await sendTurn({conversation,text:'DELAY 1\nREPLY second'});
  assert.equal(second.state,'queued');
- const stop=new AbortController(); const lines=turnLines(conversation,stop.signal);
+ const stop=new AbortController(); const lines=turnLines(conversation,stop.signal,[],{sends:true});
  /** @type {{turn:string,text:string,row?:number|null}|null} */
  let told=null;
  for await(const line of lines) if(line.sent?.turn===second.turn) { told=line.sent; break; }
@@ -179,6 +179,25 @@ test('a message queued behind a Turn is read at once as waiting, and its own Tur
  await until(()=>turnRow(conversation,second.turn)===row,'the Engine\'s row of the queued message');
  await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
  await ended(conversation,2);
+});
+
+// #1589: a queued message's Turn can end before the read of its row is answered. Its end then names the Engine's row once
+// that answer comes, so another page learns the row and draws the message once with the session's.
+test('a queued message whose Turn ends before its row is answered still names the Engine\'s row (#1589)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ let release=()=>{};
+ fake.settings.chat.beforeHistory=()=>new Promise(resolve=>{ release=resolve; });
+ const second=await sendTurn({conversation,text:'REPLY second'});
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ await ended(conversation,2);
+ // The row its start read is answered only now, after its Turn ended.
+ const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content==='REPLY second')?.id;
+ assert.equal(turnRow(conversation,second.turn),null,'not named before the answer');
+ release();
+ await until(()=>turnRow(conversation,second.turn)===row,'the row its end names once the read answers');
 });
 
 test('a message whose answer is lost is taken as started, never sent again, and its Turn keeps its name',async()=>{

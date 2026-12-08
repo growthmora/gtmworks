@@ -256,7 +256,7 @@ test('a Regenerate that starts its Turn ends the retry stopped, and the retry ne
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 1\nREPLY limited'});
  await ended(conversation);
- const {turn:retry,at}=turnEvents(conversation,0).at(-1).retry;
+ const {turn:retry,at}=endOf(conversation).retry;
  const rerun=await rerunTurn({conversation,row:userRowOf(session,'LIMIT 1\nREPLY limited'),text:'REPLY regenerated',latest:true});
  assert.equal(rerun.state,'started');
  assert.equal(scheduledRetry(conversation),null);

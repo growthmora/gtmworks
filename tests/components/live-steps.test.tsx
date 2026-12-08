@@ -293,8 +293,15 @@ test('a message sent from another page is drawn at once, and the session\'s own 
  const held = new ReadableStream<Uint8Array>({ start(controller) { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); close = () => controller.close(); } });
  const opened = new Response(held, { headers: { 'Content-Type': 'application/x-ndjson' } });
  const stored = { id: 5, author: 'person' as const, author_name: '', body: 'From my phone', created_at: at, row: 12 };
+ // The read at the Turn's end holds the row. A later read may no longer hold it (an edit or /undo cut it), and a read
+ // again plays the sent line back: neither may draw the old message again. That read waits, so the copied message is seen.
+ let land: () => void = () => {};
+ const landed = new Promise<void>(resolve => { land = resolve; });
  let reads = 0;
- const fake = onPage(async () => ++reads === 1 ? opened : lines({ end: 'none' }), [messages([asked]), messages([asked, stored])]);
+ const fake = onPage(async () => {
+  reads += 1;
+  return reads === 1 ? opened : reads === 2 ? lines({ sent: { turn: 't-1', text: 'From my phone', row: 12 } }, { end: 'none' }) : lines({ end: 'none' });
+ }, [messages([asked]), messages([asked, stored]), async () => { await landed; return messages([asked])(); }, messages([asked])]);
  const screen = await render(fake.page);
  await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
  push({ run: 't-1', steps: [], now: null });
@@ -307,6 +314,11 @@ test('a message sent from another page is drawn at once, and the session\'s own 
  push({ end: 'ended', run: 't-1', row: 12 }); close();
  await expect.poll(() => drawn()[0]?.getAttribute('data-kind'), { message: 'the session\'s own row takes its place' }).toBeNull();
  expect(drawn().length).toBe(1);
+ // The session no longer holds the row, and the line is played back: the message was retired with its row, so nothing is
+ // drawn and nothing is left looking unsent.
+ land();
+ await expect.poll(() => fake.sessions.mock.calls.length, { message: 'the read after the cut' }).toBe(3);
+ await expect.poll(() => drawn().length).toBe(0);
  await screen.unmount();
 });
 
