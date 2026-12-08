@@ -75,6 +75,24 @@ test('a word inside a message is listed under "In messages", but a Conversation 
  expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
 });
 
+// #1551, Claude review round 1: the four shown under "In messages" are counted after the hits whose Conversations the
+// names already list are dropped, so four name matches cannot hide the only hit inside a message.
+test('four names cannot hide the hit inside a message', async () => {
+ const named = ['Reels one', 'Reels two', 'Reels three', 'Reels four'].map((title, at) => ({ id: `cv-n${at}`, title, agent: 'mira', agentName: 'Mira', at: '2026-12-03T10:00:00Z' }));
+ const only = { id: 'cv-5', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' };
+ const all = async () => [...named, only];
+ const hits = async () => ({ items: [...named.map((chat, at) => ({ id: chat.id, snippet: `named ${at}` })), { id: only.id, snippet: 'the one Reels idea' }], failed: false });
+ const screen = await render(<LanguageProvider language="en">
+  <CommandSearch slug="rs" company="co-1" person="p-named" role="contributor" writer agents={agents} conversations={all} messages={hits}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'reels');
+ const group = screen.getByRole('group', { name: 'In messages' });
+ await expect.element(group.getByRole('option', { name: /Weekly plan.*the one Reels idea/ })).toBeVisible();
+ // The four names stay under Conversations, and only the fifth is under "In messages".
+ await expect.poll(() => names(screen).length).toBe(5);
+});
+
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);
  const before = screen.getByRole('button', { name: 'Before' });
  await before.click();

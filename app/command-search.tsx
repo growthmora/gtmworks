@@ -10,7 +10,7 @@ import { useShellPlace } from './shell-place';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
-import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
 // and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
 // Conversation's id and the Engine's snippet, from the Shell's searchBoxMessages; the title and the Agent are the ones
@@ -119,14 +119,15 @@ export function CommandSearch(who:Who) {
  const reading=conversations===undefined||(!!notice&&!answered);
  const found=useMemo(()=>findInBox(entries,query),[entries,query]);
  // The hits are the person's own Conversations, drawn in today's title and Agent from their own read; one already under
- // Conversations by its name is not shown twice.
+ // Conversations by its name is not shown twice. The four shown are counted after that, so four names cannot hide the
+ // only hit inside a message.
  const messageEntries=useMemo(()=>{
   const byId=new Map((conversations??[]).map(chat=>[chat.id,chat]));
   const named=new Set(found.items.filter(entry=>entry.group==='conversations').map(entry=>entry.id));
   return (answered?.items??[]).flatMap((hit):BoxEntry[]=>{
    const chat=byId.get(hit.id); if(!chat||named.has(`conversation:${chat.id}`)) return [];
    return [{group:'messages',id:`conversation:${chat.id}`,name:chat.title,line:hit.snippet,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at}];
-  });
+  }).slice(0,perGroup);
  },[answered,conversations,found,slug]);
  // "In messages" sits right after Conversations, in the box's fixed order.
  const groups=useMemo(()=>{

@@ -76,13 +76,14 @@ test('one hit for each Conversation, an archived one left out, and each lineage 
  assert.deepEqual(kept, { items: [{ id: 'a', snippet: 'the first Reels hit' }], failed: false });
 });
 
-test('four Conversations at most, and every profile that did not answer is said, before or after the cap (#1551)', () => {
- const sessions = [1, 2, 3, 4, 5].map(n => ({ id: `c${n}`, session: `s${n}`, archived: false }));
- const hits = [1, 2, 3, 4, 5].map(n => ({ session: `s${n}`, root: `s${n}`, snippet: `hit ${n}` }));
- const capped = { items: [{ id: 'c1', snippet: 'hit 1' }, { id: 'c2', snippet: 'hit 2' }, { id: 'c3', snippet: 'hit 3' }, { id: 'c4', snippet: 'hit 4' }], failed: false };
- assert.deepEqual(ownMessageHits([{ state: 'found', hits }], sessions), capped);
+test('two groups\' worth at most, and every profile that did not answer is said, before or after the answer is full (#1551)', () => {
+ const sessions = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ id: `c${n}`, session: `s${n}`, archived: false }));
+ const hits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ session: `s${n}`, root: `s${n}`, snippet: `hit ${n}` }));
+ const kept = [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ id: `c${n}`, snippet: `hit ${n}` }));
+ // Eight, so the four the browser drops as already named still leave four (lib/command-search.mjs perGroup).
+ assert.deepEqual(ownMessageHits([{ state: 'found', hits }], sessions).items, kept);
  assert.deepEqual(ownMessageHits([{ state: 'unreachable', hits: null }, { state: 'found', hits: [hits[0]] }], sessions),
   { items: [{ id: 'c1', snippet: 'hit 1' }], failed: true });
- // The cap is reached before the failed profile: its failure is still said.
- assert.deepEqual(ownMessageHits([{ state: 'found', hits }, { state: 'unreachable', hits: null }], sessions), { ...capped, failed: true });
+ // The answer is full before the failed profile: its failure is still said.
+ assert.deepEqual(ownMessageHits([{ state: 'found', hits }, { state: 'unreachable', hits: null }], sessions), { items: kept, failed: true });
 });
