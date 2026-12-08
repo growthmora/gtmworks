@@ -58,6 +58,7 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  assert.match(doingWorkRule,/or when you are working a Card that needs more Cards/);
  // #1823: work a person asked to approve is handed in for review, its summary saying what to check; blocking is only
  // for a question the Agent needs answered, and a Card made for that work starts running.
+ assert.match(reviewRule,/When a person asks to check or approve your work before it is published or done/);
  assert.match(reviewRule,/finish the draft on the Card and hand it in with kanban_request_review/);
  assert.match(reviewRule,/its summary saying what to check/);
  assert.match(reviewRule,/Use kanban_block only for a question/);
