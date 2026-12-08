@@ -20,6 +20,9 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const company='10000000-0000-0000-0000-000000000001';
 const people={ omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003', multi:'20000000-0000-0000-0000-000000000005' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+// A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
+// and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files, and opens its live socket (#2216).
+const home='/c/rs-learning/home';
 const line=5000;
 const en=catalogues.en;
 const ar=catalogues.ar;
@@ -98,10 +101,10 @@ async function claimed(browser:Browser,secret:string,name:string,email:string) {
 const guestStanding=(email:string)=>laneRows(`select g.removed_at is null as active,g.person_id as id from public.company_guests g join auth.users u on u.id=g.person_id where lower(u.email)='${email}'`)[0] as {active:boolean,id:string}|undefined;
 
 test('through the gate, a board Admin invites a Guest by email, who lands on that board alone and reaches nothing else of gtmworks; a Company Administrator lists and removes them, and their sockets close within five seconds',async({browser})=>{
- const admin=await signedIn(browser,'reviewer@example.com');
- const member=await signedIn(browser,'manager@example.com');
- const observer=await signedIn(browser,'multi@example.com');
- const owner=await signedIn(browser,'omar@example.com');
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const member=await signedIn(browser,'manager@example.com',home);
+ const observer=await signedIn(browser,'multi@example.com',home);
+ const owner=await signedIn(browser,'omar@example.com',home);
  const contexts=[admin.context,member.context,observer.context,owner.context];
  try {
   // Three boards of the Company: a private one the Guest is invited to, the Company's, and a public one.
