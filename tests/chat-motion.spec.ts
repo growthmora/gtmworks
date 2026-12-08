@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { faceAnimations } from './navigation-measure';
+import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
 
-// #132: the chat moves as the approved reference does, on the lane's fake Hermes holding a Run open. What arrives during
-// the visit (the person's own message once sent, the Agent's reply) rises once, and reading the Conversation's Engine
-// session again never replays it (#883); the live working line's words breathe (#646); what the chat held when it was
+// #132: the chat moves as the approved reference does, on the lane's fake Hermes holding a Turn open (#1511). What
+// arrives during the visit (the person's own message once sent, the Agent's reply) rises once, and reading the
+// Conversation's Engine session again never replays it (#883); the live working line's words breathe (#646); what the chat held when it was
 // opened moves nothing (the general channel's case left with Channels, #922).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -34,6 +34,12 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
+// A Turn whose text says `DELAY` is held at its first model call until it is let go (tests/fake-hermes-socket.mjs).
+type LiveChat={live:string,prompt?:string,running:boolean};
+const liveChats=()=>[...fake.settings.chat.live.values()] as LiveChat[];
+const heldWith=(text:string)=>liveChats().find(chat=>chat.running&&String(chat.prompt??'').includes(text));
+const releaseAll=()=>{ for(const chat of liveChats()) fake.settings.chat.release(chat.live); };
+
 // Every animation that starts on the page from now on, by its element's words, kept across the page's own navigations.
 async function watchStarts(page:Page) {
  await page.evaluate(()=>{
@@ -50,22 +56,26 @@ const rises=['gw-rise','0.2s','cubic-bezier(0.2, 0, 0, 1)','1'];
 const breathes=['gw-breathe','1.4s','ease-in-out','infinite'];
 // What still runs on the page: every animation in play, by its name. The page's own entrance is left out: a page fades
 // in as it opens, a reload too (#135, design-reference setView), and that is the page, not a message moving. So is an
-// Agent face's own life, its breath and a state's loop, by name, as the measured navigation leaves it out (#697).
-const running=(page:Page)=>page.evaluate(names=>document.getAnimations().filter(animation=>animation.playState==='running')
+// Agent face's own life, as the measured navigation leaves it out (#697, tests/navigation-measure.ts): its breath and a
+// state's loop by name, the lean of its eyes and highlight toward the pointer (CSS transitions of its parts), and its
+// blinks and glances (script animations on its parts). Leaving out only the first counted a face that leaned or blinked
+// after the reload as the page moving (#1706).
+const running=(page:Page)=>page.evaluate(({names,parts,life})=>document.getAnimations().filter(animation=>animation.playState==='running')
  .filter(animation=>!(animation instanceof CSSAnimation&&animation.animationName==='gw-fade-in'&&((animation.effect as KeyframeEffect|null)?.target as Element|null)
   ?.matches('.app-content > :not(.convo-page), .app-content > .convo-page .convo > :not(.details, .dp-scrim)')))
- .filter(animation=>!(animation instanceof CSSAnimation&&names.includes(animation.animationName)))
- .map(animation=>(animation as CSSAnimation).animationName??'transition'),faceAnimations);
+ .filter(animation=>{ const target=(animation.effect as KeyframeEffect|null)?.target as Element|null;
+  return !(animation instanceof CSSAnimation?names.includes(animation.animationName):animation instanceof CSSTransition?!!target?.matches(parts):!!target?.matches(life)); })
+ .map(animation=>animation instanceof CSSAnimation?animation.animationName:animation instanceof CSSTransition?`transition ${animation.transitionProperty}`:'script'),{names:faceAnimations,parts:faceTransitions,life:faceParts});
 
 test('in a Conversation the sent message and the reply rise once, the working line breathes, and a reload moves nothing',async({page})=>{
  test.setTimeout(120000);
- // The Conversation is Lead's Engine session (#883): its Run is held open until it is let go.
- fake.settings.liveHold=true;
+ // The Conversation is Lead's Engine session (#883): its Turn is held open until it is let go.
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
   await watchStarts(page);
   const text=`Plan the Meta ads ${Date.now()}`;
-  await page.getByLabel('Message',{exact:true}).fill(text);
+  // No REPLY line, so the reply is the fake's own "Reply to: <message>", words the person's message does not hold.
+  await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   // The arrow's copy leaves the button on send.
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {flew:string[]}).flew.length)).toBe(1);
@@ -73,18 +83,17 @@ test('in a Conversation the sent message and the reply rise once, the working li
   const mine=page.locator('.turn--user').filter({hasText:text});
   await expect(mine).toBeVisible();
   expect(await motionOf(mine)).toEqual(rises);
-  // While Lead works, the live line's words breathe (#646): its Run has made no call yet.
+  // While Lead works, the live line's words breathe (#646): its Turn has made no call yet.
   await expect(page.locator('.activity .shimmer')).toHaveText('Thinking…',{timeout:20000});
   await expect(page.locator('.activity .activity__who')).toHaveText('Lead');
   expect(await motion(page,'.activity .shimmer')).toEqual(breathes);
-  await expect.poll(()=>fake.settings.runs.length).toBeGreaterThan(0);
-  fake.settings.liveHold=false;
-  fake.settings.release(fake.settings.runs.at(-1)!.id);
+  await expect.poll(()=>!!heldWith(text)).toBe(true);
+  fake.settings.chat.release(heldWith(text)!.live);
   const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`});
   await expect(reply).toBeVisible({timeout:20000});
-  // The reply rises once as its Run writes it, and the session's copy that lands in its place does not rise again.
+  // The reply rises once as its Turn writes it, and the session's copy that lands in its place does not rise again.
   await expect.poll(()=>starts(page,'gw-rise',`Reply to: ${text}`)).toBe(1);
-  // Another message and its Run: the session is read again and drawn again, and nothing that arrived before rises a
+  // Another message and its Turn: the session is read again and drawn again, and nothing that arrived before rises a
   // second time.
   await page.getByLabel('Message',{exact:true}).fill('Thanks');
   await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -100,20 +109,19 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await running(page)).toEqual([]);
- } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
+ } finally { releaseAll(); }
 });
 
 test('with reduced motion the working line\'s words are still and fully drawn',async({browser})=>{
  test.setTimeout(90000);
- fake.settings.liveHold=true;
  const context=await browser.newContext({reducedMotion:'reduce'}); const page=await context.newPage();
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
-  await page.getByLabel('Message',{exact:true}).fill('Plan the week');
+  await page.getByLabel('Message',{exact:true}).fill('Plan the week\nDELAY 60');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page.locator('.activity .shimmer')).toHaveText('Thinking…',{timeout:20000});
   await expect(page.locator('.activity .activity__who')).toHaveText('Lead');
   expect(await page.locator('.activity .shimmer').evaluate(element=>[getComputedStyle(element).animationName,getComputedStyle(element).opacity])).toEqual(['none','1']);
   expect(await page.locator('.send-fly').count()).toBe(0);
- } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); await context.close(); }
+ } finally { releaseAll(); await context.close(); }
 });

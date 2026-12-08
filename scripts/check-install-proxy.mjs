@@ -92,3 +92,17 @@ if(linksTable.ok) {
  assert.equal(linksTable.status,404,`the Invite link table is read (HTTP ${linksTable.status})`);
  console.log('Invite links: not in this release');
 }
+
+// No other site frames the install (#1954): gtmworks's web server's answers and Supabase's, which the gateway serves on
+// the same address without it (scripts/install-nginx.conf), each carry the refusal, its error answers included. A run of
+// this release says so (CHECK_FRAMES=required, scripts/ci-install-check.sh and ci-install-lib.sh), and its sign-in page
+// must carry it too; an older release refuses none, so its answers are checked only once its own sign-in page carries it.
+const refuses=headers=>headers.get('content-security-policy')?.split(',').some(policy=>policy.trim()==="frame-ancestors 'self'")&&headers.get('x-frame-options')==='SAMEORIGIN';
+const framesRequired=process.env.CHECK_FRAMES==='required';
+if(framesRequired||refuses((await fetch(`${origin}/sign-in`)).headers)) {
+ for(const path of ['/sign-in','/api/health','/auth/v1/health','/rest/v1/','/storage/v1/bucket','/storage/v1/object/public/no-such-bucket/no-such-file']) {
+  const answer=await fetch(`${origin}${path}`,{headers:{apikey:anon}});
+  assert.ok(refuses(answer.headers),`${path} refuses frames from another site (HTTP ${answer.status}): ${answer.headers.get('content-security-policy')} / ${answer.headers.get('x-frame-options')}`);
+ }
+ console.log('Frames from another site: refused on the app and on Supabase');
+} else console.log('Frames from another site: not refused in this release');

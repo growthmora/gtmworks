@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { readAgentFile } from '../lib/engine/files.mjs';
 import { agentFilePreview } from '../lib/agent-files.mjs';
-import { csvRows, filePreviewKind } from '../lib/file-preview.mjs';
+import { csvRows, csvTable, filePreviewKind } from '../lib/file-preview.mjs';
 
 // A file of an Agent's Library opens in a read-only preview (#195): a raster picture, text or Markdown as plain text, a
 // CSV as its first rows, or its icon and a download. The text comes from the Engine's own preview (`/api/fs/read-text`,
@@ -88,6 +88,31 @@ test('a CSV that starts with a byte-order mark, as one written for Excel does, h
  assert.deepEqual(csvRows('\uFEFF"name",spend\n'),[['name','spend']]);
  // Only the text's very first character is the mark: one inside a field is the field's own.
  assert.deepEqual(csvRows('a,\uFEFFb\n'),[['a','\uFEFFb']]);
+});
+
+test('a CSV\'s table is its header and first 7 rows, counted out of all its rows, a blank line counting for none (#1604)', () => {
+ const plan = `day,post\n${Array.from({ length: 14 }, (_, at) => `d${at + 1},p${at + 1}\n`).join('')}\n`;
+ const table = csvTable(plan);
+ assert.deepEqual(table.head, ['day', 'post']);
+ assert.deepEqual(table.rows.map(row => row[0]), ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']);
+ assert.equal(table.total, 14);
+ // A week, a blank line inside it and two at its end, is drawn whole and counted as 7.
+ const week = csvTable('day,post\nd1,p1\n\nd2,p2\nd3,p3\nd4,p4\nd5,p5\nd6,p6\nd7,p7\n\n\n');
+ assert.equal(week.rows.length, 7);
+ assert.equal(week.total, 7);
+ // A record of one empty quoted field is a row, not a blank line (CodeRabbit on #1974).
+ const quoted = csvTable('name\n""\na\nb\nc\nd\ne\nf\ng\n');
+ assert.deepEqual(quoted.head, ['name']);
+ assert.equal(quoted.total, 8);
+ assert.deepEqual(quoted.rows.map(row => row[0]), ['', 'a', 'b', 'c', 'd', 'e', 'f']);
+ // So is one on the last line, with no line end after it.
+ const last = csvTable('name\na\nb\nc\nd\ne\nf\ng\n""');
+ assert.equal(last.total, 8);
+ assert.deepEqual(last.rows.map(row => row[0]), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+ assert.equal(csvTable('name\na\n\n').total, 1);
+ // One line is rows with no header; nothing is nothing.
+ assert.deepEqual(csvTable('a,b\n'), { head: null, rows: [['a', 'b']], total: 1 });
+ assert.deepEqual(csvTable(''), { head: null, rows: [], total: 0 });
 });
 
 test('a file\'s first part is read through the Engine, with its type, its whole size and whether more follows, and a binary has no text', async () => {

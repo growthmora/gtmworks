@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
+import { forgetTurns, linkOf, ready } from '../lib/engine/turns/socket.mjs';
 import { png as probePng } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // The Hermes wire fake speaks the Engine's own chat socket as docs/engine-probes/conversation-socket.md recorded it on the
@@ -83,7 +84,14 @@ function openSocket({token=KEY,capabilities=true,onRequest=null}={}) {
  return socket;
 }
 const completes=(socket,session)=>socket.events.filter(event=>event.session_id===session&&event.type==='message.complete');
-const waitTurn=async(socket,session,before)=>(await until(()=>completes(socket,session)[before],`a turn of ${session} ends`)).payload;
+// A turn is read once it has settled, not at its message.complete: the Engine sends the session's title and the
+// session.info that says it is idle after that end, in frames of their own (#1953).
+const settled=(socket,session,before)=>{
+ const own=socket.events.filter(event=>event.session_id===session);
+ const end=own.filter(event=>event.type==='message.complete')[before];
+ return end&&own.slice(own.indexOf(end)+1).some(event=>event.type==='session.info'&&event.payload?.running===false)?end:null;
+};
+const waitTurn=async(socket,session,before)=>(await until(()=>settled(socket,session,before),`a turn of ${session} to settle`)).payload;
 async function turn(socket,session,text) {
  const before=completes(socket,session).length;
  const submitted=await socket.must('prompt.submit',{session_id:session,text});
@@ -541,6 +549,11 @@ test('18. attachments answer as the pinned Engine did', async()=>{
  line('18.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
  line('18.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ // #1761: a path the session does not hold staged lets nothing go and answers the count still staged.
+ const kept=await socket.must('image.attach_bytes',{session_id:live,content_base64:png.toString('base64'),filename:'kept.png'});
+ const none=await socket.must('image.detach',{session_id:live,path:`${kept.path}.none`});
+ await socket.must('image.detach',{session_id:live,path:kept.path});
+ line('18.20','image.detach {session_id, path} of a path not staged, with one image staged',`${keys(none)}; detached ${none.detached}, count ${none.count}`);
  await socket.close();
 });
 
@@ -791,4 +804,32 @@ test('20. a background process, the goal and the to-do list answer as the pinned
  assert.deepEqual(resumed.todo_state,{todos:items,revision:1},'20.17');
  assert.equal((await create(again)).todo_state,undefined,'20.17');
  await again.close(); await socket.close();
+});
+
+// #1687: a socket the Engine refuses (a wrong key, so its upgrade answers 401) errs, and calling close() on a socket
+// whose handshake failed makes Node's WebSocket err again. The holder does not close it: it lets it go once, and its next
+// try waits as a dropped socket's does.
+test('a socket the Engine refuses ends once, and its next try waits the dropped socket\'s delay (#1687)',{timeout:10000},async()=>{
+ const link=linkOf({address:fake.address,managementAddress:fake.managementAddress,key:'a-wrong-key'});
+ // A Conversation of the Engine with a Turn open, so the holder tries the socket again for it. Each time the holder lets
+ // a socket go it marks the Conversation detached: the marks count the lets-go.
+ let letGo=0;
+ link.byLive.set('a-live-session',{turn:{},waiting:[],get attached() { return true; },set attached(value) { if(value===false) letGo++; }});
+ try {
+  const started=Date.now();
+  const opened=ready(link);
+  const refused=link.socket;
+  let errors=0;
+  refused.addEventListener('error',()=>{ errors++; });
+  // Node's WebSocket errs on the refusal and never says it closed: the holder is done with it then, as with a drop.
+  assert.equal(await opened,false);
+  assert.equal(letGo,1,'the refused socket let go once');
+  assert.ok(link.timer,'a next try is waiting');
+  // The next try is refused too: it comes only after the dropped socket's first wait (500 ms), before its second.
+  await until(()=>letGo>=2,'the next try');
+  const waited=Date.now()-started;
+  assert.ok(waited>=450&&waited<1500,`the next try waited ${waited} ms`);
+  assert.equal(link.failures,2,'each refusal told once');
+  assert.ok(errors>=1&&errors<=2,`the refused socket erred ${errors} times, not in a loop`);
+ } finally { forgetTurns(); }
 });

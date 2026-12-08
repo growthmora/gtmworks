@@ -6,7 +6,7 @@ import { forgetTurns, openTurns, sendTurn, turnEvents } from '../lib/engine/turn
 import { actOnProject, generateIdea, projectFolders, readIdea, sidebarProjects, writeIdea } from '../lib/conversation-projects.mjs';
 
 // The gate and the acts of a person's projects (#1497), as the route reaches them: the person writes Conversations in the
-// Company, its Conversations run on the Engine's socket, and the Agent is one they see; then each act is the Engine's
+// Company and the Agent is one they see; then each act is the Engine's
 // own, on the Agent's profile, and the idea is IDEA.md in the project's folder of the work sandbox. Driven through the
 // Hermes wire fake and a database that answers as the person's own session does.
 const company='10000000-0000-0000-0000-000000000001';
@@ -28,12 +28,11 @@ beforeEach(()=>{
  fake.settings.sandboxDown=false;
 });
 
-/** The person's own session: a writer (unless `writer` is false) in a Company on the socket (unless `socket` is false),
- * who sees `agent` alone, and whose own Conversations are `rows`. */
-function database({writer=true,socket=true,rows=/** @type {any[]} */([])}={}) {
+/** The person's own session: a writer (unless `writer` is false), who sees `agent` alone, and whose own Conversations are `rows`. */
+function database({writer=true,rows=/** @type {any[]} */([])}={}) {
  const chain=(/** @type {string} */ table)=>{
   const at={select:()=>at,eq:()=>at,order:()=>at,
-   maybeSingle:async()=>({data:table==='companies'?{conversation_socket:socket}:null,error:null}),
+   maybeSingle:async()=>({data:null,error:null}),
    then:(/** @type {any} */ done)=>done({data:table==='conversations'?rows:[],error:null})};
   return at;
  };
@@ -127,10 +126,9 @@ test('IDEA.md is written and read back, and "Generate idea" fills it, never over
  assert.deepEqual(await writeIdea(db,{company,agent,id,text:'later'}),{error:'projectSandboxStopped',status:503});
 });
 
-test('a Viewer, a Company not on the socket, and an Agent the person does not see get no project',async()=>{
+test('a Viewer and an Agent the person does not see get no project',async()=>{
  assert.deepEqual(await sidebarProjects(database({writer:false}),{company}),{error:'projectNotAllowed',status:403});
- assert.deepEqual(await sidebarProjects(database({socket:false}),{company}),{on:false,agents:[]});
- assert.deepEqual(await actOnProject(database({socket:false}),{company,agent,act:'make',folder:'tidewater/launch'}),{error:'projectNotAllowed',status:403});
+ assert.deepEqual(await actOnProject(database({writer:false}),{company,agent,act:'make',folder:'tidewater/launch'}),{error:'projectNotAllowed',status:403});
  assert.deepEqual(await actOnProject(database(),{company,agent:hidden,act:'make',folder:'tidewater/launch'}),{error:'projectNotFound',status:404});
  assert.deepEqual(await readIdea(database(),{company,agent:hidden,id:'p_1'}),{error:'projectNotFound',status:404});
 });

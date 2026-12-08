@@ -10,6 +10,7 @@ import { calendarMonth, filterCards, lineChoices, sortCards, viewChoices } from 
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { workDate } from '@/lib/work-date.mjs';
 import { useBoard, type Board, type BoardCard } from '@/app/board-read';
+import { ShellIcon } from '@/components/shell-icon';
 import '@/app/board.css';
 
 // The list and the calendar (spec #831, #845): the same Cards as the board, read from the same answer (/api/board,
@@ -77,8 +78,7 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  const months=[...new Set((cards??[]).flatMap(card=>card.publishOn?[card.publishOn.slice(0,7)]:[]))].concat(listMonth?[listMonth]:[]);
 
  const views=<div className="work-toolbar" data-canonical-toolbar="work"><nav className="tabs segmented" aria-label={t('boardViews')}>{(['board','calendar','list'] as const).map(path=>
-  <Link key={path} data-slot="button" data-active={path===view} aria-current={path===view?'page':undefined} className={`button ${path===view?'active':''}`} href={`${base}/${path}`}>{t(path)}</Link>)}</nav>
-  {writer&&<Link className="btn btn--primary btn--sm" data-slot="button" data-toolbar-primary href={`${base}/new`}>{t('newCardAction')}</Link>}</div>;
+  <Link key={path} data-slot="button" data-active={path===view} aria-current={path===view?'page':undefined} className={`button ${path===view?'active':''}`} href={`${base}/${path}`}>{t(path)}</Link>)}</nav></div>;
  const status=<>
   {read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
@@ -87,13 +87,13 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
 
  const sortable:[SortKey,string][]=[['title',t('title')],['column',t('viewStatus')],['assignee',t('ncAssignee')],...lineValues.length?[['line',t('businessLine')] as [SortKey,string]]:[],['publishOn',t('publishingDate')]];
  const shown=sortCards(filterCards(cards??[],{assignee,column,line,month:listMonth}),sort);
- const list=<>
-  <div className="work-filters" data-canonical-toolbar="work-filters">
+ const listFilters=<div className="work-filters" data-canonical-toolbar="work-filters">
    {select(t('month'),listMonth,setListMonth,<><option value="">{t('allMonths')}</option>{[...new Set(months)].sort().reverse().map(value=><option key={value} value={value}>{monthName(value,locale)}</option>)}</>)}
    {select(t('ncAssignee'),assignee,setAssignee,<><option value="">{t('boardAll')}</option>{choices.assignees.map(choice=><option dir="auto" key={choice.key} value={choice.key}>{choice.name}</option>)}<option value="none">{t('boardCardNoOne')}</option></>)}
    {select(t('viewStatus'),column,setColumn,<><option value="">{t('boardAll')}</option>{cardColumns.map(name=><option key={name} value={name}>{columnName(name)}</option>)}</>)}
    {lineFilter}
-  </div>
+  </div>;
+ const list=<>
   {status}
   <TaskList emptyMessage={cards&&!shown.length?t('noCardsToDisplay'):undefined}>
    <thead><tr>{sortable.map(([key,label])=><th key={key} aria-sort={sort.key===key?sort.direction:undefined}>
@@ -112,9 +112,9 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  const dated=[...days].sort(([a],[b])=>a-b).flatMap(([,found])=>found);
  // Beside the grid, where the grid already links a dated Card, its row names it and holds its date.
  const sideRow=(card:BoardCard)=><li key={card.id} className="view-side__row">{card.publishOn?<AuthoredTitle as="span">{card.title}</AuthoredTitle>:<AuthoredTitle href={cardHref(card)}>{card.title}</AuthoredTitle>}{dateOf(card)}</li>;
+ const calendarFilters=<div className="work-filters" data-canonical-toolbar="work-filters"><label>{t('month')}{' '}<input data-toolbar-control type="month" disabled={!hydrated} value={month} onChange={e=>setMonth(e.target.value||thisMonth())}/></label>
+   {lineFilter}</div>;
  const calendar=<>
-  <div className="work-filters" data-canonical-toolbar="work-filters"><label>{t('month')}{' '}<input data-toolbar-control type="month" disabled={!hydrated} value={month} onChange={e=>setMonth(e.target.value||thisMonth())}/></label>
-   {lineFilter}</div>
   {status}
   <div className="view-calendar">
    <div className="panel calendar-wrap" aria-busy={read.state==='reading'}>
@@ -136,7 +136,11 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  </>;
 
  return <div className="work-root"><div className="board-view board-view--page">
-  <header className="page-head"><div className="od-field"><h1 className="page-title">{t('marketingBoard')}</h1><p className="page-sub">{t('boardSubtitle')}</p></div>{views}</header>
+  {/* The board's head (#1780): its name once, as the board's own heading says it (./board.tsx); the views open the one
+      row of tools, then this view's filters, then New card at its end. */}
+  <h1 className="board-h1">{t('marketingBoard')}</h1>
+  <div className="board-tools">{views}{view==='list'?listFilters:calendarFilters}
+   {writer&&<Link className="btn btn--primary btn--sm bt-new" data-slot="button" data-toolbar-primary href={`${base}/new`} aria-label={t('newCard')} title={t('newCard')}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></Link>}</div>
   <div className="board-body">{view==='list'?list:calendar}</div>
  </div></div>;
 }

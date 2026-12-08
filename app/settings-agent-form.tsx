@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { toast } from './toast';
@@ -25,6 +26,24 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
    onChange={event=>setDraftValue('about',event.target.value)} ref={field}/>
  </div></div>;
 }
+
+// The Agent's name (#1569): its Engine profile's name to show and gtmworks's own, for the Owner and the Managers, saved with
+// the bar. The handle people call it by in messages follows the draft (lib/composer-mentions.mjs: @ and the name,
+// lowercased). The Engine keeps 64 characters at most; the server says why it refuses a name, and the bar shows it.
+export function AgentName({agent,name}:{agent:string,name:string}) {
+ const {t}=useI18n();
+ const value=useDraftValue(agent,'name',name);
+ useEffect(()=>{ seedDraft(agent,{name}); },[agent,name]);
+ return <li className="panel-row"><div className="set-field od-fill">
+  <label className="set-label" htmlFor="set-name">{t('settingsName')}</label>
+  <input className="set-input" id="set-name" type="text" dir="auto" maxLength={64} autoComplete="off" spellCheck={false} value={value} aria-describedby="set-name-hint"
+   onChange={event=>setDraftValue('name',event.target.value)}/>
+  <span className="set-hint" id="set-name-hint">{t('settingsNameHandle')} <bdi dir="ltr">{`@${value.trim().toLowerCase()}`}</bdi></span>
+ </div></li>;
+}
+
+// The refusals of a name the server explains (app/api/agent-page/route.ts); any other refusal is the bar's own line.
+const nameRefusals=new Set(['agentNameEmpty','agentNameTooLong','agentNameSecret','agentNameTaken','agentNameUnsettled']);
 
 // The Skills section of an Agent's page (#180; design-reference: settingsHTML's Skills, skLearnedHTML and the set-skill
 // handler): the heading counts the switches that are on of all, the rows are the Engine's own order with its description,
@@ -107,7 +126,9 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  const dirty=useDraftDirty(agent);
  const flash=useBarFlash();
  const [saving,setSaving]=useState(false);
- const [failed,setFailed]=useState(false);
+ // Why the last save failed, as a message key: a refused name says why, anything else is the bar's own line.
+ const [failed,setFailed]=useState<string|null>(null);
+ const router=useRouter();
  const bar=useRef<HTMLDivElement>(null);
  const save=useRef<HTMLButtonElement>(null);
  useEffect(()=>{ registerSave(save.current); return ()=>registerSave(null); },[]);
@@ -120,7 +141,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   if(!flash) return;
   element.classList.remove('is-flash'); void element.offsetWidth; element.classList.add('is-flash');
  },[flash,dirty]);
- const discard=()=>{ setFailed(false); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
+ const discard=()=>{ setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{
   // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened, a
   // newer read or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
@@ -131,19 +152,29 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   // Only what was changed goes, so a draft older than someone else's save sends back nothing it did not change.
   if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={...('archive.on' in changed?{on:archiveOn==='on'}:{}),...('archive.days' in changed?{days:Number(archiveDays)}:{})};
   if(!Object.keys(changes).length) return;
-  setSaving(true); setFailed(false);
+  setSaving(true); setFailed(null);
   try {
    const response=await fetch('/api/agent-page',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,changes})});
    const answer=await response.json().catch(()=>null);
    if(!isCurrentDraft(stamp)) return;
    const kept=answer?.saved&&typeof answer.saved==='object'?answer.saved as Record<string,unknown>:null;
-   if(!response.ok||!kept) { setFailed(true); return; }
+   if(!response.ok||!kept) {
+    // A name written before another field was refused is saved: it is committed and drawn everywhere, the rest stays on
+    // the bar with its own line (#2024 review).
+    if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
+     commitDraft({name:kept.name},{name:changed.name},stamp);
+     setFailed('settingsNameSavedRestFailed');
+     router.refresh();
+     return;
+    }
+    setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
+   }
    const patch:Record<string,string>={};
    const sent:Record<string,string>={};
    for(const key of Object.keys(changes)) {
     if(key==='voice') {
      const keptVoice=kept.voice as {speed?:unknown,voice?:unknown}|null|undefined;
-     if(!keptVoice||typeof keptVoice.speed!=='number') { setFailed(true); return; }
+     if(!keptVoice||typeof keptVoice.speed!=='number') { setFailed('settingsSaveFailed'); return; }
      patch['voice.speed']=String(keptVoice.speed);
      sent['voice.speed']=speed;
      if(typeof keptVoice.voice==='string') {
@@ -152,21 +183,23 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
      }
     } else if(key==='archive') {
      const keptArchive=kept.archive as {on?:unknown,days?:unknown}|null|undefined;
-     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { setFailed(true); return; }
+     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { setFailed('settingsSaveFailed'); return; }
      patch['archive.on']=keptArchive.on?'on':'off'; patch['archive.days']=String(keptArchive.days);
      sent['archive.on']=archiveOn; sent['archive.days']=archiveDays;
     } else {
-     if(typeof kept[key]!=='string') { setFailed(true); return; }
+     if(typeof kept[key]!=='string') { setFailed('settingsSaveFailed'); return; }
      patch[key]=kept[key] as string;
      sent[key]=changed[key];
     }
    }
    commitDraft(patch,sent,stamp);
-   toast(t('settingsSaved',name));
-  } catch { if(isCurrentDraft(stamp)) setFailed(true); } finally { setSaving(false); }
+   toast(t('settingsSaved',typeof kept.name==='string'?kept.name:name));
+   // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title.
+   if('name' in changes) router.refresh();
+  } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>
-  <span className="dp-savebar__t">{t('settingsSaveBar')}{failed&&<span className="set-err" role="alert">{t('settingsSaveFailed')}</span>}</span>
+  <span className="dp-savebar__t">{t('settingsSaveBar')}{failed&&<span className="set-err" role="alert" id="set-save-err">{t(failed)}</span>}</span>
   <button type="button" className="btn btn--secondary btn--sm" id="set-cancel" onClick={discard}>{t('settingsCancel')}</button>
   <button type="button" className="btn btn--primary btn--sm" id="set-save" onClick={write} disabled={saving} ref={save}>{t('settingsSave')}</button>
  </div>;

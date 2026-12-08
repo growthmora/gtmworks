@@ -2,6 +2,8 @@
 // a CSV cut into its first rows.
 export type PreviewKind='image'|'text'|'table'|'none';
 export function filePreviewKind(name:string,type:string):PreviewKind;
-export function csvRows(text:string,most?:number):string[][];
+export function csvRows(text:string,most?:number,options?:{skipBlank?:boolean}):string[][];
 // The raster type a file's own name carries where no Engine type came with the row, or '' for anything else (#194).
 export function pictureType(name:string):string;
+// A CSV as its preview draws it (#1604): its header, its first 7 rows, and how many rows it has in all.
+export function csvTable(text:string):{head:string[]|null,rows:string[][],total:number};
