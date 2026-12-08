@@ -239,8 +239,26 @@ test('a search finds the sections the Role sees by their name in the interface l
   assert.deepEqual(findSections('النسخ', 'owner', ar).map(([key]) => key), ['backup']);
   assert.deepEqual(findSections('الاستهلاك', 'viewer', ar), []);
   assert.deepEqual(findSections('إستهلاك', 'manager', ar).map(([key]) => key), ['usage']);
-  // The search reads the interface language's names only: English words find nothing in Arabic.
+  // The search reads the interface language's names and words only: English words find nothing in Arabic.
   assert.deepEqual(findSections('account', 'owner', ar), []);
+});
+
+// #1552: "Find a setting" finds a page by what a person wants to do, in plain words of the interface's language, kept
+// beside the name in the catalogues (settingsFind.<key>).
+test('a search finds Members by what a Member would type, in English and in Arabic', () => {
+  const en = key => messages.en[key], ar = key => messages.ar[key];
+  for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private', 'invite', 'role'])
+    assert.ok(findSections(word, 'owner', en).some(([key]) => key === 'members'), word);
+  // The Arabic words, as a keyboard gives them: a hamza seat, or a teh marbuta, is another letter to searchFold.
+  for (const word of ['اخفاء', 'إظهار', 'مين يشوف', 'ظاهر', 'وصول', 'صلاحية', 'خاص'])
+    assert.ok(findSections(word, 'owner', ar).some(([key]) => key === 'members'), word);
+  // A page the Role may not open is not found by its words either: Backup's "restore" for a Manager.
+  assert.deepEqual(findSections('restore', 'manager', en), []);
+});
+
+test('every Settings section has its search words in both catalogues (#1552)', () => {
+  for (const [key] of overlaySections) for (const language of ['en', 'ar'])
+    assert.ok(messages[language][`settingsFind.${key}`]?.trim(), `${key}: ${language} search words`);
 });
 
 test('a search keeps the sidebar\'s groups (#612): a group named by the search keeps the pages the Role may open in it', () => {

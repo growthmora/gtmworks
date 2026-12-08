@@ -1,0 +1,6 @@
+{
+ "issue": 1552,
+ "date": "2026-12-08",
+ "en": { "title": "Find a setting by what you want to do", "body": "Settings' “Find a setting” and the one search box now find a page by what it does, so “hide”, “who can see” or “permission” and their Arabic find the Members." },
+ "ar": { "title": "دوّر على إعداد باللي عايز تعمله", "body": "«دوّر على إعداد» والبحث الواحد بقوا بيلاقوا الصفحة باللي بتعمله، فـ«اخفاء» أو «مين يشوف» أو «صلاحية» بيلاقوا الأعضاء." }
+}

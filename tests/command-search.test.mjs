@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
+import { messages } from '../lib/i18n.mjs';
 
 const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
 
@@ -82,6 +83,15 @@ test('a Viewer is offered no writing action, and only the settings a Viewer open
 
 test('a Member whose Role writes but who may not write a Conversation is not offered a new one', () => {
  assert.deepEqual(named(offered('contributor', false), 'actions'), ['newCard']);
+});
+
+// #1552: the one search box finds a setting by what it does too, in the interface's language, and by its group's name,
+// as Settings' own search does.
+test('a setting answers to what it does, beside its name', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: key => messages.en[key] });
+ for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private'])
+  assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:members'), word);
+ assert.ok(findInBox(entries, 'company').items.some(item => item.id === 'setting:members'));
 });
 
 test('Recent holds the three opened last, the latest first, and drops what the Role no longer opens', () => {
