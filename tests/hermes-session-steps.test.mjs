@@ -359,11 +359,12 @@ test('a bridge call that failed as a whole reads failed for each call it carried
  try {
   fake.settings.sessions.set('session-bw',{profile,messages:[
    user(1000,'Schedule it'),
-   asked(1001,[call('w1','tool_call',{calls:[{name:'cronjob_manage',arguments:{action:'create',name:'a'}}]})]),
-   result(1002,'w1','tool_call',{success:false}),
+   asked(1001,[call('w1','tool_call',{calls:[{name:'cronjob_manage',arguments:{action:'create',name:'a'}},{name:'kanban_create',arguments:{title:'b'}}]})]),
+   result(1002,'w1','tool_call',{success:false,error:'the bridge refused the call\nsecond line'}),
    replied(1003,'It did not work.')]});
   const read=await engineFor(connection(fake)).session('session-bw');
-  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state]),[['cronjob_manage','failed']]);
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state,step.error??null]),[
+   ['cronjob_manage','failed','the bridge refused the call'],['kanban_create','failed','the bridge refused the call']]);
  } finally { await fake.close(); }
 });
 

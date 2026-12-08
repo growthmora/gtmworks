@@ -140,6 +140,9 @@ test('the short error a failed Step carries is the first line of the Engine\'s e
  assert.equal(errorLine(JSON.stringify({success:false,error:'  first\r\nsecond  '})),'first');
  assert.equal(errorLine({success:false,error:'x'.repeat(400)}),`${'x'.repeat(299)}…`);
  assert.equal(errorLine({success:false,error:'password: hunter2\nnot found'}),'not found','a secret line is left out');
+ assert.equal(errorLine({success:false,error:'password\u0001: hunter2\nnot found'}),'not found','a control character does not hide a secret line');
+ const opened=stepDetail({tool:'terminal',args:{command:'x'},answer:{error:'password\u0001: hunter2\nnot found'},ended:true,failed:true}).error??'';
+ assert.ok(opened.includes('not found')&&!opened.includes('hunter2'),'the opened detail leaves the secret line out too');
  assert.equal(errorLine({success:false}),null,'no error text, no line');
  assert.equal(errorLine({output:'',exit_code:1}),null);
 });
