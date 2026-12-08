@@ -429,6 +429,7 @@
   "chatDetailsOf": "Details: {0}",
   "chatCloseDetails": "Close details",
   "chatAgentSettings": "Settings for {0}",
+  "chatWithAgent": "Chat with {0}",
   "chatTabActivity": "Activity",
   "chatTabTasks": "Tasks",
   "chatTabFiles": "Files",

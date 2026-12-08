@@ -429,6 +429,7 @@
   "chatDetailsOf": "تفاصيل {0}",
   "chatCloseDetails": "اقفل التفاصيل",
   "chatAgentSettings": "إعدادات {0}",
+  "chatWithAgent": "كلّم {0}",
   "chatTabActivity": "نشاط",
   "chatTabTasks": "مهام",
   "chatTabFiles": "ملفات",
