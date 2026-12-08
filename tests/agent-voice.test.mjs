@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine } from './engine-records.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
+import { settingLog } from './setting-log.mjs';
 import { readConfig, readSavedConfig, writeConfig } from '../lib/engine/config.mjs';
 import { readVoices, speakText } from '../lib/engine/speech.mjs';
 import { readAgentVoice, changeAgentVoice, speakAgentSample, voiceSpeeds, voiceSample } from '../lib/agent-voice.mjs';
+import { settingMark } from '../lib/agent-setting-log.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config.schema','defaults':'config.defaults','write':'config.write','profileModels':'models.ofProfiles','options':'models.read','writeModel':'models.write','voices':'speech.voices','speak':'speech.speak','read':'skills.read','learned':'skills.learned'};
@@ -22,16 +24,16 @@ const rows=[
 // The database as the signed-in person reaches it: check_agent_setting answers the Role and visibility check (`refuse`
 // names its refusal), and every log_agent_setting call is kept.
 function sessions(fake,{refuse=null,agents=rows,target=true}={}) {
- const logged=[];
+ const log=settingLog();
  const db={rpc:async(name,args)=>{
+  const logged=log.answer(name,args); if(logged) return logged;
   if(name==='company_engine_target') return {data:target?[{profile:companyProfile(args.c)}]:[],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='check_agent_setting') return {data:null,error:refuse?{message:refuse}:null};
-  if(name==='log_agent_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:'unexpected'}};
  }};
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
- return {db,logged};
+ return {db,log,logged:()=>log.args('log_agent_setting')};
 }
 // The Engine's own defaults for the keys this page reads (hermes_cli/config_defaults.py 1061-1148): the fake merges them
 // over what a profile saved, as get_config does.
@@ -86,12 +88,33 @@ test('the Owner changes the speed, the Engine holds it, and the log gets one row
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{language:'ar',speed:'0.85'}})),
    {state:'written',voice:{speed:0.85,voice:'en-US-AriaNeural'}});
   assert.deepEqual([saved(fake).stt?.language,saved(fake).tts?.speed],[ 'en',0.85],'the Company\'s language stays');
-  assert.deepEqual(logged,[{c:company,agent:lead,field:'voice',old_value:null,new_value:null}],'one row names the section, never a value');
+  assert.deepEqual(logged(),[{c:company,agent:lead,field:'voice',old_value:null,new_value:settingMark(['edge','en-US-AriaNeural',0.85])}],
+   'one row names the section and a digest, never a value');
   assert.deepEqual(writesTo(fake,'/api/config').map(request=>Object.keys(request.body.config)),[['tts']],'only the speed is sent');
   // Saving the same values again is written and logs nothing new: the Engine already holds them.
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{speed:'0.85'}})),
    {state:'written',voice:{speed:0.85,voice:'en-US-AriaNeural'}});
-  assert.equal(logged.length,1);
+  assert.equal(logged().length,1);
+ } finally { await fake.close(); }
+});
+
+// #1545: a save whose row the database did not take says it failed, and the same save again completes the one row.
+test('a save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
+ const fake=await engine();
+ try {
+  profileOn(fake,companyProfile(company),{tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}});
+  const {db,log,logged}=sessions(fake);
+  log.failWrite();
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{speed:'0.85'}})),
+   {state:'failed',voice:null},'the save says its row is missing');
+  assert.equal(saved(fake).tts.speed,0.85,'the Engine still holds the change');
+  assert.deepEqual(logged(),[]);
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{speed:'0.85'}})),
+   {state:'written',voice:{speed:0.85,voice:'en-US-AriaNeural'}});
+  assert.deepEqual(logged().map(row=>row.new_value),[settingMark(['edge','en-US-AriaNeural',0.85])],'the same save again completes the one row');
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{speed:'0.85'}})),
+   {state:'written',voice:{speed:0.85,voice:'en-US-AriaNeural'}});
+  assert.equal(logged().length,1,'a third save writes none');
  } finally { await fake.close(); }
 });
 
@@ -103,9 +126,9 @@ test('a voice is written only from the ElevenLabs list the profile offers; any o
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{voice:'pNInz6obpgDQGcFmaJgB'}})),
    {state:'written',voice:{speed:1,voice:'pNInz6obpgDQGcFmaJgB'}});
   assert.equal(saved(fake).tts.elevenlabs.voice_id,'pNInz6obpgDQGcFmaJgB');
-  assert.equal(logged.length,1);
+  assert.equal(logged().length,1);
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{voice:'not-a-voice'}})),{state:'invalid',voice:null});
-  assert.equal(logged.length,1,'a refused choice writes and logs nothing');
+  assert.equal(logged().length,1,'a refused choice writes and logs nothing');
   // The provider's key is gone, so there is no list to choose from: nothing is written.
   fake.settings.profiles.get(companyProfile(company)).env={};
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{voice:'pNInz6obpgDQGcFmaJgB'}})),{state:'noVoices',voice:null});
@@ -125,7 +148,7 @@ test('a speed the Engine does not have, or a language alone, is refused before a
    assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice})),{state:'invalid',voice:null},JSON.stringify(voice));
   assert.deepEqual(voiceSpeeds,[0.7,0.85,1,1.25,1.5]);
   assert.equal(writesTo(fake,'/api/config').length,0);
-  assert.equal(logged.length,0);
+  assert.equal(logged().length,0);
  } finally { await fake.close(); }
 });
 
@@ -135,7 +158,7 @@ test('an Agent on the Company profile, a person the database refuses and a bad r
   profileOn(fake,companyProfile(company),{tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}});
   const shared=sessions(fake);
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(shared.db,{company,agent:helper,voice:{speed:'0.85'}})),{state:'notOwn',voice:null});
-  assert.deepEqual(shared.logged,[],'nothing is logged for a change that did not happen');
+  assert.deepEqual(shared.logged(),[],'nothing is logged for a change that did not happen');
   const refused=sessions(fake,{refuse:'agentSettingNotAllowed'});
   assert.deepEqual(await withDriver(DRIVER,{config:async()=>assert.fail('the Engine is not read'),write:async()=>assert.fail('the Engine is not written')},()=>changeAgentVoice(refused.db,{company,agent:lead,voice:{speed:'0.85'}})),
    {state:'notAllowed',voice:null});
@@ -157,7 +180,7 @@ test('an Engine that fails the write is that state, and nothing is logged', asyn
   fake.settings.failStep='';
   fake.settings.managementStatus=401;
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{speed:'0.85'}})),{state:'refused',voice:null});
-  assert.deepEqual(logged,[]);
+  assert.deepEqual(logged(),[]);
  } finally { await fake.close(); }
 });
 

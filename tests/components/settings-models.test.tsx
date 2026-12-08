@@ -216,6 +216,22 @@ test('an Agent\'s "Thinks with" rows change its own profile\'s model, and an Age
   expect(document.getElementById('set-model')?.textContent).toContain('gpt-5.5');
 });
 
+// #1545: the Engine kept the change but the Company log row the database did not take is said on the page, as a save that
+// failed says it, instead of a success toast alone.
+test('a save the Engine kept whose log row failed says so on the page', async () => {
+  stub({ model: opus, running: opus, logged: false });
+  const screen = await renderNode(<><ToastHost/><AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={gpt} options={options} choosable owner/></>);
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.element(screen.getByText(en.settingNotLogged)).toBeVisible();
+  expect(screen.container.textContent).not.toContain(en.settingsModelsSaved);
+  await screen.unmount();
+  stub({ model: opus, running: opus });
+  const logged = await renderNode(<><ToastHost/><AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={gpt} options={options} choosable owner/></>);
+  await logged.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.element(logged.getByText(en.settingsModelsSaved)).toBeVisible();
+  await logged.unmount();
+});
+
 test('the model choices are one Tab stop and the arrow keys move and select them, left in Arabic', async () => {
  const sent = stub();
  const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000944" owner agents={crew([gpt])} options={options}/>);

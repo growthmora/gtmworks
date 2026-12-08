@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { toast } from './toast';
 
 // A setting the person saved, shown at once and held on the page (#661). The click marks the choice and the row says
 // "Saving" while the Engine writes and reads it back; nothing waits for the server first. The page is not read again:
@@ -45,6 +46,12 @@ export async function send(path:string,body:object):Promise<Answer> {
 }
 /** When the server finished a save, from its answer. */
 export const savedAt=(answer:Answer)=>{ const at=Number(answer.data?.savedAt); return Number.isFinite(at)?at:Date.now(); };
+
+/** A save's line on the page: its own words, or that the Company log row it needs is missing (#1545). */
+export function savedToast(t:(key:string,...values:string[])=>string,answer:Answer,text:string) {
+ const unlogged=answer.data?.logged===false;
+ toast(unlogged?t('settingNotLogged'):text,{icon:unlogged?'shield':'check'});
+}
 
 /**
  * One saved value: `value` is what the control shows (the choice being saved while `saving`), `error` the route's code

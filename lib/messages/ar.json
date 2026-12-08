@@ -1509,6 +1509,7 @@
   "settingsModelsChoose": "موديل {0}",
   "settingsModelsModelField": "موديل {0}",
   "settingsSaving": "بيتحفظ…",
+  "settingNotLogged": "اتحفظ، بس ماتسجّلش في السجل. قول للأدمن.",
   "settingsModelsSaved": "اتحفظ الموديل.",
   "settingsModelsError": "مقدرناش نحفظ الموديل ده. جرّب تاني.",
   "settingsThinksHint": "محرّك الوكلاء بيعرض الموديلات اللي بروفايل الوكيل ده يقدر يستخدمها. هيشتغل على المختار من رسالته الجاية.",

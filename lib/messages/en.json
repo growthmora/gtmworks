@@ -1509,6 +1509,7 @@
   "settingsModelsChoose": "Model for {0}",
   "settingsModelsModelField": "Model for {0}",
   "settingsSaving": "Saving…",
+  "settingNotLogged": "Saved, but it couldn’t be written in the log. Tell an Administrator.",
   "settingsModelsSaved": "Model saved.",
   "settingsModelsError": "Couldn’t save that model. Try again.",
   "settingsThinksHint": "The agent engine lists the models this agent’s own profile may use. It runs on the chosen one from its next message.",

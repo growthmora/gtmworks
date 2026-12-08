@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(14);
 -- #125: a setting changed on an Agent's Engine profile is one row in the Company log, written only by an active Owner.
 insert into public.hermes_agents(id,company_id,name,speciality,profile) values
  ('e8000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Settings agent','Writing','co-10000000000000000000000000000001'),
@@ -31,6 +31,15 @@ select throws_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000
 select throws_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','not a setting','1'::jsonb,'2'::jsonb)$$,'22023','settingInvalid','a name that is not the Engine''s key shape is refused');
 select throws_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','display.personality','"warm"'::jsonb,'"sk-aaaaaaaaaaaaaaaaaaaaaaaa"'::jsonb)$$,'22023','settingSecret','a value that looks like a key is never logged');
 select is((select count(*)::int from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed'),1,'only the one good change is in the log');
+
+-- #1545: a setting written again with the same new value (a save tried after a lost answer) writes no second row; a change
+-- to another value writes its row, and the newest value is what a save reads back to complete one whose write failed.
+select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2200'::jsonb,'2600'::jsonb);
+select is((select count(*)::int from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed'),1,'the same change written again writes no second row');
+select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2600'::jsonb,'2700'::jsonb);
+select is((select count(*)::int from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed'),2,'a new value writes its row');
+select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit'),'2700'::jsonb,
+ 'and the newest value it logged is read back for the save');
 
 -- The log writer stays private; the setting logger is the only door a Member has.
 reset role;
