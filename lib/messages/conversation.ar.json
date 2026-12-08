@@ -22,6 +22,7 @@
   "conversationStoppedBefore": "وقّفته. {0} وقف قبل ما يرد",
   "conversationCutOff": "اتقطع. {0} اتقطع قبل ما يرد",
   "conversationCutOffRestart": "اتقطع. {0} اتقطع لما المحرك اشتغل من الأول",
+  "conversationNoConnection": "مفيش اتصال. بنحاول نوصل تاني…",
   "cardAddedToBoard": "البطاقة دي اتضافت للوحة في «شغالين عليه»",
   "onTheBoard": "على اللوحة:",
   "chatLoading": "بيحمّل المحادثة",

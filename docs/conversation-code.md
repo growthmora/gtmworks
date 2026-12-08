@@ -63,7 +63,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
-| The lines in the thread: stopped, a rate limit, a retry, cut; a turn queued | `notes.tsx` | `notes.css` |
+| The lines in the thread: stopped, a rate limit, a retry, cut, no connection; a turn queued | `notes.tsx` | `notes.css` |
 | A command's answer in the thread | `command-line.tsx` | |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |

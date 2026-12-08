@@ -22,6 +22,7 @@
   "conversationStoppedBefore": "Stopped. {0} stopped before replying",
   "conversationCutOff": "Cut off. {0} was cut off before replying",
   "conversationCutOffRestart": "Cut off. {0} was cut off when the Engine restarted",
+  "conversationNoConnection": "No connection. Reconnecting…",
   "cardAddedToBoard": "This card was added to the board under “In progress”",
   "onTheBoard": "On the board:",
   "chatLoading": "Loading the chat",

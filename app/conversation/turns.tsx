@@ -36,7 +36,7 @@ import { requestOf, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
 import { CommandLine } from '@/app/conversation/command-line';
-import { CutNote, LimitLine, RetryLine, StopNote } from '@/app/conversation/notes';
+import { CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
@@ -93,7 +93,8 @@ const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',acce
 // too far to wait for), with the reset when the Engine named it, and Try again.
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
-export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+// `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
@@ -327,7 +328,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>
-  {working&&!waitsOnPerson&&<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
+  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so

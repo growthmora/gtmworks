@@ -15,7 +15,8 @@ import type { Refreshed } from '@/app/conversation/engine-page';
 // now, its reply the words written so far. `follow` starts reading it, at once on a page that opened while a Run works
 // and after each send; once the Run's end is seen, `ended` reads the session again, which then holds the reply and its
 // steps, and only once that read came back are the live view and the sent message let go, so nothing is drawn twice or
-// goes missing. A read that is cut short, or a session read that fails, is asked again, more slowly each time.
+// goes missing. A read that is cut short, or a session read that fails, is asked again, more slowly each time, and the
+// page says it cannot reach the server until one comes back (#1588).
 // What the Run waits on its person for (#878) is on the same read: `asking` is the card while it is open and once it
 // settled (answered here or in another tab, or no longer waited on), until the Run's end.
 // `at`: when this page first saw it settle, the time a settled request shows.
@@ -74,6 +75,18 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [begun,setBegun]=useState<ReadonlySet<string>>(()=>new Set());
  // Whether a live read is on, the one looking for the next Run included: none on, the row holds no Run that works.
  const [following,setFollowing]=useState(open);
+ // Whether the page cannot reach gtmworks's server (#1588): the browser says it is offline, or the live read did not
+ // come back. The working line says so in place of "Thinking"; the first read that comes back ends it.
+ const [browserOffline,setBrowserOffline]=useState(false);
+ const [unreachable,setUnreachable]=useState(false);
+ // The wait before a read is asked again, ended at once when the browser's connection comes back.
+ const wake=useRef<(()=>void)|null>(null);
+ useEffect(()=>{
+  const down=()=>setBrowserOffline(true);
+  const up=()=>{ setBrowserOffline(false); wake.current?.(); };
+  window.addEventListener('offline',down); window.addEventListener('online',up);
+  return ()=>{ window.removeEventListener('offline',down); window.removeEventListener('online',up); };
+ },[]);
  const reading=useRef<AbortController|null>(null);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
  const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
@@ -98,12 +111,19 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   let seen=!next&&!opened;
   // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
   let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
+  // The wait before a read is asked again, ended by `online` rather than waited out.
+  const rest=(ms:number)=>new Promise<void>(resolve=>{
+   const done=()=>{ clearTimeout(timer); if(wake.current===done) wake.current=null; resolve(); };
+   const timer=setTimeout(done,ms); wake.current=done;
+  });
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let told:Unfinished|null=null; let heldBy:string|null=null;
    try {
     // A read again names the open card this page still draws, so the server settles it if the Engine stopped waiting.
     const held=heldRef.current&&!heldRef.current.settled?`&held=${heldRef.current.card.kind}&heldId=${encodeURIComponent(heldRef.current.card.id)}`:'';
     const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${held}`,{cache:'no-store',signal:stopped.signal});
+    // The server answered: whatever it says, the page's connection is back.
+    setUnreachable(false);
     // Signed out, no longer allowed, or the Conversation or its Agent gone: no later read can answer, so the read ends.
     if(response.status===401||response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); end='none'; }
     else {
@@ -199,7 +219,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     const catchUp=async()=>{
      for(let tries=0;;tries++) {
       if(stopped.signal.aborted||await endedRef.current()!=='again'||tries>=3) return;
-      await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**tries,15000)));
+      await rest(Math.min(1000*2**tries,15000));
      }
     };
     if(told) {
@@ -225,8 +245,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     return;
    }
    // A read cut short replays the Run's events from its start, so the words are drawn again from the first, and the
-   // card it waits on, if any, again from the Run's record.
-   await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**failures,15000)));
+   // card it waits on, if any, again from the Run's record. The page says it cannot reach the server until one comes back.
+   setUnreachable(true);
+   await rest(Math.min(1000*2**failures,15000));
    if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
   };
   void read(0);
@@ -248,5 +269,5 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[]);
- return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry,steers,steerAsking,steerSent};
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,noConnection:browserOffline||unreachable,asking,settle,lostRun,retry,steers,steerAsking,steerSent};
 }
