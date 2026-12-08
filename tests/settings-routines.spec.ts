@@ -308,9 +308,9 @@ test.describe('a task added to an Agent far down the list', () => {
   await addForAds(page,'Send me the cost per lead too');
   const added=row(page,'Send me the cost per lead too');
   await expect(added).toHaveClass(/is-flash/);
-  const drawn=await added.evaluate(element=>{ const css=getComputedStyle(element); return {animation:css.animationName,shadow:css.boxShadow}; });
+  const drawn=await added.evaluate(element=>{ const css=getComputedStyle(element); return {animation:css.animationName,background:css.backgroundColor}; });
   expect(drawn.animation).toBe('none');
-  expect(drawn.shadow).not.toBe('none');
+  expect(drawn.background).not.toBe('rgba(0, 0, 0, 0)');
   await expect(added).toBeInViewport();
   await expect(added.getByRole('switch',{name:'Send me the cost per lead too',exact:true})).toBeFocused();
  });

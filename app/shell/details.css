@@ -221,7 +221,7 @@
 .gw .details .rt-add .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
 .gw .details .rt-add .panel-form__row .btn { flex: 1 1 0; }
 .gw .details .rt-ask { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); margin: 0; }
-@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-row.is-flash { animation: none; box-shadow: inset 0 0 0 2px var(--gw-text-1); } }
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-row.is-flash { animation: none; background: var(--gw-bg-active); } }
 /* The details' own secondary button (design-reference: .btn--secondary), for the Routine's Cancel and the time question. */
 .gw .details .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .details .btn--secondary:hover:not(:disabled) { background: var(--gw-btn2-hover); } }
