@@ -12,7 +12,8 @@ credit you in the release notes.
 
 ## Supported versions
 
-Only the latest stable release gets security fixes. Update with `gtmworks update`.
+Only the latest stable release gets security fixes. Update with `gtmworks update`; an install that follows
+`main` moves to the latest stable release with `gtmworks update --channel stable`.
 
 ## Scope
 
