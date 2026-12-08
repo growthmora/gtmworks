@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { faceAnimations } from './navigation-measure';
+import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
 
 // #132: the chat moves as the approved reference does, on the lane's fake Hermes holding a Turn open (#1511). What
 // arrives during the visit (the person's own message once sent, the Agent's reply) rises once, and reading the
@@ -56,12 +56,16 @@ const rises=['gw-rise','0.2s','cubic-bezier(0.2, 0, 0, 1)','1'];
 const breathes=['gw-breathe','1.4s','ease-in-out','infinite'];
 // What still runs on the page: every animation in play, by its name. The page's own entrance is left out: a page fades
 // in as it opens, a reload too (#135, design-reference setView), and that is the page, not a message moving. So is an
-// Agent face's own life, its breath and a state's loop, by name, as the measured navigation leaves it out (#697).
-const running=(page:Page)=>page.evaluate(names=>document.getAnimations().filter(animation=>animation.playState==='running')
+// Agent face's own life, as the measured navigation leaves it out (#697, tests/navigation-measure.ts): its breath and a
+// state's loop by name, the lean of its eyes and highlight toward the pointer (CSS transitions of its parts), and its
+// blinks and glances (script animations on its parts). Leaving out only the first counted a face that leaned or blinked
+// after the reload as the page moving (#1706).
+const running=(page:Page)=>page.evaluate(({names,parts,life})=>document.getAnimations().filter(animation=>animation.playState==='running')
  .filter(animation=>!(animation instanceof CSSAnimation&&animation.animationName==='gw-fade-in'&&((animation.effect as KeyframeEffect|null)?.target as Element|null)
   ?.matches('.app-content > :not(.convo-page), .app-content > .convo-page .convo > :not(.details, .dp-scrim)')))
- .filter(animation=>!(animation instanceof CSSAnimation&&names.includes(animation.animationName)))
- .map(animation=>(animation as CSSAnimation).animationName??'transition'),faceAnimations);
+ .filter(animation=>{ const target=(animation.effect as KeyframeEffect|null)?.target as Element|null;
+  return !(animation instanceof CSSAnimation?names.includes(animation.animationName):animation instanceof CSSTransition?!!target?.matches(parts):!!target?.matches(life)); })
+ .map(animation=>animation instanceof CSSAnimation?animation.animationName:animation instanceof CSSTransition?`transition ${animation.transitionProperty}`:'script'),{names:faceAnimations,parts:faceTransitions,life:faceParts});
 
 test('in a Conversation the sent message and the reply rise once, the working line breathes, and a reload moves nothing',async({page})=>{
  test.setTimeout(120000);

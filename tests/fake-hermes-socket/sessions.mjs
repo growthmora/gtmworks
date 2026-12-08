@@ -97,6 +97,9 @@ export function sessionsOf(ctx) {
   historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
+  // Awaited before the next prompt.submit is answered: a test holds an Engine slow to take a message, while the page
+  // draws it as sent (#756, #1945).
+  beforeSubmit:/** @type {Promise<unknown>|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
   // Every projects.* call the socket answered, in order (#1692).
