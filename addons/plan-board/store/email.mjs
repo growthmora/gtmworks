@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { boardFor, idOf, lockedBoard, notFound, readBoard } from './access.mjs';
-import { addOne, changeOne } from './cards.mjs';
+import { subjectWords } from '../mail-in.mjs';
+import { boardFor, idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoardOf } from './access.mjs';
+import { fileAttached } from './attachments.mjs';
+import { addOne, changeOne, memberOn } from './cards.mjs';
 import { commentOne } from './comments.mjs';
+import { labelOn } from './labels.mjs';
 import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
 
 // The Plan board's email (#1396, spec #1365 stories 90 and 98, #1701).
@@ -22,6 +25,11 @@ import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './no
 // written. Each person also has their own address for each Plan card (routes/card-actions.mjs cardEmail): a message sent
 // to it from their own email is a comment by them on the card, when they may comment on it; anyone else's is refused.
 // A refused message is dropped (app.mjs). The gate passes each message on (contract.mjs).
+//
+// A message's files (#1834) are the card's attachments, or the attachments of the card a comment is emailed into, each
+// stored by the gate in the address's Company first and attached as an upload is, as the sender, in the transaction that
+// makes the card or comment. A comment's sender who may not change the card has the comment taken without its files. A
+// card's subject names, with `@`, people of the board put on it and, with `#`, its labels (mail-in.mjs subjectWords).
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Note} Note */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
@@ -48,6 +56,14 @@ async function takenAs(work) {
   if(error instanceof Refused&&(error.status===403||error.status===404)) throw new Refused(422,'unknownSender');
   throw error;
  }
+}
+/** A file the gate stored of a message, by its name in the message. @typedef {{stored:import('./copies.mjs').Stored,name:string}} MailFile */
+/**
+ * A message's files attached to a locked card, as its sender's uploads (store/attachments.mjs fileAttached).
+ * @param {import('./frame.mjs').Connection} db @param {Asker} by @param {any} card @param {MailFile[]} files
+ */
+async function filesOn(db,by,card,files) {
+ for(const {stored,name} of files) await fileAttached(db,by,card,stored,name);
 }
 /**
  * A person's way of being told by email, as their row says, or the default.
@@ -125,15 +141,13 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   // ---------- email in ----------
 
   /**
-   * A message emailed to a board's address (its secret part, `token`) or to a Plan card's (its id): a card in the
-   * person's chosen list and place, or a person's address for a card (its id and theirs): a comment by them on the card.
-   * Each Company is asked in turn for the address, as it names none. Refused (404 noSuchAddress) for an address that is
-   * nobody's, and (422 unknownSender) for a sender it does not take; nothing is written then.
-   * @param {{token?:string,card?:string,person?:string}} to
-   * @param {{from:string,subject:string,text:string}} message
-   * @returns {Promise<{card:string}|{comment:string,card:string}>}
+   * Who an address is and the Company it is in: a board's address (its secret part, `token`), or a person's address for a
+   * Plan card (the card's id and theirs). Each Company is asked in turn, as the address names none. Refused (404
+   * noSuchAddress) for an address that is nobody's, and (422 unknownSender) for a message from anyone but its person.
+   * @param {{token?:string,card?:string,person?:string}} to @param {{from:string}} message
+   * @returns {Promise<{company:string,by:Asker,board?:{board:string,list:string|null,position:string},card?:string}>}
    */
-  async emailIn(to,message) {
+  async addressOf(to,message) {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>/** @type {string} */(row.company_id));
    if(to.token&&tokenPattern.test(to.token)) {
     for(const company of companies) {
@@ -142,22 +156,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
      if(!found) continue;
      // Only from the address's own person: anyone else's message to it is refused.
      if(!found.email||found.email!==message.from.toLowerCase()) throw new Refused(422,'unknownSender');
-     /** @type {Asker} */
-     const by={person:found.person,company,role:found.role,onSince:null};
-     return takenAs(()=>inCompany(by,async db=>{
-      // The address's board is locked first, as every change of a list locks its board before the list (store/lists.mjs):
-      // no list moves off it until the card is made (#1836).
-      await lockedBoard(db,by,found.board,{cards:true});
-      // Their list while it is open on the board, or else the board's first open list.
-      const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,
-       [found.board,found.list]);
-      if(!list) throw new Refused(422,'noList');
-      const name=cardName(message.subject,message.text);
-      if(!name) throw new Refused(422,'nameNeeded');
-      const card=await addOne(db,by,list.id,{name,at:found.position==='top'?'top':'end'},{emailed:true});
-      if(message.text) await changeOne(db,by,card.id,{description:message.text});
-      return {card:card.id};
-     }));
+     return {company,by:{person:found.person,company,role:found.role,onSince:null},board:{board:found.board,list:found.list,position:found.position}};
     }
    }
    const card=to.card&&uuid.test(to.card)?to.card.toLowerCase():null, person=to.person&&uuid.test(to.person)?to.person.toLowerCase():null;
@@ -168,12 +167,77 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
      if(!found) continue;
      // Only from the address's own person, while they are of the Company: anyone else's message to it is refused.
      if(!found.person||!found.email||found.email!==message.from.toLowerCase()) throw new Refused(422,'unknownSender');
-     /** @type {Asker} */
-     const by={person:found.person,company,role:found.role,onSince:null};
-     return takenAs(()=>inCompany(by,async db=>({comment:(await commentOne(db,by,card,{body:message.text})).id,card})));
+     return {company,by:{person:found.person,company,role:found.role,onSince:null},card};
     }
    }
    throw new Refused(404,'noSuchAddress');
+  },
+
+  /**
+   * The Company and the one address a message would be written at (#1834): the gate stores the message's files in that
+   * Company's folder before handing the message over, and the Add-on takes it at that address alone. Refused as
+   * `emailIn` refuses an address or a sender.
+   * @param {{token?:string,card?:string,person?:string}} to @param {{from:string}} message
+   */
+  async emailWhere(to,message) {
+   const found=await this.addressOf(to,message);
+   return {company:found.company,to};
+  },
+
+  /**
+   * A message emailed to a board's address (its secret part, `token`) or to a Plan card's (its id): a card in the
+   * person's chosen list and place, its subject's `@` people and `#` labels on it, or a person's address for a card (its
+   * id and theirs): a comment by them on the card. Its files the gate stored are the card's attachments (#1834). Refused
+   * (404 noSuchAddress) for an address that is nobody's, and (422 unknownSender) for a sender it does not take; nothing
+   * is written then.
+   * @param {{token?:string,card?:string,person?:string}} to
+   * @param {{from:string,subject:string,text:string,files?:MailFile[]}} message
+   * @returns {Promise<{card:string}|{comment:string,card:string}>}
+   */
+  async emailIn(to,message) {
+   const {by,board:found,card}=await this.addressOf(to,message);
+   const files=message.files??[];
+   if(found) return takenAs(()=>inCompany(by,async db=>{
+    // The address's board is locked first, as every change of a list locks its board before the list (store/lists.mjs):
+    // no list moves off it until the card is made (#1836).
+    await lockedBoard(db,by,found.board,{cards:true});
+    // Their list while it is open on the board, or else the board's first open list.
+    const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,
+     [found.board,found.list]);
+    if(!list) throw new Refused(422,'noList');
+    // The people who may be on its cards, and its labels, as the subject may name them.
+    const people=await db.query(`select p.person_id as id,p.email,p.name from plan_board.members m
+     join plan_board.people p on p.company_id=m.company_id and p.person_id=m.person_id where m.board_id=$1 and ${readsBoardOf('m.board_id')}`,[found.board]);
+    const labels=await db.query('select id,name,colour from plan_board.labels where board_id=$1 order by created_at,id',[found.board]);
+    const said=subjectWords(message.subject,{people,labels});
+    const name=cardName(said.name,message.text);
+    if(!name) throw new Refused(422,'nameNeeded');
+    const made=await addOne(db,by,list.id,{name,at:found.position==='top'?'top':'end'},{emailed:true});
+    if(message.text) await changeOne(db,by,made.id,{description:message.text});
+    for(const person of said.people) await memberOn(db,by,made.id,{person});
+    for(const label of said.labels) await labelOn(db,by,made.id,{label});
+    if(files.length) await filesOn(db,by,await lockedCard(db,by,made.id),files);
+    return {card:made.id};
+   }));
+   return takenAs(()=>inCompany(by,async db=>{
+    // Its files first, in a savepoint: only while its sender may change the card, as an upload; else they are left out
+    // and the comment is taken alone. A message that wrote nothing names the files it brought, since a comment needs words.
+    /** @type {string[]} */
+    const attached=[];
+    if(files.length) {
+     await db.query('savepoint email_files');
+     try {
+      await filesOn(db,by,await lockedCard(db,by,/** @type {string} */(card)),files);
+      attached.push(...files.map(one=>one.name));
+      await db.query('release savepoint email_files');
+     } catch(error) {
+      if(!(error instanceof Refused)||(error.status!==403&&error.status!==404)) throw error;
+      await db.query('rollback to savepoint email_files');
+     }
+    }
+    const comment=(await commentOne(db,by,/** @type {string} */(card),{body:message.text||attached.join('\n')})).id;
+    return {comment,card:/** @type {string} */(card)};
+   }));
   },
 
   // ---------- email out ----------

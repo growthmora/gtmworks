@@ -24,7 +24,7 @@ It replaces item 2 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.
 
 ## Decision
 
-1. **gtmworks draws an exact copy of Hermes's Kanban page**, in gtmworks's look and in both languages, behind gtmworks's gate. Every feature, column, field, control and rule of the pinned Engine's page is there, and behaves as Hermes's does. The words are **Kanban board** («الكانبان بورد») and **Task** («مهمة»); Card leaves the product's words.
+1. **gtmworks draws an exact copy of Hermes's Kanban page**, in gtmworks's look and in both languages, behind gtmworks's gate. Every feature, column, field, control and rule of the pinned Engine's page is there, and behaves as Hermes's does, except that a Task's Business line is chosen and filtered as [ADR 0038](0038-a-cards-business-line-is-its-engine-tenant.md) requires: the New Task control and the board's filter offer the lines read from the Company's Skills, never a typed name. The words are **Kanban board** («الكانبان بورد») and **Task** («مهمة»); Card leaves the product's words.
 2. **The columns are the Engine's eight, in its order**: Triage, Todo, Scheduled, Ready, In progress, Blocked, Review, Done. The "Waiting on you" column, Ideas, Planned and gtmworks's grouping go. The "Waiting on you" page stays: the Tasks that wait on a person's answer or Review.
 3. **Hermes's rules hold, including those gtmworks had refused**: a Task has a priority and every field Hermes has, and a Task may be deleted for good as Hermes deletes it. This reverses vault decision 0065 items 3 ("no priority") and 10 to 11 (archive only).
 4. **Nothing about publishing.** The publishing date, the Calendar and the List leave the board.

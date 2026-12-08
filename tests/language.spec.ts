@@ -139,16 +139,22 @@ test('English default, account language across sessions/devices, automatic conte
     // Preserve origin/main's 5px desktop inline padding on both sides.
     await expect(link).toHaveCSS('padding-inline-start','5px');
     await expect(link).toHaveCSS('padding-inline-end','5px');
-    const chip=await link.evaluate(node=>{
+    // Measured in the face the chip draws in (#1952): until IBM Plex Sans Arabic has loaded the chip is drawn in the
+    // runner's fallback face, about 15% wider, where a short title can fill its day.
+    const chip=await link.evaluate(async node=>{
+     // Only its own face: the next family is next/font's fallback, a local face the runner may not have.
+     const drawn=getComputedStyle(node);
+     const loaded=await document.fonts.load(`${drawn.fontStyle} ${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily.split(',')[0]}`,node.textContent!);
      const rect=node.getBoundingClientRect();
      const day=node.parentElement!;
      const cell=day.getBoundingClientRect();
      const style=getComputedStyle(day);
      const left=cell.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
      const right=cell.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
-     const edge=getComputedStyle(node).direction==='rtl'?'right':'left';
-     return {distance:Math.abs(rect[edge]-(edge==='right'?right:left)),width:rect.width,available:right-left,overflow:node.scrollWidth-node.clientWidth};
+     const edge=drawn.direction==='rtl'?'right':'left';
+     return {faces:loaded.length,distance:Math.abs(rect[edge]-(edge==='right'?right:left)),width:rect.width,available:right-left,overflow:node.scrollWidth-node.clientWidth};
     });
+    expect(chip.faces,'the chip\'s own face loaded for its text').toBeGreaterThan(0);
     expect(chip.distance).toBeLessThanOrEqual(2);
     expect(chip.width).toBeLessThanOrEqual(chip.available);
     expect(chip.overflow).toBe(0);
