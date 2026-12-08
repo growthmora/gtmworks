@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
-import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSteer, LiveThought } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSteer, LiveThought, LiveView } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
@@ -30,6 +30,20 @@ type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:
 // begins, ends or is cancelled.
 type Retry={run:string,at:number};
 const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line);
+// A view says how long its Turn and its call made now have run (#1549): counted on from here on this page's clock, so the
+// page and the server need not agree on the time, and a page opened mid-Turn counts from the Turn's start.
+// The same start read again (the same Turn's `began`, the same call) arrives sooner or later: a line's delay only makes
+// it read later, so the earliest reading is held, and the count never goes back. Each call's start is held by its name
+// (`calls`) for as long as the Turn's start is, so a view that names no call made now (a read opened again) forgets none.
+const steady=(held:number|undefined,ran:number|undefined,at:number)=>ran===undefined?undefined:held!==undefined?Math.min(held,at-ran):at-ran;
+export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveRun=>{
+ const same=before?.run===view.run&&before.began===view.began?before:null;
+ const since=steady(same?.since,view.ran,at);
+ const call=view.now?.call;
+ const nowSince=steady(call?same?.calls?.[call]:undefined,view.now?.ran,at);
+ const calls=call&&nowSince!==undefined?{...same?.calls,[call]:nowSince}:same?.calls;
+ return {...view,...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
+};
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
 // first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
 export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
@@ -134,6 +148,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // Messages queued behind this Turn that the Engine let go with it: their sends end with it.
         const gone=(line as {dropped?:unknown}).dropped; dropped=Array.isArray(gone)?gone.filter((each):each is string=>typeof each==='string'):[];
         told='outcome' in line&&line.outcome?line as Unfinished:null;
+        // The Turn's time stops at its end, while its reply is read.
+        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); }
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
@@ -160,7 +176,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
        }
        else {
-        readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
+        readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(before=>onThisClock(line,before)); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
         // that no retry waits (a send let it go, and its end was not read here).
         const waited=retryRef.current;

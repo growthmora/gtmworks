@@ -448,12 +448,14 @@ async function withLinkedChats(db:Database,company:string,messages:ConversationM
 }
 
 // The Conversation's token use (#347), its session detail's, on a request of its own after the messages (ADR 0030): null
-// when the Conversation has no session, the Engine does not know it, or the reader may not see its Agent.
+// when the Conversation has no session, the Engine does not know it, or the reader may not see its Agent. The Engine
+// counts only finished Turns, so before any ended it counts none: that is no usage yet, never "0 tokens used" (#1549).
 /** @param {Database} db @param {string} company @param {Found} found */
 export async function conversationUsage(db:Database,company:string,found:Found):Promise<SessionUsage|null> {
  if(!found.agent_id||!found.hermes_session_id) return null;
  const target=await agentEngine(db,{company,agent:found.agent_id});
- return target.state==='found'?target.engine.sessions.tokenUse(found.hermes_session_id):null;
+ const usage=target.state==='found'?await target.engine.sessions.tokenUse(found.hermes_session_id):null;
+ return usage&&usage.input+usage.output>0?usage:null;
 }
 
 // A Conversation's files, a reply read aloud and one Step opened each read the session as the thread draws it, in a file
