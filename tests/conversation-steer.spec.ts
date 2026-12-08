@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -6,11 +6,12 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #878: a person steers the Agent's work from a Conversation whose messages are the Engine's: stops it, answers its
-// question, and allows or refuses an action it asks to take, each through the Run's own routes on the Engine, relayed by
-// gtmworks's web server. "Always allow" is an Owner's and a Manager's alone, refused on the server for anyone else; a card
-// the Engine stopped waiting on shows as not allowed; a card answered in one tab closes in the other. Nothing of it is
-// written to the database. The fake Engine pauses a Run on a chosen session as the pinned release does
-// (tests/fake-hermes.mjs).
+// question, and allows or refuses an action it asks to take, each on the Turn gtmworks's web server holds on the Engine's
+// chat socket (#1511; through the Run's own routes until then). "Always allow" is an Owner's and a Manager's alone,
+// refused on the server for anyone else; a card the Engine stopped waiting on shows as not allowed; a card answered in
+// one tab closes in the other. Nothing of it is written to the database. The fake Engine plays a Turn from its message's
+// lines (tests/fake-hermes-socket.mjs): `CALL clarify` asks a question, a call of a tool given an approval asks first,
+// `DELAY` holds the Turn until the test lets it go, and `REPLY` is its reply.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
 const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
@@ -37,7 +38,11 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
-test.afterEach(()=>{ Object.assign(fake.settings,{questions:()=>[],approvals:()=>[],liveSteps:()=>[],livePace:10,liveHold:false,writingHold:false,reply:(input:string)=>`Reply to: ${input}`}); });
+test.afterEach(()=>{
+ Object.assign(fake.settings.chat,{approvalTimeout:300000,clarifyTimeout:300000});
+ fake.settings.chat.tools.delete('clean');
+ for(const chat of [...fake.settings.chat.live.values()] as {live:string}[]) fake.settings.chat.release(chat.live);
+});
 
 // A Conversation of `person` already on the Engine, opened on its empty session.
 const opened=async(page:Page,{person=omar,email='omar@example.com'}={})=>{
@@ -58,23 +63,38 @@ const openedLong=async(page:Page,turns:number)=>{
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 const reply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
-// #1947: a settled Permission card is the live Run's alone, drawn until that Run ends (#878): the Engine's session keeps
-// nothing of the request. A test that reads how the card settled holds the Run after its reply's first word
-// (`writingHold`), reads the card, then lets the Run write the rest; otherwise a Run that ends at once takes the card with it.
-const writeOn=()=>fake.settings.releaseWriting(fake.settings.runs.at(-1)!.id);
-// #1947: the server holds a Run on the Conversation's row only once the Engine answered its start
-// (lib/conversation-start.mjs), so a tab that reads the row before then is told no Run works. Read without blocking the
-// worker the fake Engine answers from (#1404).
-const rowHolds=(conversation:string,run:string)=>expect.poll(async()=>(await laneRowsAsync<{open_runs:string[]|null}>(`select open_runs from public.conversations where id='${conversation}'`))[0]?.open_runs??[],{timeout:20000}).toContain(run);
+// The Conversation's stored session, the live session the fake Engine holds for it, and a held Turn let go.
+type LiveChat={live:string,stored:string,running:boolean,prompt?:string,pending:Map<string,unknown>};
+const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored);
+const runningOn=(conversation:string,words:string)=>{ const chat=liveOf(storedOf(conversation)); return !!chat?.running&&String(chat.prompt??'').startsWith(words); };
+const release=(conversation:string)=>fake.settings.chat.release(liveOf(storedOf(conversation))!.live);
+// #1947: a decided Permission card is the live Turn's alone and leaves the thread with the Turn's end (`settleEnd` in
+// app/conversation/engine-run.ts): the Engine's session keeps nothing of the request. A test that reads how the card
+// settled holds the Turn after its Step (`HOLD`), reads the card, then lets the Turn go on to its reply; otherwise a Turn
+// that ends at once takes the card with it. The hold is let go once the Turn reached it, never before: a release that
+// comes first finds nothing held, and the Turn then waits for good. The session is read once, so the poll does not block
+// the worker the fake Engine answers from (#1404).
+const writeOn=async(conversation:string)=>{
+ const stored=storedOf(conversation);
+ await expect.poll(()=>{ const chat=liveOf(stored); return !!chat&&fake.settings.chat.release(chat.live); },{timeout:20000}).toBe(true);
+};
+// The answers the Engine's clarify tool returned on the session, in order.
+const answered=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))!.messages as {role:string,tool_name?:string,content:string}[])
+ .filter(row=>row.role==='tool'&&row.tool_name==='clarify').map(row=>JSON.parse(row.content).responses.map((each:{user_response:unknown})=>each.user_response));
+const clarify=(question:string,choices?:string[])=>`CALL clarify ${JSON.stringify(choices?{question,choices}:{question})}`;
+// A tool whose call asks the Engine's approval first, as a plugin's hook does, under a rule key of its own each test.
+const cleaning=()=>fake.settings.chat.tools.set('clean',{approval:()=>({command:'rm -rf build',description:'recursive delete',pattern_key:`clean:${randomUUID()}`}),run:()=>({cleaned:true})});
+const cleaned=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))!.messages as {role:string,tool_name?:string,content:string}[])
+ .filter(row=>row.role==='tool'&&row.tool_name==='clean').map(row=>row.content.includes('cleaned'));
+const permission=(page:Page)=>page.getByRole('group',{name:'Approval request: recursive delete'});
 
-test('Stop ends the open Run, and the stopped turn keeps its steps, its words and its note in the Conversation',async({page,context})=>{
+test('Stop ends the open Turn, and the stopped turn keeps its steps, its words and its note in the Conversation',async({page,context})=>{
  test.setTimeout(150000);
  const before=counted();
  const conversation=await opened(page);
- fake.settings.livePace=400;
- fake.settings.liveSteps=input=>input.includes('plan')?[{tool:'web_search',preview:'last week'},{tool:'read_file',preview:'plan.md'}]:[];
- fake.settings.reply=()=>'One two three four five six seven eight nine ten';
- await send(page,'Write the long plan');
+ // Two Steps, then the reply's first words, then the Turn held until it is stopped.
+ await send(page,['Write the long plan','CALL web_search {"query":"last week"}','CALL read_file {"path":"plan.md"}','PARTIAL One two three four','HOLD'].join('\n'));
  const writing=page.locator('li[data-live] [data-writing]');
  await expect(writing).toHaveText(/^One two/,{timeout:20000});
  await page.getByRole('button',{name:'Stop Ads'}).click();
@@ -82,8 +102,7 @@ test('Stop ends the open Run, and the stopped turn keeps its steps, its words an
  await expect(stoppedLine).toContainText('Stopped. Ads stopped mid-reply',{timeout:20000});
  // As any reply that did not finish (#879), it offers to send the message again.
  await expect(stoppedLine.getByRole('button',{name:'Try again'})).toBeVisible();
- expect(fake.settings.runs.at(-1)!.stopped).toBe(true);
- await expect.poll(()=>list(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:10000}).toEqual([]);
+ await expect.poll(()=>runningOn(conversation,'Write the long plan')).toBe(false);
  // #1330: the turn is drawn from the Engine's session as a finished one is, its words above the one stop note.
  const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
  await expect(stopped).toHaveCount(1,{timeout:20000});
@@ -97,9 +116,7 @@ test('Stop ends the open Run, and the stopped turn keeps its steps, its words an
  await turnHolds(stopped);
  await stopped.locator('.steps__toggle').click();
  await expect(stopped.locator('.step')).toHaveCount(2);
- // The next message is a new Run; the stopped turn stays with its note, which no longer offers to send it again.
- fake.settings.liveSteps=()=>[];
- fake.settings.reply=input=>`Reply to: ${input}`;
+ // The next message is a new Turn; the stopped turn stays with its note, which no longer offers to send it again.
  await send(page,'Short one');
  await expect(reply(page)).toHaveText(/Reply to: Short one/,{timeout:30000});
  await turnHolds(stopped);
@@ -116,20 +133,21 @@ test('Stop ends the open Run, and the stopped turn keeps its steps, its words an
 
 test('Try again on a turn that was stopped sends its message again, and the reply comes under the stopped turn',async({page})=>{
  test.setTimeout(120000);
- await opened(page);
- fake.settings.livePace=400;
- fake.settings.liveSteps=input=>input.includes('plan')?[{tool:'web_search',preview:'last week'},{tool:'read_file',preview:'plan.md'}]:[];
- await send(page,'Write the plan');
- await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
+ const conversation=await opened(page);
+ const words='Write the plan\nDELAY 60';
+ await send(page,words);
+ await expect.poll(()=>runningOn(conversation,'Write the plan'),{timeout:20000}).toBe(true);
  await page.getByRole('button',{name:'Stop Ads'}).click();
  const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
  await expect(stopped.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
- const starts=fake.settings.counts().runStart??0;
- fake.settings.liveSteps=()=>[];
- fake.settings.livePace=10;
+ await expect.poll(()=>runningOn(conversation,'Write the plan')).toBe(false);
+ const sent=fake.settings.chat.prompts.length;
  await stopped.getByRole('button',{name:'Try again'}).click();
+ // The same words again, held as before until they are let go.
+ await expect.poll(()=>runningOn(conversation,'Write the plan'),{timeout:20000}).toBe(true);
+ release(conversation);
  await expect(reply(page)).toHaveText(/Reply to: Write the plan/,{timeout:30000});
- expect(fake.settings.counts().runStart??0,'one Run started for the press').toBe(starts+1);
+ expect(fake.settings.chat.prompts.slice(sent),'one Turn started for the press').toEqual([words]);
  await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the plan'})).toHaveCount(1);
 });
@@ -137,8 +155,7 @@ test('Try again on a turn that was stopped sends its message again, and the repl
 test('a turn stopped while its question waits keeps the question, closed, and says it stopped before replying',async({page})=>{
  test.setTimeout(120000);
  await opened(page);
- fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
- await send(page,'Pick a city');
+ await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY City picked.`);
  await expect(page.getByRole('group',{name:'Which city?'})).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Stop Ads'}).click();
  const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
@@ -152,47 +169,45 @@ test('a turn stopped while its question waits keeps the question, closed, and sa
  await expect(stopped.locator('.bubble--agent')).toHaveCount(0);
 });
 
-test('the Agent\'s question appears as its card, a pick or typed words reach that Run, and the Agent goes on',async({page})=>{
+test('the Agent\'s question appears as its card, a pick or typed words reach that Turn, and the Agent goes on',async({page})=>{
  test.setTimeout(120000);
  const before=counted();
- await opened(page);
- fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:input.includes('name')?[{question:'What is the course called?'}]:[];
- fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
- await send(page,'Pick a city');
+ const conversation=await opened(page);
+ await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY City noted.`);
  const card=page.getByRole('group',{name:'Which city?'});
  await expect(card).toBeVisible({timeout:20000});
  await card.getByRole('button',{name:/Giza/}).click();
  await expect(card).toHaveAttribute('aria-label','Which city?: Answered');
- await expect(reply(page)).toHaveText(/Pick a city: Giza/,{timeout:30000});
- // A question with no choices is answered in the message; the words go to the Run, not to a new one.
- await send(page,'Now the name');
+ await expect(reply(page)).toHaveText(/City noted\./,{timeout:30000});
+ // A question with no choices is answered in the message; the words go to the Turn, not to a new one.
+ await send(page,`Now the name\n${clarify('What is the course called?')}\nREPLY Name noted.`);
  await expect(page.getByRole('group',{name:'What is the course called?'})).toBeVisible({timeout:20000});
- const starts=fake.settings.counts().runStart??0;
+ const sent=fake.settings.chat.prompts.length;
  await send(page,'Accounting 101');
- // #1947: the box lets the words go once the Run took them; a press it dropped, or an answer refused, keeps them there.
+ // #1947: the box lets the words go once the Turn took them; a press it dropped, or an answer refused, keeps them there.
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('',{timeout:20000});
- await expect(reply(page)).toHaveText(/Now the name: Accounting 101/,{timeout:30000});
- expect(fake.settings.counts().runStart??0,'the answer started no Run').toBe(starts);
+ await expect(reply(page)).toHaveText(/Name noted\./,{timeout:30000});
+ expect(fake.settings.chat.prompts.length,'the answer started no Turn').toBe(sent);
+ expect(answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
  expect(counted(),'nothing of it was written to the database').toEqual(before);
 });
 
 // #1328: an answered question stays in the thread where it was asked, with its answer, read from the Engine's session.
-test('answered questions stay in the thread with their answers, in order, during the Run, after it, after a reload and in a second tab',async({page,context})=>{
+test('answered questions stay in the thread with their answers, in order, during the Turn, after it, after a reload and in a second tab',async({page,context})=>{
  test.setTimeout(120000);
  const before=counted();
- await opened(page);
- fake.settings.questions=input=>input.includes('plan')?[{question:'Which city?',choices:['Cairo','Giza']},{question:'What is the course called?'}]:[];
- fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
- await send(page,'Make a plan');
+ const conversation=await opened(page);
+ await send(page,`Make a plan\n${clarify('Which city?',['Cairo','Giza'])}\n${clarify('What is the course called?')}\nREPLY Planned.`);
  const city=page.getByRole('group',{name:'Which city?'});
  await city.getByRole('button',{name:/Giza/}).click({timeout:20000});
- // While the Run waits on its second question, the first stays answered above it.
+ // While the Turn waits on its second question, the first stays answered above it.
  const course=page.getByRole('group',{name:'What is the course called?'});
  await expect(course).toBeVisible({timeout:20000});
  await expect(city).toHaveAttribute('aria-label','Which city?: Answered');
  await expect(city.locator('.opt.is-chosen')).toHaveText(/Giza/);
  await send(page,'Accounting 101');
- await expect(reply(page)).toHaveText(/Make a plan: Giza, Accounting 101/,{timeout:30000});
+ await expect(reply(page)).toHaveText(/Planned\./,{timeout:30000});
+ expect(answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
  const shownAfter=async(on=page)=>{
   const cards=on.locator('.reply-card--question.is-resolved');
   await expect(cards).toHaveCount(2,{timeout:20000});
@@ -214,10 +229,8 @@ test('answered questions stay in the thread with their answers, in order, during
 
 test('a question asked again in the same words keeps the first one answered while the second waits',async({page})=>{
  test.setTimeout(120000);
- await opened(page);
- fake.settings.questions=input=>input.includes('twice')?[{question:'Which city?',choices:['Cairo','Giza']},{question:'Which city?',choices:['Cairo','Giza']}]:[];
- fake.settings.reply=(input,answers)=>`${input}: ${answers.join(', ')}`;
- await send(page,'Ask twice');
+ const conversation=await opened(page);
+ await send(page,`Ask twice\n${clarify('Which city?',['Cairo','Giza'])}\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY Asked twice.`);
  const cards=page.getByRole('group',{name:'Which city?'});
  await cards.last().getByRole('button',{name:/Giza/}).click({timeout:20000});
  // The second asking is open, and the first stays above it with its answer.
@@ -225,7 +238,8 @@ test('a question asked again in the same words keeps the first one answered whil
  await expect(cards.nth(0)).toHaveAttribute('aria-label','Which city?: Answered');
  await expect(cards.nth(1)).toHaveAttribute('aria-label','Which city?');
  await cards.nth(1).getByRole('button',{name:/Cairo/}).click();
- await expect(reply(page)).toHaveText(/Ask twice: Giza, Cairo/,{timeout:30000});
+ await expect(reply(page)).toHaveText(/Asked twice\./,{timeout:30000});
+ expect(answered(conversation)).toEqual([['Giza'],['Cairo']]);
  await expect(page.locator('.reply-card--question.is-resolved')).toHaveCount(2,{timeout:20000});
 });
 
@@ -249,101 +263,95 @@ test('a question asked a page before its Run\'s reply is drawn once the older pa
  await expect(card.locator('.opt.is-chosen')).toHaveText(/Giza/);
 });
 
-test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to an Owner; each reaches the Run',async({page})=>{
+test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to an Owner; each reaches the Turn',async({page})=>{
  test.setTimeout(120000);
- await opened(page);
- fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
- fake.settings.reply=(input,answers,choices)=>`${input}: ${choices.join(', ')}`;
- fake.settings.writingHold=true;
- await send(page,'Please clean up');
- const card=page.getByRole('group',{name:'Approval request: recursive delete'});
+ cleaning();
+ const conversation=await opened(page);
+ await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Cleaned up.');
+ const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
- await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','Allow once']);
+ await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once']);
  await card.getByRole('button',{name:'Allow once'}).click();
- await expect(card.locator('.card__outcome')).toContainText('Allowed once');
- writeOn();
- await expect(reply(page)).toHaveText(/Please clean up: once/,{timeout:30000});
- await send(page,'Again clean up');
- const again=page.getByRole('group',{name:'Approval request: recursive delete'});
- await expect(again).toBeVisible({timeout:20000});
+ await expect(card).toContainText('Allowed once',{timeout:20000});
+ await writeOn(conversation);
+ await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
+ // Allowed once, so the same act is asked again.
+ await send(page,'Again clean up\nCALL clean {}\nHOLD\nREPLY Left as it was.');
+ const again=permission(page).last();
+ await expect(again.getByRole('button',{name:'Don’t allow'})).toBeVisible({timeout:20000});
  await again.getByRole('button',{name:'Don’t allow'}).click();
- await expect(again.locator('.card__outcome')).toContainText('Not allowed');
- writeOn();
- await expect(reply(page)).toHaveText(/Again clean up: deny/,{timeout:30000});
+ await expect(again).toContainText('Not allowed',{timeout:20000});
+ await writeOn(conversation);
+ await expect(reply(page)).toHaveText(/Left as it was\./,{timeout:30000});
+ // The tool ran for the first answer only.
+ expect(cleaned(conversation)).toEqual([true,false]);
 });
 
 test('"Always allow" is not offered to a Contributor and is refused on the server',async({page})=>{
  test.setTimeout(120000);
+ cleaning();
  const conversation=await opened(page,{person:contributor,email:'reviewer@example.com'});
- fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
- fake.settings.reply=(input,answers,choices)=>`${input}: ${choices.join(', ')}`;
- await send(page,'Please clean up');
- const card=page.getByRole('group',{name:'Approval request: recursive delete'});
+ await send(page,'Please clean up\nCALL clean {}\nREPLY Cleaned up.');
+ const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
- await expect(card.getByRole('button')).toHaveText(['Don’t allow','Allow once']);
- const run=fake.settings.runs.at(-1)!;
- const permits=fake.settings.permits.length;
+ await expect(card.getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once']);
+ const pending=()=>liveOf(storedOf(conversation))!.pending.size;
+ expect(pending()).toBe(1);
  const pressed=await page.request.post('/api/conversations',{headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin},
-  data:{company,conversation,intent:'permit',run:run.id,permission:run.approvals[0].request_id,choice:'always'}});
+  data:{company,conversation,intent:'permit',run:'t-anything',permission:'anything',choice:'always'}});
  expect(pressed.status()).toBe(403);
- expect(fake.settings.permits.length,'the Engine was never asked').toBe(permits);
+ expect(pending(),'the Engine was never answered').toBe(1);
  await card.getByRole('button',{name:'Allow once'}).click();
- await expect(reply(page)).toHaveText(/Please clean up: once/,{timeout:30000});
+ await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
+ expect(cleaned(conversation)).toEqual([true]);
 });
 
 test('a request left unanswered until the Engine stops waiting shows as not allowed, and a question as closed',async({page})=>{
  test.setTimeout(120000);
- await opened(page);
- fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
- fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
- fake.settings.writingHold=true;
- await send(page,'Please clean up');
- const card=page.getByRole('group',{name:'Approval request: recursive delete'});
- await expect(card).toBeVisible({timeout:20000});
- expect(fake.settings.expireApproval(fake.settings.runs.at(-1)!.id)).toBe(true);
- await expect(card.locator('.card__outcome')).toContainText('Not allowed',{timeout:20000});
+ cleaning();
+ fake.settings.chat.approvalTimeout=3000; fake.settings.chat.clarifyTimeout=3000;
+ // The Turn is held after its Step, so the card is read before the reply ends the Turn: a Permission request is the live
+ // Turn's card, which the session does not keep (#1511).
+ const conversation=await opened(page);
+ await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Not cleaned.');
+ const card=permission(page);
+ await expect(card.getByRole('button',{name:'Allow once'})).toBeVisible({timeout:20000});
+ await expect(card).toContainText('Not allowed',{timeout:20000});
  await expect(card.getByRole('button')).toHaveCount(0);
- writeOn(); fake.settings.writingHold=false;
- await expect(reply(page)).toHaveText(/Reply to: Please clean up/,{timeout:30000});
- await send(page,'Pick a city');
+ await writeOn(conversation);
+ await expect(reply(page)).toHaveText(/Not cleaned\./,{timeout:30000});
+ await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY No city.`);
  const asked=page.getByRole('group',{name:'Which city?'});
- await expect(asked).toBeVisible({timeout:20000});
- expect(fake.settings.expire(fake.settings.runs.at(-1)!.id)).toBe(true);
+ await expect(asked.getByRole('button',{name:/Giza/})).toBeVisible({timeout:20000});
  await expect(asked).toContainText('This question can no longer be answered',{timeout:20000});
 });
 
 test('a card answered in one tab closes in the person\'s other tab',async({page,context})=>{
  test.setTimeout(120000);
+ cleaning();
  const conversation=await opened(page);
  const other=await context.newPage();
  await other.goto(`/c/rs-learning/conversations/${conversation}`);
  await expect(other.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
- fake.settings.liveHold=true;
- fake.settings.writingHold=true;
- await send(page,'Please clean up');
- await expect.poll(()=>fake.settings.runs.at(-1)?.input).toBe('Please clean up');
- // The other tab follows the same Run once it reads the row again, which holds the Run once the Engine started it.
- await rowHolds(conversation,fake.settings.runs.at(-1)!.id);
+ // Held before its Step, so the other tab opens on the Turn before it asks.
+ await send(page,'Please clean up\nDELAY 60\nCALL clean {}\nHOLD\nREPLY Cleaned up.');
+ await expect.poll(()=>runningOn(conversation,'Please clean up'),{timeout:20000}).toBe(true);
  await other.reload();
- fake.settings.release(fake.settings.runs.at(-1)!.id);
- const here=page.getByRole('group',{name:'Approval request: recursive delete'});
- const there=other.getByRole('group',{name:'Approval request: recursive delete'});
+ release(conversation);
+ const here=permission(page);
+ const there=permission(other);
  await expect(here).toBeVisible({timeout:20000});
  await expect(there).toBeVisible({timeout:20000});
  await here.getByRole('button',{name:'Allow once'}).click();
- await expect(there.locator('.card__outcome')).toContainText('Allowed once',{timeout:20000});
+ await expect(there).toContainText('Allowed once',{timeout:20000});
  await expect(there.getByRole('button')).toHaveCount(0);
- writeOn(); fake.settings.writingHold=false;
+ await writeOn(conversation);
  // A question too: picked in this tab, its card shows the pick in the other.
- fake.settings.approvals=()=>[];
- fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
- await expect(reply(page)).toHaveText(/Reply to: Please clean up/,{timeout:30000});
- await send(page,'Pick a city');
- await expect.poll(()=>fake.settings.runs.at(-1)?.input).toBe('Pick a city');
- await rowHolds(conversation,fake.settings.runs.at(-1)!.id);
+ await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
+ await send(page,`Pick a city\nDELAY 60\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY City picked.`);
+ await expect.poll(()=>runningOn(conversation,'Pick a city'),{timeout:20000}).toBe(true);
  await other.reload();
- fake.settings.release(fake.settings.runs.at(-1)!.id);
+ release(conversation);
  const asked=other.getByRole('group',{name:'Which city?'});
  await expect(asked).toBeVisible({timeout:20000});
  await page.getByRole('group',{name:'Which city?'}).getByRole('button',{name:/Cairo/}).click();
@@ -355,11 +363,10 @@ test('a card answered in one tab closes in the person\'s other tab',async({page,
 test('a card that arrives while the reader is at the bottom of a long Conversation comes into view',async({page})=>{
  test.setTimeout(120000);
  await openedLong(page,20);
- fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
- await send(page,'Pick a city');
+ await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY City picked.`);
  const card=page.getByRole('group',{name:'Which city?'});
  await expect(card).toBeVisible({timeout:20000});
  await expect(card.getByRole('button',{name:/Giza/})).toBeInViewport();
  await card.getByRole('button',{name:/Giza/}).click();
- await expect(reply(page)).toHaveText(/Reply to: Pick a city/,{timeout:30000});
+ await expect(reply(page)).toHaveText(/City picked\./,{timeout:30000});
 });

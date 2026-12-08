@@ -1,4 +1,4 @@
-import type { ConversationMessage, RunStep } from './conversations';
+import type { ConversationMessage, LeadCard, MadeAgent, RunStep } from './conversations';
 
 // The Steps of a Conversation's messages named for their reader (#844, #1135), kept apart from the session read so it is
 // tested on its own: the profile a Card was given to, or an App waiting for a sign-in was given to, is named by the Agent
@@ -11,15 +11,20 @@ export type SeenRow={agent?:unknown,name?:unknown,connection?:unknown,profile?:u
 // A Card a Step made (#844) is named by the Agent its profile runs, as the board names it, and one given to an Agent
 // hidden from the reader is no row of theirs, as it is on no board of theirs (lib/conversation-steps.ts namedCards). A
 // profile that is no Agent of the Company's names no Agent; the profile itself never leaves the server.
+// An Agent the main Agent made in a Step (#1548) is the reply's "Agent made" card, drawn from the Agent's row as the
+// reader sees it (`made`, by its profile) with the Apps the tool gave it; one the reader does not see has no card.
 /** @param {PageMessage[]} messages @param {SeenRow[]} seen @param {string[]} profiles */
-export function namedMessages(messages:PageMessage[],seen:SeenRow[],profiles:string[]):ConversationMessage[] {
+export function namedMessages(messages:PageMessage[],seen:SeenRow[],profiles:string[],made:Map<string,Omit<MadeAgent,'apps'>>=new Map()):ConversationMessage[] {
  const byProfile=new Map<string,{id:string,name:string,face:string}>();
  for(const row of seen) if(typeof row.profile==='string'&&typeof row.agent==='string'&&!byProfile.has(row.profile)) byProfile.set(row.profile,{id:row.agent,name:String(row.name??''),face:String(row.connection??row.agent)});
  return messages.map(message=>{
   if(!message.steps) return message as ConversationMessage;
+  const cards:LeadCard[]=[];
   const list=message.steps.list.flatMap(given=>{
    // An App waiting for a sign-in (#1135) is offered only for an Agent the reader sees; the profile never leaves here.
-   const {signIns:waiting,card,...step}=given;
+   const {signIns:waiting,card,made:making,...step}=given;
+   const born=making?made.get(making.profile):undefined;
+   if(born&&making&&!cards.some(one=>one.kind==='made'&&one.agent.id===born.id)) cards.push({kind:'made',agent:{...born,apps:making.apps}});
    const signIns=(waiting??[]).flatMap(one=>{ const agent=byProfile.get(one.profile); return agent?[{app:one.app,agent:{id:agent.id,name:agent.name}}]:[]; });
    const asked:RunStep={...step,...(signIns.length?{signIns}:{})};
    if(!card) return [asked];
@@ -27,7 +32,7 @@ export function namedMessages(messages:PageMessage[],seen:SeenRow[],profiles:str
    if(!agent&&profiles.includes(card.profile)) return [asked];
    return [{...asked,card:{id:card.id,title:card.title,agent}}];
   });
-  return {...message,steps:{...message.steps,list}};
+  return {...message,steps:{...message.steps,list},...(cards.length?{cards:[...cards,...message.cards??[]]}:{})};
  });
 }
 

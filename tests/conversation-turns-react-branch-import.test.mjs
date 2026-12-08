@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { branchTurns, heldSession, importSession, openTurn, openTurns, reactTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { branchTurns, heldSession, importSession, openTurn, openTurns, reactTurn, sendTurn, turnEvents, turnSettled } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, read, ended, claudeLog, codexLog, leftOnDisk, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
@@ -14,8 +14,10 @@ onTheFakeEngine();
 test('a reaction on a reply is kept on its row of the session, replaced by another, taken off, and starts no Turn',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
- await sendTurn({conversation,text:'REPLY Here are the three subject lines.'});
- await ended(conversation);
+ const sent=await sendTurn({conversation,text:'REPLY Here are the three subject lines.'});
+ // The Turn's last event is the model that served it, which the Engine's session.info names after the Turn's end (#1953):
+ // the events are counted once it has come, so it is not read as a Turn the reactions began.
+ assert.ok((await turnSettled(conversation,sent.turn))?.served,'the Turn has settled');
  const rows=fake.settings.sessions.get(session).messages;
  const reply=rows.findLast(row=>row.role==='assistant'&&row.content);
  const turns=turnEvents(conversation,0).length;

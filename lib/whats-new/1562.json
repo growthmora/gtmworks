@@ -1,0 +1,6 @@
+{
+ "issue": 1562,
+ "date": "2026-12-07",
+ "en": { "title": "A card brought back from the archive without its agent says so", "body": "When a card brought back from the archive could not get its agent back, its activity now shows “Now on no one” after “Restored”, so you can see why it has no agent." },
+ "ar": { "title": "البطاقة اللي رجعت من الأرشيف من غير وكيلها بتقول كده", "body": "لما بطاقة ترجع من الأرشيف ومتقدرش تاخد وكيلها تاني، النشاط بتاعها بقى بيبيّن «مبقتش على حد» بعد «رجعت من الأرشيف»، فتعرف ليه مفيش وكيل عليها." }
+}

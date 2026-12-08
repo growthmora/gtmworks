@@ -1,4 +1,5 @@
 import { mentionsIn } from '../comments.mjs';
+import { uuid } from '../contract.mjs';
 import { browserKeys, pushAddress } from '../push.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, readsBoardOf } from './access.mjs';
@@ -22,8 +23,10 @@ import { idOf, readsBoardOf } from './access.mjs';
 // - `addedToBoard`, `boardRole`, `removedFromBoard`: the person put on a board, given another role on it or taken off it;
 // - `joinAsked`, `memberJoined`: the board's Admins, of a person asking to join it or joining it;
 // - `boardClosed`, `boardReopened`, `boardVisibility`: the board's members;
+// - `agentAnswered`: the Member who mentioned an Agent, of the comment it wrote for them (#1846), whether or not they
+//   follow the card; the one change they are told of that they are recorded as making.
 // - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
-// Never the person who did it, and only people who read the board; each person once for each change, the first kind
+// Never the person who did it (but for `agentAnswered`), and only people who read the board; each person once for each change, the first kind
 // above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
@@ -36,11 +39,11 @@ export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard
  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
  'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
- 'boardVisibility']);
+ 'boardVisibility','agentAnswered']);
 /** The bell's filter: each choice and the kinds it shows; none shows them all. */
 export const noteFilters=Object.freeze({
  mentions:Object.freeze(['mentioned']),
- comments:Object.freeze(['commented','reacted']),
+ comments:Object.freeze(['commented','reacted','agentAnswered']),
  assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
  dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
  cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
@@ -56,7 +59,7 @@ export const noteFilters=Object.freeze({
  */
 export const emailEventKinds=Object.freeze({
  mentions:Object.freeze(['mentioned']),
- comments:Object.freeze(['commented']),
+ comments:Object.freeze(['commented','agentAnswered']),
  dueDates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
  removedFromCard:Object.freeze(['removedFromCard']),
  attachments:Object.freeze(['attachmentAdded']),
@@ -72,14 +75,20 @@ const longestPage=100;
 /**
  * A notification as its person's bell reads it: its kind, when, whether it was read, the board and card it is about with
  * their names now, who did it with their name now, and what else it says (a comment's text as it is now, while it is
- * there). With the Company and person it is for, which the bell leaves out.
+ * there). With the Company and person it is for, which the bell leaves out. A change an Agent made for a Member (its
+ * activity entry's `agent_id`, #1846) was done by the Agent: its name and colour, and the Member's name as `for`.
  */
+/** The name of the person who did it (for an Agent's act, the Member it acted for), as it is now. */
+const actorName='(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)';
 export const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
  json_build_object('id',b.id,'name',b.name) as board,
  case when c.id is null then null else json_build_object('id',c.id,'name',c.name,'number',c.number) end as card,
- case when n.actor_id is null then null else json_build_object('id',n.actor_id,'name',(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)) end as actor,
+ case when n.actor_id is null then null when g.agent_id is not null then json_build_object('id',g.agent_id,'agent',true,'name',g.name,'colour',g.colour,'for',${actorName})
+  else json_build_object('id',n.actor_id,'name',${actorName}) end as actor,
  n.about||case when n.about ? 'comment' then jsonb_build_object('text',(select left(m.body,600) from plan_board.comments m where m.id=(n.about->>'comment')::uuid)) else '{}'::jsonb end as about`;
-export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id`;
+export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id
+ left join lateral (select a.agent_id,x.name,x.colour from plan_board.activity a
+  left join plan_board.agents x on x.agent_id=a.agent_id and x.company_id=a.company_id where a.id=n.activity_id and a.agent_id is not null) g on true`;
 /** Whether the notification's person still reads its board (access.mjs). */
 export const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
@@ -140,6 +149,8 @@ export async function notifyOf(db,by,entry) {
  const boardMembers=(admins=false)=>people(`select person_id from plan_board.members where board_id=$1${admins?" and role='admin'":''}`,[board]);
  switch(entry.kind) {
   case 'comment.added': {
+   // An Agent's comment answers the Member who mentioned it, whom its activity names as the person (agent.mjs).
+   if(entry.agent) told.set(by.person,{kind:'agentAnswered',about:{comment:after.comment}});
    const [comment]=await db.query('select mentions from plan_board.comments where id=$1',[after.comment]);
    tell(comment?.mentions??[],'mentioned',{comment:after.comment});
    tell(await followers(),'commented',{comment:after.comment});
@@ -309,20 +320,36 @@ export const notificationsStore=({inCompany,noticers})=>({
    [by.company,by.person,endpoint,keys.p256dh,keys.auth,by.language==='ar'?'ar':'en']);
    return {subscribed:true};
   }),
-  /** A browser of the person's that no longer shows their notifications. @param {Asker} by @param {{endpoint?:unknown}} body */
+  /**
+   * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: their own, or,
+   * naming the person (`person`), when that browser was given to them (`made`) and the push's mark (`mark`), another
+   * person's of the Company whose push reached it after that person left it (its service worker, public/sw.js, #1799).
+   * Only a push to that person at that registration of the address carries its mark, so whoever sends it is the browser
+   * the push reached, not someone who knows the address alone. The row goes only while it is still that registration:
+   * one given since to whoever is signed in now, or to the same person again, stays. The browser's own subscription is
+   * left as it is: with no row, nothing is sent to it, and the bell gives it again to whoever turns notifications on.
+   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown,made?:unknown,mark?:unknown}} body
+   */
   unsubscribe:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    if(typeof body.endpoint!=='string') throw new Refused(400,'pushAddressInvalid');
-   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,by.person,body.endpoint]);
-   return {subscribed:false};
+   if(body.person===undefined) {
+    await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,by.person,body.endpoint]);
+    return {subscribed:false};
+   }
+   if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
+   if(typeof body.made!=='string'||!/^\d{1,18}$/.test(body.made)||!by.pushMarked?.(body.person,body.endpoint,body.made,body.mark)) throw new Refused(403,'pushMarkInvalid');
+   const gone=await db.query(`delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3
+    and (extract(epoch from made_at)*1000000)::bigint=$4::bigint returning endpoint`,[by.company,body.person.toLowerCase(),body.endpoint,body.made]);
+   return {subscribed:false,forgotten:gone.length>0};
   }),
   /**
    * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the
    * notification is committed, while the person still reads its board (who no longer does is sent nothing of it).
    * @param {string} company @param {string} person @param {string} board
-   * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar'}>>}
+   * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar',made:string}>>} `made`: when the browser was given to the person, in microseconds (#1799)
    */
-  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language from plan_board.push_subscriptions s
+  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language,(extract(epoch from s.made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions s
    where s.company_id=$1 and s.person_id=$2 and exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf('$3::uuid')})`,
    [company,person,board]),{snapshot:true}),
   /**
