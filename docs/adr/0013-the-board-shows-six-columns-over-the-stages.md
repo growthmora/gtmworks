@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR 0050
 ---
 
 # The board shows six columns over the stages, and "Waiting on you" is one list
