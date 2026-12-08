@@ -600,13 +600,10 @@
 .gw .sov .adv-row .adv-edit { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
 .gw .sov .adv-row .adv-input { width: 100%; max-width: 260px; }
 .gw .sov .adv-row .adv-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); white-space: normal; }
-/* Your voice (#1481, design-reference-conversation/4-voice.html .vctl, .vplay, .vseg, .sbars): the thinking sound's choice
+/* Your voice (#1481, design-reference-conversation/4-voice.html .vctl, .vplay, .vsel, .sbars): the thinking sound's choice
    with Listen beside it, the line under it while it plays with three small moving bars, and on a phone each choice under
-   its words, the pause's four as one full-width row of 40px. */
+   its words, its select the width of the row. */
 .gw .sov .vctl { display: inline-flex; align-items: center; gap: 8px; flex: none; }
-/* The turn's end (.vseg): four choices at their own width, as the reference draws them. */
-.gw .sov .vseg { flex: none; }
-.gw .sov .vseg button { flex: none; min-width: 52px; padding: 5px 12px; }
 /* The reference's select (.vsel): its own width beside the row's words, never the whole row. */
 .gw .sov select.set-input.vsel { width: auto; min-width: 168px; flex: none; appearance: auto; padding-inline-end: 6px; cursor: pointer; }
 .gw .sov .vplay { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--gw-text-2); }
@@ -616,10 +613,8 @@
 .gw .sov .sbars i:nth-child(3) { animation-delay: -600ms; }
 @media (prefers-reduced-motion: reduce) { .gw .sov .sbars i { animation: none; } }
 @media (max-width: 599px) {
-  .gw .sov .panel-row:has(.vseg, .vctl, select) { flex-wrap: wrap; }
-  .gw .sov .panel-row:has(.vseg, .vctl, select) > .panel-row__text { flex-basis: 100%; }
-  .gw .sov .vseg { width: 100%; }
-  .gw .sov .vseg button { flex: 1 1 0; min-width: 0; min-height: 40px; }
+  .gw .sov .panel-row:has(.vctl, select) { flex-wrap: wrap; }
+  .gw .sov .panel-row:has(.vctl, select) > .panel-row__text { flex-basis: 100%; }
   .gw .sov .vctl { width: 100%; }
   .gw .sov .vctl select.set-input.vsel { flex: 1 1 0; }
   .gw .sov select.set-input.vsel { height: 44px; }

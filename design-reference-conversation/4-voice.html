@@ -865,10 +865,8 @@ body.gw {
   .gw .sov-body { grid-template-columns: minmax(0, 1fr); }
   .gw .sov-side { display: none; }
   .gw .sov-page { padding: 20px 16px 48px; gap: 20px; }
-  .gw .panel-row:has(.vseg, .vctl, .vin, select) { flex-wrap: wrap; }
-  .gw .panel-row:has(.vseg, .vctl, .vin, select) > .panel-row__text { flex-basis: 100%; }
-  .gw .vseg { width: 100%; }
-  .gw .vseg button { flex: 1 1 0; min-height: 40px; }
+  .gw .panel-row:has(.vctl, .vin, select) { flex-wrap: wrap; }
+  .gw .panel-row:has(.vctl, .vin, select) > .panel-row__text { flex-basis: 100%; }
   .gw select.set-input, .gw .vin { height: 44px; }
   .gw .vctl { width: 100%; }
   .gw .vctl select { flex: 1 1 0; }
@@ -1303,7 +1301,7 @@ const AFTER = (n = 2, len = '3:42') => [
 const LIMITS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes']];
 const PAUSES = [['0.5', '0.5s'], ['1', '1s'], ['1.5', '1.5s'], ['2.5', '2.5s']];
 const SOUNDS = [['none', 'None'], ['tick', 'Soft tick'], ['hum', 'Low hum']];
-const PREFS0 = () => ({ limit: 60, pause: '1', sound: 'tick', wake: true });
+const PREFS0 = () => ({ limit: 60, pause: '', sound: 'tick', wake: true });
 const CO0 = () => ({ provider: 'OpenAI', model: 'whisper-1', lang: 'English', vocab: 'Tidewater, Saltmarsh, Harbor Pantry, Fieldhouse', trim: true, live: true });
 const limitTxt = (s) => (LIMITS.find((x) => x[0] === s) || [0, `${s} seconds`])[1];
 const clockOf = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -1522,7 +1520,7 @@ const sw = (id, on, c, act, dis) => `<button type="button" class="switch" role="
 const sel = (id, val, opts, c, act) => `<select class="set-input vsel" aria-labelledby="${c.p}-${id}-t" aria-describedby="${c.p}-${id}-d" data-act="${act}" data-k="sel-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(v) === String(val) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
 function minePage(s, c) {
   const p = s.prefs, playing = s.ui.playing;
-  const seg = `<span class="segmented segmented--field vseg" role="radiogroup" aria-labelledby="${c.p}-pause-t" aria-describedby="${c.p}-pause-d">${PAUSES.map(([v, t]) => `<button type="button" role="radio" aria-checked="${p.pause === v}" data-act="pause" data-v="${v}" data-k="pz-${v.replace('.', '')}" class="num">${t}</button>`).join('')}</span>`;
+  const pause = sel('pause', p.pause, [['', 'Each Agent’s own'], ...PAUSES], c, 'pause');
   const sound = `<span class="vctl">${sel('sound', p.sound, SOUNDS, c, 'sound')}${p.sound === 'none' ? '' : `<button type="button" class="link-btn" data-act="listen" data-k="listen" aria-label="${playing ? 'Stop the thinking sound' : 'Listen to the thinking sound'}">${ic(playing ? 'stop' : 'play', 12)}${playing ? 'Stop' : 'Listen'}</button>`}</span>`;
   const playLine = playing ? `<span class="panel-row__d vplay">${bars()}<span>Playing the ${SOUNDS.find((x) => x[0] === p.sound)[1].toLowerCase()}, as you’ll hear it while the Agent thinks.</span></span>` : '';
   return `<header class="sov-head" data-r="hd"><div class="sov-head__t"><h2 class="sov-h" id="${c.p}-sovh">Your voice</h2><p class="sov-sub">Only yours, in every Conversation. Each change is saved as you make it.</p></div></header>
@@ -1531,7 +1529,7 @@ function minePage(s, c) {
       ${prow('limit', 'Longest recording', 'Dictation stops by itself at this length, and keeps what you said.', sel('limit', p.limit, LIMITS, c, 'limit'), c)}
     </ul></section>
     <section class="dp-sec" data-r="s2" aria-labelledby="${c.p}-l2"><h3 class="dp-label" id="${c.p}-l2">Live voice conversations</h3><ul class="panel-card">
-      ${prow('pause', 'End of your turn', 'How long you can pause before the Agent answers.', seg, c)}
+      ${prow('pause', 'End of your turn', 'How long you can pause before the Agent answers.', pause, c)}
       ${prow('sound', 'Thinking sound', 'Plays while the Agent thinks, so you know it heard you.', sound, c, playLine)}
       ${prow('wake', 'Wake word', 'Say “Hey” and the Agent’s name, like “Hey Mira”, to start talking. The ear button in a Conversation’s head turns it on and off.', sw('wake', p.wake, c, 'wake'), c)}
     </ul>${liveOk(s) ? '' : '<p class="set-hint">Live voice is off for Saltmarsh Studio, so these wait until an Administrator turns it on.</p>'}</section>`;
@@ -1809,8 +1807,8 @@ function liveSay() {
     renderLive();
     if (i >= words.length) {
       clearInterval(typeT);
-      /* the end of the turn: a pause as long as the person chose in Your voice */
-      endT = setTimeout(() => { if (L.live && L.live.ph === 'listening' && v.you) liveSend(); }, Number(L.prefs.pause) * 1000);
+      /* the end of the turn: a pause as long as the person chose in Your voice; none is the Agent's own, 1 s here */
+      endT = setTimeout(() => { if (L.live && L.live.ph === 'listening' && v.you) liveSend(); }, (Number(L.prefs.pause) || 1) * 1000);
     }
   }, 170);
   renderLive();
@@ -1996,7 +1994,6 @@ liveRoot.addEventListener('click', (e) => {
       if (el.dataset.v) { L.sov = el.dataset.v; stopSound(); L.ui.playing = false; focus = el.dataset.k; }
       else { toast('Only the two Voice pages are drawn in this group', 'info'); focus = el.dataset.k; }
       break;
-    case 'pause': L.prefs.pause = el.dataset.v; saved(`Saved: your turn ends after a ${el.dataset.v}s pause`); focus = el.dataset.k; break;
     case 'listen':
       if (L.ui.playing) { stopSound(); L.ui.playing = false; say('Stopped.'); }
       else { L.ui.playing = true; say('Playing the thinking sound.'); playSound(L.prefs.sound, 3000, () => { L.ui.playing = false; renderLive(); }); }
@@ -2016,6 +2013,7 @@ liveRoot.addEventListener('click', (e) => {
 liveRoot.addEventListener('change', (e) => {
   const t = e.target;
   if (t.matches('select[data-act="limit"]')) { L.prefs.limit = Number(t.value); saved(`Saved: recordings stop at ${limitTxt(L.prefs.limit)}`); }
+  else if (t.matches('select[data-act="pause"]')) { L.prefs.pause = t.value; saved(t.value ? `Saved: your turn ends after a ${t.value}s pause` : 'Saved: your turn ends after each Agent’s own pause'); }
   else if (t.matches('select[data-act="sound"]')) { L.prefs.sound = t.value; stopSound(); L.ui.playing = false; saved('Saved: the thinking sound'); }
   else if (t.matches('select[data-act="co"]')) { if (t.dataset.k === 'sel-lang') L.co.lang = t.value; saved('Voice settings saved.'); }
   else if (t.matches('[data-k="vocab"]')) { L.co.vocab = t.value; saved('Voice settings saved.'); }
@@ -2052,7 +2050,7 @@ liveRoot.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t.matches('[data-k="input"]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); renderLive('input'); return; }
   if (t.matches('[data-k="vocab"]') && e.key === 'Enter') { t.blur(); return; }
-  const grp = t.closest('.menu, .vseg');
+  const grp = t.closest('.menu');
   if (grp && /^(ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) {
     const items = [...grp.querySelectorAll('.menu__item, [role="radio"]')], i = items.indexOf(t);
     if (i < 0) return;
@@ -2153,7 +2151,7 @@ const GROUPS = [
     { id: 'c1', t: 'Opened from the person’s menu', d: 'The menu at the foot of the sidebar keeps the product’s head, Settings and Team, and gets a new item: “Your voice · Dictation, live voice and the wake word”.',
       s: S({}, { pop: 'me' }), m: OPEN, n: ['Your voice is a person’s own page, so every Role that has a box has it: an Administrator, a Manager and a Contributor.', 'On a phone the menu opens from the same place, inside the sidebar sheet.'] },
     { id: 'c2', t: 'Your voice, as it opens', d: 'It opens in the product’s Settings, as a page of its own beside Your account. Two groups: Dictation (the shortcut, the longest recording) and Live voice conversations (how long a pause ends her turn, the thinking sound with Listen, and the wake word).',
-      s: S({ sov: 'mine' }), n: ['The rows, the select, the segmented choice and the switch are the product’s Settings parts (panel-card, panel-row, set-input, segmented, switch).', 'Each change is saved as it is made, as the product’s Voice page does; there is no Save button.', 'On a phone Settings fills the screen and its sections are a step back, as in the product.'] },
+      s: S({ sov: 'mine' }), n: ['The rows, the selects and the switch are the product’s Settings parts (panel-card, panel-row, set-input, switch).', 'Each change is saved as it is made, as the product’s Voice page does; there is no Save button.', 'On a phone Settings fills the screen and its sections are a step back, as in the product.'] },
     { id: 'c3', t: 'After a change', d: 'Nour chose a 1.5s pause and the low hum, and pressed Listen: the row says what is playing and Listen became Stop. The short line at the top says “Saved: the thinking sound”.',
       s: S({ sov: 'mine', prefs: Object.assign(PREFS0(), { pause: '1.5', sound: 'hum' }), toast: { t: 'Saved: the thinking sound' } }, { playing: true }), n: ['Listen plays the sound for 3 seconds in the working screen above, made in the page.', 'In a live voice conversation the turn ends after this pause; in the working screen it does too.'] },
   ] },

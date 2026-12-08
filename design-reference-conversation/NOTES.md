@@ -764,7 +764,7 @@ No real company, price, result or testimonial appears.
     - the shortcut, shown as keys;
     - **Longest recording**: 30 seconds, 1 minute (today's limit, the default), 2 minutes, 5 minutes.
   - **Live voice conversations:**
-    - **End of your turn**: 0.5s, 1s (the default), 1.5s or 2.5s, as the product's segmented choice;
+    - **End of your turn**: Each Agent’s own, or 0.5s, 1s, 1.5s or 2.5s, as the product’s select;
     - **Thinking sound**: None, Soft tick or Low hum, with Listen, which turns into Stop while it plays;
     - **Wake word**: a switch. Off, there is no ear button.
 - **Saved** shows in the short line at the top, over Settings, saying what was saved (“Saved: the thinking sound”).
@@ -836,7 +836,7 @@ No real company, price, result or testimonial appears.
   Under reduced motion the bars stand still at the product's own heights, and nothing else moves. Gallery frames are still pictures.
 - **Keyboard:**
   - the shortcut and Esc work from anywhere in the Conversation;
-  - menus and the pause choice move with the arrow keys;
+  - menus move with the arrow keys;
   - Esc closes the open menu or Settings and puts the focus back on its button;
   - every control has a name, and every change of state is spoken (“Listening…”, “10 seconds left”, “Reading Mira’s 10:42 reply aloud”, “Heard “Hey Mira””).
 - **Phone:**

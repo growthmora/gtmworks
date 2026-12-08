@@ -2309,6 +2309,7 @@
   "yourVoiceStopLabel": "وقّف صوت التفكير",
   "yourVoiceSavedLimit": "اتحفظ: التسجيل بيقف عند {0}",
   "yourVoiceSavedTurn": "اتحفظ: دورك بيخلص بعد سكوت {0}",
+  "yourVoiceSavedTurnOwn": "اتحفظ: دورك بيخلص بعد السكوت اللي متظبط لكل وكيل",
   "yourVoiceSavedSound": "اتحفظ: صوت التفكير",
   "yourVoiceUnread": "مقدرناش نقرا اختيارات صوتك دلوقتي. متغيرش حاجة.",
   "settingsAddons": "الإضافات",
