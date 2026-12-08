@@ -30,12 +30,8 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 const guestPages=new Set(['search','views','cards','activity','settings']);
 export default async function PlanBoardPage({params,searchParams}:{params:Promise<{slug:string,path?:string[]}>,searchParams:Promise<Record<string,string|string[]|undefined>>}) {
  const {slug,path=[]}=await params;
- const asked=await searchParams;
- const query=new URLSearchParams(Object.entries(asked).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();
+ const query=new URLSearchParams(Object.entries(await searchParams).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();
  const page=`${path.map(segment=>`/${encodeURIComponent(segment)}`).join('')}${query?`?${query}`:''}`;
- // A Plan card's own address with `embed` (#1789) is its embed view: the Add-on's read-only card alone, a page another
- // site may frame (lib/frame-ancestors.mjs), with nothing of gtmworks's frame around it.
- const embed=path.length===2&&path[0]==='c'&&Object.hasOwn(asked,'embed');
  /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. */
  const alone=async()=>{
   const {t}=await getI18n();
@@ -56,11 +52,8 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
   }
  }
  if(!reader?.company&&path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardPublic(await supabase(),slug,`${path[0]}/${path[1]}`)) return alone();
- // An embed shows nothing to anyone who may not read its card: the missing page, never a sign-in a frame would hold.
- if(embed&&!reader) notFound();
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`);
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
- if(embed) return alone();
  const {t}=await getI18n();
  return <Page title={t('planBoard')}>
   <PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/>
