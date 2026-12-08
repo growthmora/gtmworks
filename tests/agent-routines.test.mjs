@@ -369,7 +369,7 @@ test('a Routine\'s last result is read from its newest run: none yet, its text, 
   // The run's own session, which opens it step by step (#1825).
   const session=read.result.session;
   assert.match(String(session),new RegExp(`^cron_${routine.id}_\\d+$`));
-  assert.equal((await readRoutineRun(at(fake,adsProfile),{session})).run.running,false);
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session,routine:routine.id})).run.running,false);
   await new Promise(resolve=>setTimeout(resolve,5));
   fake.settings.cronReply='[SILENT]';
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});
@@ -397,12 +397,12 @@ test('a Routine\'s run is found under its own job alone, and reads its prompt, s
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});
   const last=await readLastResult(at(fake,adsProfile),{id:routine.id});
   const runSession=last.result.session;
-  const found=await readRoutineRun(at(fake,adsProfile),{session:runSession});
+  const found=await readRoutineRun(at(fake,adsProfile),{session:runSession,routine:routine.id});
   assert.equal(found.state,'found'); assert.equal(found.routine.id,routine.id); assert.equal(found.run.running,false);
-  assert.equal((await readRoutineRun(at(fake,seoProfile),{session:runSession})).state,'missing','never through another Agent\'s profile');
-  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:'cron_notarun_1'})).state,'missing','no job of this profile lists it');
-  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:'../x'})).state,'failed');
-  const page=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:runSession});
+  assert.equal((await readRoutineRun(at(fake,seoProfile),{session:runSession,routine:routine.id})).state,'missing','never through another Agent\'s profile');
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:'cron_notarun_1',routine:routine.id})).state,'missing','no job of this profile lists it');
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:'../x',routine:routine.id})).state,'failed');
+  const page=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:runSession,routine:routine.id});
   assert.equal(page.state,'found');
   assert.deepEqual([page.run.agent,page.run.agentName,page.run.routine,page.run.routineName],[ads,'Meta Ads',routine.id,'Weekly report']);
   assert.equal(page.run.outcome,'text');
@@ -411,21 +411,33 @@ test('a Routine\'s run is found under its own job alone, and reads its prompt, s
   assert.deepEqual(page.run.steps.list.map(step=>[step.tool,step.state]),[['web_search','done']],'the run\'s one step, as a reply draws it');
   assert.equal(page.run.steps.seconds,2);
   // The reader must see the Agent: one who does not is missing, and so is an Agent still on the shared profile.
-  assert.equal((await readAgentRun(session({agents:[rows[1]]}).db,{company,agent:ads,session:runSession})).state,'missing');
-  assert.equal((await readAgentRun(session({agents:[{...rows[0],own:false}]}).db,{company,agent:ads,session:runSession})).state,'missing');
-  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:'../x'})).state,'invalid');
-  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:'cron_notarun_1'})).state,'missing');
+  assert.equal((await readAgentRun(session({agents:[rows[1]]}).db,{company,agent:ads,session:runSession,routine:routine.id})).state,'missing');
+  assert.equal((await readAgentRun(session({agents:[{...rows[0],own:false}]}).db,{company,agent:ads,session:runSession,routine:routine.id})).state,'missing');
+  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:'../x',routine:routine.id})).state,'invalid');
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:runSession,routine:'ff00000000ff'})).state,'missing','not a job of this Agent\'s own profile');
+  // A history that cannot be read is its own refusal, never "no such run".
+  fake.settings.managedFail=(method,path)=>method==='GET'&&String(path).includes(`/api/cron/jobs/${routine.id}/runs`)?503:null;
+  assert.equal((await readRoutineRun(at(fake,adsProfile),{session:runSession,routine:routine.id})).state,'unreachable');
+  fake.settings.managedFail=null;
+  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:'cron_notarun_1',routine:routine.id})).state,'missing');
   // A run still going is its own state: no final text yet, and the page reads it again.
   fake.settings.cronRunTakes=60000;
   await triggerRoutine(at(fake,adsProfile),{id:routine.id},{every:50});
   const going=await readLastResult(at(fake,adsProfile),{id:routine.id});
   assert.equal(going.result.outcome,'running');
-  const running=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session});
+  const running=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session,routine:routine.id});
   assert.deepEqual([running.run.outcome,running.run.text,running.run.steps.list.length],['running',null,0]);
   fake.settings.finishCronRuns();
-  const ended=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session});
+  fake.settings.cronRunTakes=0;
+  const ended=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session,routine:routine.id});
   assert.deepEqual([ended.run.outcome,ended.run.text],['text','Spend 806 EGP, 22 leads.']);
- } finally { fake.settings.finishCronRuns(); await fake.close(); }
+  // A run that ended failed and wrote no text is failed, read from the job after its own history.
+  fake.settings.cronOutcome='error';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  const failed=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:(await readLastResult(at(fake,adsProfile),{id:routine.id})).result.session,routine:routine.id});
+  assert.deepEqual([failed.run.outcome,failed.run.text],['failed',null]);
+  fake.settings.cronOutcome='ok';
+ } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); await fake.close(); }
 });
 
 test('turning the switch on makes the team chat first, is checked and logged as a Routine change, and a Contributor changes nothing', async () => {

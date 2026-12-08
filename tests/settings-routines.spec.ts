@@ -273,9 +273,10 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  await recapRow.getByRole('button',{name:'Show the last result of “Weekly recap”'}).click();
  await expect(recapRow.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=recapRow.getByRole('link',{name:'Open the run'});
- await expect(open).toHaveAttribute('href',`/c/rs-learning/routines/${ads}/runs/${owned}`);
+ await expect(open).toHaveAttribute('href',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
  await open.click();
- await expect(page).toHaveURL(`${new URL(page.url()).origin}/c/rs-learning/routines/${ads}/runs/${owned}`);
+ expect(new URL(page.url()).pathname).toBe(`/c/rs-learning/routines/${ads}/runs/${owned}`);
+ expect(new URL(page.url()).searchParams.get('routine')).toBe(recap);
  await expect(page.getByRole('heading',{name:'“Weekly recap” · a run'})).toBeVisible();
  await expect(page.getByText('Write the weekly recap.',{exact:true})).toBeVisible();
  await expect(page.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
@@ -283,18 +284,20 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  await expect(page.getByText('web_search · weekly leads')).toBeVisible();
  await expect(page.getByText('Done',{exact:true})).toBeVisible();
  // An Owner opening a run that is not one of Ads' jobs, or one of another Agent's, is no page of theirs.
- expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/cron_notarun_1`))!.status()).toBe(404);
+ expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/cron_notarun_1?routine=${recap}`))!.status()).toBe(404);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
- expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/${leadRun}`))!.status()).toBe(404);
- expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${leadRun}`)).status()).toBe(404);
+ expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/${leadRun}?routine=${recap}`))!.status()).toBe(404);
+ expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${leadRun}&routine=${recap}`)).status()).toBe(404);
+ // A session of Ads' job named with Lead's job is not one of that job's runs either.
+ expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}&routine=${brief}`)).status()).toBe(404);
  // A Member who does not see Ads is not shown its run, and its API answers so too: the reviewer is shown Ads by the
  // seed's grant, which is taken away here.
  const reviewer='20000000-0000-0000-0000-000000000003';
  query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewer}' and agent_id='${ads}'`);
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/routines/${ads}/runs/${owned}`);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
- expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}`)).status()).toBe(404);
+ expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}&routine=${recap}`)).status()).toBe(404);
 });
 
 // #1356: a run longer than any request. The pinned Engine answers "Run now" only when the run has ended, so the row says

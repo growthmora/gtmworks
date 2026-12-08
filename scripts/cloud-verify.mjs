@@ -252,7 +252,8 @@ async function journey(page) {
   await routine.getByRole('button',{name:`Show the last result of “${brief}”`}).click();
   await expect(routine.getByText('Here is what ran overnight.')).toBeVisible();
   await routine.getByRole('link',{name:'Open the run'}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/${seeded.company}/routines/[0-9a-f-]{36}/runs/cron_${madeJob.id}_\\d+$`));
+  expect(new URL(page.url()).searchParams.get('routine')).toBe(madeJob.id);
+  expect(new URL(page.url()).pathname).toMatch(new RegExp(`^/c/${seeded.company}/routines/[0-9a-f-]{36}/runs/cron_${madeJob.id}_\\d+$`));
   await expect(page.getByText('Write the weekly report for the team.',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:/Used 1 tool/}).click();
   await expect(page.getByText('web_search · weekly leads')).toBeVisible();

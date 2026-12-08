@@ -1632,6 +1632,7 @@
   "routineOpenRun": "افتح التشغيل",
   "routineRunTitle": "«{0}» · تشغيل",
   "routineRunAsked": "المطلوب منه",
+  "routineRunPromptUnavailable": "المطلوب منه مش متاح.",
   "routineRunBack": "ارجع للمهام المتكررة",
   "routineRunUnread": "التشغيل ده مقدرناش نقراه. جرّب تاني بعد شوية.",
   "routineOff": "واقف",

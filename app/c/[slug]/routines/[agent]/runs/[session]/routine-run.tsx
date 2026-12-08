@@ -9,16 +9,16 @@ import type { RunSteps } from '@/lib/conversations';
 // Conversation's own steps list, and the words it ended with. A run still going says "Running…" and reads again every
 // five seconds until it ends, as its row's last result does (app/settings-routines.tsx).
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,
- outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string,steps:RunSteps|null,text:string|null};
+ outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string|null,steps:RunSteps|null,text:string|null};
 
-export function RoutineRun({initial,company,agent,session}:{initial:RoutineRunData,company:string,agent:string,session:string}) {
+export function RoutineRun({initial,company,agent,routine,session}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const [run,setRun]=useState(initial);
  const read=useCallback(async()=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&run=${encodeURIComponent(session)}`,{cache:'no-store'}).catch(()=>null);
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store'}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {run?:RoutineRunData}|null;
   return response?.ok&&body?.run?body.run:null;
- },[company,agent,session]);
+ },[company,agent,routine,session]);
  useEffect(()=>{
   if(run.outcome!=='running') return;
   let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
@@ -36,7 +36,7 @@ export function RoutineRun({initial,company,agent,session}:{initial:RoutineRunDa
  const theEnd=run.outcome==='silent'||run.outcome==='empty'||run.outcome==='failed'?t(said[run.outcome]):null;
  return <>
   <p className="plan-run-who">{t('routineRunAsked')}</p>
-  <p className="plan-run-text" dir="auto">{run.prompt}</p>
+  {run.prompt?<p className="plan-run-text" dir="auto">{run.prompt}</p>:<p className="plan-run-note">{t('routineRunPromptUnavailable')}</p>}
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
   {!!run.steps?.list.length&&<StepsList steps={run.steps} c={c} cb={cb}/>}
   {run.outcome==='text'&&run.text?<p className="plan-run-text" dir="auto">{run.text}</p>:theEnd&&<p className="plan-run-note">{theEnd}</p>}

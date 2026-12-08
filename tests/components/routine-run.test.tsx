@@ -33,7 +33,7 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=screen.getByRole('link', { name: 'Open the run' });
  await expect.element(open).toBeVisible();
- expect(open.element().getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${session}`);
+ expect(open.element().getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${session}?routine=${routine.id}`);
  // A run the Engine keeps no session for opens nothing.
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(null)}),{status:200})));
@@ -49,7 +49,7 @@ const ended:RoutineRunData={...running,outcome:'text',text:'Spend 806 EGP, 22 le
  {tool:'web_search',preview:'weekly leads',state:'done'},
  {tool:'terminal',preview:'fetch report',state:'failed',error:'exit 1'},
 ],seconds:null}};
-const drawn=(initial:RoutineRunData) => render(<LanguageProvider language="en"><div className="gw"><RoutineRun initial={initial} company="co-1" agent={agent} session="cron_aa000000a1_1765184400000"/></div></LanguageProvider>);
+const drawn=(initial:RoutineRunData) => render(<LanguageProvider language="en"><div className="gw"><RoutineRun initial={initial} company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></div></LanguageProvider>);
 
 test('a run still going says Running with its steps so far, reads again after five seconds and shows what it ended with', async () => {
  fakeClock();
@@ -78,6 +78,7 @@ test('a run that ended reads its final text, and a silent one says so', async ()
  const screen = await drawn(ended);
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  await expect.element(screen.getByText('Running…')).not.toBeInTheDocument();
- const silent = await drawn({...ended,outcome:'silent',text:null,steps:{list:[],seconds:null}});
+ const silent = await drawn({...ended,outcome:'silent',text:null,prompt:null,steps:{list:[],seconds:null}});
  await expect.element(silent.getByText('The last run stayed silent: it had nothing to say.')).toBeVisible();
+ await expect.element(silent.getByText('What it was asked isn’t available.')).toBeVisible();
 });

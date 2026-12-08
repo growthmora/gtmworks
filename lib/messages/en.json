@@ -1632,6 +1632,7 @@
   "routineOpenRun": "Open the run",
   "routineRunTitle": "“{0}” · a run",
   "routineRunAsked": "What it was asked",
+  "routineRunPromptUnavailable": "What it was asked isn’t available.",
   "routineRunBack": "Back to Recurring tasks",
   "routineRunUnread": "The run could not be read. Try again in a moment.",
   "routineOff": "Off",

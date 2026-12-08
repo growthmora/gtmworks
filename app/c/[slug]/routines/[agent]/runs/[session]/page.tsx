@@ -12,17 +12,17 @@ import { RoutineRun } from './routine-run';
 
 // One run of a Routine (#1825), opened from its row's last result: what the Routine asked, the steps the Agent took and
 // the text it ended with, read from the run's Engine session each time the page opens and kept nowhere. The session is
-// held to a job of the Agent's own profile before any of it is read, so a session that is no run of that job is not
-// found; so is an Agent the reader does not see. A run still going says so and reads again every five seconds
-// (routine-run.tsx), as the row's last result does.
+// held to the job the address names before any of it is read, so a session that is no run of that job is not found; so is
+// an Agent the reader does not see. A run still going says so and reads again every five seconds (routine-run.tsx), as
+// the row's last result does.
 export const dynamic='force-dynamic';
-export default async function RoutineRunPage({params}:{params:Promise<{slug:string,agent:string,session:string}>}) {
- const {slug,agent,session}=await params;
+export default async function RoutineRunPage({params,searchParams}:{params:Promise<{slug:string,agent:string,session:string}>,searchParams:Promise<{routine?:string}>}) {
+ const {slug,agent,session}=await params; const {routine}=await searchParams;
  const reader=await companyReader(slug);
- if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/routines/${agent}/runs/${session}`)}`);
+ if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/routines/${agent}/runs/${session}${routine?`?routine=${routine}`:''}`)}`);
  if(!reader.company||!isUuid(agent)) notFound();
  const db=await supabase();
- const read=await readRoutineRun(db,{company:reader.company.id,agent,session});
+ const read=await readRoutineRun(db,{company:reader.company.id,agent,session,routine});
  // A run that is not one of the Agent's own, or an Agent the reader is not shown, is no page of theirs.
  if(read.state==='missing'||read.state==='invalid') notFound();
  const {t}=await getI18n();
@@ -42,7 +42,7 @@ export default async function RoutineRunPage({params}:{params:Promise<{slug:stri
     </div>
     <Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link>
    </header>
-   <RoutineRun initial={run} company={reader.company.id} agent={agent} session={session}/>
+   <RoutineRun initial={run} company={reader.company.id} agent={agent} routine={run.routine} session={session}/>
   </main>
  </Page>;
 }
