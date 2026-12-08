@@ -9,7 +9,7 @@ export function findGroups(query: unknown, role: string, t: (key: string) => str
 export function findSections(query: unknown, role: string, t: (key: string) => string, installOwner?: boolean): OverlaySectionEntry[];
 export function sectionGroup(key: OverlaySection): { group: OverlayGroup, label: string } | null;
 export const leavingSections: ReadonlySet<OverlaySection>;
-export function pickSection(requested: unknown, role: string): OverlaySection;
+export function pickSection(requested: unknown, role: string, installOwner?: boolean): OverlaySection;
 export function overlayHref(slug: string, section: OverlaySection, extra?: Record<string, string | undefined>): string;
 export function companyKnowledgeHref(slug: string, role: string): string | undefined;
 export function closeTarget(stored: unknown, slug: string): string;

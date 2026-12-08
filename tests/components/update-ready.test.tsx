@@ -21,8 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const answering = (body: object) => { answer = async () => new Response(JSON.stringify(body), { status: 200 }); };
-const tree = (owner: boolean, language: 'en' | 'ar' = 'en', key = 0) => <LanguageProvider key={key} language={language}><div className="gw"><UpdateReady company={company} person={person} owner={owner}/></div></LanguageProvider>;
-const shown = (owner: boolean, language: 'en' | 'ar' = 'en') => render(tree(owner, language));
+const tree = (installOwner: boolean, language: 'en' | 'ar' = 'en', key = 0) => <LanguageProvider key={key} language={language}><div className="gw"><UpdateReady company={company} person={person} installOwner={installOwner}/></div></LanguageProvider>;
+const shown = (installOwner: boolean, language: 'en' | 'ar' = 'en') => render(tree(installOwner, language));
 // Opening gtmworks again: the same place drawn anew, which asks again.
 const reopened = async (screen: Awaited<ReturnType<typeof shown>>, times: number) => {
  await screen.rerender(tree(true, 'en', times));
@@ -30,7 +30,7 @@ const reopened = async (screen: Awaited<ReturnType<typeof shown>>, times: number
  await new Promise(resolve => setTimeout(resolve, 50));
 };
 
-test('an Owner on an older version sees Update ready, with its version, the lines since, and the command to copy', async () => {
+test('the install owner on an older version sees Update ready, with its version, the lines since, and the command to copy', async () => {
  seenAll(); answering({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  const screen = await shown(true);
  await screen.getByRole('button', { name: 'Update ready' }).click();
@@ -55,7 +55,7 @@ test('the notice reads in Arabic too', async () => {
  await expect.element(screen.getByRole('dialog')).toMatchTextContent(/على السيرفر، شغّل:/);
 });
 
-test('anyone but an Owner sees nothing and asks nothing', async () => {
+test('anyone but the install owner sees nothing and asks nothing', async () => {
  answering({ joined: '2026-01-01T00:00:00Z', update, shipped: whatsNew });
  const screen = await shown(false);
  await new Promise(resolve => setTimeout(resolve, 50));
@@ -106,7 +106,7 @@ test('after an update What\'s new shows what arrived, once', async () => {
  await expect.element(first.getByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('a new Owner on a fresh install is shown no What\'s new', async () => {
+test('a new install owner on a fresh install is shown no What\'s new', async () => {
  answering({ joined: new Date().toISOString(), update: null, shipped: whatsNew });
  const screen = await shown(true);
  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
@@ -122,7 +122,7 @@ test('one line past the five is counted as one', async () => {
  await expect.element(screen.getByRole('dialog')).toMatchTextContent(/And one more improvement or fix\./);
 });
 
-test('What\'s new seen by one Owner is still shown to another Owner in the same browser', async () => {
+test('What\'s new seen under one person\'s mark in the browser is still shown to the install owner', async () => {
  localStorage.setItem(seenKey('20000000-0000-0000-0000-000000000009'), JSON.stringify(whatsNew.map(item => item.issue)));
  localStorage.setItem(seenKey(person), JSON.stringify(whatsNew.slice(1).map(item => item.issue)));
  answering({ joined: '2026-01-01T00:00:00Z', update: null, shipped: whatsNew });

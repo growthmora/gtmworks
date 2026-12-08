@@ -48,11 +48,11 @@ test('the part of a name a word matched is found in the name as written, for its
 // The words are the message keys, so a test reads which entry is offered.
 const t = (key, ...values) => values.length ? `${key}(${values.join(',')})` : key;
 const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
-const offered = (role, writer) => boxEntries({ slug: 'acme', role, writer, agents, t });
+const offered = (role, writer, installOwner = false) => boxEntries({ slug: 'acme', role, writer, installOwner, agents, t });
 const named = (entries, group) => entries.filter(entry => entry.group === group).map(entry => entry.name);
 
 test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
- const entries = offered('owner', true);
+ const entries = offered('owner', true, true);
  assert.deepEqual(named(entries, 'views'), ['home', 'inbox', 'marketingBoard', 'allConversations', 'numbers', 'activityLog', 'Lead', 'Mira']);
  assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
@@ -68,6 +68,15 @@ test('an Administrator is offered every view, the Agents, the writing actions an
  // #1551: an Agent answers to its name, as the wish asked.
  assert.deepEqual(findInBox(entries, 'mira').items.map(entry => entry.id), ['agent:mira']);
  assert.deepEqual(findInBox(entries, 'lead').items.map(entry => entry.id), ['agent:lead']);
+});
+
+// #917: Backup is the install owner's alone, so an Administrator who is not the install owner is offered none, though
+// every other Administrator setting is theirs.
+test('an Administrator who is not the install owner is offered no Backup', () => {
+ const entries = offered('owner', true);
+ assert.ok(!named(entries, 'settings').includes('settingsBackup'));
+ assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
+ assert.ok(offered('owner', true, true).some(entry => entry.id === 'setting:backup'));
 });
 
 test('a Contributor is offered no Administrator setting and no Administrator action', () => {

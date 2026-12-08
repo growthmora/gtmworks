@@ -2,10 +2,10 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 
-// Update now (#443, ADR 0020), for an Owner: the state the updater on the host writes, read from /api/install-update,
-// and, where a newer version is offered (`offer`), the button that asks for it. The app only records the request; while
-// the update runs gtmworks is down for about a minute, so the state is read again every few seconds until the updater
-// says how it ended. Anyone else reads nothing and sees nothing; a failed read shows nothing.
+// Update now (#443, ADR 0020), for the install owner (#917): the state the updater on the host writes, read from
+// /api/install-update, and, where a newer version is offered (`offer`), the button that asks for it. The app only records
+// the request; while the update runs gtmworks is down for about a minute, so the state is read again every few seconds
+// until the updater says how it ended. Anyone else reads nothing and sees nothing; a failed read shows nothing.
 export type InstallUpdateState = { button: boolean, state: 'idle'|'requested'|'updating'|'updated'|'current'|'failed', version: string|null, changedAt: string };
 const seenKey='gtmworks-update-seen';
 // Said by the instance that recorded a request, so the sidebar's own line reads the state again and shows Updating.

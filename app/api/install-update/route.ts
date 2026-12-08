@@ -3,9 +3,9 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 
-// Update now (#443, ADR 0020). Both run as the signed-in person: install_update answers an Owner of any Company with the
-// state the updater on the host writes, and nobody else; request_install_update records an Owner's request while the
-// install owner leaves the button on. The request carries nothing: the updater chooses the version, never this route.
+// Update now (#443, ADR 0020, #917): both run as the signed-in person: install_update answers the install owner with the
+// state the updater on the host writes, and nobody else; request_install_update records the install owner's request while
+// they leave the button on. The request carries nothing: the updater chooses the version, never this route.
 const reply=(body:object|null,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET() {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();

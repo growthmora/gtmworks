@@ -62,14 +62,16 @@ type Company = {id:string,slug:string,name:string};
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
 // the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the entries; the
 // Agents with Lead first; this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
-// account and theme. An Owner also sees Update ready above Connect apps when a newer gtmworks exists (#442).
+// account and theme. The install owner also sees Update ready above Connect apps when a newer gtmworks exists (#442,
+// #917).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `approvalCount` may still be on its way (app/approvals-count.tsx).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
 // `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
-// new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012).
-export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>,memberRole?:string}) { const {t,theme,language}=await getI18n();
+// new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
+// the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
+export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>,memberRole?:string}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
  const [[agents,states],chats,workMode,looks,team,addonsOn]=await sidebarReads(id);
@@ -111,9 +113,9 @@ export default async function Shell({company,companies,personId,personName,role,
    </section>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
-  {/* Update now (#443): the update an Owner asked for, and how it ended, read by the browser so the page waits for nothing. */}
-  {owner&&<InstallUpdate/>}
-  <div className="sb-foot sidebar-bottom">{company?<><UpdateReady company={company.id} person={personId} owner={owner}/><AppsButton/>{account}</>:account}</div>
+  {/* Update now (#443, #917): the update the install owner asked for, and how it ended, read by the browser so the page waits for nothing. */}
+  {installOwner&&<InstallUpdate/>}
+  <div className="sb-foot sidebar-bottom">{company?<><UpdateReady company={company.id} person={personId} installOwner={installOwner}/><AppsButton/>{account}</>:account}</div>
  </>;
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
@@ -123,7 +125,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
- const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
  const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;

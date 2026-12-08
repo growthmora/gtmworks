@@ -5,7 +5,7 @@ import { checkUpdate, updateSource } from '@/lib/updates.mjs';
 import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
-// Update ready (#442), for a Company's Owner: the newer gtmworks on this install's channel, if there is one, the day the
+// Update ready (#442, #917), for the install owner: the newer gtmworks on this install's channel, if there is one, the day the
 // reader joined and what's new as this build ships it (app/update-ready.tsx reads both for What's new; the server reads
 // the list from its files, #1231). One check serves every reader: an answer is kept an hour and a failed check five
 // minutes, so GitHub is asked rarely and an offline install does not wait on every page; a failure answers no update and

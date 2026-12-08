@@ -48,9 +48,9 @@ function Marked({name,words}:{name:string,words:string[]}) {
  return <>{name.slice(0,span[0])}<mark className="hl">{name.slice(span[0],span[1])}</mark>{name.slice(span[1])}</>;
 }
 
-type Who={slug:string,company:string,person:string,role:string,writer:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
- const {slug,company,person,role,writer,agents,conversations:readConversations,messages:readMessages}=who;
+ const {slug,company,person,role,writer,installOwner,agents,conversations:readConversations,messages:readMessages}=who;
  const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
@@ -96,7 +96,7 @@ export function CommandSearch(who:Who) {
  // The field is drawn once the box is open, and takes the focus then.
  useEffect(()=>{ if(open) field.current?.focus(); },[open]);
 
- const pool=useMemo(()=>boxEntries({slug,role,writer,agents,t}),[slug,role,writer,agents,t]);
+ const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,t}),[slug,role,writer,installOwner,agents,t]);
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
   ...pool,
