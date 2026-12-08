@@ -107,7 +107,10 @@ test('supabaseSettings reads the local URL from supabase/config.toml and holds n
  const dir = mkdtempSync(join(tmpdir(), 'gtmworks-release-'));
  t.after(() => rmSync(dir, { recursive: true, force: true }));
  const settingsUrl = pathToFileURL(resolve('lib/supabase-settings.mjs')).href;
- const url = execFileSync(process.execPath, ['--input-type=module', '-e', `import { supabaseSettings } from '${settingsUrl}'; process.stdout.write(supabaseSettings({}).url);`],
-  { cwd: dir, encoding: 'utf8' });
- assert.equal(url, '');
+ const run = (cwd, env) => execFileSync(process.execPath,
+  ['--input-type=module', '-e', `import { supabaseSettings } from '${settingsUrl}'; process.stdout.write(supabaseSettings({}).url);`],
+  { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
+ assert.equal(run(dir, {}), '');
+ // Middleware loads this module on the Edge runtime, which throws on a Node.js API: there it reads no config (#2203).
+ assert.equal(run(resolve('.'), { NEXT_RUNTIME: 'edge' }), '');
 });
