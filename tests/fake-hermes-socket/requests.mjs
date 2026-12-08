@@ -39,6 +39,16 @@ export function requestCalls(ctx) {
    if(!remaining.length) found.settle({answers:{...found.locked},outcome:'submitted'},'resolved');
    return ok({status:'ok',remaining}),true;
   }],
+  // A connection card's answer (tui_gateway/methods_connectors.py connection.respond, #1511): its session's owner and
+  // the card's op_id; a Continue (`settled_by: "continue"`) settles it, and the tool waiting on it returns.
+  [['connection.respond'],({params,ok,fail})=>{
+   const owner=params.owner&&typeof params.owner==='object'?params.owner:{};
+   const card=state.cards.get(String(params.op_id??''));
+   if(!card||owner.type!=='session'||owner.session_id!==card.chat.live) return fail(4004,'No open connection operation for this session.'),true;
+   const result=params.result&&typeof params.result==='object'?params.result:{};
+   card.settle(result);
+   return ok({status:'ok',settled:true}),true;
+  }],
   // Read in code, not run: an open request answered by a client that did not receive its frame.
   [['request.answer'],({params,ok,fail})=>{
    const found=findRequest(String(params.id??''));

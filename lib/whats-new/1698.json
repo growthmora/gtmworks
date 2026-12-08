@@ -1,0 +1,6 @@
+{
+ "issue": 1698,
+ "date": "2026-12-07",
+ "en": {"title": "Someone who can no longer see a private Plan board no longer shows on its cards", "body": "When someone loses access to a private Plan board, for example when an Admin takes them off it, they no longer show as a member of its cards, on the board, an open card, its print and export, the Company views or a search, and a copy of a card or of its list does not add them. Once they can see the board again, they are on the same cards again."},
+ "ar": {"title": "اللي مبقاش يشوف بورد خطة خاص مبقاش بيبان على شغلاناته", "body": "لما حد يفقد صلاحية بورد خطة خاص، زي لما الأدمن يشيله منه، مبقاش بيبان عضو في شغلاناته، لا على البورد ولا في الشغلانة المفتوحة ولا في طباعتها وتصديرها ولا في عروض الشركة ولا في البحث، ونسخة الشغلانة أو الليست مبتضيفهوش. ولما يقدر يشوف البورد تاني، بيرجع على نفس الشغلانات."}
+}

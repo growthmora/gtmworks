@@ -38,6 +38,7 @@ test('page titles, the sidebar, Agent pages and the settings overlay never name 
     await page.goto(path);
     await expect(page.locator('html')).toHaveAttribute('lang',language);
     if(path==='/c/aleem/agents') await expect(page.locator('.company-hermes-agents').getByText('Lead',{exact:true})).toBeVisible();
+    // No Engine answers here, so Name is its row (#1569: the field needs the Agent's own profile read).
     if(path===overlay[2]) await expect(page.locator('#set-name-val')).toContainText('Lead');
     const text=await readable(page);
     expect(text.length,`${language} ${path}`).toBeGreaterThan(0);

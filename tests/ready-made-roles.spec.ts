@@ -8,8 +8,8 @@ import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
 import { roleTemplates } from '../lib/role-templates.mjs';
 
 // #14, the ready-made gallery. Lead is RS Learning's main Agent on the Company's own profile in a fake Hermes. The Owner
-// opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Run on the new
-// Conversation's Engine session (#883). Making the Agent from that message is the Engine plugin's tool (#884), not
+// opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Turn on the new
+// Conversation's Engine session (#883, #1511). Making the Agent from that message is the Engine plugin's tool (#884), not
 // gtmworks's: the old Conversation record's closer that carried out create_agent and request_agent from a reply is gone,
 // so these cases stop at the message Lead gets. No other Member sees the link or the gallery, even at its address (#1012).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -43,10 +43,11 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// The words each Run of a Conversation's Engine session was sent (#883).
+// The words of each of the person's messages on a Conversation's Engine session (#883), each a Turn on the Engine's chat
+// socket (#1511).
 const sentIn=(conversation:string)=>{
- const session=JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id;
- return fake.settings.runs.filter(run=>run.sessionId===session).map(run=>run.input);
+ const session=String(JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
+ return (fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role==='user').map(message=>message.content);
 };
 // Signing in returns to the page without its query, so the page is opened after.
 async function open(page:Page,email:string,path:string) { await signIn(page,email,'/c/rs-learning/home'); await page.goto(path); }

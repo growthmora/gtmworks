@@ -15,9 +15,13 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // Claude once, and an Agent made afterwards starts with the main Agent's Fallback model and completes on it too. One
 // Agent's profile changed straight in the Engine stays changed (no loop writes it back), the section says one Agent
 // differs, and an apply writes over it after the confirmation. Once Claude runs out as well, a request asks it once,
-// never loops, and the chat again says once that Lead is out of access. A Manager reads it and cannot apply.
+// never loops, and the chat again says once that the request waits for the reset. A Manager reads it and cannot apply.
 // #644: each request the Fallback model answered is one entry in the Company's Activity, by gtmworks, naming the model
 // it was to run on and the one that answered; a request with None, or one the Fallback model could not answer, logs none.
+// Each message is a Turn on the Engine's chat socket (#1511), whose model calls and fallbacks the fake records by the
+// Conversation's Engine session. A Turn that asked every account it could and found none with usage ends on the Engine's
+// rate limit, and the chat says it is sent again at the reset (#1493); one that finds every account already run out ends
+// at once on the usage-limit line, and the chat says Lead is out of access, naming the accounts (#642, #731).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -44,7 +48,6 @@ test.beforeAll(async({},testInfo)=>{
  // The main Agent's profile holds gtmworks's plugin, loaded, so it makes an Agent when the Administrator asks (#885).
  fake.settings.fileBytes.set(`/opt/data/profiles/${co}/plugins/gtmworks/dashboard/plugin_api.py`,{body:Buffer.from('# plugin route\n')});
  fake.settings.pluginsLoaded.set(co,'gtmworks plugin.');
- fake.settings.agentAsks=input=>/an agent for the newsletter/i.test(input)?{name:'Writer',speciality:'Writes the newsletter.',instructions:'You write the newsletter.'}:null;
  fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-fallback-first-0123';
  fake.settings.defaultCredentials.anthropic='claude-token-playwright-fallback-0123';
  fake.settings.subscriptionModels['openai-codex']=['gpt-5.5'];
@@ -71,10 +74,10 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const field=(page:Page)=>page.locator('.composer__input');
-const callsOf=(run:string)=>fake.settings.modelCalls.filter(call=>call.run===run).map(call=>`${call.provider}:${call.account}`);
-// The model calls of one Run: any ChatGPT account still holding quota first, then Claude exactly once, last.
-const onFallback=(run:string)=>{ const calls=callsOf(run); expect(calls.at(-1)).toBe('anthropic:c1aude'); expect(calls.slice(0,-1).every(call=>call.startsWith('openai-codex:'))).toBe(true); };
-const fallbacksOf=(run:string)=>fake.settings.fallbacks.filter(entry=>entry.run===run).map(entry=>`${entry.provider}/${entry.model}`);
+const callsOf=(session:string)=>fake.settings.modelCalls.filter(call=>call.run===session).map(call=>`${call.provider}:${call.account}`);
+// The model calls of one Turn: any ChatGPT account still holding quota first, then Claude exactly once, last.
+const onFallback=(session:string)=>{ const calls=callsOf(session); expect(calls.at(-1)).toBe('anthropic:c1aude'); expect(calls.slice(0,-1).every(call=>call.startsWith('openai-codex:'))).toBe(true); };
+const fallbacksOf=(session:string)=>fake.settings.fallbacks.filter(entry=>entry.run===session).map(entry=>`${entry.provider}/${entry.model}`);
 const chainAt=(profile:string)=>fake.settings.profiles.get(profile)?.config?.fallback_providers;
 const moves=()=>laneRowsAsync<{actor_kind:string,actor_id:string|null,details:Record<string,string>}>(
  `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='fallback_model_used' order by id`);
@@ -106,17 +109,30 @@ async function apply(page:Page,id:string,over:string[]) {
  expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
  return dialog;
 }
+// A message to an Agent from its empty chat, as one Turn: the Engine session of the Conversation it made, once the
+// Turn's model has read the message.
 async function send(page:Page,agent:string,text:string) {
- const before=fake.settings.runs.length;
+ const before=fake.settings.chat.prompts.length;
  await page.goto(`/c/rs-learning/chat/${agent}`);
  await field(page).fill(text);
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
- await expect.poll(()=>fake.settings.runs.length,{timeout:30000}).toBe(before+1);
- return fake.settings.runs.at(-1)!.id;
+ const conversation=page.url().split('/').at(-1);
+ await expect.poll(()=>fake.settings.chat.prompts.slice(before).filter(prompt=>prompt===text).length,{timeout:30000}).toBe(1);
+ const [row]=await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`);
+ return String(row?.hermes_session_id);
 }
-// The chat's one out-of-access line, with nothing left waiting and no reply drawn: the Run's end and its cause are the
-// Engine's (#883), read by the page.
+// The chat's one line for a Turn that asked every account it could and found none with usage: it ended on the Engine's
+// rate limit and is sent again at the reset the Engine named (#1493, #1511), with nothing else waiting and no reply.
+async function retriedAtReset(page:Page) {
+ const line=page.locator('.convo-status[data-outcome="retry-at"]');
+ await expect(line).toHaveCount(1,{timeout:30000});
+ await expect(page.locator('.thinking.convo-status')).toHaveCount(0);
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to:'})).toHaveCount(0);
+ return Date.parse(String(await line.locator('time').getAttribute('datetime')));
+}
+// The chat's one out-of-access line, with nothing left waiting and no reply drawn: the Turn's end and its cause are the
+// Engine's (#883, #1511), read by the page.
 async function outOfAccess(page:Page) {
  const line=page.locator('.convo-status[role="alert"]');
  await expect(line).toHaveCount(1,{timeout:30000});
@@ -138,22 +154,20 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  await expect(held(page)).toHaveText('Every agent holds None.');
  await testInfo.attach('fallback-none',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
 
- const run=await send(page,lead,'Plan the launch');
- await outOfAccess(page);
+ const session=await send(page,lead,'Plan the launch');
+ // #642: the Engine's rate limit named when the usage resets (in 120h 58m, as measured): the Turn is sent again then.
+ const at=await retriedAtReset(page);
+ expect(Math.abs(at-Date.now()-(120*60+58)*60_000)).toBeLessThan(5*60_000);
  // Both ChatGPT accounts were asked once each; Claude never was, and no fallback was walked.
- expect(callsOf(run)).toEqual(['openai-codex:c0dex1','openai-codex:c0dex2']);
- expect(fallbacksOf(run)).toEqual([]);
+ expect(callsOf(session)).toEqual(['openai-codex:c0dex1','openai-codex:c0dex2']);
+ expect(fallbacksOf(session)).toEqual([]);
  expect(fake.settings.modelCalls.some(call=>call.provider==='anthropic')).toBe(false);
  expect(await moves()).toEqual([]);
- // #642: the Engine's text named when the usage resets (in 120h 58m, as measured), so the line says so, in the reader's own zone.
- await expect(page.locator('.convo-status[role="alert"] time')).toContainText('The usage resets on');
- expect(Math.abs(await resetsAt(page)-Date.now()-(120*60+58)*60_000)).toBeLessThan(5*60_000);
- // #731: the Engine's pool marked both ChatGPT accounts exhausted, so the line names them as Settings › Providers does:
- // the first by its kind's name, the second by the name the Owner gave it.
- await expect(page.locator('.convo-status[role="alert"]')).toContainText('ChatGPT and Omar’s ChatGPT ran out of usage.');
  await testInfo.attach('chat-out-of-access',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  // #642: the next message, with both accounts already marked exhausted, makes no model call: the Engine fails it at once
- // with its usage-limit line, and the chat says the same, with when the usage resets (~121h), not "could not finish".
+ // with its usage-limit line, and the chat says Lead is out of access, with when the usage resets (~121h), not "could
+ // not finish". #731: the Engine's pool marked both ChatGPT accounts exhausted, so the line names them as Settings ›
+ // Providers does: the first by its kind's name, the second by the name the Owner gave it.
  const again=await send(page,lead,'Plan it again');
  await outOfAccess(page);
  expect(callsOf(again)).toEqual([]);
@@ -188,11 +202,11 @@ test('an Administrator applies Claude Sonnet to every Agent after a confirmation
 
 test('with Claude Sonnet applied, the same request completes on it once, for Lead and for an Agent made later', async({page},testInfo)=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- const run=await send(page,lead,'Write the teaser');
+ const session=await send(page,lead,'Write the teaser');
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Write the teaser'})).toHaveCount(1,{timeout:30000});
  // Only once the ChatGPT accounts had run out did the request move to Claude, through the fallback, once.
- onFallback(run);
- expect(fallbacksOf(run)).toEqual(['anthropic/claude-sonnet-4-6']);
+ onFallback(session);
+ expect(fallbacksOf(session)).toEqual(['anthropic/claude-sonnet-4-6']);
  await expect(page.locator('.convo-status[role="alert"]')).toHaveCount(0);
  await testInfo.attach('chat-fallback-reply',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  // The move is one entry in Activity, by gtmworks, from Lead's own model to the one that answered; the chat says nothing of it.
@@ -205,10 +219,10 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
  await expect(entry).toContainText('claude-sonnet-4-6');
  await testInfo.attach('activity-fallback-move',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
- // An Agent the main Agent makes now starts with the main Agent's Fallback model (#937). Its ask is a Run of Lead's,
- // which the Fallback model answers too, and is logged as a move.
- const asked=await send(page,lead,'Make me an agent for the newsletter');
- await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Make me an agent for the newsletter'})).toHaveCount(1,{timeout:30000});
+ // An Agent the main Agent makes now starts with the main Agent's Fallback model (#937). Its ask is a Turn of Lead's
+ // that calls the plugin's make tool (#1485), which the Fallback model answers too, and is logged as a move.
+ const asked=await send(page,lead,'Make me an agent for the newsletter\nCALL gtmworks_make_agent {"name":"Writer","speciality":"Writes the newsletter.","instructions":"You write the newsletter."}\nREPLY Writer is ready.');
+ await expect(page.locator('.turn--agent').filter({hasText:'Writer is ready.'})).toHaveCount(1,{timeout:30000});
  onFallback(asked);
  expect(fake.settings.agentsMade).toHaveLength(1);
  writerProfile=fake.settings.agentsMade[0];
@@ -247,16 +261,17 @@ test('one Agent changed straight in the Engine stays changed, the section says i
 test('once the Fallback model runs out too, a request asks it once, never loops, and says so once', async({page})=>{
  fake.settings.outOfQuota.add('c1aude');
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
- const run=await send(page,lead,'Plan the webinar');
- await outOfAccess(page);
- expect(callsOf(run)).toEqual(['anthropic:c1aude']);
- expect(fallbacksOf(run)).toEqual(['anthropic/claude-sonnet-4-6']);
- // A while later the request is still one Run, with one line and no reply.
+ const session=await send(page,lead,'Plan the webinar');
+ // Claude was asked once and ran out too: the Turn ended on the rate limit, sent again only at its reset.
+ await retriedAtReset(page);
+ expect(callsOf(session)).toEqual(['anthropic:c1aude']);
+ expect(fallbacksOf(session)).toEqual(['anthropic/claude-sonnet-4-6']);
+ // A while later the request is still one Turn, with one line and no reply.
  await page.waitForTimeout(5000);
- expect(fake.settings.runs.filter(one=>one.id===run)).toHaveLength(1);
- expect(callsOf(run)).toHaveLength(1);
+ expect(fake.settings.chat.prompts.filter(prompt=>prompt==='Plan the webinar')).toHaveLength(1);
+ expect(callsOf(session)).toHaveLength(1);
  await page.reload();
- await expect(page.locator('.convo-status[role="alert"]')).toHaveCount(1,{timeout:30000});
+ await expect(page.locator('.convo-status[data-outcome="retry-at"]')).toHaveCount(1,{timeout:30000});
  // No model answered it: no move is logged.
  expect(await moves()).toHaveLength(3);
 });

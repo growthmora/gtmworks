@@ -1,0 +1,6 @@
+{
+ "issue": 1799,
+ "date": "2026-12-07",
+ "en": { "title": "Plan board desktop notifications stay private on a shared browser", "body": "A desktop notification shows the board's name and what happened only while the person it is for is signed in to that browser; anyone else sees \"New activity on the Plan board\", and once another person signs in there, the first person's notifications stop reaching it." },
+ "ar": { "title": "إشعارات الديسكتوب بتاعة بورد الخطة بتفضل خاصة على متصفح مشترك", "body": "إشعار الديسكتوب بيبيّن اسم البورد واللي حصل بس لو الشخص اللي هو ليه عامل تسجيل دخول على المتصفح ده؛ أي حد تاني بيشوف «فيه جديد على بورد الخطة»، ولو حد تاني سجّل دخول هناك، إشعارات الشخص الأول بتبطّل توصل له." }
+}
