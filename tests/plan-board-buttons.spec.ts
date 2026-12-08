@@ -66,15 +66,21 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect(done.body).toMatchObject({trigger:cardButton,list:null,maker:{id:people.reviewer}});
   const card=(await call(member.request,'POST',`lists/${ideas}/cards`,{name:'Reel'})).body.id as string;
 
-  // The Member presses it on a card: it runs at once, as the Admin who made it, and the log names who pressed it.
+  // The Member presses it on a card: it runs at once, as the Admin who made it, and the log names who pressed it. "Join"
+  // puts on the card the one who pressed it, not the button's maker: "I'm on it" is the presser's.
   const pressed=await call(member.request,'POST',`rules/${done.body.id}/press`,{card});
   expect(pressed).toEqual({status:200,body:{outcome:'done',why:null,did:['complete','join']}});
   const read=(await call(admin.request,'GET',`cards/${card}`)).body;
-  expect([read.complete,read.members.map((one:{id:string})=>one.id)]).toEqual([true,[people.reviewer]]);
+  expect([read.complete,read.members.map((one:{id:string})=>one.id)]).toEqual([true,[people.manager]]);
   expect((await logOf(admin.request,board))[0]).toMatchObject({rule:done.body.id,card,cardName:'Reel',outcome:'done',severity:'info',did:['complete','join'],pressedBy:'مدير'});
   // A change a button made starts no rule, and is an activity entry naming it.
   const entries=(await call(admin.request,'GET',`boards/${board}/activity`)).body as Array<{kind:string,card:string|null,person:{id:string},rule:{id:string}|null}>;
   expect(entries.find(entry=>entry.kind==='card.completed'&&entry.card===card)).toMatchObject({person:{id:people.reviewer},rule:{id:done.body.id}});
+  // "Leave" takes the presser off again, and leaves the maker's own place on a card alone.
+  const leave=await make({name:'Not me',trigger:{...cardButton,icon:'person'},actions:[{do:'leave'}]});
+  expect((await call(admin.request,'POST',`cards/${card}/members`,{person:people.reviewer})).status).toBeLessThan(300);
+  expect((await call(member.request,'POST',`rules/${leave.body.id}/press`,{card})).body).toEqual({outcome:'done',why:null,did:['leave']});
+  expect((await call(admin.request,'GET',`cards/${card}`)).body.members.map((one:{id:string})=>one.id)).toEqual([people.reviewer]);
 
   // A Company Viewer presses nothing; a card of another board, or none, is not the button's to press on.
   expect(await call(viewer.request,'POST',`rules/${done.body.id}/press`,{card})).toEqual({status:403,body:{error:'readOnly'}});

@@ -46,8 +46,10 @@ const sortAsked=({by,order,field,then})=>({by,order,field,then});
  * One action of a rule on one Plan card, as its maker: each through the very write a person's own act goes through, so
  * it is refused as theirs would be. @param {Connection} db @param {Asker} by @param {string} cardId @param {Action} action
  * @param {Map<string,string>} agentNames @param {string} ruleBoard the rule's board, where a move or copy naming no board goes
+ * @param {string} [who] whom "join" and "leave" put on or take off the card: the person who pressed a button (#1393),
+ * so "I'm on it" puts its presser on the card; the rule's maker when no one pressed it.
  */
-async function actOn(db,by,cardId,action,agentNames,ruleBoard) {
+async function actOn(db,by,cardId,action,agentNames,ruleBoard,who=by.person) {
  const card=await lockedCard(db,by,cardId);
  const due=card.due_at?iso(card.due_at):undefined;
  switch(action.do) {
@@ -66,10 +68,10 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard) {
   case 'complete': return changeOne(db,by,card.id,{complete:action.on,due});
   case 'dueComplete': return due&&card.complete!==action.on?changeOne(db,by,card.id,{complete:action.on,due}):null;
   case 'remove': return removeFrom(db,by,card,action);
-  case 'join': return memberOn(db,by,card.id,{person:by.person});
+  case 'join': return memberOn(db,by,card.id,{person:who});
   case 'leave': {
-   const [member]=await db.query('select 1 from plan_board.card_members where card_id=$1 and person_id=$2',[card.id,by.person]);
-   return member?memberOff(db,by,card.id,by.person):null;
+   const [member]=await db.query('select 1 from plan_board.card_members where card_id=$1 and person_id=$2',[card.id,who]);
+   return member?memberOff(db,by,card.id,who):null;
   }
   case 'dates': {
    const zone=/** @type {string} */(action.zone);
@@ -210,12 +212,12 @@ export const ruleRunner=({inCompany,words})=>{
     for(const action of rule.actions) {
      if(action.do==='report') { await reportOn(db,by,rule.board,action,{zone:rule.trigger.zone,link,words}); did.push('report'); }
      else if(action.do==='sort'&&list) { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
-     else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board)));
+     else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board,pressed??by.person)));
     }
    } else if(card) {
     const [there]=await db.query('select 1 from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[card,rule.board]);
     if(!there) throw new Refused(404,'cardGone');
-    for(const action of rule.actions) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board)));
+    for(const action of rule.actions) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board,pressed??by.person)));
    }
    await db.query('release savepoint rule_run');
   } catch(error) {
