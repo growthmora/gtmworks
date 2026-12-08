@@ -49,6 +49,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const [first]=useState<EnginePage|null>(()=>sentInto&&sentHere(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null);
  const [page,setPage]=useState<EnginePage|null>(first);
  const [mode,setMode]=useState<'reading'|'engine'|'unread'|'missing'>(first?'engine':'reading');
+ // A first read that failed and may answer later (`again`), unlike one that never will (`stop`, #1921).
+ const [unreadAgain,setUnreadAgain]=useState(false);
  const [failed,setFailed]=useState(false);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
@@ -137,9 +139,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); setFailed(false); if(cut) rememberPage(storage,empty); }
    return 'read';
   }
+  const again=readNow.state==='unread'||readNow.state==='unreachable';
   if(pageRef.current||modeRef.current==='engine') setFailed(true);
-  else setMode('unread');
-  return readNow.state==='unread'||readNow.state==='unreachable'?'again':'stop';
+  else { setMode('unread'); setUnreadAgain(again); }
+  return again?'again':'stop';
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
   newestReads.current+=1;
@@ -214,7 +217,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { olderRef.current=false; setOlder(false); }
  };
- return {page,mode,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+ return {page,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another

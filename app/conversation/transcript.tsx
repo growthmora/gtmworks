@@ -145,10 +145,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  });
  // The cut turns (#1408) whose Try again was pressed here, which stay drawn while the Run that answers them works.
  const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
- // A first read that failed while this page follows a Turn (#1921) draws what the page has, the messages sent here and the
- // live Turn, on an empty page, and the session is read again until a read lands; with no Turn followed it says it could
- // not be read, with Try again.
- const unreadFollowed=!engine.page&&engine.mode==='unread'&&(run.following||run.working);
+ // A first read that failed and may answer later while this page follows a Turn (#1921) draws what the page has, the
+ // messages sent here and the live Turn, on an empty page, and the session is read again until a read lands; one that
+ // never will answer, or no Turn followed, says it could not be read, with Try again, and is not read again.
+ const unreadFollowed=!engine.page&&engine.mode==='unread'&&engine.unreadAgain&&(run.following||run.working);
  useReadAgain(engine.refresh,unreadFollowed);
  const drawnPage=engine.page??(unreadFollowed?emptyPage:null);
  const shown=useMemo(()=>{

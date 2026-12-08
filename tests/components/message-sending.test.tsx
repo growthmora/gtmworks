@@ -245,3 +245,25 @@ test('a first read that fails while the page follows a Turn draws the message se
  await expect.element(screen.getByRole('status')).toHaveTextContent('MonaThinking…');
  expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
 });
+
+// #1921: a first read that never will answer (the session gone, or the reader no longer allowed) asks no second read: the
+// retry is for one that may answer later.
+test('a first read that never will answer while a Turn is followed is not read again', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).includes('&intent=usage') || String(url).includes('&intent=branches')) return Promise.resolve(Response.json({}));
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-1', engine: true }));
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  reads++; return Promise.resolve(Response.json({ state: 'missing' }));
+ });
+ const { opened, arrive } = arriving(talk([]));
+ const screen = await opened;
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await arrive();
+ await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+ // The retry would ask a second after the first read; one that never will answer asks no more.
+ await new Promise(resolve => setTimeout(resolve, 1500));
+ expect(reads).toBe(1);
+});
