@@ -157,6 +157,11 @@ test('the limits on a person\'s files on a Turn: any kind goes, more than five a
  expect(many.status()).toBe(400);
  expect(await many.json()).toEqual({error:'attachFilesCountRefused'});
  expect(fake.settings.chat.prompts.length,'no Turn started').toBe(sentBefore);
+ // #1586: an empty image is refused as empty, not as too large.
+ const empty=await page.request.post('/api/conversations',{headers:{Origin:new URL(page.url()).origin},multipart:{company,conversation,sendKey:randomUUID(),message:'Look',files:{name:'empty.png',mimeType:'image/png',buffer:Buffer.alloc(0)}}});
+ expect(empty.status()).toBe(400);
+ expect(await empty.json()).toEqual({error:'attachEmptyRefused'});
+ expect(fake.settings.chat.prompts.length,'no Turn started').toBe(sentBefore);
 });
 
 test('a file the Agent named is listed under its reply and downloads, read from its work folder in the work sandbox',async({page})=>{

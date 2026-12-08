@@ -9,7 +9,7 @@ import { saveCompanyKnowledge } from './company-knowledge-actions';
 import { toast } from './toast';
 
 type KnowledgeOutcome=Awaited<ReturnType<typeof saveCompanyKnowledge>>;
-const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared','companyKnowledgeUnchanged'];
+const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared','companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept','companyKnowledgeUnchanged'];
 
 // One part of the Company knowledge as an Owner or a Manager sees it (#27; design-reference: sovKnowHTML, saveKnow): the
 // page with its Edit button, which turns it into a text field. Escape cancels and Ctrl or Cmd+S saves; focus goes back to
