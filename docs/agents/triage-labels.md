@@ -12,3 +12,19 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+## Triage and starter labels
+
+| Label | Meaning |
+| --- | --- |
+| `needs-triage` | A maintainer has not looked at it yet |
+| `needs-info` | Waiting on the reporter |
+| `ready-for-agent` | Fully specified, an agent can build it unattended |
+| `ready-for-human` | Needs a person to build it |
+| `good first issue` | Small and self-contained, a good first pull request |
+| `help wanted` | Outside pull requests welcome |
+| `flaky` | A browser test that failed on a first try, recorded automatically |
+| `wontfix` | Will not be done |
+
+A `good first issue` needs no deep knowledge of the Engine. Its body says the file to open, the change wanted, and a test or check that shows it works. Keep a few open at all times: when the last is taken, a newcomer sees an empty list.
+
+`help wanted` says an outside pull request is welcome; the work may still need comfort with a hard part of the code. An issue can carry both labels. `ready-for-human` is not this: it is an internal triage role for work a person on the team must do.
