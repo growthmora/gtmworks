@@ -317,7 +317,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    return null;
   },
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
- }:undefined,[writer,lastAsked,rerunning.retry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+ }:undefined,[writer,lastAsked,rerunning.retry,rerunning.rerunning,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
