@@ -5,6 +5,8 @@ import { useI18n } from '@/lib/i18n-client';
 import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
+import { SetCount } from './settings-count';
+import { knowledgeCharacters, knowledgeLimit } from '@/lib/company-knowledge.mjs';
 import { saveCompanyKnowledge } from './company-knowledge-actions';
 import { useKeptText } from './kept-text';
 import { toast } from './toast';
@@ -88,8 +90,9 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
   {editing?<>
    <div className="set-field"><span className="set-label-row"><label className="set-label" htmlFor="know-edit" id="know-edit-l">{t('knowEditPart',title)}</label>
     <InfoTip about={title} id="know-edit-hint">{t('knowEditHint')}</InfoTip></span>
-    <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
+    <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-count know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
      value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); kept.write(event.target.value,opened); }}/>
+    <div className="set-hint-row set-hint-row--end"><SetCount id="know-edit-count" count={knowledgeCharacters(draft)} limit={knowledgeLimit}/></div>
     {error&&<span className="set-err" id="know-edit-err" role="alert">{t(error)}</span>}
    </div>
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={close}>{t('cancel')}</button>

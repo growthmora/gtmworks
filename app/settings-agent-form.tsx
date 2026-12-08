@@ -6,6 +6,7 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { toast } from './toast';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
+import { SetCount } from './settings-count';
 import { changedValues, commitDraft, draftStamp, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftValue, useBarFlash, useDraftDirty, useDraftState, useDraftValue } from './settings-draft';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
@@ -91,18 +92,16 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
 // its hint and a counter of the whole file against the size the Engine loads (the section counts). The field takes
 // no text that would push the file past that size; there is no placeholder (the reference's name demo Agents).
 export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) {
- const {t,locale}=useI18n();
+ const {t}=useI18n();
  const text=useDraftValue(agent,'instructions',instructions);
  // The draft starts from what the server read, once for this Agent; a read that changed while nothing is unsaved wins.
  useEffect(()=>{ seedDraft(agent,{instructions}); },[agent,instructions]);
- // The counter follows the typing, as the reference's input handler does (design-reference app.js 3631).
- const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const allowed=Math.max(0,limit-sectionChars);
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-instr">{t('settingsHowFor',name)}</label>
   <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
    aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
-  <div className="set-hint-row set-hint-row--end"><span className="set-count num" id="set-instr-count">{count(text.length+sectionChars)} / {count(limit)}</span></div>
+  <div className="set-hint-row set-hint-row--end"><SetCount id="set-instr-count" count={text.length+sectionChars} limit={limit}/></div>
  </div></div>;
 }
 
