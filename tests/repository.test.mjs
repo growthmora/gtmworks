@@ -4,14 +4,17 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { owner, repository } from '../lib/repository.mjs';
+import { owner, repository, repositoryUrl } from '../lib/repository.mjs';
 import { NAMED, GET, stampGet, readNamed } from '../scripts/repository.mjs';
 
 // #1217: the repository names its owner in one place (lib/repository.json), so a move changes one line and not 23
 // files. Since the move (#1218) it names the organization alone (#1222). Markdown and the records under docs/ say what happened and are not read by code.
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const read = path => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
-const code = tracked.filter(path => !path.endsWith('.md') && !path.startsWith('docs/') && path !== NAMED);
+// GitHub's issue chooser reads this file itself and cannot take the owner from lib/repository.json, so its two links name
+// the owner; the test below holds them to the one place.
+const TEMPLATE = '.github/ISSUE_TEMPLATE/config.yml';
+const code = tracked.filter(path => !path.endsWith('.md') && !path.startsWith('docs/') && path !== NAMED && path !== TEMPLATE);
 // The owner the one place must hold since the move (#1218), on this one line, which the scan below leaves out.
 const movedTo = 'growthmora';
 const THIS = 'tests/repository.test.mjs';
@@ -25,6 +28,10 @@ test('the owner is the organization the repository moved to, written in lib/repo
  const text = path => path === GET ? read(path).replace(/^repository_owner=.*$/gm, '') : path === THIS ? read(path).replace(/^const movedTo = .*$/m, '') : read(path);
  const found = code.filter(path => word.test(text(path)));
  assert.deepEqual(found, [], `${owner} is written out in ${found.join(', ')}: take it from lib/repository.mjs`);
+ const template = read(TEMPLATE);
+ for (const path of ['/discussions', '/security/advisories/new']) {
+  assert.ok(template.includes(`url: ${repositoryUrl}${path}`), `${TEMPLATE} links ${repositoryUrl}${path}`);
+ }
 });
 
 test('get.sh names the owner lib/repository.json names, as scripts/repository.mjs writes it', () => {
