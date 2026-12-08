@@ -101,15 +101,19 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   const readNow=await read(0);
   // A cut asked after this read began: its answer may hold the rows the cut took, and a read asked since draws the page.
   if(asked!==generation.current) return 'stale';
-  // A read asked after this one already drew a newer page: this answer must not replace it. It can still hold a message
-  // the page lacks, or a changed one under the same id (a question answered, a reaction), if the Engine answered this
-  // read later; then ask again rather than leave the page behind.
+  // A read asked after this one already drew a newer page: this answer must not replace it. It can still be the newer
+  // snapshot though, if the Engine answered this read later: a message the page lacks or holds differently, or one the
+  // page has and this answer no longer does (an /undo). Compare the newest page only, past the older pages a scroll kept,
+  // and ask again rather than leave the page behind.
   if(order<drawnOrder.current) {
    const current=pageRef.current;
-   const differs=readNow.state==='found'&&readNow.messages.some(message=>{
-    const drawn=current?.messages.find(drawn=>drawn.id===message.id);
-    return !drawn||JSON.stringify(drawn)!==JSON.stringify(message);
-   });
+   const from=current&&readNow.state==='found'?current.messages.findIndex(drawn=>readNow.messages.some(message=>message.id===drawn.id)):-1;
+   const drawn=from>=0?current!.messages.slice(from):current?.messages??[];
+   const differs=readNow.state==='none'?!!current?.messages.length
+    :readNow.state==='found'&&(drawn.some(message=>{
+     const fresh=readNow.messages.find(fresh=>fresh.id===message.id);
+     return !fresh||JSON.stringify(fresh)!==JSON.stringify(message);
+    })||readNow.messages.some(message=>!drawn.some(drawn=>drawn.id===message.id)));
    if(!differs) return 'read';
    if(!askAgain.current) { askAgain.current=true; setTimeout(()=>{ askAgain.current=false; void refreshRef.current(); },0); }
    return 'again';

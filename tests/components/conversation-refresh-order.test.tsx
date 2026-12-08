@@ -88,6 +88,7 @@ test('a discarded read with changed content under the same id asks again and ret
  await expect.poll(() => answers.length, { timeout: 4000 }).toBe(2);
  const [first, second] = answers.splice(0);
  second(found([person]));
+ await expect(asked[1]).resolves.toBe('read');
  await expect.poll(page, { timeout: 4000 }).toBe('Hello');
  const changed = { ...person, body: 'Hello, answered' };
  first(found([changed]));
@@ -96,4 +97,33 @@ test('a discarded read with changed content under the same id asks again and ret
  await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
  answers.splice(0).forEach(answer => answer(found([changed])));
  await expect.poll(page, { timeout: 4000 }).toBe('Hello, answered');
+});
+
+test('a discarded read that no longer holds a drawn message asks again and removes it', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([person, reply])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ // Two newer reads; the later one draws both messages, then the earlier one answers with the reply removed (an /undo).
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => asked.length, { timeout: 4000 }).toBe(2);
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(2);
+ const [first, second] = answers.splice(0);
+ second(found([person, reply]));
+ await expect(asked[1]).resolves.toBe('read');
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ first(found([person]));
+ // The discarded snapshot is newer: it asks again, and the reply it no longer holds goes.
+ await expect(asked[0]).resolves.toBe('again');
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([person])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello');
 });
