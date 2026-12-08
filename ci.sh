@@ -140,8 +140,7 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
-  # TEMPORARY (#1945): each shard repeats the listed Conversation live Turn tests 20 times with no retry. Reverted before merge.
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/conversation-cut-turn.spec.ts tests/conversation-socket.spec.ts tests/chat-motion.spec.ts tests/conversation-live-voice.spec.ts tests/message-sending.spec.ts tests/conversation-send.spec.ts --project=functional --repeat-each=20 --retries=0 --trace=retain-on-failure --grep "the same turn while its Turn still works|Stop ends the Turn with the Engine's own stop|a Turn the Fallback model answered is one line|the Agent's thinking shows live, folds|the sent message and the reply rise once|a reply that lands before the call's own send|a message sent while the Engine is slow to take it|in an open Conversation a message is drawn the moment it is sent"
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
@@ -154,8 +153,6 @@ case "${1:-check}" in
   wait_lanes
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test --project=alone --no-deps
-  # TEMPORARY (#1945): the 200 ms draw 20 times with no retry. Reverted before merge.
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test tests/message-drawn.spec.ts --project=alone --no-deps --repeat-each=20 --retries=0
   ;;
  cloud-verify)
   # The walk a cloud session runs before a push (docs/agents/cloud-verify.md), as a stage of its own (#1221, vault
