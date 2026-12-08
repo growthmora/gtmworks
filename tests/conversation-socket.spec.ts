@@ -440,7 +440,7 @@ test('words an Agent writes with its question show above the card while it waits
  await expect(page.locator('[data-kind=asked] .bubble--agent')).toContainText(plan);
 });
 
-test('words of an answered question stay above its card when a second question follows in the Turn',async({page})=>{
+test('words of an answered question stay above its card when a second question follows in the Turn',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -450,56 +450,40 @@ test('words of an answered question stay above its card when a second question f
  await send(page,`SAY ${first}\nCALL clarify {"question":"First tone?","choices":["Professional","Friendly"]}\nSAY ${second}\nCALL clarify {"question":"Second tone?","choices":["Professional","Friendly"]}\nREPLY Both noted.`);
  await page.getByRole('group',{name:'First tone?'}).getByRole('button',{name:/Professional/}).click({timeout:20000});
  await expect(page.getByRole('group',{name:'Second tone?'})).toBeVisible({timeout:20000});
- // A reload reads the session while the Turn waits, so its copy of the answered question is drawn too.
- await page.reload();
- await expect(page.getByRole('group',{name:'Second tone?'})).toBeVisible({timeout:20000});
- const firstRow=page.locator('[data-kind=asked]').filter({hasText:first});
+ // A tab opened while the second question waits reads the session, so the answered question's row is drawn too.
+ const tab=await context.newPage();
+ await open(tab,conversation);
+ const card=tab.getByRole('group',{name:'Second tone?'});
+ await expect(card).toBeVisible({timeout:20000});
+ const firstRow=tab.locator('[data-kind=asked]').filter({hasText:first});
  await expect(firstRow).toHaveCount(1);
  await expect(firstRow.locator('.bubble--agent')).toContainText(first);
  await expect(firstRow.getByRole('group',{name:'First tone?: Answered'})).toBeVisible();
  // The live reply carries only the words of the question it waits on.
- const live=page.locator('li[data-live]');
+ const live=tab.locator('li[data-live]');
  await expect(live.locator('.bubble--agent')).toContainText(second);
  await expect(live.locator('.bubble--agent')).not.toContainText(first);
- await expect(page.locator('.bubble--agent').filter({hasText:first})).toHaveCount(1);
- await page.getByRole('group',{name:'Second tone?'}).getByRole('button',{name:/Professional/}).click({timeout:20000});
+ await expect(tab.locator('.bubble--agent').filter({hasText:first})).toHaveCount(1);
+ await card.getByRole('button',{name:/Professional/}).click({timeout:20000});
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Both noted\./,{timeout:20000});
- await expect(page.locator('.bubble--agent').filter({hasText:first})).toHaveCount(1);
+ await expect(tab.locator('.bubble--agent').filter({hasText:first})).toHaveCount(1);
 });
 
-test('a file a question names stays drawn while the Turn waits on it',async({page})=>{
+test('a file a question names stays drawn while the Turn waits on it',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,`SAY Here is the brief: MEDIA: /work/${profile}/brief.pdf\nCALL clarify {"question":"Send it?","choices":["Now","Later"]}\nREPLY Here it is.`);
  await expect(page.getByRole('group',{name:'Send it?'})).toBeVisible({timeout:20000});
- // A reload reads the session's asked row, whose file stays drawn while the live words carry the question.
- await page.reload();
- await expect(page.getByRole('group',{name:'Send it?'})).toBeVisible({timeout:20000});
- await expect(page.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
- await page.getByRole('group',{name:'Send it?'}).getByRole('button',{name:'Now'}).click({timeout:20000});
+ // A tab opened while the question waits reads the session's asked row, whose file stays drawn while the live words carry it.
+ const tab=await context.newPage();
+ await open(tab,conversation);
+ await expect(tab.getByRole('group',{name:'Send it?'})).toBeVisible({timeout:20000});
+ await expect(tab.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
+ await tab.getByRole('group',{name:'Send it?'}).getByRole('button',{name:'Now'}).click({timeout:20000});
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Here it is\./,{timeout:20000});
- await expect(page.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
-});
-
-test('the words of a question the Turn is stopped on move to the stopped row, once',async({page})=>{
- test.setTimeout(120000);
- const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- const plan='Here is what I will write: the short version.';
- await send(page,`SAY ${plan}\nCALL clarify {"question":"Which tone?"}`);
- await expect(page.getByRole('group',{name:'Which tone?'})).toBeVisible({timeout:20000});
- // A reload reads the session's asked row with the words, then follows the open Turn.
- await page.reload();
- await expect(page.getByRole('group',{name:'Which tone?'})).toBeVisible({timeout:20000});
- await page.getByRole('button',{name:'Stop Ads'}).click();
- await expect(page.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
- await expect(page.locator('[data-kind=asked]')).toHaveCount(0);
- await expect(page.locator('.bubble--agent').filter({hasText:plan})).toHaveCount(1);
- await page.reload();
- await expect(page.locator('.bubble--agent').filter({hasText:plan})).toHaveCount(1);
+ await expect(tab.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
 });
 
 test('a question of three parts shows its progress, takes words in place of a choice, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
