@@ -149,8 +149,12 @@ export async function copyComments(db,from,to) {
  */
 export async function copyCommentsByCopier(db,by,from,to) {
  await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,copied_from,copied_from_agent,copied_from_name,copied_order)
-  select c.company_id,n.board_id,n.id,$3,c.body,c.mentions,'{}'::uuid[],c.person_id,c.agent_id,c.author_name,
-   (row_number() over (order by c.made_at,c.id))::int
+  select c.company_id,n.board_id,n.id,$3,c.body,c.mentions,'{}'::uuid[],
+   case when c.copied_from_name is not null then null else coalesce(c.copied_from,c.person_id) end,
+   case when c.copied_from_name is not null then null else coalesce(c.copied_from_agent,c.agent_id) end,
+   coalesce(c.copied_from_name,
+    case when c.copied_from is null and c.copied_from_agent is null and c.person_id is null then c.author_name end),
+   (row_number() over (order by c.made_at,c.copied_order nulls first,c.id))::int
   from plan_board.comments c, plan_board.cards n where c.card_id=$1 and n.id=$2`,[from,to,by.person]);
 }
 

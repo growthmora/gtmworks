@@ -198,6 +198,14 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   const later=(await call(managerPage.page.request,'POST',`cards/${card.id}/comments`,{body:'And the next step'})).body as {body:string};
   // A comment imported under a name alone keeps that name as the author it copies.
   query(`insert into plan_board.comments(company_id,board_id,card_id,author_name,body) values ('${company}','${board}','${card.id}','Sara','Copied in from elsewhere')`);
+  // An Agent's comment, written for the Member who mentioned it, is named by the Agent it copies.
+  const agent='a1384000-0000-4000-8000-000000001788', agentBody='Nour wrote this';
+  query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
+   ('${agent}','${company}','Nour','Writes the posts.',false,'ag-a1384000000040008000000000001788');
+   with m as (insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id,withdrawn_at,ended_at,outcome)
+    values ('${company}','${board}','${card.id}',gen_random_uuid(),'${agent}','${manager}',now(),now(),'refused') returning id)
+   insert into plan_board.comments(company_id,board_id,card_id,person_id,body,agent_id,mention_id)
+   select '${company}','${board}','${card.id}','${manager}','${agentBody}','${agent}',m.id from m;`);
   // Copied to another board with every part kept, its dates as they are, and each copied file its own in the storage.
   const copied=await call(request,'POST',`cards/${card.id}/copy`,{name:'Copy',board:other,list:otherList,position:1,
    keep:['checklists','labels','members','attachments','comments','stickers']});
@@ -215,15 +223,23 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   // original author.
   const history=(await call(request,'GET',`cards/${copy.id}/history`)).body as {comments:Array<{id:string,body:string,madeAt:string,person:{id:string},copiedFrom:{id:string,name:string}|null}>};
   // The comments keep the order they had on the card, though they are all written at the copy's time.
-  expect(history.comments.map(one=>one.body)).toEqual(['Copied in from elsewhere',later.body,said.body]);
+  expect(history.comments.map(one=>one.body)).toEqual([agentBody,'Copied in from elsewhere',later.body,said.body]);
   const comment=history.comments.find(one=>one.body===said.body)!;
   expect(comment).toMatchObject({body:said.body,person:{id:reviewer},copiedFrom:{id:manager}});
   expect(comment.id).not.toBe(said.id);
   expect(comment.copiedFrom?.name).toBeTruthy();
   expect(comment.madeAt >= said.madeAt).toBe(true);
-  // A name-only imported author is named as it was, with no person behind it.
+  // A name-only imported author is named as it was, with no person behind it; an Agent's comment is named by the Agent.
   expect(history.comments.find(one=>one.body==='Copied in from elsewhere')?.copiedFrom).toEqual({id:null,name:'Sara'});
-  expect(copy.comments).toBe(3);
+  expect(history.comments.find(one=>one.body===agentBody)?.copiedFrom?.name).toBe('Nour');
+  expect(copy.comments).toBe(4);
+  // A copy of the copy keeps the writer it first named: the earlier copier is never shown as the author.
+  const again=(await call(request,'POST',`cards/${copy.id}/copy`,{name:'Copy again',board:other,list:otherList,position:1.5,keep:['comments']})).body as Copy;
+  const againHistory=(await call(request,'GET',`cards/${again.id}/history`)).body as {comments:Array<{body:string,person:{id:string},copiedFrom:{id:string|null,name:string}|null}>};
+  expect(againHistory.comments.map(one=>one.body)).toEqual([agentBody,'Copied in from elsewhere',later.body,said.body]);
+  expect(againHistory.comments.find(one=>one.body===said.body)).toMatchObject({person:{id:reviewer},copiedFrom:{id:manager}});
+  expect(againHistory.comments.find(one=>one.body===agentBody)?.copiedFrom?.name).toBe('Nour');
+  expect(againHistory.comments.find(one=>one.body==='Copied in from elsewhere')?.copiedFrom).toEqual({id:null,name:'Sara'});
   // The copy's own keep list is the card's activity.
   expect((await activity(request,other)).find(entry=>entry.card===copy.id&&entry.kind==='card.created')?.after)
    .toEqual({name:'Copy',list:otherList,position:1,copiedFrom:card.id,kept:['checklists','labels','members','attachments','comments','stickers']});
