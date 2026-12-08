@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(18);
 -- #125: a setting changed on an Agent's Engine profile is one row in the Company log, written only by an active Owner.
 insert into public.hermes_agents(id,company_id,name,speciality,profile) values
  ('e8000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Settings agent','Writing','co-10000000000000000000000000000001'),
@@ -47,9 +47,11 @@ select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.mark_agent_setting_row('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit','2900')$$,'42501','settingNotAllowed','a Manager marks no Engine setting row owed');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select throws_ok($$select public.mark_agent_setting_row('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit','sk-aaaaaaaaaaaaaaaaaaaaaaaa')$$,'22023','agentSettingInvalid','a value that looks like a key never reaches the rows owed');
 
 -- The log writer stays private; the setting logger is the only door a Member has.
 reset role;
+select is((select count(*)::int from public.agent_setting_owed),0,'nothing owed is left behind');
 select ok(not has_function_privilege('authenticated','public.log_agent_event(uuid,uuid,text,uuid,text,jsonb)','execute'),'the log writer is not callable by a Member');
 select * from finish();
 rollback;

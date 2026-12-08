@@ -36,7 +36,9 @@ create function public.mark_agent_setting_row(c uuid, agent uuid, field text, se
 language plpgsql security definer set search_path='' as $$
 begin
  if (field is null)=(setting is null) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if value is null or length(value)>10000 then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ -- A value that looks like a credential is refused here too, as the row refuses it: the plain value never reaches the
+ -- table, so it is not kept while the row it owes cannot be written.
+ if value is null or length(value)>10000 or public.secret_like(value) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  if field is not null then
   perform public.check_agent_setting(c,agent);
   if field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;

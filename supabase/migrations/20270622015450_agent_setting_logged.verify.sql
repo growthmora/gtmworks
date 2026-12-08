@@ -17,6 +17,7 @@ select json_build_object(
  'row_clears_mark',position('delete from public.agent_setting_owed' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0
   and position('delete from public.agent_setting_owed' in pg_get_functiondef('public.log_engine_setting(uuid,uuid,text,jsonb,jsonb)'::regprocedure))>0,
  'read_names_both',position('''owed''' in pg_get_functiondef('public.agent_setting_logged(uuid,uuid,text,text)'::regprocedure))>0,
+ 'marks_refuse_secrets',position('secret_like' in pg_get_functiondef('public.mark_agent_setting_row(uuid,uuid,text,text,text)'::regprocedure))>0,
  'about_and_voice_keep_a_digest',position('{64}' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0,
  'archive_before_may_be_unknown',position('old_value is not null and old_value' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0,
  'run_as_owner',(select bool_and(prosecdef and proconfig @> array['search_path=""']) from pg_proc where oid in

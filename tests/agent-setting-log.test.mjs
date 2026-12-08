@@ -42,6 +42,18 @@ test('a save whose row failed is completed by the same save again, with the valu
  assert.equal(log.args('log_engine_setting').length,2,'a third save writes none');
 });
 
+test('a mark whose value an older row already holds is still completed', async () => {
+ const log=settingLog(); const db=dbOf(log);
+ await logSettingChange(db,{company,agent,setting:'display.personality',old:'z',new:'a'});
+ log.failWrite();
+ assert.equal(await logSettingChange(db,{company,agent,setting:'display.personality',old:'b',new:'a'}),false);
+ assert.equal(log.owed({setting:'display.personality'}),'a','the failed change back to a kept its mark');
+ assert.equal(await logSettingChange(db,{company,agent,setting:'display.personality',old:'a',new:'a'}),true);
+ assert.deepEqual(log.args('log_engine_setting').at(-1),{c:company,agent,setting:'display.personality',old_value:'a',new_value:'a'},
+  'the change back to a value an older row holds is still completed');
+ assert.equal(log.args('log_engine_setting').length,2);
+});
+
 test('a change the Engine took writes its row even when the newest logged value is the same', async () => {
  const log=settingLog(); const db=dbOf(log);
  await logSettingChange(db,{company,agent,setting:'fallback_model',old:'a/one',new:'b/two'});
