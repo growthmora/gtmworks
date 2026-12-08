@@ -447,7 +447,7 @@ test('words of an answered question stay above its card when a second question f
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const first='The first plan: open short.';
  const second='The second plan: ask once.';
- await send(page,`SAY ${first}\nCALL clarify {"question":"First tone?"}\nSAY ${second}\nCALL clarify {"question":"Second tone?"}\nREPLY Both noted.`);
+ await send(page,`SAY ${first}\nCALL clarify {"question":"First tone?","choices":["Professional","Friendly"]}\nSAY ${second}\nCALL clarify {"question":"Second tone?","choices":["Professional","Friendly"]}\nREPLY Both noted.`);
  await page.getByRole('group',{name:'First tone?'}).getByRole('button',{name:/Professional/}).click({timeout:20000});
  await expect(page.getByRole('group',{name:'Second tone?'})).toBeVisible({timeout:20000});
  // A reload reads the session while the Turn waits, so its copy of the answered question is drawn too.
