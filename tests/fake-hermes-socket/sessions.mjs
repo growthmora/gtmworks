@@ -75,6 +75,9 @@ export function sessionsOf(ctx) {
   // The sessions session.branch made, by the idempotency key that asked for each.
   branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
+  // The Engine stops waiting on every request the live session has open now, as each one's timeout does, so a test ends
+  // the wait once it read the card open instead of racing a short timeout (#1947). False when none was open.
+  expire:(/** @type {string} */ live)=>{ const open=[...(state.live.get(live)?.pending.values()??[])]; for(const each of open) each.timedOut(); return open.length>0; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
   beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
@@ -184,7 +187,8 @@ export function sessionsOf(ctx) {
   return new Promise(resolve=>{
    // Unreferenced: a request left open when a test ends never keeps the test's process alive.
    const locked={};
-   const timer=timeout?setTimeout(()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout'),timeout).unref():null;
+   const timedOut=()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout');
+   const timer=timeout?setTimeout(timedOut,timeout).unref():null;
    const settle=(outcome,reason)=>{
     if(!chat.pending.has(id)) return;
     chat.pending.delete(id); if(timer) clearTimeout(timer);
@@ -192,7 +196,7 @@ export function sessionsOf(ctx) {
     if(reason) emit(chat,'request.cancel',{id,method,reason});
     resolve(outcome);
    };
-   chat.pending.set(id,{frame,settle,qids:qids??null,locked});
+   chat.pending.set(id,{frame,settle,timedOut,qids:qids??null,locked});
    if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
   });
  }
