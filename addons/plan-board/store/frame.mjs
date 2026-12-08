@@ -54,13 +54,19 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * Sends one email to a person (#1396, ../mail-out.mjs mailer).
  * @typedef {(to:string,mail:{subject:string,text:string,language:'en'|'ar'})=>Promise<void>} Mail
  */
+/**
+ * The Add-on's words in a language (../pages.mjs wordsOf), which a report a rule makes is written in (#1393).
+ * @typedef {(language:'en'|'ar')=>(name:string,...values:string[])=>string} Words
+ */
 
 /**
  * The store's frame: its pool of connections, who watches each board, who is told of each person's notifications, and
  * its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
- * @param {{mail?:Mail|null}} [options] `mail` sends one email, while the install sends email (#1396, ../smtp.mjs mailSettings)
+ * @param {{mail?:Mail|null,words?:Words}} [options] `mail` sends one email, while the install sends email (#1396, ../smtp.mjs mailSettings);
+ * `words` are the Add-on's words, handed in by its program (server.mjs) so the store reads no catalogue of its own: a
+ * store made without them makes no report.
  */
-export function storeFrame(url,{mail=null}={}) {
+export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This store was made without the Add-on\'s words.'); }}={}) {
  const mailing=Boolean(mail);
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
@@ -163,5 +169,5 @@ export function storeFrame(url,{mail=null}={}) {
    }
   }
  };
- return {pool,watchers,noticers,inCompany,mailing,mail};
+ return {pool,watchers,noticers,inCompany,mailing,mail,words};
 }

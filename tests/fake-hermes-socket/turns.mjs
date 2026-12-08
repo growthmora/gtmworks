@@ -388,7 +388,9 @@ export function turnsOf(ctx) {
 export function turnCalls(ctx) {
  const {state,store,push,play}=ctx;
  return [
-  [['prompt.submit'],({ws,params,ok,fail,chatOf})=>{
+  [['prompt.submit'],async({ws,params,ok,fail,chatOf})=>{
+   const holding=state.beforeSubmit; state.beforeSubmit=null;
+   if(holding) await holding;
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
