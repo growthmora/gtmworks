@@ -1,0 +1,27 @@
+name: Feature or spec proposal
+description: Suggest a change, or propose how to build one
+labels: ["needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: Who is stuck, and what are they trying to do? Describe the problem before the fix.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The shape of the fix. For an architecture change, say whether it needs an ADR.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Other options you considered
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you build it?
+      options: ["Yes, I will open a pull request", "Yes, with some guidance", "No, I only want to suggest it"]
