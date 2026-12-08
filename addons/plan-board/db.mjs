@@ -43,7 +43,8 @@ const stores=await areaStores();
 
 /**
  * @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
- * @param {{mail?:import('./store/frame.mjs').Mail|null}} [options] `mail` sends one email, while the install sends email (#1396)
+ * @param {{mail?:import('./store/frame.mjs').Mail|null,words?:import('./store/frame.mjs').Words}} [options] `mail` sends one email, while
+ * the install sends email (#1396); `words` are the Add-on's words a report is written in (#1393, pages.mjs wordsOf)
  */
 export function boardStore(url,options) {
  const frame=storeFrame(url,options);

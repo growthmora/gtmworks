@@ -1,0 +1,6 @@
+{
+ "issue": 1776,
+ "date": "2026-12-07",
+ "en": { "title": "The board's Assignee filter opens in full", "body": "The person button at the start of the board's tools opens a menu that shows every choice again, Everyone, Me, No one, each agent and each person, so you can filter the board by who works a card, on a phone too." },
+ "ar": { "title": "فلتر «المسؤول» في البورد بيتفتح كامل", "body": "زرار الشخص اللي في أول أدوات البورد بقى بيفتح قايمة باينة فيها كل الاختيارات تاني، الكل وأنا ومحدش وكل وكيل وكل شخص، فتقدر تفلتر البورد بمين شغال على البطاقة، وعلى الموبايل كمان." }
+}

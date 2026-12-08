@@ -508,7 +508,7 @@ test('the install job refuses to update a real previous-release install, with on
 // proves the memory each Engine kept is its own. It prints no key.
 test('the every-Engine check runs each Company\'s Agent on its own Engine and prints no key', () => {
  const script=readFileSync('scripts/check-install-engines.mjs','utf8');
- assert.match(script,/startConversationRun\(/,'each Agent answers a Conversation on its Engine session (#883)');
+ assert.match(script,/startConversationTurn\(/,'each Agent answers a Conversation\'s Turn on its Engine (#883, #1511)');
  assert.match(script,/engineOf\(/);
  assert.match(script,/install-proof\.mjs/);
  assert.match(script,/'proxy-owner@example\.com'/,'the Owner of every Company signs in');
@@ -643,7 +643,7 @@ test('the install job updates two Companies to a release pinning another Engine 
 test('the update check reads the sign-in and the Agent memory through the product, and prints no key', () => {
  const script=readFileSync('scripts/check-install-update.mjs','utf8');
  assert.match(script,/readCompanySignIns\(/);
- assert.match(script,/startConversationRun\(/,'the Conversation runs on its Engine session (#883)');
+ assert.match(script,/startConversationTurn\(/,'the Conversation\'s Turn runs on its Engine (#883, #1511)');
  assert.match(script,/install-proof\.mjs/);
  assert.doesNotMatch(script,/\bconsole\.(log|error|warn|info)\(/,'no console call prints a value the proof did not name');
  assert.doesNotMatch(script,/process\.stdout\.write\(/,'no direct write bypasses the proof');
@@ -1582,7 +1582,8 @@ test('install.sh holds its lock through flock: a killed run leaves no holder, an
  const live=await holdLock(t,directory,60);
  for(const label of ['a second run','a third run']) {
   const refused=run();
-  assert.equal(refused.status,1,label);
+  // A lock it could not take has its own status, 75 (EX_TEMPFAIL), apart from every other failure (#1596).
+  assert.equal(refused.status,75,label);
   assert.match(refused.stdout,/^Waiting up to 1 seconds for the updater's check or another install step to finish\.\.\.$/m,label);
   assert.match(refused.stderr,/^Another install is running: wait for it to finish, then run this again\.$/m,label);
   assert.doesNotMatch(refused.stderr,/Usage:/,label);
@@ -1601,7 +1602,7 @@ test('install.sh waits a bounded time for the lock; the updater\'s disks run nev
  const directory=lockFolder(t,3);
  // install.sh's own lock block, alone, as a run that ends at once after it: so a run that gets the lock exits 0.
  const text=readFileSync(join(directory,'scripts/install.sh'),'utf8');
- const refusal="'Another install is running: wait for it to finish, then run this again.' >&2; exit 1; }\n";
+ const refusal="'Another install is running: wait for it to finish, then run this again.' >&2; exit 75; }\n";
  const block=text.slice(text.indexOf('install_lock_wait='),text.indexOf(refusal)+refusal.length);
  assert.match(block,/^install_lock_wait=3\nexec 9>\.install\.lock\n/,'the block is the wait, the lock and its refusal');
  writeFileSync(join(directory,'scripts/lock-only.sh'),`set -eu\nmain() {\n${block}echo 'past the lock'\n}\nmain "$@"\n`);
@@ -1624,14 +1625,14 @@ test('install.sh waits a bounded time for the lock; the updater\'s disks run nev
  // A holder that runs longer than the wait, as a person's install: the run waits its seconds, then refuses as before.
  const install=await holdLock(t,directory,60);
  const refused=await run('scripts/lock-only.sh','install');
- assert.equal(refused.status,1);
+ assert.equal(refused.status,75);
  assert.ok(refused.seconds>=2.5,`the run waited before it refused (${refused.seconds}s)`);
  assert.doesNotMatch(refused.stdout,/past the lock/);
  assert.equal(refused.stderr,'Another install is running: wait for it to finish, then run this again.\n');
  // The updater's disks run, the whole installer: it refuses at once, never waiting for a person's install, and makes nothing.
  const skipped=await run('scripts/install.sh','disks');
  assert.ok(skipped.seconds<2,`the disks run did not wait (${skipped.seconds}s)`);
- assert.equal(skipped.status,1);
+ assert.equal(skipped.status,75);
  assert.doesNotMatch(skipped.stdout,/Waiting/);
  assert.match(skipped.stderr,/^Another install is running: wait for it to finish, then run this again\.$/m);
  assert.equal(existsSync(join(directory,'.install-lock')),false,'the refused run made no scratch folder');
@@ -1648,7 +1649,8 @@ test('install.sh leaves alone the scratch folder of a running installer from bef
  const oldLock=pid=>{ mkdirSync(join(directory,'.install-lock'),{recursive:true}); writeFileSync(join(directory,'.install-lock/owner'),`boot ${pid} 1\n`); writeFileSync(join(directory,'.install-lock/backup.tgz'),'in use'); };
  oldLock(process.pid);
  const refused=run();
- assert.equal(refused.status,1);
+ // Another install holds the lock either way: the same status as a lock flock could not take (#1596).
+ assert.equal(refused.status,75);
  assert.match(refused.stderr,/Another install is running/);
  assert.equal(existsSync(join(directory,'.install-lock/backup.tgz')),true,'a running old installer keeps its scratch files');
  const gone=spawnSync('sh',['-c','echo $$']).stdout.toString().trim();
@@ -2140,14 +2142,17 @@ test('a plugin-only release recreates the Engine, the old profile copy goes befo
  assert.match(template,/\.\.\/lib\/engine\/gtmworks-plugin:\/opt\/hermes\/plugins\/gtmworks:ro/);
 });
 
-// #883: the install proof's Conversation check sends its message as a Run on the Conversation's Engine session, through
-// the product's own send, and reads the reply from that session, as the Conversation reads it; the old record holds
-// nothing of it.
+// #883, #1511: the install proof's Conversation check sends its message as a Turn on the Engine's socket, through the
+// product's own send, reads the reply from the session the Engine named, as the Conversation reads it, and ends the
+// process the held socket would keep alive; the old record holds nothing of it.
 test('the install\'s Conversation check sends on the Engine and reads the reply from the Engine\'s session', () => {
  const script=readFileSync('scripts/check-install-conversation.mjs','utf8');
  assert.match(script,/lib\/conversation-start\.mjs/);
- assert.match(script,/startConversationRun\(person,service,send\)/);
+ assert.match(script,/startConversationTurn\(person,service,send\)/);
+ assert.doesNotMatch(script,/startConversationRun/,'no message is a Run (#1511)');
+ assert.match(script,/assert\.equal\(session,heldSession\(conversation\)\?\.session,/,'the row holds the session the Engine named');
  assert.match(script,/sessions\.messages\(session,/,'the reply is read from the Engine session');
+ assert.match(script,/\nprocess\.exit\(0\);\n$/,'the check ends though the socket is held');
  assert.doesNotMatch(script,/conversation-runs/);
  assert.match(script,/from\('conversation_messages'\)[^;]*\)\)\.length,0/,'the old record holds nothing of the Conversation');
 });

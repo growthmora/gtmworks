@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { readRun, readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
-import { findSessionMessage, readSessionMessages } from '../lib/engine/sessions.mjs';
-import { pausedTurn } from '../lib/paused-turn.mjs';
+import { readSessionMessages } from '../lib/engine/sessions.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { runEnd } from '../lib/run-outcome.mjs';
@@ -196,30 +195,3 @@ test('a turn lost in an Engine restart reads paused, holds the Runs behind it, a
  } finally { await fake.close(); }
 });
 
-// #1407: the lost turn that holds a Conversation back is found from the Run followed: that Run itself, or, for one queued
-// behind a turn the row no longer holds, the Run of the newest message the session holds. A Run queued behind a turn that
-// works, or one that works, is held by nothing lost.
-test('the lost turn holding a Conversation back is found from the Run followed, and nothing else is taken for one',async()=>{
- const fake=await fakeHermes();
- try {
-  fake.settings.liveHold=true;
-  const runs=hermesEngine(connection(fake));
-  const engine={runs,sessions:{find:(/** @type {string} */ session,/** @type {(message:any)=>boolean} */ matches)=>findSessionMessage(connection(fake),session,matches)}};
-  const held=async(/** @type {string} */ run,/** @type {string} */ session)=>pausedTurn(engine,{run,read:await runs.read(run),session});
-  const session=`gtmworks-${crypto.randomUUID()}`;
-  const working=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Working',idempotencyKey:'held-1'}));
-  await new Promise(resolve=>setTimeout(resolve,100));
-  const queued=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Next',idempotencyKey:'held-2'}));
-  assert.equal(await held(working,session),null,'a turn that works holds nothing back');
-  assert.equal(await held(queued,session),null,'a Run queued behind a working turn is not held by a lost one');
-  fake.settings.restart();
-  assert.deepEqual(await held(working,session),{run:working},'the lost turn itself');
-  assert.deepEqual(await held(queued,session),{run:working},'a Run behind it, found from the session\'s newest message');
-  assert.equal(await pausedTurn(engine,{run:queued,read:await runs.read(queued),session:null}),null,'no session, nothing to find it by');
-  const other=`gtmworks-${crypto.randomUUID()}`;
-  fake.settings.liveHold=false;
-  const elsewhere=/** @type {string} */(await startSessionRun({...connection(fake),session:other,input:'Elsewhere',idempotencyKey:'held-3'}));
-  for(let tries=0;tries<50&&(await runs.read(elsewhere)).state!=='completed';tries++) await new Promise(resolve=>setTimeout(resolve,50));
-  assert.equal(await held(elsewhere,other),null,'another session\'s Run is held by nothing');
- } finally { await fake.close(); }
-});

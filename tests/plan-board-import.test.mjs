@@ -124,6 +124,23 @@ test('a name cut to fit and a field told apart by a number are each named as cha
  for(const one of [['fields','fieldRenamed'],['fields','tooLong'],['people','tooLong'],['attachments','tooLong']]) assert.ok(changed.some(note=>note[0]===one[0]&&note[1]===one[1]),one.join(' '));
 });
 
+test('a card takes its first 500 checklists and a checklist its first 200 items, as a person may add them; the rest are said missed (#1664)',()=>{
+ const board=lab();
+ const [first]=board.checklists;
+ const hex=n=>n.toString(16).padStart(24,'0');
+ // 501 checklists on one card, the first of them with 202 items.
+ board.checklists=Array.from({length:501},(_,n)=>({...first,id:hex(0x10000+n),name:`List ${n}`,pos:n+1,
+  checkItems:n?[]:Array.from({length:202},(__,m)=>({id:hex(0x20000+m),idChecklist:hex(0x10000),name:`Item ${m}`,state:'incomplete',pos:m+1,due:null,idMember:null}))}));
+ const read=readExport(board);
+ assert.equal(read.checklists.length,500);
+ assert.equal(read.checklists[0].items.length,200);
+ assert.deepEqual(read.checklists[0].items.at(-1).name,'Item 199');
+ assert.deepEqual(read.missed.filter(note=>note.part==='checklists').map(note=>[note.name,note.why]),[['List 500','tooManyChecklists']]);
+ assert.deepEqual(read.missed.filter(note=>note.part==='items').map(note=>[note.name,note.why]),[['Item 200','checklistFull'],['Item 201','checklistFull']]);
+ assert.deepEqual(read.counts.checklists,{in:500,out:1});
+ assert.deepEqual(read.counts.items,{in:200,out:2});
+});
+
 test('two Custom Fields of one kind and name are told apart, fifty fill a board, and a value the field cannot take is named',()=>{
  const board=lab();
  board.customFields=Array.from({length:52},(_,n)=>({id:`f${n}`,name:n<3?'Same':`Field ${n}`,type:n===2?'number':'text',pos:n}));

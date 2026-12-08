@@ -1,0 +1,6 @@
+{
+ "issue": 1639,
+ "date": "2026-12-07",
+ "en": { "title": "Arrows that open something point the way forward", "body": "In English, the arrow at the end of a folder in an agent's Library, and in the Library's and the projects' folder paths, now points right, the way forward, as it already did on All conversations; in Arabic it points left." },
+ "ar": { "title": "الأسهم اللي بتفتح حاجة بقت بتشاور لقدّام", "body": "في الإنجليزي، السهم اللي في آخر الفولدر في مكتبة الوكيل، وفي مسار الفولدرات في المكتبة والبروجكتات، بقى بيشاور يمين، يعني لقدّام، زي ما كان بيعمل في كل المحادثات؛ وفي العربي بيشاور شمال." }
+}
