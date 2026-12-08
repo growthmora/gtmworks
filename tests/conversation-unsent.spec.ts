@@ -52,7 +52,10 @@ test('a lost send offers Send again with its words and file, sends only on the p
  // Both handles the submit without taking it or answering: the Engine's socket stays open, and the session keeps no row.
  fake.settings.chat.holdOnSubmit=2;
  await box(page).fill('Plan the lost launch');
- await box(page).press('Enter');
+ // The Send button is the box's own send after the file is in: Enter can reach a key handler from before the file was
+ // taken, and the message is then sent without it.
+ await expect(page.locator('.composer__send')).toBeEnabled({timeout:20000});
+ await page.locator('.composer__send').click();
  await box(other).fill('Plan the lost digest');
  await box(other).press('Enter');
  await expect(mine(page,'Plan the lost launch')).toBeVisible({timeout:20000});
