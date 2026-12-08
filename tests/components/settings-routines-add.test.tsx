@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { RoutinesSection } from '@/app/settings-routines';
@@ -12,7 +13,8 @@ import '@/app/settings.css';
 // #1824: the add form asks where the result arrives, as Hermes Desktop's job form does. The one checkbox is the per-Routine
 // switch's own setting, shown to whoever may turn that switch and checked by default; a chat that cannot be made leaves the
 // result on the task, and the toast says so.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
