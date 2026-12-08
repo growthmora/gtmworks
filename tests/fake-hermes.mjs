@@ -11,9 +11,6 @@ import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { originOf } from './lane.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
-// The Engine's own row that closes a lost turn once it is discarded (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE,
-// docs/engine-probes/lost-turn.md).
-export const lostTurnNotice='This turn did not complete. Some actions may already have run; verify their effects before resending.';
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
 // A Run that failed before its turn began names that failure in its record with this plain line only
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own
@@ -523,7 +520,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,lost?:boolean,discarded?:boolean,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,restart:()=>{},unknownResolutions:/** @type {{run:string,body:string}[]} */([]),runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -903,8 +900,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    });
    return [`${words[0]??'What do you see in this image?'}\n`,...paths.map(path=>`[Image attached at: ${path}]`),...words.slice(1),...images.map(()=>'[screenshot]')].join('\n');
   },
-  emit(/** @type {string} */ run,/** @type {any} */ event) { push(run,event); },
-  forget(/** @type {string} */ run,/** @type {number} */ count) { streams.get(run)?.backlog.splice(0,count); },
   // Whether a reader follows a run's event stream now, as a page's live read does once it found the run (#1253).
   following(/** @type {string} */ run) { return (streams.get(run)?.readers.size??0)>0; },
   sweep(/** @type {string} */ run) { const stream=streams.get(run); streams.delete(run); for(const reader of stream?.readers||[]) reader.end(); },
@@ -1200,24 +1195,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // the Run completes with its turn stored in the session. A second Run on a session whose Run still works waits its turn
  // (`queued`), its message stored only once it starts, as the probe measured. `liveHold` keeps each Run working, once
  // it started, until `release(run)`, and `livePace` is the milliseconds between two events. A stopped Run ends cancelled.
- // As the pinned release does (#877, the probe's answer 3): with `runsAtOnce` set, a start past that many open Runs, the
- // waiting ones counted, is answered "retry" (429 rate_limit_exceeded, Retry-After: 1, api_server.py
- // _concurrency_limited_response; the install's default is 10, off here unless a test sets it), and a session already
- // holding `sessionQueueLimit` waiting Runs refuses the next (409 queue_full, gateway/run.py _BUSY_QUEUE_MAX_PENDING).
  const sessionTurns=new Map();
- // The Engine restarted while a Conversation's turn ran (#1407, docs/engine-probes/lost-turn.md): each turn it was
- // running is lost, `unknown` on its record with the admission and generation its acknowledgement names, and its events
- // are gone; it stays held as it was (a held turn is the one a test loses). Every Run sent on its session after it waits
- // behind it, `queued`, its events ending at once with `unknown_execution`, until resolve-unknown discards the lost one.
- settings.restart=()=>{
-  for(const run of settings.runs) if(run.sessionId&&!run.botChat&&run.turnStarted&&!run.liveEnded) {
-   run.lost=true;
-   // The restart cuts every reader of the turn's events.
-   for(const reader of streams.get(run.id)?.readers??[]) reader.destroy();
-   streams.delete(run.id);
-  }
- };
- const pausedBehind=run=>settings.runs.some(each=>each.lost&&each.sessionId===run.sessionId&&each!==run);
  const play=run=>{
   const before=sessionTurns.get(run.sessionId)??Promise.resolve();
   const turn=before.then(()=>playTurn(run)).catch(()=>{});
@@ -1365,7 +1343,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
   if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
-  if(run.discarded) { found.messages.push({role:'assistant',content:lostTurnNotice,display_kind:'failed_turn',timestamp:at()}); run.liveEnded=true; return; }
   if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
@@ -1592,17 +1569,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(runPath&&request.method==='POST'&&!runPath[1]) {
     const key=request.headers['idempotency-key'];
     const onSession=(()=>{ try { const sent=JSON.parse(raw); return typeof sent?.session_id==='string'?sent.session_id:null; } catch { return null; } })();
-    // The cap is asked before the key is (api_server_runs.py _handle_runs): a replay past it is refused the same way.
-    if(onSession&&settings.runsAtOnce>0&&settings.runs.filter(each=>each.sessionId&&!each.liveEnded).length>=settings.runsAtOnce) {
-     response.setHeader('Retry-After','1');
-     return send(response,429,{error:{message:`Too many concurrent runs (max ${settings.runsAtOnce})`,type:'rate_limit_error',param:null,code:'rate_limit_exceeded'}});
-    }
     // A session the Engine's socket made belongs to the socket's host: the Run API refuses a turn on it, with the socket
     // open or closed (docs/engine-probes/conversation-socket.md, lines 7.4 and 7.5; #1462).
     if(onSession&&settings.chat.made.has(onSession)) return send(response,409,{error:{message:'permission_denied',type:'invalid_request_error',param:null,code:'permission_denied'}});
     let run=settings.runs.find(run=>key&&run.key===key);
-    if(!run&&onSession&&settings.runs.filter(each=>each.sessionId===onSession&&!each.turnStarted).length>=settings.sessionQueueLimit)
-     return send(response,409,{error:{message:'queue_full',type:'invalid_request_error',param:null,code:'queue_full'}});
     // As the pinned release does (api_server_runs.py, run idempotency): the same key with another body is a conflict.
     if(run&&run.body!==raw) return send(response,409,{error:{message:'Idempotency-Key reused with a different request',code:'idempotency_key_conflict'}});
     if(!run) {
@@ -1659,7 +1629,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      }
      streams.set(run.id,{backlog:[],next:0,ended:false,readers:new Set()});
      if(run.card&&typeof sent.session_id!=='string') madeCard(run);
-     if(typeof sent.session_id==='string') { run.sessionId=sent.session_id; run.session=sent.session_id; if(pausedBehind(run)) endEvents(run.id,'run.failed',{error:'unknown_execution'}); void play(run); }
+     if(typeof sent.session_id==='string') { run.sessionId=sent.session_id; run.session=sent.session_id; void play(run); }
     }
     // A start whose answer is lost: the run exists, but the connection closes before any answer (loseStarts of them).
     if(settings.loseStarts>0) { settings.loseStarts--; request.socket.destroy(); return; }
@@ -1679,7 +1649,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // As measured on the pinned release (#141, the install check): a Run's record has when it was made and nothing of when
     // it ended; its end is in its events.
     const times={created_at:run.created};
-    if(run.lost) return send(response,200,{object:'hermes.run',run_id:run.id,status:'unknown',session_id:run.session,admission_id:`adm${run.id.slice(-12)}`,execution_generation:1,output:'',usage:{},pending_controls:[],...times});
     if(run.sessionId&&!run.stopped) {
      // What a Run on a chosen session waits on now (#878), in the record's own shape, as below.
      const question=run.asked.find(asked=>asked.live&&!asked.settled);
@@ -1713,25 +1682,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The run's own routes (api_server_runs.py): stop, the answer to the question it waits for, which takes exactly
    // request_id, execution_generation and answer, and the choice for the request it waits on, which takes exactly
    // request_id, execution_generation and choice (api_server_authority_runs.py respond_run, #1139).
-   const runAction=request.url.match(/^\/p\/[^/]+\/v1\/runs\/([^/]+)\/(stop|clarify|approval|resolve-unknown)$/);
+   const runAction=request.url.match(/^\/p\/[^/]+\/v1\/runs\/([^/]+)\/(stop|clarify|approval)$/);
    if(runAction&&request.method==='POST') {
     const run=settings.runs.find(run=>run.id===runAction[1]);
-    // The acknowledgement of a lost turn (api_server_authority_runs.py resolve_unknown_run): exactly its admission and
-    // generation; it ends the turn stopped, the session closed with the Engine's own boundary row, and the Runs behind it
-    // go on. A second one answers the same receipt.
-    if(runAction[2]==='resolve-unknown') {
-     settings.unknownResolutions.push({run:runAction[1],body:raw});
-     if(!run) return send(response,404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
-     let sent=null; try { sent=JSON.parse(raw); } catch { sent=null; }
-     const admission=`adm${run.id.slice(-12)}`;
-     if(!sent||typeof sent!=='object'||Object.keys(sent).sort().join()!=='admission_id,execution_generation') return send(response,400,{error:{message:'invalid_params',code:'invalid_params'}});
-     if(sent.admission_id!==admission) return send(response,409,{error:{message:'not_found',code:'not_found'}});
-     if(sent.execution_generation!==1) return send(response,409,{error:{message:'stale_generation',code:'stale_generation'}});
-     if(!run.lost&&!run.discarded) return send(response,409,{error:{message:'stale_generation',code:'stale_generation'}});
-     if(run.lost) { run.lost=false; run.discarded=true; run.stopped=true; run.release?.(); }
-     return send(response,200,{run_id:run.id,admission_id:admission,status:'terminal',outcome:'interrupted',execution_generation:1});
-    }
-    if(run?.lost&&runAction[2]==='stop') return send(response,409,{error:{message:'unknown_execution',code:'unknown_execution'}});
     if(runAction[2]==='stop') {
      if(!run) return send(response,404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
      // A Run held before it began stops there too: the session's next Run goes on, as the Engine's does.

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
+import { startRun } from '../lib/engine/runs.mjs';
 import { releaseKeyWaits } from '../lib/company-profiles.mjs';
 
 // #660: an Agent made waiting for the Company's key before this version (#299) is released by the worker alone, once its
@@ -44,7 +45,7 @@ test('an Agent waiting from before the update gets the space\'s key and Lead\'s 
   assert.equal(db.waits.size,0,'it leaves "Waiting on you"');
   assert.ok(!JSON.stringify(db.calls).includes(known),'no key reaches the database');
   const engine=hermesEngine({...connection(fake),profile:waiter});
-  const run=await engine.start({conversation:'conversation-1',input:'Write the June article',idempotencyKey:'send-1'});
+  const run=await startRun({address:fake.address,profile:waiter,key:'test-only-key',input:'Write the June article',sessionKey:'conversation-1',idempotencyKey:'send-1'});
   assert.equal((await engine.read(run)).state,'completed');
   assert.deepEqual([...new Set(runsOn(fake))],[waiter],'its turn runs on its own profile only');
  } finally { await fake.close(); }

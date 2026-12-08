@@ -4,8 +4,6 @@ import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { madeAgentTool } from '../lib/agent-acts.mjs';
-import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
-import { liveLines } from '../lib/live-steps.mjs';
 import { startConversationTurn } from '../lib/conversation-start.mjs';
 import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { forgetOwnerMarks } from '../lib/owner-marks.mjs';
@@ -30,7 +28,6 @@ async function withPlugin(fake,company) {
  const config=profileConfig(main);
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
  fake.settings.bundledPlugin=true;
- fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }
 
 /**
@@ -65,8 +62,6 @@ async function ask(fake,company,lead,session,who,key,name=asked.name) {
  const answer=told?JSON.parse(String(told.content)):null;
  return {step:[...steps.values()],reply:answer?.success===false?String(answer.error):''};
 }
-// The main Agent of a Run says what the tool answered, as the real one does from its instructions.
-const sayingTheTool=fake=>{ fake.settings.reply=(input,_answers,_choices,told)=>told.map(answer=>answer.success?`Made ${answer.name}.`:answer.error).join(' ')||`Reply to: ${input}`; };
 
 test('a send by someone who is not an Owner makes no Agent, and the tool tells the main Agent only an Administrator makes one', async () => {
  const fake=await engineServing(companyA);
@@ -94,26 +89,6 @@ test('an Owner who stops being one has their marks taken off, and their next ask
   assert.deepEqual(step,[{tool:madeAgentTool,state:'failed'}]);
   assert.match(String(reply),/Only an Administrator/);
   assert.equal(fake.settings.agentsMade.length,1,'only the ask made while an Owner');
- } finally { await fake.close(); }
-});
-
-test('a mark past its short life is refused, and the Owner\'s next message sets it again', async () => {
- const fake=await engineServing(companyA);
- try {
-  await withPlugin(fake,companyA); sayingTheTool(fake);
-  const session=`gtmworks-${crypto.randomUUID()}`;
-  const main=companyProfile(companyA);
-  // A mark set a while ago, whose life has ended: an ask in that session with no new mark is refused.
-  const on=fake.settings.ownerSessions.get(main)??new Map(); fake.settings.ownerSessions.set(main,on);
-  on.set(session,{person:owner,until:Date.now()/1000-1});
-  fake.settings.agentAsks=()=>asked;
-  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'k1'}));
-  for await(const _ of liveLines(run,readRunEvents({...install(fake),profile:main,run}),{reply:true})) { /* played */ }
-  assert.match(String(fake.settings.runs.find(one=>one.id===run)?.output),/Only an Administrator/);
-  assert.deepEqual(fake.settings.agentsMade,[]);
-  // The Owner's next message marks the session again first, and the Agent is made.
-  assert.deepEqual((await ask(fake,companyA,leadA,session,{owner:true},'k2')).step,[{tool:madeAgentTool,state:'done'}]);
-  assert.equal(fake.settings.agentsMade.length,1);
  } finally { await fake.close(); }
 });
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing, withDriver } from './engine-records.mjs';
 import { setProviderKey } from '../lib/engine/providers.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
+import { startRun } from '../lib/engine/runs.mjs';
 import { changeCompanyKey, readCompanyKeys } from '../lib/provider-keys.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'providers.keys','held':'providers.heldKeys','set':'providers.setKey','remove':'providers.removeKey','keys':'providers.keys','signIns':'providers.signIns','options':'models.read'};
@@ -77,7 +78,7 @@ test('the waiting Agent is listed for the Owner until the next set gives its own
   assert.deepEqual(owner.calls('finish_provider_key_change'),[{c:company,key_provider:'openrouter',now_held:true,reached:[main,writer,later],answered:true}],'the set ends the waits of the profiles it gave key and model');
   assert.deepEqual((await read(owner,fake)).waiting,[]);
   const engine=engineOn(fake,later);
-  const run=await engine.start({conversation:'conversation-2',input:'Write the June article',idempotencyKey:'send-1'});
+  const run=await startRun({address:fake.address,profile:later,key:'test-only-key',input:'Write the June article',sessionKey:'conversation-2',idempotencyKey:'send-1'});
   assert.equal((await engine.read(run)).state,'completed');
   assert.deepEqual([...new Set(runsOn(fake))],[later],'its Runs reach its own profile only');
  } finally { await fake.close(); }

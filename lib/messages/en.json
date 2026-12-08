@@ -287,7 +287,6 @@
   "conversationEngineNotReached": "The agent engine could not be reached. Try again.",
   "conversationEngineBusy": "Not sent: the agent engine is already working on as many replies as it takes. Your message is still in the box.",
   "conversationImageStray": "Not sent: an image from an earlier message may still be waiting with the agent, and it could not be taken back. Your message is still in the box. Try again.",
-  "conversationQueueFull": "Not sent: too many messages are already waiting for this agent. Your message is still in the box.",
   "conversationSendAgain": "Try again",
   "conversationFailed": "Could not send the message. Try again.",
   "conversationImageMarkerRefused": "The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.",

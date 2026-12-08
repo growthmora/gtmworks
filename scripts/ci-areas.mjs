@@ -37,7 +37,7 @@ const suites = {
       /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(middleware|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
       // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271).
-      /^tests\/(lane|fake-hermes|fake-engine|offline|motion-table)\.mjs$/,
+      /^tests\/(lane|fake-hermes|offline|motion-table)\.mjs$/,
       /^playwright(\.proxy)?\.config\.ts$/, /^Dockerfile$/, /^\.dockerignore$/,
       /^scripts\/(web\.sh|local-db\.sh|proxy-stack\.sh|ci-image\.sh|first-run-db\.mjs|local-default-privileges\.sql|supabase-images\.sh)$/,
       // The shards' split by measured time and its times (#653): a change moves spec files between shards.

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
+import { startRun } from '../lib/engine/runs.mjs';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // One Agent is one Engine profile, made through the Engine's management listener (ADR 0011) with the install key.
@@ -22,7 +23,7 @@ test('creating an Agent makes a profile with its instructions, model and the key
   assert.ok(fake.settings.managementRequests.every(request=>request.authorization==='Bearer test-only-key'));
   assert.deepEqual(await engine.readAgent('seo-agent'),{state:'found',agent:{...seo,ready:true,displayName:null,description:'',descriptionAuto:true,botTitle:null}});
   const agent=engineFor({...connection(fake),profile:'seo-agent'});
-  const run=await agent.start(message);
+  const run=await startRun({...connection(fake),profile:'seo-agent',input:message.input,sessionKey:message.conversation,idempotencyKey:message.idempotencyKey});
   assert.equal(typeof run,'string');
   assert.deepEqual(fake.settings.requests.filter(request=>request.method==='POST').map(request=>request.path),['/p/seo-agent/v1/runs']);
   assert.deepEqual(await agent.read(run),{state:'completed',reply:'Reply to: Plan the launch post',session:'conversation-1',usage:{input:14000,output:12},served:{provider:'openrouter',model:'anthropic/claude-opus-4.6'}});
@@ -62,7 +63,7 @@ test('a create that stops half way is failed, and the profile reads as not ready
    const read=await engine.readAgent('seo-agent');
    assert.equal(read.state,'found');
    assert.equal(read.agent.ready,false);
-   assert.equal(await engineFor({...connection(fake),profile:'seo-agent'}).start(message),null);
+   assert.equal(await startRun({...connection(fake),profile:'seo-agent',input:message.input,sessionKey:message.conversation,idempotencyKey:message.idempotencyKey}),null);
    // Asking again does not reach into the profile that is there: the name is taken.
    assert.deepEqual(await engine.createAgent(seo),{state:'exists',agent:null});
   } finally { await fake.close(); }

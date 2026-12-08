@@ -1,12 +1,6 @@
 import type { RunUsage } from './engine/runs.mjs';
 export type EngineConnection={address:string,profile:string,key:string,managementAddress?:string};
 export type HistoryEntry={role:'user'|'assistant',content:string};
-// What a Run is given to read (#155): a message's text, or, when it carries images, messages whose last one holds the
-// text and then one image part per file, as the pinned Engine's `/v1/runs` reads them. A file or document part is
-// refused by the Engine, so gtmworks sends none.
-export type RunInputPart={type:'text',text:string}|{type:'image_url',image_url:{url:string}};
-export type RunInputMessage={role:'user',content:RunInputPart[]};
-export type RunInput=string|RunInputMessage[];
 export type RunQuestion={id:string,text:string,choices:string[],multiple:boolean};
 // `session` (for the rest of the Conversation) is offered on a Turn on the Engine's socket only (#1484); a Run's request
 // never offers it.
@@ -14,16 +8,12 @@ export type PermissionChoice='once'|'session'|'always'|'deny';
 // `allows` is what an "always" answer keeps among the profile's standing permissions (#166), none when it is not offered.
 export type RunPermission={id:string,description:string,command:string,choices:PermissionChoice[],allows?:string[]};
 // `said`: what the Agent wrote in the message that paused the Run on its question or permission (#647), as its words.
-export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'paused'|'unreachable',discardId?:string,queued?:true,reply:string|null,session:string|null,usage:RunUsage|null,question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
+export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'paused'|'unreachable',reply:string|null,session:string|null,usage:RunUsage|null,question?:RunQuestion|null,permission?:RunPermission|null,said?:string,noModel?:true,modelRefused?:'credit'|'key'|'model'|'access',resetsAt?:string,served?:ModelChoice,chosen?:ModelChoice,delivery?:string};
 // An Agent's team chat is its Engine Bot Chat (#1027): the profile marked a Bot with the Agent's name, and the one chat
 // found or made on its Run API.
 export type BotChatMark='marked'|'missing'|'refused'|'unreachable'|'failed';
 export type BotChatFound={state:'found',session:string,created:boolean}|{state:'missing'|'refused'|'unreachable',session:null};
 export type BotChatOpened={state:'found',session:string,created:boolean}|{state:'missing'|'refused'|'unreachable'|'failed',session:null,created:false};
-// Typed words, or the texts of the choices picked on a question where several may be picked (#648).
-export type QuestionAnswer=string|string[];
-export type AnsweredQuestion='answered'|'gone'|'unreachable';
-export type AnsweredPermission='answered'|'gone'|'unreachable';
 // `routine`: the Routine a create through the Engine's scheduling tool made (#205), its name and schedule as the Engine shows them.
 // A Routine gtmworks's routine tool put on another Agent (#1885) also names the profile it was put on, which stays on the server.
 // `card`: the Card a create through the Engine's Kanban tool made (#844), its task id, its title and the profile it was
@@ -45,12 +35,6 @@ export type SessionMessage={role:string,content?:unknown,timestamp?:number,tool_
 // starts in the middle of a turn: only its tool calls are read, so the first reply on the page still carries its steps.
 // `usage` is the session's token use, read beside the newest page only.
 export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],more:boolean}|{state:'missing'|'refused'|'unreachable',messages:null,prefix:[],suffix:[],more:false};
-// A Run's tool calls as they happen (#646): each call starting (its id, tool and the Engine's preview) or ending (done or
-// failed, by the same id, or none when the Engine gave it none), a loss when older events are gone, and one end last.
-export type RunStepEvent={seq:number,step:{call:string|null,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string}};
-// A piece of the reply as it is written (#876), read beside the steps.
-export type RunDeltaEvent={seq:number,delta:string};
-export type RunEvent=RunStepEvent|RunDeltaEvent|{lost:true}|{end:'ended'|'closed'|'gone'|'unreachable',failure?:string,paused?:true};
 export type Agent={name:string,instructions:string,model:string|null,ready:boolean,displayName?:string|null,description?:string,descriptionAuto?:boolean,botTitle?:string|null};
 export type AgentRequest={name:string,instructions:string,model?:string|null};
 export type CreatedAgent={state:'created',agent:Agent}|{state:'exists'|'refused'|'unreachable'|'failed',agent:null};
@@ -98,21 +82,12 @@ export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unr
 export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'failed'};
 // How marking a conversation's session archived, or not, ended (#674).
 export type SessionMark='marked'|'missing'|'refused'|'unreachable';
-export type StartUnknown={readonly state:'unknown'};
 export type Engine={
- start(run:{conversation:string,input:RunInput,idempotencyKey:string,instructions?:string,history?:HistoryEntry[],model?:ModelChoice,retry?:boolean}):Promise<string|null|StartUnknown>,
  transcribe(audio:{dataUrl:string,mimeType:string}):Promise<Transcription>,
  dictation?():Promise<DictationSettings>,
  read(run:string):Promise<RunState>,
- stop(run:string):Promise<boolean>,
- // A turn lost in an Engine restart (#1407), discarded with the id its read named (`discardId`), so the Runs behind it run.
- discard?(run:string,discardId:string):Promise<'discarded'|'stale'|'unreachable'>,
- answer(run:string,question:string,text:QuestionAnswer):Promise<AnsweredQuestion>,
- permit(run:string,permission:string,choice:PermissionChoice):Promise<AnsweredPermission>,
- permitAlways(run:string,permission:string):Promise<{state:AnsweredPermission,kept:string[]}>,
  session(session:string):Promise<SessionRead>,
  markSession?(session:string,archived:boolean):Promise<SessionMark>,
- steps?(run:string,read?:{signal?:AbortSignal}):AsyncIterable<RunEvent>,
  createAgent(agent:AgentRequest):Promise<CreatedAgent>,
  readAgent(name:string):Promise<FoundAgent>,
  provideAgent(agent:{name:string,instructions:string,mainAgent?:string|null,shared?:{folder:string,skill:string}|null}):Promise<ProvidedAgent>,
@@ -120,8 +95,6 @@ export type Engine={
  removeAgent(name:string):Promise<RemovedAgent>,
  readKeys?(space:string):Promise<ProviderKeys>,
  models?():Promise<AgentModels>,
- // The Fallback model this profile's Runs move to (#622, #937): its own fallback chain.
- fallbackChain?():Promise<{state:'found',chain:ModelChoice[],legacy:boolean}|{state:'refused'|'unreachable'|'failed',chain:null,legacy:false}>,
  apps?():Promise<ProfileApps>,
  screen?():Promise<ScreenRead>,
  wakeScreen?():Promise<ScreenWake>,

@@ -6,6 +6,7 @@ import { join, sep } from 'node:path';
 import { fakeHermes } from './fake-hermes.mjs';
 import { callLimit, engineRequest, EngineFailure, forgetListeners, listenerHealth } from '../lib/engine/transport.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
+import { startRun } from '../lib/engine/runs.mjs';
 import { engineOf, enginePass } from '../lib/company-engine.mjs';
 
 // The one transport to an Engine (ADR 0031, #781), driven against the Hermes wire fake as the driver drives it.
@@ -112,7 +113,7 @@ test('a Run\'s start and what a person tells a Run are sent at their turn withou
   engine.state.delay=0;
   // The Run lifecycle holds its claim on the turn while it starts, so a start is never held behind the wait.
   const began=Date.now();
-  const started=await hermesEngine({...at,profile:'default'}).start({conversation:'c',input:'hi',idempotencyKey:'i'});
+  const started=await startRun({...at,profile:'default',input:'hi',sessionKey:'c',idempotencyKey:'i'});
   assert.ok(Date.now()-began<200,`the start went at once (${Date.now()-began} ms)`);
   assert.equal(engine.state.arrivals.length,2,'it reached the Engine');
   assert.notDeepEqual(started,{state:'notReached'});
@@ -137,7 +138,7 @@ test('a listener nothing connects to is down, asked one call at a time by every 
   assert.equal(refused.cause,'refused');
   assert.equal(refused.sent,false,'nothing connected, so nothing reached the Engine');
   assert.deepEqual(listenerHealth(at,'api'),{state:'down',cause:'refused'});
-  assert.deepEqual(await hermesEngine(at).start({conversation:'c',input:'hi',idempotencyKey:'i'}),{state:'notReached'},'a Run start nothing connected to is not reached (#413)');
+  assert.deepEqual(await startRun({...at,profile:'default',input:'hi',sessionKey:'c',idempotencyKey:'i'}),{state:'notReached'},'a Run start nothing connected to is not reached (#413)');
   assert.deepEqual(stateLines(logged),[['down','refused','api']],'one log line for the change, none for the same state again');
   // It comes back: the very next call reaches it, with no wait held over from the outage, and restores it.
   await engine.start();
