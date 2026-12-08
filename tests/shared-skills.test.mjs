@@ -171,7 +171,7 @@ test('a shared Skill the Engine refuses for its size answers tooLong, and any ot
   const hermes=install(fake);
   assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
   fake.settings.skills.set(space(rs),new Map([['company-knowledge','---\nname: company-knowledge\ndescription: x\n---\nKept.\n']]));
-  fake.settings.skillTextRefusals.set('company-knowledge','SKILL.md content is 100001 characters (limit: 100,000)');
+  fake.settings.skillTextRefusals.set('company-knowledge','SKILL.md content is 100001 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.');
   assert.deepEqual(await writeSharedSkill(hermes,{space:space(rs),name:'company-knowledge',content:'x'.repeat(100001)}),{state:'tooLong'});
   assert.match(skillOf(fake,rs),/Kept\./,'the previous text stays');
   fake.settings.skillTextRefusals.set('company-knowledge','Description is 100 chars; a skill description must fit the 60-char skill index. Shorten it.');

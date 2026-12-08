@@ -131,7 +131,8 @@ test('a refused text writes nothing; with no shared space yet nothing is written
  } finally { await fake.close(); }
 });
 
-// #1925: the five pages are one Skill, and the Engine refuses a SKILL.md over 100,000 characters. The page answers the
+// #1925: the five pages are one Skill; a page under its own 20,000 characters can still make the Skill pass the Engine's
+// 100,000, and the Engine answers its whole-Skill size refusal (the fake stands in for that 400). The page answers the
 // new "all the pages together are too long" refusal, its text stays in the field (app/company-knowledge-client.tsx), the
 // Skill keeps the previous text, and no edit is logged. A page the database refuses for its own size reads as before.
 test('a save the Engine refuses for the whole Skill\'s size says the pages together are too long, and nothing is written or logged', async () => {
@@ -140,7 +141,7 @@ test('a save the Engine refuses for the whole Skill\'s size says the pages toget
   spaceOn(fake); const db=database();
   assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'',body:'Like a colleague.'}),'companyKnowledgeSaved');
   const held=skillOf(fake);
-  fake.settings.skillTextRefusals.set('company-knowledge','SKILL.md content is 100123 characters (limit: 100,000)');
+  fake.settings.skillTextRefusals.set('company-knowledge','SKILL.md content is 100123 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.');
   const body='a'.repeat(19990);
   assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body}),'companyKnowledgeTooLongTogether');
   assert.equal(skillOf(fake),held,'the Skill keeps the previous text');
