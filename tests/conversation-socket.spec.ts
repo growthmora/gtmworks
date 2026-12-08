@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 // Turn goes on with the page closed, and a page opened again, or a second tab, reads the Steps so far and the rest live.
 // The page reaches no socket: it names a Conversation and an act, and another Member's request is refused. The
 // Conversation opens on its last messages with no socket to hold. The fake Engine plays a Turn from the message's own
-// lines as the probe's fake model did (tests/fake-hermes-socket.mjs: CALL, REPLY, DELAY); a Step that asks the Engine's
+// lines as the probe's fake model did (tests/fake-hermes-socket.mjs: CALL, SAY, REPLY, DELAY); a Step that asks the Engine's
 // approval holds the Turn mid-way until the test settles it, so no step here waits a fixed time.
 // Every read and write runs without blocking the worker's process, where the fake Engine answers: a Supabase CLI call
 // through execFileSync held its answers for seconds on a loaded shard (#1229, #1752, #1643).
@@ -410,6 +410,34 @@ test('a question of one part is answered from its card or the message box, and t
  const tools=fake.settings.sessions.get(await storedOf(conversation))!.messages.filter((row:{role:string})=>row.role==='tool').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
  expect(tools).toEqual(['Giza','Accounting 101']);
  await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
+});
+
+test('words an Agent writes with its question show above the card while it waits, and stay after the answer, the Turn and a reload',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const plan='Here is the plan in two lines: 1) Open short. 2) Warn before writing.';
+ await send(page,`SAY ${plan}\nCALL clarify {"question":"Which tone?","choices":["Professional","Friendly"]}\nREPLY Done: written.`);
+ // While the Turn waits, the live turn draws the words above its card.
+ const live=page.locator('li[data-live]');
+ const card=page.getByRole('group',{name:'Which tone?'});
+ await expect(card).toBeVisible({timeout:20000});
+ await expect(live.locator('.bubble--agent')).toContainText(plan);
+ const [wordsBox,cardBox]=await Promise.all([live.locator('.bubble--agent').boundingBox(),card.boundingBox()]);
+ expect(wordsBox!.y).toBeLessThan(cardBox!.y);
+ await card.getByRole('button',{name:/Professional/}).click({timeout:20000});
+ // Once the Turn ends, the session's asked row draws the same words above the answered card, once.
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Done: written\./,{timeout:20000});
+ const asked=page.locator('[data-kind=asked]');
+ await expect(asked.locator('.bubble--agent')).toHaveCount(1);
+ await expect(asked.locator('.bubble--agent')).toContainText(plan);
+ await expect(asked).toContainText('Which tone?');
+ // A reload reads the session again and still draws them.
+ await page.reload();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Done: written\./,{timeout:20000});
+ await expect(page.locator('[data-kind=asked] .bubble--agent')).toHaveCount(1);
+ await expect(page.locator('[data-kind=asked] .bubble--agent')).toContainText(plan);
 });
 
 test('a question of three parts shows its progress, takes words in place of a choice, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
