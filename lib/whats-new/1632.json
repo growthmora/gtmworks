@@ -1,0 +1,6 @@
+{
+ "issue": 1632,
+ "date": "2026-12-08",
+ "en": { "title": "A message whose last line reads like an attached image is not sent", "body": "The box says why and keeps your words. Messages sent before this change are read as they were." },
+ "ar": { "title": "الرسالة اللي آخر سطر فيها شكله زي صورة مرفقة مش بتتبعت", "body": "الخانة بتقولك ليه وبتسيب كلامك فيها. الرسايل اللي اتبعتت قبل التغيير ده بتتقرا زي ما هي." }
+}

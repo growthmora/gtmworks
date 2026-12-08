@@ -1,5 +1,6 @@
 import { api, el, locale, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
+import { searchFiltersOf } from '../saved-searches.mjs';
 
 // The Plan board's search (#1390, spec #1365 story 76), on every page of a person's: the box at the top offers the first
 // cards and boards found as the person types, and Enter opens the search page, which draws all of them with its own
@@ -93,7 +94,6 @@ if (searchPage) {
   const results = document.getElementById('search-results');
   const asked = new URLSearchParams(location.search);
   const q = asked.get('q') ?? '';
-  const fields = ['updated', 'board', 'closed', 'starred', 'descriptions', 'sort'];
   const descriptions = document.getElementById('search-descriptions'), descriptionsOff = document.getElementById('search-descriptions-off');
   // The filters as the address holds them.
   for (const name of ['updated', 'sort']) form.elements[name].value = asked.get(name) ?? '';
@@ -132,12 +132,14 @@ if (searchPage) {
     input.value = `${input.value.trim()} ${button.dataset.op}`.trimStart();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
+    // As typing does, so what listens to the box (the save button, page/saved-searches.js) reads its new words.
+    input.dispatchEvent(new Event('input'));
   });
   let limit = shownAtOnce, pageTurn = 0;
   const read = async () => {
     const turn = ++pageTurn;
     if (!q.trim()) { said.textContent = t('searchEmpty'); return; }
-    const filters = Object.fromEntries(fields.map(name => [name, name === 'descriptions' ? (asked.getAll(name).includes('0') ? '0' : '') : asked.get(name) ?? '']).filter(([, value]) => value));
+    const filters = Object.fromEntries(Object.entries(searchFiltersOf(asked)).filter(([, value]) => value));
     let found;
     try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(limit), ...filters })}`); }
     catch (error) { if (turn === pageTurn) results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }

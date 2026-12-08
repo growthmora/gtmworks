@@ -1,0 +1,6 @@
+{
+ "issue": 1926,
+ "date": "2026-12-08",
+ "en": { "title": "A password written in a sentence is kept out of what every agent reads", "body": "Company knowledge, a Skill, a note or a recurring task now also refuses a password written in a sentence, like “the page password is …”, as it already refused one written as “password: …”." },
+ "ar": { "title": "الباسورد المكتوب جوه جملة مبقاش بيتحفظ في اللي كل الوكلاء بيقروه", "body": "معلومات الشركة والمهارة والملاحظة والمهمة المتكررة بقوا بيرفضوا الباسورد المكتوب جوه جملة، زي «باسورد الصفحة هو …»، زي ما كانوا بيرفضوه لما يتكتب «باسورد: …»." }
+}

@@ -17,7 +17,9 @@ import { reportWait } from './waits';
 // ended only by its own Run's end, a Stop that let it go, or a live read that finds no Turn open (`settle`).
 // A send whose answer was lost and whose Turn never began (#1940) is `lost`: the Engine may never have had it. While no
 // read of the session holds it, it is drawn as not sent, with "Send again"; kept too, so a reload offers its words again.
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true};
+// A send the Engine took as a Turn on its socket (#1511) names the Engine's row of its message too (`row`): the session's
+// copy of it carries that row and no Run's stamp.
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true};
 // What a send carried besides its words, as this tab chose it (#1940): its files, links and linked Conversations, kept in
 // this tab's memory only, so "Send again" sends them with the words while the tab that chose them holds them.
 export type Carried={files:File[],links:string[],chats:string[]};
@@ -77,10 +79,11 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
     if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return false; }
     accepted.add(key);
     const run=typeof answer?.run==='string'?answer.run:undefined;
+    const row=typeof answer?.row==='number'?answer.row:undefined;
     const ended=!!run&&over.has(run);
     change(current=>current.map(sending=>{
      if(sending.key!==key) return sending;
-     const next={...sending,posting:false,...(run?{run}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
+     const next={...sending,posting:false,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
      // A Run answers its message: whatever end a Run before it had marked is not this send's, unless it is its own.
      if(ended) next.ended=true; else delete next.ended;
      if(ended&&over.get(run as string)) next.lost=true; else delete next.lost;
@@ -148,4 +151,6 @@ const handed=new Map<string,Handed>();
 export function handSent(conversation:string,sent:Handed) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
 // Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).
 export function sentHere(conversation:string) { return handed.has(conversation); }
+// The Turn that first message started, by its name, which the Conversation's page follows even when it already ended (#1511).
+export function sentTurn(conversation:string) { return handed.get(conversation)?.run??null; }
 export function takeSent(conversation:string) { const sent=handed.get(conversation); handed.delete(conversation); return sent??null; }

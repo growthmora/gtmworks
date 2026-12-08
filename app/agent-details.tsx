@@ -62,8 +62,10 @@ function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:str
  useEffect(()=>{
   if(!covering) return;
   close.current?.focus();
-  // Settings opened from this panel's gear cover it, inert, and their Escape is theirs alone (#612).
-  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!close.current?.closest('[inert]')) done();};
+  // Settings opened from this panel's gear cover it, inert, and their Escape is theirs alone (#612); so is the Escape of
+  // any open dialog, such as a file's preview opened from the panel (#1607). A dialog's own stopPropagation cannot keep
+  // it from this listener: React's listener sits on the same document.
+  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!close.current?.closest('[inert]')&&!(event.target as Element|null)?.closest?.('dialog[open]')) done();};
   document.addEventListener('keydown',escape);
   return ()=>document.removeEventListener('keydown',escape);
  },[covering,done]);

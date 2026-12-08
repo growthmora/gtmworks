@@ -39,6 +39,10 @@ export function sessionsOf(ctx) {
   // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
   // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
+  // A person's Turn whose model call fails in a way the Engine does not retry (#1511), as an `ERROR <code> <words>` line of
+  // its text does, without the words in the message: (the turn's text, the live session) → the error surface's code, the
+  // Engine's error words and the text its message.complete says (the error's words when none), or null to run it.
+  failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
@@ -46,6 +50,9 @@ export function sessionsOf(ctx) {
   // The next prompt.submit is lost on its way: its socket is dropped before the Engine takes it, so the session never
   // holds the message and no turn begins (#1940).
   loseOnSubmit:false,
+  // A tool's connection card waits this long for its connection.respond (tools/connectors/operation.py: 600 s); a test
+  // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
+  cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
   // after the drop, so its request.cancel is read only with the missed events (a lost answer).
   dropOnAnswer:false,
@@ -58,6 +65,8 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
+  // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
+  refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
@@ -71,6 +80,9 @@ export function sessionsOf(ctx) {
   // The sessions session.branch made, by the idempotency key that asked for each.
   branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
+  // The Engine stops waiting on every request the live session has open now, as each one's timeout does, so a test ends
+  // the wait once it read the card open instead of racing a short timeout (#1947). False when none was open.
+  expire:(/** @type {string} */ live)=>{ const open=[...(state.live.get(live)?.pending.values()??[])]; for(const each of open) each.timedOut(); return open.length>0; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
   beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
@@ -80,9 +92,13 @@ export function sessionsOf(ctx) {
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // The session the next session.create makes is answered, but the Engine's routes do not read it until the test takes it
+  // out of `unstored` (#1921): an Engine that has made a session and not stored it yet.
+  storeLater:false,unstored:/** @type {Set<string>} */(new Set()),
   // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
-  // waiting on, or drops the socket under it.
-  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // waiting on, or drops the socket under it. It may refuse the read itself with the `fail` it is given, at once (#1931):
+  // it then resolves to 'answered'.
+  beforeHistory:/** @type {((ws:any,fail:(code:number,message:string)=>void)=>Promise<unknown>|void)|null} */(null),
   // Called with the live session right after the next session.history is answered: a test has the Engine end the held
   // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
   afterHistory:/** @type {((chat:any)=>void)|null} */(null),
@@ -90,8 +106,13 @@ export function sessionsOf(ctx) {
   historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
+  // Awaited before the next prompt.submit is read: a test holds an Engine slow to take a message, while the page draws it
+  // as sent (#756, #1945). A function is called first, so a test can act as the cut reaches the Engine (#1931).
+  beforeSubmit:/** @type {Promise<unknown>|(()=>Promise<unknown>|void)|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
+  // Every projects.* call the socket answered, in order (#1692).
+  projectsAsked:/** @type {{method:string,profile:string}[]} */([]),
   // What llm.oneshot answers, and what it was last asked (a test reads both).
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
@@ -103,7 +124,7 @@ export function sessionsOf(ctx) {
   // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
   staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
   // The images each turn was handed, in the order the turns began.
-  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),
+  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),detachFails:0,
   pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
   toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
    {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
@@ -178,7 +199,8 @@ export function sessionsOf(ctx) {
   return new Promise(resolve=>{
    // Unreferenced: a request left open when a test ends never keeps the test's process alive.
    const locked={};
-   const timer=timeout?setTimeout(()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout'),timeout).unref():null;
+   const timedOut=()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout');
+   const timer=timeout?setTimeout(timedOut,timeout).unref():null;
    const settle=(outcome,reason)=>{
     if(!chat.pending.has(id)) return;
     chat.pending.delete(id); if(timer) clearTimeout(timer);
@@ -186,7 +208,7 @@ export function sessionsOf(ctx) {
     if(reason) emit(chat,'request.cancel',{id,method,reason});
     resolve(outcome);
    };
-   chat.pending.set(id,{frame,settle,qids:qids??null,locked});
+   chat.pending.set(id,{frame,settle,timedOut,qids:qids??null,locked});
    if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
   });
  }
@@ -228,6 +250,7 @@ export function sessionCalls(ctx) {
    const cwd=typeof params.cwd==='string'&&params.cwd&&params.cwd_explicit===true?params.cwd:'~';
    settings.sessions.set(stored,{profile,messages:[],started_at:at(),source:'tui',model:engine.modelOf(profile),cwd});
    state.made.add(stored);
+   if(state.storeLater) { state.storeLater=false; state.unstored.add(stored); }
    const chat=liveChat(stored,profile); chat.socket=ws;
    ok({session_id:chat.live,stored_session_id:stored,message_count:0,messages:[],info:infoOf(chat)});
    broadcast('sessions.changed',{reason:'created',session_id:stored});
@@ -289,9 +312,9 @@ export function sessionCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    return ok(usageOf(chat)),true;
   }],
-  [['session.history'],async({ws,ok,chatOf})=>{
+  [['session.history'],async({ws,ok,fail,chatOf})=>{
    const holding=state.beforeHistory; state.beforeHistory=null;
-   if(holding) await holding(ws);
+   if(holding&&await holding(ws,fail)==='answered') return true;
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
    ok({count:messages.length,messages}); state.historiesAnswered++;

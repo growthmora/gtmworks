@@ -20,7 +20,7 @@ export function useConversationRecord({company,initial}:{company:string,initial:
 const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=>{
  if(!list.length) return record;
  const drawn=list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
-  ...(sending.ended?{ended:true as const}:{}),...(sending.ended&&sending.lost?{unsent:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
+  ...(sending.ended?{ended:true as const}:{}),...(sending.ended&&sending.lost?{unsent:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(sending.row!==undefined?{row:sending.row}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
  const ended=drawn.filter(message=>message.ended);
  const active=drawn.filter(message=>!message.ended);
  // A message whose Run ended takes its place by its time; those still on their way or working are last (#1101).

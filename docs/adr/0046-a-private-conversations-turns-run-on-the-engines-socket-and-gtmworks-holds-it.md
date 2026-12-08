@@ -13,7 +13,7 @@ Omar's decisions of 2026-12-04 (vault decisions 0127, 0128 and 0129, a grill of 
 
 A Card's Run, a Routine's Run and a Team chat turn stay as they are. The one transport and the one handle of ADR 0031 stay.
 
-Nothing here is built yet. The code, `GLOSSARY.md`'s entries Run, Conversation and Step, and the tests describe today's product until the spec lands; its tickets change those entries in their own pull requests.
+Built by spec #1460: every Company's private Conversations run on the socket since #1511, which removed the per-Company switch and the Run code of private Conversations.
 
 ## Context
 

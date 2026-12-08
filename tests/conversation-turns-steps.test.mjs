@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
-import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { chooseTurn, openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
+import { add } from '../lib/engine/turns/events.mjs';
+import { fake, connection, until, read, ended, liveOf, onTheFakeEngine, asking, guarded } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
 // a Turn's Steps and thinking say: Hermes's own labels (#1329), what a Step opens to (#1475) and the model's reasoning
@@ -110,6 +112,22 @@ test('a bridge call refused as a whole fails each call it carried, and runs none
  assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
 });
 
+// #1640: a failed Step carries the first line of the Engine's error under its row, and a failed call with no error text
+// carries none.
+test('a failed Step carries the first line of the Engine\'s error, and a failed call with no error text carries none',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('vision_analyze',{run:()=>({success:false,error:"sandbox returned non-image data for '/opt/data/work/plan.png'\nthe second line is not the row's"})});
+ fake.settings.chat.tools.set('read_file',{run:()=>({success:false})});
+ await sendTurn({conversation,text:'CALL vision_analyze {"prompt":"اقرأ الخطة"}\nCALL read_file {"path":"gone.md"}\nREPLY Tried.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='failed').map(event=>event.step);
+ assert.deepEqual(steps.map(step=>[step.tool,step.error??null]),[
+  ['vision_analyze',"sandbox returned non-image data for '/opt/data/work/plan.png'"],
+  ['read_file',null]]);
+ assert.equal('error' in steps[1],false,'no empty line for a call with no error text');
+});
+
 // #1475: what a Step opens to, live: its arguments as it starts, then its answer and how long it took as it ends, and for a
 // bridge call each call's own; a key it holds is left out of both.
 test('a Step opens to its arguments as it starts and to its answer as it ends, a bridge call\'s each to its own',async()=>{
@@ -143,4 +161,93 @@ test('what a live Turn\'s Steps open to is held up to its budget; past it a Step
  assert.equal(ends.at(-1).detail,undefined,'the last are left to the session');
  const held=ends.reduce((sum,step)=>sum+(step.detail?.answer?.length??0)+(step.detail?.fields.reduce((one,field)=>one+field.text.length,0)??0),0);
  assert.ok(held<=2_000_000,`${held} letters held`);
+});
+
+// #1549: a Turn's start and each Step's start are kept with its events, so a page that opens late counts how long each
+// has run from when it began, not from when the page opened.
+test('a Turn played keeps when it began and when each Step started, and a reader joining mid-way is told how long each has run',async t=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ t.mock.timers.enable({apis:['Date'],now:1000});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL publish {}\nREPLY Published.'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'),'the Turn to begin');
+ t.mock.timers.setTime(5000);
+ fake.settings.chat.release(liveOf(session).live);
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(turnEvents(conversation,0).find(event=>event.kind==='turn').at,1000,'the Turn began at 1000');
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>[event.step.tool,event.step.state,event.step.at]),[['publish','started',5000]]);
+ // A page opened 40 seconds into the Turn: its first view says the Turn has run 40 seconds and its Step 36.
+ t.mock.timers.setTime(41000);
+ const stop=new AbortController(); const views=[];
+ for await(const line of turnLines(conversation,stop.signal)) { if('run' in line&&'steps' in line) views.push(line); if(line.now) break; }
+ stop.abort();
+ assert.equal(views[0].ran,40000,'the view a reader opens on');
+ assert.deepEqual([views.at(-1).ran,views.at(-1).now.tool,views.at(-1).now.ran],[40000,'publish',36000]);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'answered');
+ await ended(conversation);
+ // A Step's end carries no start: the page stops counting it.
+ assert.ok(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').every(event=>!('at' in event.step)));
+});
+
+// #1549: a Turn of more Steps than the holder keeps loses its oldest Steps, never its start, so a reader joining late is
+// still told how long it has run.
+test('a long Turn whose oldest events are let go keeps its start while it is open',()=>{
+ const chat={events:[],n:0,readers:new Set(),listeners:new Set(),turn:'t-long'};
+ add(chat,{turn:'t-long',kind:'turn',at:1000});
+ for(let i=0;i<2100;i++) add(chat,{turn:'t-long',kind:'step',step:{call:`c${i}`,tool:'terminal',preview:null,state:'started',at:2000+i}});
+ assert.ok(chat.events.length<=2001,`${chat.events.length} kept`);
+ assert.deepEqual([chat.events[0].kind,chat.events[0].at],['turn',1000]);
+ assert.equal(chat.events[1].step.call,'c100','the oldest Steps are let go');
+});
+
+// #1549: a reader that opened before its Turn began is sent a view with the Turn's time as it begins, so a Turn of
+// words alone counts its time too.
+test('a reader that opens before its Turn begins is told how long it has run once it begins, with no Step',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const stop=new AbortController();
+ await sendTurn({conversation,text:'DELAY 1\nREPLY words only'});
+ const views=[];
+ for await(const line of turnLines(conversation,stop.signal)) { if('run' in line&&'steps' in line) views.push(line); if(views.at(-1)?.ran!==undefined) break; }
+ stop.abort();
+ assert.equal(views.at(-1).steps.length+(views.at(-1).now?1:0),0,'no Step');
+ assert.equal(typeof views.at(-1).began,'number','the start it names');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+});
+
+// CodeRabbit (#2026): a Turn the Engine begins while a socket that came back asks what it missed is heard live on that
+// socket, held until the missed events are in: it keeps when it was heard, though the playback names it too.
+test('a Turn begun live while the missed events are asked for keeps its start',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY gone'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===first.turn),'the first Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>!liveOf(session).running,'the first Turn to end');
+ fake.settings.chat.beforeReplay=chat=>fake.settings.chat.begin(chat,'DELAY 1\nREPLY still here');
+ await until(()=>turnEvents(conversation,0).filter(event=>event.kind==='turn').length===2,'the second Turn to begin');
+ const second=turnEvents(conversation,0).filter(event=>event.kind==='turn')[1];
+ assert.equal(typeof second.at,'number','the time it was heard');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+});
+
+test('a Turn and Steps heard only in a playback after the socket dropped keep no start, which this process cannot know',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nCALL skills_list {}\nREPLY after the drop'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'),'the Turn to begin');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ // The Turn began while this process listened, so its start is kept; its Step was heard in the playback only.
+ assert.equal(typeof turnEvents(conversation,0).find(event=>event.kind==='turn').at,'number');
+ const started=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='started');
+ assert.equal(started.length,1);
+ assert.equal('at' in started[0].step,false);
 });

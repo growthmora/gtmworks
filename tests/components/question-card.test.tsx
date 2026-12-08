@@ -358,3 +358,69 @@ test('an English choice on an Arabic question is laid out left to right inside t
  expect(group.getAttribute('dir')).toBe('rtl');
  expect([...group.querySelectorAll('.opt__t')].map(choice => choice.getAttribute('dir'))).toEqual(['rtl', 'ltr']);
 });
+
+// #1638: a choice longer than the card wraps inside its chip, which is at most the options row's width and grows in
+// height; a short choice keeps the 34px chip on one line. The card's widths are those seen at 390 (366) and 1440 (620).
+const choicesInSentences = {
+ en: ['People who finished an accounting degree in the last two years and are still looking for their first job in a company', 'Accountants already working in small companies who want to move their books from paper and Excel sheets to Odoo without leaving their jobs', 'Business owners who keep their own books every month and want to read their numbers and their balance sheet without hiring an accountant', 'Short'],
+ ar: ['ناس خلصوا كلية تجارة في آخر سنتين ولسه بيدوروا على أول شغل ليهم في شركة محاسبة أو في قسم حسابات', 'محاسبين شغالين في شركات صغيرة وعايزين ينقلوا من الورق وشيتات الإكسل لأودو ويتعلموا يشتغلوا عليه في أسرع وقت ومن غير ما يسيبوا شغلهم', 'أصحاب بيزنس صغير بيمسكوا حساباتهم بنفسهم كل شهر وعايزين يفهموا أرقامهم ويقروا الميزانية من غير ما يجيبوا محاسب من برة', 'قصيرة'],
+};
+const asLaidOut = async (card: Card, language: 'en' | 'ar', width: number, answer: (card: number, choice: number | number[], key: string) => Promise<string | null>) => {
+ await withAppStyles();
+ return render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ width }}>
+  <ReplyCard card={card} fresh={false} answer={answer} chips/></div></div></LanguageProvider>);
+};
+const withAppStyles = async () => {
+ const sheets = await Promise.all(['app/globals.css', 'app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
+ const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
+ document.head.append(...styles);
+ onTestFinished(() => styles.forEach(style => style.remove()));
+};
+test.each([['en', 366], ['ar', 366], ['en', 620], ['ar', 620]] as const)('in the %s interface, at a card %ipx wide, every chip of the main Agent\'s question is inside the card with its whole text, and a short one stays one 34px line', async (language, width) => {
+ const card = asked(choicesInSentences[language]);
+ const screen = await asLaidOut(card, language, width, async () => null);
+ const group = screen.getByRole('group', { name: card.question }).element();
+ const frame = group.getBoundingClientRect();
+ const chips = [...group.querySelectorAll<HTMLElement>('.ask1__opts .chip')];
+ expect(chips).toHaveLength(4);
+ for (const chip of chips) {
+  const box = chip.getBoundingClientRect();
+  expect(box.left, `${chip.textContent} starts inside the card`).toBeGreaterThanOrEqual(frame.left);
+  expect(box.right, `${chip.textContent} ends inside the card`).toBeLessThanOrEqual(frame.right);
+  expect(chip.scrollWidth, `${chip.textContent} shows its whole text`).toBeLessThanOrEqual(chip.clientWidth);
+  const range = document.createRange(); range.selectNodeContents(chip); const text = range.getBoundingClientRect();
+  expect(text.left, `${chip.textContent}'s words start inside it`).toBeGreaterThanOrEqual(box.left);
+  expect(text.right, `${chip.textContent}'s words end inside it`).toBeLessThanOrEqual(box.right);
+  expect(text.bottom, `${chip.textContent}'s last line is inside it`).toBeLessThanOrEqual(box.bottom);
+ }
+ for (const chip of chips.slice(0, 3)) expect(chip.getBoundingClientRect().height, `${chip.textContent} wraps onto more lines`).toBeGreaterThan(34);
+ const short = chips[3]!;
+ expect(short.getBoundingClientRect().height).toBe(34);
+ expect(short.getClientRects()).toHaveLength(1);
+ expect(short.querySelector('span')!.getClientRects(), 'one line').toHaveLength(1);
+});
+
+test.each(['en', 'ar'] as const)('in the %s interface, a long chip of the main Agent\'s question is the chip at every point of it and sends its choice', async language => {
+ const card = asked(choicesInSentences[language]);
+ const answer = vi.fn(async () => null);
+ const screen = await asLaidOut(card, language, 366, answer);
+ const chip = screen.getByRole('group', { name: card.question }).getByRole('button', { name: choicesInSentences[language][0] });
+ const box = chip.element().getBoundingClientRect();
+ expect(box.height, 'it wraps onto more lines').toBeGreaterThan(34);
+ // Every point of the chip, its rounded corners aside, is the chip: a tap anywhere on it lands on it.
+ for (let x = box.left + 10; x <= box.right - 10; x += 20) for (let y = box.top + 8; y <= box.bottom - 8; y += 8) {
+  expect(document.elementFromPoint(x, y)?.closest('.chip'), `the chip at ${Math.round(x - box.left)},${Math.round(y - box.top)}`).toBe(chip.element());
+ }
+ await chip.click();
+ expect(answer).toHaveBeenCalledExactlyOnceWith(42, 0, expect.any(String));
+});
+
+// #1638 review: a short chip on the same row as a taller one keeps its 34px; the row does not stretch it.
+test.each(['en', 'ar'] as const)('in the %s interface, a short chip beside a two-line chip on the same row stays 34px', async language => {
+ const card = asked(language === 'ar' ? ['أيوه\nلو سمحت', 'لأ'] : ['Yes\nplease', 'No']);
+ const screen = await asLaidOut(card, language, 620, async () => null);
+ const [tall, short] = [...screen.getByRole('group', { name: card.question }).element().querySelectorAll<HTMLElement>('.ask1__opts .chip')];
+ expect(tall!.getBoundingClientRect().top, 'both on one row').toBe(short!.getBoundingClientRect().top);
+ expect(tall!.getBoundingClientRect().height).toBeGreaterThan(34);
+ expect(short!.getBoundingClientRect().height).toBe(34);
+});

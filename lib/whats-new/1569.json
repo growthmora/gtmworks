@@ -1,0 +1,6 @@
+{
+ "issue": 1569,
+ "date": "2026-12-07",
+ "en": { "title": "Rename an agent from its settings", "body": "An Owner or a Manager can now change an agent’s name on its page in Settings and save it with the bar. The sidebar, the chat, the “+” menu and the “@” list use the new name, and the Activity log says who renamed it, from what and to what." },
+ "ar": { "title": "غيّر اسم الوكيل من إعداداته", "body": "المالك أو المدير بقى يقدر يغيّر اسم الوكيل من صفحته في الإعدادات ويحفظه من الشريط. القايمة الجانبية والشات وقايمة «+» وقايمة «@» بيستخدموا الاسم الجديد، وسجل النشاط بيقول مين غيّر الاسم ومن إيه لإيه." }
+}

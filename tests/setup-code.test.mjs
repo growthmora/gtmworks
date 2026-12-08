@@ -256,7 +256,7 @@ test('the install job checks the setup link before and after setup, and that no 
  const at=text=>{ const index=run.indexOf(text); assert.notEqual(index,-1,text); return index; };
  // The links check is one helper the areas share (#409); first-install calls it here, while first run is still open.
  const localCheck=at("complete_setup | tee complete-setup.log || fail 'first run and its Invite link on the local install'");
- const localRun=run.indexOf('-e APP_ORIGIN=http://localhost:3000 \\\n    node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs');
+ const localRun=run.indexOf('-e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \\\n    node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs');
  assert.notEqual(localRun,-1,'the shared first-run helper runs on the local install');
  // The first install ends with the link, its code in no other line; a repeat before setup prints the same link.
  assert.ok(at("install_source first-install.log || fail 'first install'")<at("code=$(sed -n 's/^SETUP_CODE=//p' .env.install)"));

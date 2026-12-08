@@ -31,7 +31,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Content',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -161,10 +160,10 @@ test('a link is attached and the Agent has its page',async({page})=>{
  await expect(chip).toHaveAttribute('href','https://tidewater.example/launch');
 });
 
-// #1696 review (Omar, 2026-12-06): only a socket Conversation's row carries attachments, so only there is a last `@image:`
-// line read as the image the Engine staged. A Run-based Conversation shows the line a person typed as words, and its
-// file route reads nothing for it, though the line names an image the Engine holds.
-test('a Run-based Conversation shows a typed @image: line as words and reads no file for it; a socket one draws it',async({page})=>{
+// #1696 review (Omar, 2026-12-06): a last `@image:` line of a person's row is read as the image the Engine staged, so
+// the thread draws the message and the image, and the file route reads the image. Every Company's Conversation runs on
+// the socket now (#1511), so there is no Run-based Conversation that shows the line as words.
+test('a typed @image: line the Engine holds is drawn as the message and its image',async({page})=>{
  test.setTimeout(120000);
  const folder=`/opt/data/profiles/${profile}/images`; const upload=`${folder}/upload_typed1.png`; const shot=png();
  fake.settings.files.set(folder,[...(fake.settings.files.get(folder)??[]).filter(file=>file.name!=='upload_typed1.png'),{name:'upload_typed1.png',size:shot.length}]);
@@ -176,19 +175,55 @@ test('a Run-based Conversation shows a typed @image: line as words and reads no 
  // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
  const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
  const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
- query(`update public.companies set conversation_socket=false where id='${company}'`);
- try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
-  const sent=page.locator('.msg[data-author=person]').last();
-  await expect(sent.locator('.bubble--user')).toHaveText(`Look at this\n@image:${upload}`,{timeout:20000});
-  await expect(sent.locator('img')).toHaveCount(0);
-  await expect(sent.locator('.msg-files')).toHaveCount(0);
-  expect((await page.request.get(file)).status()).toBe(404);
- } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
- // The same row in a socket Conversation is the message and the image the Engine took with it.
- await page.reload();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  const drawn=page.locator('.msg[data-author=person]').last();
  await expect(drawn.locator('.bubble--user')).toHaveText('Look at this',{timeout:20000});
  await expect(drawn.locator('img')).toHaveCount(1);
  expect((await page.request.get(file)).status()).toBe(200);
+});
+
+// #1632: an image in a person's row is drawn only from a marker the Engine wrote for an image staged with that message.
+// The pinned Engine keeps no record binding an image to its row beside the row's text (docs/engine-probes/
+// conversation-socket.md line 18.18), so gtmworks's send refuses words that would read back as such a marker: a path
+// staged for another Conversation's message, typed at the end of one's words, never reaches the Engine or the thread.
+test('words ending in another Conversation\'s staged image are refused by the send, and no image is drawn for them',async({page})=>{
+ test.setTimeout(180000);
+ const first=await open(page);
+ await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png()});
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('Our logo'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
+ await expect.poll(()=>personRows(first).at(-1)??'',{timeout:30000}).toMatch(/^Our logo\n@image:\S+$/);
+ const staged=/^Our logo\n@image:(\S+)$/.exec(personRows(first).at(-1)!)![1];
+ // The image attached to its own message is drawn there, and the Engine's line is never words.
+ await page.reload();
+ const own=page.locator('.msg[data-author=person]').last();
+ await expect(own.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
+ await expect(own.locator('.msg-files .file-thumb img')).toHaveCount(1);
+ expect(await own.innerHTML()).not.toMatch(/@image|upload_|\/opt\/data/);
+
+ // A second Conversation of the same person, with the same Agent on the same profile.
+ const second=randomUUID(); const sessions=fake.settings.sessions.size;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${second}','${company}','${omar}','${agent}','Mira',null)`);
+ await page.goto(`/c/rs-learning/conversations/${second}`);
+ await expect(box).toBeVisible({timeout:20000});
+ // The route refuses each shape the thread would read as an image, with its own key, before anything is sent.
+ for(const message of [`Whose is this?\n@image:${staged}`,`Whose is this?\n@image:\`${staged}\`\n`,`Whose is this?\n\n[Image attached at: ${staged}]\n[screenshot]`]) {
+  const refused=await page.request.post('/api/conversations',{data:{company,conversation:second,agent,sendKey:randomUUID(),message}});
+  expect(refused.status(),message).toBe(400);
+  expect(await refused.json()).toEqual({error:'conversationImageMarkerRefused'});
+ }
+ // The box says why under the words, which stay in it.
+ const typed=`Whose is this?\n@image:${staged}`;
+ await box.fill(typed);
+ await page.locator('.composer').getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.composer-error')).toHaveText('The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.');
+ await expect(box).toHaveValue(typed);
+ // Nothing reached the Engine: no session was made for the Conversation, and none on the fake.
+ expect(list(`select hermes_session_id from public.conversations where id='${second}'`)[0].hermes_session_id).toBeNull();
+ expect(fake.settings.sessions.size).toBe(sessions);
+ await page.reload();
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+ await expect(page.locator('.msg img')).toHaveCount(0);
 });

@@ -1,0 +1,6 @@
+{
+ "issue": 1781,
+ "date": "2026-12-08",
+ "en": { "title": "The Calendar and the List fit a phone", "body": "On a phone the Calendar is a list of the month's days, each with its Cards' status and Assignee, and each List row stacks its title over its status, Assignee and publishing date, so neither slides sideways." },
+ "ar": { "title": "التقويم والقائمة بقوا على مقاس الموبايل", "body": "على الموبايل التقويم بقى قايمة بأيام الشهر اللي فيها بطاقات، وكل يوم تحته بطاقاته وحالتها والمسؤول عنها، وكل صف في القائمة بقى عنوانه فوق حالته والمسؤول وموعد النشر، فمفيش حاجة بتتزحلق لبرّه." }
+}

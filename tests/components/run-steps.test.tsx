@@ -13,8 +13,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-// design-reference: threads['th-meta'] m3, its four steps in 41 seconds, the third one skipped; here each is a tool's name
-// and the Engine's preview, and the skipped one a call the Engine reported failed.
+// design-reference: threads['th-meta'] m3, its four steps in 41 seconds, the third one skipped there; here each is a
+// tool's name and the Engine's preview, and that one a call the Engine reported failed (#1640).
 const four: RunStep[] = [
  { tool: 'meta_ads', preview: 'campaign results August to October', state: 'done' },
  { tool: 'meta_ads', preview: 'saved audiences', state: 'done' },
@@ -30,10 +30,14 @@ const record = (steps?: RunSteps): ConversationRecord => ({
  ],
  usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
 });
-const drawn = (language: 'en' | 'ar', steps?: RunSteps) => render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw"><div className="chat">
+const drawn = (language: 'en' | 'ar', steps?: RunSteps) => render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ background: 'var(--gw-bg-chrome)' }}><div className="chat">
  <ConversationTurns slug="rs-learning" company="co-1" record={record(steps)} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></LanguageProvider>);
 const listOf = (button: Element) => document.getElementById(button.getAttribute('aria-controls') ?? '')!;
-const words = { en: { done: 'Done', skipped: 'Skipped' }, ar: { done: 'تم', skipped: 'اتخطى' } };
+const words = { en: { done: 'Done', failed: 'Failed' }, ar: { done: 'تم', failed: 'فشلت' } };
+// WCAG's contrast from the colours the browser draws with: a failed Step's danger text must keep 4.5:1 in both themes.
+const rgba = (css: string) => (css.match(/[\d.]+/g) ?? []).map(Number);
+const luminance = (color: number[]) => { const [r, g, b] = color.slice(0, 3).map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (color: string, background: string) => { const [x, y] = [luminance(rgba(color)), luminance(rgba(background))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
 test.each([
  ['en', 1, 'Used 1 tool · 41 sec'], ['en', 2, 'Used 2 tools · 41 sec'], ['en', 4, 'Used 4 tools · 41 sec'],
@@ -56,7 +60,7 @@ test.each([
  expect(list.hidden).toBe(false);
  const lines = [...list.querySelectorAll('.step')];
  expect(lines.map(item => item.querySelector('.step__label')?.textContent)).toEqual(steps.map(step => step.preview ? `${step.tool} · ${step.preview}` : step.tool));
- expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual(steps.map(step => step.state === 'done' ? words[language].done : words[language].skipped));
+ expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual(steps.map(step => step.state === 'done' ? words[language].done : words[language].failed));
  expect(document.activeElement).toBe(button.element());
 
  await button.click();
@@ -64,16 +68,53 @@ test.each([
  expect(list.hidden).toBe(true);
 });
 
-test.each(['en', 'ar'] as const)('in the %s interface, a failed call is drawn as the reference\'s skipped step: a hollow dot and no check', async language => {
+test.each(['en', 'ar'] as const)('in the %s interface, a failed call reads Failed with its alert and danger colour, and no check', async language => {
  const screen = await drawn(language, { list: four, seconds: 41 });
  await screen.getByRole('button', { expanded: false }).click();
- const skipped = screen.getByText(words[language].skipped, { exact: true });
- await expect.element(skipped).toBeVisible();
- const line = skipped.element().closest('.step')!;
- expect(line.classList.contains('step--skipped')).toBe(true);
+ const failed = screen.getByText(words[language].failed, { exact: true });
+ await expect.element(failed).toBeVisible();
+ const line = failed.element().closest('.step')!;
+ expect(line.classList.contains('step--failed')).toBe(true);
+ expect(line.querySelector('.step__state--fail .gw-icon'), 'the alert icon').not.toBeNull();
  expect(line.querySelector('.step__ck')).toBeNull();
  expect(getComputedStyle(line.querySelector('.step__dot')!).backgroundColor).not.toBe(getComputedStyle(document.querySelector('.step--done .step__dot')!).backgroundColor);
  expect([...document.querySelectorAll('.step--done')].every(done => done.querySelector('.step__ck'))).toBe(true);
+});
+
+// #1640: the first line of the Engine's error shows under a failed row without opening it, one line cut with an ellipsis;
+// a failed call the Engine gave no error for shows Failed and no line, never an empty one.
+test.each(['en', 'ar'] as const)('in the %s interface, the first line of a failed call\'s error shows under its row without opening it, one line cut with an ellipsis', async language => {
+ const error = 'sandbox returned non-image data for \'/opt/data/work/course.png\'';
+ const steps: RunStep[] = [
+  { tool: 'meta_ads', preview: 'campaign results August to October', state: 'done' },
+  { tool: 'vision_analyze', preview: null, state: 'failed', error },
+  { tool: 'ga4', preview: null, state: 'failed' },
+ ];
+ const screen = await drawn(language, { list: steps, seconds: 41 });
+ await screen.getByRole('button', { expanded: false }).click();
+ const lines = [...document.querySelectorAll('.steps__list .step')];
+ const shown = lines[1].querySelector<HTMLElement>('.step__error');
+ expect(shown?.textContent).toBe(error);
+ expect(shown?.getAttribute('dir')).toBe('auto');
+ const style = getComputedStyle(shown!);
+ expect([style.whiteSpace, style.textOverflow, style.overflow]).toEqual(['nowrap', 'ellipsis', 'hidden']);
+ expect(lines[1].querySelector('.sdet'), 'not opened').toBeNull();
+ expect(lines[2].querySelector('.step__error'), 'a failed call with no error text shows no line').toBeNull();
+ expect(lines[1].querySelector('.step__state')?.textContent).toBe(words[language].failed);
+ expect(lines[2].querySelector('.step__state')?.textContent).toBe(words[language].failed);
+});
+
+test.each(['light', 'dark'] as const)('a failed Step\'s "Failed" and its error keep WCAG AA\'s 4.5:1 on the chat in the %s theme', async theme => {
+ document.documentElement.dataset.theme = theme;
+ try {
+  const screen = await drawn('en', { list: [{ tool: 'vision_analyze', preview: null, state: 'failed', error: 'sandbox returned non-image data' }], seconds: 41 });
+  await screen.getByRole('button', { expanded: false }).click();
+  const background = getComputedStyle(document.querySelector('.gw')!).backgroundColor;
+  for (const selector of ['.step__state--fail', '.step__error']) {
+   const color = getComputedStyle(document.querySelector(selector)!).color;
+   expect(contrast(color, background), `${selector} in ${theme}`).toBeGreaterThanOrEqual(4.5);
+  }
+ } finally { delete document.documentElement.dataset.theme; }
 });
 
 test('the list opens and closes by keyboard, Enter and Space alike, and the focus stays on the button', async () => {
@@ -162,7 +203,7 @@ test.each(['en', 'ar'] as const)('in the %s interface, a labelled step reads Her
  const raw = (item: Element) => item.querySelector<HTMLElement>('.sdet');
  expect(lines.map(item => item.querySelector('.step__open')?.textContent ?? null)).toEqual(['Gmail · send email', 'يدوّر في الويب', 'terminal · whoami + 2 commands']);
  expect(lines.map(item => raw(item))).toEqual([null, null, null]);
- expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual([words[language].done, words[language].skipped, words[language].done]);
+ expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual([words[language].done, words[language].failed, words[language].done]);
  const open = screen.getByRole('button', { name: 'Gmail · send email', exact: true });
  await expect.element(open).toHaveAttribute('aria-expanded', 'false');
  await open.click();
@@ -265,7 +306,7 @@ test.each(['en', 'ar'] as const)('in the %s interface, a failed Step shows the e
  await screen.getByRole('button', { expanded: false }).click();
  const panel = await press(screen, 'web_extract');
  expect(panel.querySelector('.sdet__sum--fail')?.textContent).toBe('404 Not Found');
- expect(panel.closest('.step')?.querySelector('.step__state')?.textContent).toBe(language === 'en' ? 'Skipped' : 'اتخطى');
+ expect(panel.closest('.step')?.querySelector('.step__state')?.textContent).toBe(language === 'en' ? 'Failed' : 'فشلت');
 });
 
 test('the Team chat\'s Steps are not its reader\'s own Conversation: a Step with no label opens to nothing there', async () => {
