@@ -14,6 +14,7 @@ import type { Language } from '@/lib/i18n.mjs';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
+const person = '9a000000-0000-0000-0000-000000000001';
 const say = (language: Language) => {
  const words: Record<string, string> = language === 'ar' ? ar : en;
  return (key: string, ...values: unknown[]) => (words[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ''));
@@ -35,7 +36,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the comment box stops at 2
  const posted: unknown[] = [];
  refused('/api/board/card/comments', posted);
  const c = say(language);
- const screen = await drawn(language, <CommentField company={company} card={cardOf()} c={c} onDone={() => {}}/>);
+ const screen = await drawn(language, <CommentField company={company} card={cardOf()} person={person} c={c} onDone={() => {}}/>);
  const box = screen.container.querySelector<HTMLTextAreaElement>('#ta-note')!;
  expect(box.getAttribute('maxlength')).toBe('20000');
  await screen.getByRole('textbox').fill('Too long comment.');
@@ -50,7 +51,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the answer box stops at 20
  refused('/api/board/card/comments', posted);
  const c = say(language);
  const done = vi.fn();
- const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} c={c} sym={<span/>} onDone={done}/>);
+ const screen = await drawn(language, <CardCallout company={company} writer card={cardOf({ column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' })} person={person} c={c} sym={<span/>} onDone={done}/>);
  const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans')!;
  expect(box.getAttribute('maxlength')).toBe('20000');
  await screen.getByRole('textbox').fill('Too long answer.');
@@ -65,7 +66,7 @@ test.each(['en', 'ar'] as const)('in the %s interface the Send back reason stops
  const posted: unknown[] = [];
  refused('/api/board/card/review', posted);
  const c = say(language);
- const screen = await drawn(language, <ReviewCallout company={company} reviewer ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={() => <span/>} label="Needs review"
+ const screen = await drawn(language, <ReviewCallout company={company} reviewer person={person} ui={language === 'ar' ? 'rtl' : 'ltr'} c={c} sym={() => <span/>} label="Needs review"
   card={cardOf({ column: 'waiting', symbol: { kind: 'review' }, review: { state: 'requested', by: { agent: { id: 'a1', name: 'Ads' } }, text: 'Done.', at: null } })} onDone={() => {}}/>);
  await screen.getByRole('button', { name: c('cwSendBack') }).click();
  await expect.poll(() => screen.container.querySelector('#cw-reason')).not.toBeNull();

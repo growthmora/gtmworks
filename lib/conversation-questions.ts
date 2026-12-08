@@ -77,3 +77,22 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
   });
  });
 }
+
+// Whether a call of the session message at `index` of `all` asked its person's permission (#1637), read back from its
+// result, where the pinned Engine writes what came of it: a flagged command allowed carries its `approval` line
+// (docs/engine-probes/bot-mode.md, question 7d); one refused, withdrawn or never answered, its `BLOCKED:` error (the
+// probe's lines 4.4 and 4.7, question 7c). shortcut: a plugin's gate allowed leaves no mark, its tool's own answer being
+// the result (conversation-socket.md line 4.2), so the words beside it are not drawn after the Turn; upgrade if the
+// Engine records the approval on the row.
+export function permissionAsked(all:readonly SessionMessage[],index:number):boolean {
+ const message=all[index];
+ if(message?.role!=='assistant') return false;
+ const calls=parsed(message.tool_calls);
+ if(!Array.isArray(calls)) return false;
+ const ids=new Set(calls.flatMap(each=>{ const id=record(each)?.id; return typeof id==='string'?[id]:[]; }));
+ return all.slice(index+1).some(one=>{
+  if(one?.role!=='tool'||typeof one.tool_call_id!=='string'||!ids.has(one.tool_call_id)) return false;
+  const result=record(parsed(one.content));
+  return !!result&&(typeof result.approval==='string'||result.status==='blocked'||typeof result.error==='string'&&result.error.startsWith('BLOCKED:'));
+ });
+}

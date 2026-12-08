@@ -45,6 +45,14 @@ export const gateHeaders=Object.freeze({
  receiving:'x-gtmworks-receiving',
  // On a message received (`emailInPath`): the addresses the install's mail service says it was delivered to.
  mailTo:'x-gtmworks-mail-to',
+ // On a message with files (#1834), the gate's first ask, with the message's head alone (`mailAsk` 'company'): which
+ // Company and address the message would be written at, so the gate stores its files in that Company's folder. Then, on
+ // its handover, the files it stored (`mailFiles`), as JSON: [{part,id,size,type}], `part` being the file's place among
+ // the message's files as mail-in.mjs filesOf reads them, and that one address (`mailAt`), as JSON `{token}` or
+ // `{card,person}`: the Add-on takes the message there alone, since another Company cannot take files stored in this one.
+ mailAsk:'x-gtmworks-mail-ask',
+ mailFiles:'x-gtmworks-mail-files',
+ mailAt:'x-gtmworks-mail-at',
  // The install's map (#1389): the tiles a board's Map view and a card's location are drawn from, street and, where the
  // install has one, satellite, each with its attribution (`mapLayersOf`), as JSON in base64url. The places a location is
  // searched in are the gate's to ask (`placeSearchPath`); the Add-on is never told where.
@@ -325,11 +333,19 @@ export const mailDomain=/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9
  * to, and nothing of any person or Company; the Add-on finds which board or card the address is.
  */
 export const emailInPath='/email-in';
-/** The largest message the install takes, whole, as the gate passes it on and the Add-on reads it: 1 MiB. */
-export const largestMessage=1024*1024;
 /**
- * Whether a message received came through the gate (`emailInPath`): the receiving domain and the addresses it was
- * delivered to, or null. @param {Record<string,string|string[]|undefined>} headers @param {string} key
+ * The largest message the install takes, whole, as the gate passes it on and the Add-on reads it (#1834): one file of
+ * `largestFile` in base64 with the message around it, about 14.4 MiB.
+ */
+export const largestMessage=Math.ceil(largestFile*4/3)+1024*1024;
+/**
+ * Whether a message received came through the gate (`emailInPath`): the receiving domain, the addresses it was
+ * delivered to, whether it is the gate's first ask (`gateHeaders.mailAsk`), the files the gate stored of it
+ * (`gateHeaders.mailFiles`, each named once by its place; anything else in it is left out) and the one address the ask
+ * accepted for it (`gateHeaders.mailAt`), or null.
+ * @param {Record<string,string|string[]|undefined>} headers @param {string} key
+ * @returns {{domain:string,to:string[],ask:boolean,files:Array<{part:number,id:string,size:number,type:string}>,
+ *  at:{token:string}|{card:string,person:string}|null}|null}
  */
 export function cameWithMail(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -339,7 +355,36 @@ export function cameWithMail(headers,key) {
  if(read(gateHeaders.company)||read(gateHeaders.person)||read(gateHeaders.role)) return null;
  const domain=read(gateHeaders.receiving).toLowerCase();
  if(!mailDomain.test(domain)) return null;
- return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50)};
+ return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50),
+  ask:read(gateHeaders.mailAsk)==='company',files:mailFilesOf(read(gateHeaders.mailFiles)),at:mailAtOf(read(gateHeaders.mailAt))};
+}
+/** A board address's secret part: 24 letters and digits of base32 (120 bits), lower case. */
+const mailToken=/^[a-z2-7]{24}$/;
+/** The one address the gate's ask accepted (`gateHeaders.mailAt`), as the Add-on asked with, or null. @param {string} said */
+function mailAtOf(said) {
+ let named;
+ try { named=said?JSON.parse(said):null; } catch { return null; }
+ if(!named||typeof named!=='object') return null;
+ if(typeof named.token==='string'&&mailToken.test(named.token)) return {token:named.token};
+ if(typeof named.card==='string'&&uuid.test(named.card)&&typeof named.person==='string'&&uuid.test(named.person))
+  return {card:named.card.toLowerCase(),person:named.person.toLowerCase()};
+ return null;
+}
+/** The files a handover names (`gateHeaders.mailFiles`), each place once. @param {string} said */
+function mailFilesOf(said) {
+ let listed;
+ try { listed=said?JSON.parse(said):[]; } catch { return []; }
+ if(!Array.isArray(listed)) return [];
+ /** @type {Map<number,{part:number,id:string,size:number,type:string}>} */
+ const files=new Map();
+ for(const one of listed.slice(0,100)) {
+  if(!one||typeof one!=='object') continue;
+  const {part,id,size,type}=one;
+  if(!Number.isInteger(part)||part<0||typeof id!=='string'||!uuid.test(id)||!Number.isInteger(size)||size<0||size>largestFile
+   ||typeof type!=='string'||!type||type.length>191||files.has(part)) continue;
+  files.set(part,{part,id:id.toLowerCase(),size,type});
+ }
+ return [...files.values()];
 }
 
 /** @param {string} a @param {string} b */

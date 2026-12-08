@@ -22,7 +22,7 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
 // question or a Permission request), or neither.
 export type PersonConversation={id:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
- status:ConversationStatus,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
+ status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
 // draws the lists from it and never waits on the Engine (ADR 0030). A read is fresh for 15 seconds; after that the next
@@ -208,8 +208,11 @@ export async function personConversations(db:Database,company:string,t:Translate
   // the Engine asks its person a question or an approval.
   const turn=!archived&&openTurn(row.id);
   const status:ConversationStatus=turn?turnWaits(row.id)?'waiting':'running':'idle';
+  // A Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again
+  // shortly, so its archived mark arrives with the read rather than after the list was drawn (#1636).
+  const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
-   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
+   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
 }
 

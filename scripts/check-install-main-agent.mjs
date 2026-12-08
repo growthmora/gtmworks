@@ -15,7 +15,8 @@
 //     profile. In the same marked session the settings tool changes the made Agent's model, thinking effort and
 //     instructions (#1134): the Agent's own profile holds each new value, the tool answers it before and after, a key the
 //     managed configuration holds and an unmarked session are refused, and gtmworks writes the three acts into the
-//     Activity log with the Administrator as their actor. The main Agent then has a test App of each kind of sign-in
+//     Activity log with the Administrator as their actor. The read team tool (#1886) then answers every Agent with what it
+//     does and the Routines on each profile, the main Agent's own included, and a Run in a session nobody marked is refused. The main Agent then has a test App of each kind of sign-in
 //     (#1135): it gives them to the made Agent and makes one more that starts with them; a header key App and a command
 //     server work there and a Run of each Agent calls them, a browser sign-in waits for that Agent's sign-in, the Apps
 //     screen lists the three, an unmarked session is refused, and each App given is in the Activity log. Then the removal
@@ -38,6 +39,7 @@ const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=awa
 const [step,marker]=process.argv.slice(2);
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const tool='gtmworks_make_agent';
+const readTeamTool='gtmworks_read_team';
 const until=async(what,read,seconds)=>{
  for(let left=seconds;left>0;left--) { const found=await read(); if(found) return found; await new Promise(resolve=>setTimeout(resolve,1000)); }
  throw new Error(`${what} within ${seconds}s`);
@@ -149,6 +151,9 @@ const fakeModel=async()=>{
    // `GIVE <arguments>` has the model call the plugin's give tool the same way (#1135).
    const giving=last?.role==='user'?/GIVE (\{[^\n]*?\})(?:\s|$)/.exec(text):null;
    let givingArgs=null; try { givingArgs=giving?JSON.parse(giving[1]):null; } catch { givingArgs=null; }
+   // `READ` has the model call the plugin's read-team tool through the Engine's tool search (#1886); it takes no
+   // arguments.
+   const reading=last?.role==='user'?/^READ$/m.test(text):false;
    // `CALL <tool> <arguments>` has the model call one of the Run's own tools directly (#1057's checks of a made Agent).
    const direct=last?.role==='user'?/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text):null;
    let directArgs=null; try { directArgs=direct?JSON.parse(direct[2]):null; } catch { directArgs=null; }
@@ -162,6 +167,7 @@ const fakeModel=async()=>{
    let removalArgs=null; try { removalArgs=removing?JSON.parse(removing[2]):null; } catch { removalArgs=null; }
    const removalCall=removalArgs&&((last?.role==='user')||(removing[1]&&last?.role==='tool'&&toolAnswers<2));
    const call=removalCall?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentRemovalTool,arguments:removalArgs})}}
+    :reading?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:readTeamTool,arguments:{}})}}
     :args?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:tool,arguments:args})}}
     :settingArgs?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:agentSettingTool,arguments:settingArgs})}}
     :givingArgs?{id:`call_${results.length}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:giveAppsTool,arguments:givingArgs})}}
@@ -271,6 +277,15 @@ const askedGive=async(session,args)=>{
  assert.equal(ended.status,'completed',JSON.stringify(ended).slice(0,300));
  const answer=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).find(one=>one&&'success' in one);
  assert.ok(answer,`the give tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
+ return answer;
+};
+// The read-team tool's answer in a Run on the main Agent (#1886): it takes no arguments.
+const askedRead=async session=>{
+ const before=results.length;
+ const ended=await run(profile,'Read the team.\nREAD',session);
+ assert.equal(ended.status,'completed',JSON.stringify(ended).slice(0,300));
+ const answer=results.slice(before).map(text=>{ try { return JSON.parse(text); } catch { return null; } }).find(one=>one&&'success' in one);
+ assert.ok(answer,`the read tool answered in ${session}: ${JSON.stringify(results.slice(before)).slice(0,400)}`);
  return answer;
 };
 // A Run of another Agent calls a given App's tool through the Engine's tool search, as soon as it is offered; answers
@@ -400,6 +415,28 @@ if(step==='make') {
   assert.equal(unmarkedSetting.success,false,JSON.stringify(unmarkedSetting));
   assert.match(unmarkedSetting.error,/Only an Administrator of this Company can change an Agent's settings/);
   assert.equal((await profiles()).find(one=>one.name===made.profile).model,'fake-model-2','a refused change writes nothing');
+  // #1886: the read tool answers the team inside the Engine: every Agent with what it does and its profile, the main
+  // Agent first, and the Routines on each profile, the main Agent's own included. A Routine made on the made Agent through
+  // the Engine's own route is read there with its schedule, zone, delivery, state and next run; the tool changes nothing,
+  // and a session nobody marked is refused.
+  const readName=`Install read ${marker.slice(-6)}`;
+  const readJob=await (await manage(`/api/cron/jobs?profile=${encodeURIComponent(made.profile)}`,
+   {method:'POST',body:JSON.stringify({name:readName,prompt:'Say one line.',schedule:'0 9 * * 4',timezone:'Africa/Cairo',deliver:'local'})})).json();
+  assert.ok(readJob?.id,`a Routine is made on ${made.profile}`);
+  const read=await askedRead(owner);
+  assert.equal(read.success,true,JSON.stringify(read).slice(0,500));
+  const readMain=read.agents.find(one=>one.main===true);
+  assert.ok(readMain,`the main Agent is in the team: ${JSON.stringify(read.agents).slice(0,400)}`);
+  assert.equal(readMain.profile,profile);
+  assert.ok(Array.isArray(readMain.routines),`the main Agent's own Routines are listed under it: ${JSON.stringify(readMain).slice(0,300)}`);
+  const readMade=read.agents.find(one=>one.profile===made.profile);
+  assert.ok(readMade,`${made.profile} is in the team: ${JSON.stringify(read.agents).slice(0,400)}`);
+  assert.deepEqual([readMade.name,readMade.speciality],[name,'Writes the install check.']);
+  assert.deepEqual(readMade.routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.on,one.state,Boolean(one.next_run_at)]),
+   [[readName,'0 9 * * 4','Africa/Cairo','local',true,'scheduled',true]],'its Routine is read with schedule, zone, delivery, on, state and next run');
+  const unmarkedRead=await askedRead(other);
+  assert.equal(unmarkedRead.success,false,JSON.stringify(unmarkedRead));
+  assert.match(unmarkedRead.error,/Only an Administrator of this Company can see the team/);
   // gtmworks reads the plugin's record and writes each act into the Activity log with the Administrator as its actor.
   const on={plugin:{agentActs:options=>readAgentActs(connection,options),madeAgents:()=>readMadeAgents(connection)}};
   const recorded=await adoptAgentActs(service,{company:company.id,from:{on,session:owner}});

@@ -1,6 +1,6 @@
 export function readRoutines(connection:import('../engine.mjs').EngineConnection):Promise<import('../engine.mjs').RoutineList>;
 export function isRoutineSchedule(schedule:unknown):boolean;
-export function createRoutine(connection:import('../engine.mjs').EngineConnection,routine:{name:string,prompt:string,schedule:string,timezone?:string|null,paused?:boolean}):Promise<import('../engine.mjs').RoutineChange>;
+export function createRoutine(connection:import('../engine.mjs').EngineConnection,routine:{name:string,prompt:string,schedule:string,timezone?:string|null,paused?:boolean,toTeamChat?:boolean}):Promise<import('../engine.mjs').RoutineChange>;
 export function changeRoutine(connection:import('../engine.mjs').EngineConnection,change:{id:string,schedule:string,timezone?:string|null}):Promise<import('../engine.mjs').RoutineChange>;
 export function pauseRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<import('../engine.mjs').RoutineChange>;
 export function resumeRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<import('../engine.mjs').RoutineChange>;

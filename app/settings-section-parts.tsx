@@ -93,7 +93,7 @@ export function RoutinesPart({company,canManage,asked}:{company:string,canManage
 // read here; who last edited it and the Agents that read it are the database's, drawn with the section. An unread part
 // is never shown as empty: saving over it would replace text the editor never saw. When the Engine does not answer, the
 // part says it cannot be read, with no editor, and the rest of Settings stays as it is (#630).
-export function KnowledgeText({company,part,title,canManage,edit,agents,asked}:{company:string,part:string,title:string,canManage:boolean,edit:{actor_name:string|null,created_at:string}|null|false,agents:{id:string}[],asked:number}) {
+export function KnowledgeText({company,part,title,canManage,person,edit,agents,asked}:{company:string,part:string,title:string,canManage:boolean,person:string,edit:{actor_name:string|null,created_at:string}|null|false,agents:{id:string}[],asked:number}) {
  const {t}=useI18n();
  const read=useSettingsPart<{state:string,parts:Record<string,string>|null}>(partUrl(company,'knowledge'),asked,data=>data?.parts!=null);
  const article=(content:ReactNode)=><article className="know-page" aria-labelledby="know-h"><div className="know-page__top"><h4 className="know-page__h" id="know-h">{title}</h4></div>{content}</article>;
@@ -113,5 +113,5 @@ export function KnowledgeText({company,part,title,canManage,edit,agents,asked}:{
  // Edit opens only on this visit's own read of the text, never on one kept from before it: a save replaces the part with
  // what the editor shows. An editor already open stays open when a read again fails, so its words are never lost (#1359).
  // A read kept while the page is read again after a save is from before it: Edit waits for the new one (#1924).
- return canManage&&parts?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body} fresh={read.state==='read'&&read.asked===asked} readAt={read.readAt} asked={asked}>{content}</KnowledgeEditor>:article(content);
+ return canManage&&parts?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body} person={person} fresh={read.state==='read'&&read.asked===asked} readAt={read.readAt} asked={asked}>{content}</KnowledgeEditor>:article(content);
 }

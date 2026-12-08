@@ -78,6 +78,10 @@ test('the main Agent\'s prompt section names its team tools, so it finds them wh
  assert.match(text,/gtmworks_change_agent_setting/,'the settings tool is named');
  assert.match(text,/gtmworks_give_apps/,'the give tool is named');
  assert.match(text,/a new Agent starts with every App you have/,'and that a new Agent starts with its Apps');
+ // #1886: the read tool, and that the team is read before an Agent, a Routine or a Card for an Agent is made.
+ assert.match(text,/gtmworks_read_team/,'the read tool is named');
+ assert.match(text,/Before you make an Agent, put a Routine on an Agent, or make a Card for an Agent, read the team/,'the team is read first');
+ assert.match(text,/Use an Agent that already does the job instead of making another/,'an Agent that already does the job is used');
  // #1136: the removal tool, and that it asks the Administrator before it removes and never removes the main Agent.
  assert.match(text,/gtmworks_remove_agent/,'the removal tool is named');
  assert.match(text,/call it again only after they answer yes in a new message/,'it removes only after the Administrator answers');

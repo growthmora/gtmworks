@@ -500,7 +500,7 @@ test('Tab picks the marked entry too, Escape closes the list and keeps the text'
 test('opening the list closes the "+" menu, and opening the "+" menu closes the list', async () => {
  const screen = await box({ send: async () => null, seen: agents });
  const field = screen.getByRole('textbox', { name: 'Message' });
- const plus = screen.getByRole('button', { name: 'More: call someone, attach' });
+ const plus = screen.getByRole('button', { name: 'More: attach, call someone' });
  await userEvent.type(field, '@');
  await expect.element(list(screen)).toBeVisible();
  await plus.click();
