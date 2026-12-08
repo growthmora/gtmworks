@@ -108,6 +108,11 @@ test('with every management read held until the page has drawn, each Settings pa
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ // Each page is drawn once first, with the Engine answering and nothing measured. A lane's server that has never drawn
+ // a page draws it slower the first time, and the four lanes start together: in CI's 20-run repeat, 17 of 18 misses were
+ // the first test on a lane's fresh server, its first draw of an Agent's page, while every later repeat passed (#1565).
+ // The budget is for a page that waits on the Engine, which a warm server shows as well as a cold one.
+ for(const each of pages) { await page.goto(each.address); await expect(each.stored(page),`${each.name}: drawn before it is measured`).toBeVisible(); }
  const open=countOpen(page);
  const asked=pagesAsked(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
