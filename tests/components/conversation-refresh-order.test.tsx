@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type {} from '@vitest/browser-playwright';
 import { useEnginePage } from '@/app/conversation/engine-page';
@@ -6,12 +6,14 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 
 // #1699 review: the sidebar's Turn-start read can be answered after the read that follows the Turn's end. Its older
 // page, which has the person's message but not the reply, must not take the reply back.
+let asked: Promise<unknown>[] = [];
+beforeEach(() => { asked = []; });
 afterEach(() => vi.unstubAllGlobals());
 
 function Harness() {
  const engine = useEnginePage('co-1', 'cv-refresh-order');
  return <div>
-  <button type="button" onClick={() => void engine.refresh()}>Refresh</button>
+  <button type="button" onClick={() => { asked.push(engine.refresh()); }}>Refresh</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
  </div>;
 }
@@ -65,4 +67,33 @@ test('a discarded read that holds a newer message asks again and draws it', asyn
  await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
  for (const answer of answers.splice(0)) answer(found([person, reply]));
  await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+});
+
+test('a discarded read with changed content under the same id asks again and returns again', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([person])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello');
+ // Two newer reads; the later one draws the page first, then the earlier one answers with the same id and new words.
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => asked.length, { timeout: 4000 }).toBe(2);
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(2);
+ const [first, second] = answers.splice(0);
+ second(found([person]));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello');
+ const changed = { ...person, body: 'Hello, answered' };
+ first(found([changed]));
+ // The discarded read must ask again and say so, so the live view keeps waiting for the page instead of clearing.
+ await expect(asked[0]).resolves.toBe('again');
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([changed])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello, answered');
 });

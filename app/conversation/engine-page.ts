@@ -102,11 +102,15 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   // A cut asked after this read began: its answer may hold the rows the cut took, and a read asked since draws the page.
   if(asked!==generation.current) return 'stale';
   // A read asked after this one already drew a newer page: this answer must not replace it. It can still hold a message
-  // the page lacks, though, if the Engine answered this read later; then ask again rather than leave the page behind.
+  // the page lacks, or a changed one under the same id (a question answered, a reaction), if the Engine answered this
+  // read later; then ask again rather than leave the page behind.
   if(order<drawnOrder.current) {
    const current=pageRef.current;
-   const missing=readNow.state==='found'&&readNow.messages.some(message=>!current?.messages.some(drawn=>drawn.id===message.id));
-   if(!missing) return 'read';
+   const differs=readNow.state==='found'&&readNow.messages.some(message=>{
+    const drawn=current?.messages.find(drawn=>drawn.id===message.id);
+    return !drawn||JSON.stringify(drawn)!==JSON.stringify(message);
+   });
+   if(!differs) return 'read';
    if(!askAgain.current) { askAgain.current=true; setTimeout(()=>{ askAgain.current=false; void refreshRef.current(); },0); }
    return 'again';
   }
