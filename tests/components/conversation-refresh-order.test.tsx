@@ -128,7 +128,7 @@ test('a discarded read that no longer holds a drawn message asks again and remov
  await expect.poll(page, { timeout: 4000 }).toBe('Hello');
 });
 
-test('a discarded read that failed answers again', async () => {
+for (const state of ['unread', 'unreachable'] as const) test(`a discarded read that failed with ${state} answers again`, async () => {
  const answers: ((response: Response) => void)[] = [];
  vi.stubGlobal('fetch', (url: string) => {
   if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
@@ -148,6 +148,6 @@ test('a discarded read that failed answers again', async () => {
  second(found([person]));
  await expect(asked[1]).resolves.toBe('read');
  // The older read failed: it says nothing of the session, so the wait asks again rather than taking it as read.
- first(Response.json({ state: 'unread' }));
+ first(Response.json({ state }));
  await expect(asked[0]).resolves.toBe('again');
 });
