@@ -1,0 +1,1 @@
+| `components/conversation-refresh-order.test.tsx` | Two reads of a Conversation's session asked one after the other, the newer answered first: the older page, which holds the person's message but not the reply the newer read drew, is ignored and the reply stays (#1699 review). | 0.2 s | conversation-socket.spec.ts (the same Turn-start read on the page) | new (#1699) |
