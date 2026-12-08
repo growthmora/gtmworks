@@ -59,11 +59,19 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // A cut (#1509) starts a new generation of reads: a read asked before it may still hold the rows /undo took, so its answer
  // is dropped. A cut whose read failed stays owed, and the next read that lands is read as that cut.
  const generation=useRef(0); const owedCut=useRef(false);
+ // Which newest read was asked last, and which one's page was drawn last: a read asked before another must not draw its
+ // older page after it, or it takes back a reply the newer read drew (#1699 review). A discarded answer can still be
+ // newer than the page drawn (the Engine may answer the two in either order), so one that names a message the page lacks
+ // asks again until a read lands, and the live view waits for that read.
+ const readOrder=useRef(0); const drawnOrder=useRef(0); const askAgain=useRef(false);
+ const askAgainTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const askAgainDone=useRef(false);
+ const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  // An older page asked while a cut is owed (#1930) waits for the next newest read of the cut's generation to land, then
  // reads from the page that read drew; these are its waiters. `newestReads` counts the newest reads still out.
  const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
  useEffect(()=>{ pageRef.current=page; },[page]);
  useEffect(()=>{ modeRef.current=mode; },[mode]);
+ useEffect(()=>()=>{ askAgainDone.current=true; if(askAgainTimer.current) clearTimeout(askAgainTimer.current); },[]);
  const read=async(offset:number):Promise<EngineRead>=>{
   try {
    const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=read&offset=${offset}&limit=50`,{cache:'no-store'});
@@ -86,7 +94,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // `cutNow` (#1509; the hook's `cut()`): the session lost rows to /undo, so the read that lands next for it (`cut`, owed until one
  // lands, #1906) is its whole history now, even an empty one, not a page that adds to what is drawn: what was drawn goes.
  // `stale`: a cut was asked after this read began, so its answer was dropped and a read asked since draws the page.
- const readNewest=async(cutNow:boolean):Promise<Refreshed|'stale'>=>{
+ const readNewest=async(cutNow:boolean,order:number):Promise<Refreshed|'stale'>=>{
   if(cutNow) { generation.current+=1; owedCut.current=true; }
   const asked=generation.current;
   const held=rememberedPage(storage);
@@ -95,17 +103,46 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   const readNow=await read(0);
   // A cut asked after this read began: its answer may hold the rows the cut took, and a read asked since draws the page.
   if(asked!==generation.current) return 'stale';
+  // A read asked after this one already drew a newer page: this answer must not replace it. It can still be the newer
+  // snapshot though, if the Engine answered this read later: a message the page lacks or holds differently, or one the
+  // page has and this answer no longer does (an /undo). Compare the newest page only, past the older pages a scroll kept,
+  // and ask again rather than leave the page behind.
+  if(order<drawnOrder.current) {
+   // A failed read says nothing of the session: it may answer later, so it is not the page the live read waits for.
+   if(readNow.state==='unread'||readNow.state==='unreachable') return 'again';
+   const current=pageRef.current;
+   const from=current&&readNow.state==='found'?current.messages.findIndex(drawn=>readNow.messages.some(message=>message.id===drawn.id)):-1;
+   const drawn=from>=0?current!.messages.slice(from):current?.messages??[];
+   const differs=readNow.state==='none'?!!current?.messages.length
+    :readNow.state==='found'&&(drawn.some(message=>{
+     const fresh=readNow.messages.find(fresh=>fresh.id===message.id);
+     return !fresh||JSON.stringify(fresh)!==JSON.stringify(message);
+    })||readNow.messages.some(message=>!drawn.some(drawn=>drawn.id===message.id)));
+   if(!differs) return 'read';
+   if(!askAgain.current) {
+    askAgain.current=true;
+    const again=async(wait:number):Promise<void>=>{
+     if(askAgainDone.current) return;
+     if(await refreshRef.current()!=='again'||askAgainDone.current) { askAgain.current=false; return; }
+     askAgainTimer.current=setTimeout(()=>void again(Math.min(wait*2,15000)),wait);
+    };
+    askAgainTimer.current=setTimeout(()=>void again(1000),0);
+   }
+   return 'again';
+  }
   const cut=owedCut.current;
   if(readNow.state==='none'||readNow.state==='found') owedCut.current=false;
   // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
   // later read can answer, so the read ends.
-  if(readNow.state==='agentMissing') { setMode('missing'); return 'stop'; }
+  if(readNow.state==='agentMissing') { drawnOrder.current=order; setMode('missing'); return 'stop'; }
   // A Conversation whose session the Engine has not made yet (no Run started on it) holds no message.
   if(readNow.state==='none') {
+   drawnOrder.current=order;
    if(!pageRef.current||cut) { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); if(cut) rememberPage(storage,empty); }
    setMode('engine'); setFailed(false); return 'read';
   }
   if(readNow.state==='found') {
+   drawnOrder.current=order;
    // A page of only tool calls draws nothing, and a page with messages after it is not the end: an empty page is the
    // first page all the same, so the read goes on to the page before it (#875).
    if(readNow.messages.length||readNow.hasMore) {
@@ -148,8 +185,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
   newestReads.current+=1;
+  const order=++readOrder.current;
   let outcome:Refreshed|'stale';
-  try { outcome=await readNewest(cutNow); } finally { newestReads.current-=1; }
+  try { outcome=await readNewest(cutNow,order); } finally { newestReads.current-=1; }
   if(outcome==='stale') return 'again';
   // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
   // waiting for that one; the last one out answers it either way.
@@ -158,7 +196,6 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   for(const land of waiting) land(outcome);
   return outcome;
  };
- const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
  useEffect(()=>{ refreshRef.current=refresh; });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
  // asks once more).
