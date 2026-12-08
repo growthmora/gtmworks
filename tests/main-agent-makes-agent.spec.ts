@@ -62,7 +62,7 @@ const send=async(page:Page,text:string)=>{
 const ads={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'};
 const make=(words:string,agent:{name:string,speciality:string,instructions:string})=>`${words}\nCALL gtmworks_make_agent ${JSON.stringify(agent)}`;
 const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
-let made='';
+let made='', conversation='';
 
 test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents list with its Look, with no reload, and answers its first message',async({page})=>{
  test.setTimeout(180000);
@@ -74,7 +74,11 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Make me an agent for the blog',{timeout:30000});
  expect(fake.settings.agentsMade).toHaveLength(1);
  made=fake.settings.agentsMade[0];
+ conversation=page.url();
  const agent=idOf(made);
+ // #1548: its card says who sees it, read from the database when it is drawn: nobody but the Administrators yet.
+ const card=page.getByRole('group',{name:'Agent made: SEO'});
+ await expect(card.locator('.ac-seen')).toHaveText(/^Who sees itAdministrators onlyChoose$/);
  // The Engine made it with the instructions it was given.
  expect(fake.settings.profiles.get(made)?.soul).toBe(asked.instructions);
  await openNavigation(page);
@@ -122,6 +126,32 @@ test('only the Owner\'s Conversation with the main Agent may make an Agent, and 
  expect(marks.filter(([,mark])=>mark.tools?.includes('connections')).map(([session])=>session).sort())
   .toEqual(sessions.map(row=>row.hermes_session_id).sort());
  expect(fake.settings.agentsMade,'nothing more was made').toHaveLength(1);
+});
+
+// #1548: the Administrator chooses on the made card itself, with the switch Settings › Members draws, and its line goes in
+// the Activity log as that page's does; the Contributor chosen then has the Agent in their sidebar.
+test('the Administrator chooses a Contributor on the made card, which then counts them, and the Agent is in the Contributor\'s sidebar',async({page,browser})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',new URL(conversation).pathname);
+ const card=page.getByRole('group',{name:'Agent made: SEO'});
+ await expect(card.getByText('Administrators only')).toBeVisible({timeout:30000});
+ const choose=card.getByRole('button',{name:'Choose who sees SEO'});
+ await hydrated(choose);
+ await choose.click();
+ await card.getByRole('switch',{name:'مراجع · SEO'}).click();
+ await expect(card.getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','true');
+ await expect(card.getByText('Administrators and 1 Member')).toBeVisible();
+ expect(rows(`select count(*)::int as n from public.member_agent_access where person_id='${contributor}' and agent_id='${idOf(made)}'`)[0]?.n).toBe(1);
+ expect(rows(`select row(actor_id,person_id,action,after_data->>'agent_name')::text as line from public.member_audit where agent_id='${idOf(made)}'`).map(row=>row.line))
+  .toEqual([`(${omar},${contributor},SHOW_AGENT,SEO)`]);
+ // Drawn again, the card reads the row the switch wrote.
+ await page.reload();
+ await expect(page.getByRole('group',{name:'Agent made: SEO'}).getByText('Administrators and 1 Member')).toBeVisible({timeout:30000});
+ const other=await browser.newPage();
+ await signIn(other,'reviewer@example.com','/c/rs-learning/home');
+ await openNavigation(other);
+ await expect(tile(other,'SEO')).toBeVisible();
+ await other.close();
 });
 
 test('the new Agent is shown to a Member only once it is picked for them, as any Agent is',async({page})=>{
