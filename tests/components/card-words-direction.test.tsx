@@ -75,8 +75,7 @@ test('a Card\'s summary and a run\'s note that hold an Agent\'s profile id are l
  expect(summary.getAttribute('dir')).toBe('rtl');
  expect(runs(summary)).toEqual([['SEO', 'ltr'], ['ag-8823e92ef312f4867aa523e5d9fd5108', 'ltr']]);
  await screen.getByRole('tab', { name: /^Runs/ }).click();
- const note = screen.getByText(withId, { exact: true }).elements().find(element => element.classList.contains('cw-run__n'));
- expect(note?.getAttribute('dir')).toBe('rtl');
+ await expect.poll(() => document.querySelector('.cw-run__n')?.getAttribute('dir')).toBe('rtl');
 });
 
 test('a description line that holds an Agent\'s profile id is laid out right to left, its English runs isolated across bold', async () => {

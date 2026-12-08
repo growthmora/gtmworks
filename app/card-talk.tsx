@@ -2,9 +2,10 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { OwnWords } from '@/lib/bidi';
+import { ownDirection } from '@/lib/bidi';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
+import { CardDescription } from './card-description';
 import './card-talk.css';
 
 // Talking to the work on a Card (spec #831, #838; design-reference-card: cwCalloutHTML, cwComposerHTML, cwSideHTML's
@@ -55,7 +56,7 @@ export function CommentField({company,card,c,onDone}:{company:string,card:Compan
 
 /** The callout at the top (cwCalloutHTML): the question with its answer box, or a Card stopped after two failures with
  * Continue. A Viewer reads the question and is offered nothing that writes. Null for any other Card. */
-export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,card:CompanyCard,writer:boolean,c:Say,sym:ReactNode,onDone:Done}) {
+export function CardCallout({company,card,writer,ui,c,sym,onDone}:{company:string,card:CompanyCard,writer:boolean,ui:'rtl'|'ltr',c:Say,sym:ReactNode,onDone:Done}) {
  const [answer,setAnswer]=useState(''); const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  const kind=card.archived?null:card.symbol?.kind;
  if(kind!=='question'&&kind!=='failed') return null;
@@ -79,7 +80,7 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".
   return <section className="cw-call cw-call--wait" aria-label={c(card.question?'cwQuestion':'cwWaitingOnYou')}>
-   {head(card.question?<OwnWords as="p" className="cw-call__q" text={card.question}/>:null)}
+   {head(card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} ui={ui} c={c}/></div>:null)}
    {writer&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
      <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy}

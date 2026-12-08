@@ -1,4 +1,5 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
 import { LanguageProvider } from '@/lib/i18n-client';
@@ -9,7 +10,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); });
 
 // #1038: an Agent on Hermes writes its comments in Markdown, so a comment is drawn by the same reader as the Card's
 // description: bold, code and lists read as such, a to-do line is a mark that is never ticked from a comment, and each
@@ -22,12 +23,17 @@ const cardOf = (id: string, comments: CompanyCard['comments'], activity: Company
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
  createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments, review: null, activity, runs: [], files: [],
 });
-const open = async (comments: CompanyCard['comments'], language: 'en' | 'ar' = 'en', activity: CompanyCard['activity'] = []) => {
+const openCard = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
  const id = `t_${String(++made).padStart(8, '0')}`;
- vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf(id, comments, activity) } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ const card: CompanyCard = { ...cardOf(id, [], []), ...more };
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} id={id} seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></LanguageProvider>);
+ return { screen, id };
+};
+const open = async (comments: CompanyCard['comments'], language: 'en' | 'ar' = 'en', activity: CompanyCard['activity'] = []) => {
+ const { screen } = await openCard({ comments, activity }, language);
  const panel = () => screen.getByRole('tabpanel').element();
  await expect.poll(() => panel().querySelector('.lg-note')).not.toBeNull();
  return { screen, panel, note: () => panel().querySelector('.lg-note') as HTMLElement };
@@ -80,6 +86,78 @@ test('a comment draws no HTML and loads no picture', async () => {
  expect(note().querySelector('b')).toBeNull();
  expect(note().textContent).toContain('<b>hi</b>');
  expect(note().textContent).toContain('the chart');
+});
+
+// #1779: everything an Agent writes on a Card is the same Markdown the comments are drawn by (#1038), each in its own
+// direction: a review note, the reason a Card was sent back, a question, a Run's summary and the Card's summary.
+test('a review note with a backticked file name shows inline code, with no backticks', async () => {
+ await openCard({ column: 'waiting', symbol: { kind: 'review' },
+  review: { state: 'requested', by: { agent: ads }, text: 'Read `facebook-post-pivot-jan2027-approved-pending.txt` before it goes out.', at: null } });
+ await expect.poll(() => document.querySelector('.cw-call__q')).not.toBeNull();
+ const note = document.querySelector('.cw-call__q')!;
+ expect(note.querySelector('code')?.textContent).toBe('facebook-post-pivot-jan2027-approved-pending.txt');
+ expect(note.textContent).not.toContain('`');
+});
+
+test('a question callout and a sent-back reason are drawn as Markdown too', async () => {
+ const { screen } = await openCard({ column: 'waiting', symbol: { kind: 'question' }, question: 'Read `file.txt` and **decide**' });
+ await expect.poll(() => document.querySelector('.cw-call__q code')).not.toBeNull();
+ const asked = document.querySelector('.cw-call__q')!;
+ expect(asked.querySelector('code')?.textContent).toBe('file.txt');
+ expect(asked.querySelector('b')?.textContent).toBe('decide');
+ expect(asked.textContent).not.toMatch(/[`*]/);
+ await screen.unmount();
+ await openCard({ column: 'planned', review: { state: 'sentBack', by: { person: 'Omar' }, text: 'Fix `file.txt` before **Friday**', at: null } });
+ await expect.poll(() => document.querySelector('.cw-review__why code')).not.toBeNull();
+ const reason = document.querySelector('.cw-review__why')!;
+ expect(reason.querySelector('code')?.textContent).toBe('file.txt');
+ expect(reason.querySelector('b')?.textContent).toBe('Friday');
+ expect(reason.textContent).not.toMatch(/[`*]/);
+});
+
+test('a Card\'s summary and a Run\'s summary draw inline code, bold and a list, with no raw marks', async () => {
+ const { screen } = await openCard({ column: 'done',
+  summary: 'Shipped the **post** with `post.txt`\n\n- ready\n- approved',
+  runs: [{ id: 1, n: 1, agent: ads, state: 'done', summary: 'Wrote **draft** and named `draft.txt`\n\n- one\n- two', startedAt: null, endedAt: null }] });
+ await expect.poll(() => document.querySelector('.cw-sum')).not.toBeNull();
+ const summary = document.querySelector('.cw-sum')!;
+ expect(summary.querySelector('b')?.textContent).toBe('post');
+ expect(summary.querySelector('code')?.textContent).toBe('post.txt');
+ expect(summary.querySelectorAll('.de-b[data-t="ul"]')).toHaveLength(2);
+ expect(summary.textContent).not.toMatch(/[`*]/);
+ (screen.container.querySelectorAll<HTMLElement>('[role="tab"]')[2]).click();
+ await expect.poll(() => document.querySelector('.cw-run__n code')).not.toBeNull();
+ const run = document.querySelector('.cw-run__n')!;
+ expect(run.querySelector('b')?.textContent).toBe('draft');
+ expect(run.querySelector('code')?.textContent).toBe('draft.txt');
+ expect(run.querySelectorAll('.de-b[data-t="ul"]')).toHaveLength(2);
+ expect(run.textContent).not.toMatch(/[`*]/);
+});
+
+test('an Arabic summary keeps its own right-to-left direction', async () => {
+ await openCard({ column: 'done', summary: 'الملخص عربي وفيه **مهم** و`ملف.txt`' });
+ await expect.poll(() => document.querySelector('.cw-sum .de-b')).not.toBeNull();
+ const summary = document.querySelector<HTMLElement>('.cw-sum')!;
+ expect(summary.getAttribute('dir')).toBe('rtl');
+ expect(getComputedStyle(summary).direction).toBe('rtl');
+ for (const line of summary.querySelectorAll<HTMLElement>('.de-b')) expect(line.getAttribute('dir')).toBe('rtl');
+ expect(summary.querySelector('code')?.getAttribute('dir')).toBe('ltr');
+});
+
+test('at 390 wide a long inline-code file name wraps inside the window with no sideways scroll', async () => {
+ const sheets = await Promise.all(['app/card-window.css', 'app/card-talk.css', 'app/card-review.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
+ const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
+ document.head.append(...styles);
+ onTestFinished(() => styles.forEach(style => style.remove()));
+ await page.viewport(390, 844);
+ await openCard({ column: 'done', summary: 'See `facebook-post-pivot-jan2027-approved-pending.txt` before it goes out.' });
+ await expect.poll(() => document.querySelector('.cw-sum code')).not.toBeNull();
+ const win = document.querySelector<HTMLElement>('.cw')!; const body = document.querySelector<HTMLElement>('.cw-body')!;
+ const code = document.querySelector('.cw-sum code')!;
+ expect(code.getClientRects().length, 'the file name breaks over lines').toBeGreaterThan(1);
+ expect(code.getBoundingClientRect().right).toBeLessThanOrEqual(win.getBoundingClientRect().right);
+ expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+ expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });
 
 // #1883: a Card whose Agent asked the same again is handed by the Engine to a person (`block_loop_detected`, in triage):

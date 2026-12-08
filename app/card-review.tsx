@@ -4,7 +4,8 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
-import { OwnWords } from '@/lib/bidi';
+import { ownDirection } from '@/lib/bidi';
+import { CardDescription } from './card-description';
 import './card-review.css';
 
 // A review on a Card (spec #831, #839; design-reference-card: cwCalloutHTML's review, cwSendBack, verStHTML): the callout
@@ -31,7 +32,7 @@ export function ReviewCallout({company,card,reviewer,ui,c,sym,label,onDone}:{com
  const review=card.archived?null:card.review;
  if(review?.state==='sentBack') return <section className="cw-call cw-review" aria-label={c('cwSentBackBy',nameOf(review.by,c))}>
   <div className="cw-call__head">{sym('sentBack')}<span className="cw-call__face" title={nameOf(review.by,c)}><Face by={review.by}/></span>
-   <div className="cw-call__body"><p className="cw-review__by">{c('cwSentBackBy',nameOf(review.by,c))}</p>{review.text&&<OwnWords as="p" className="cw-call__q cw-review__why" text={review.text}/>}</div></div>
+   <div className="cw-call__body"><p className="cw-review__by">{c('cwSentBackBy',nameOf(review.by,c))}</p>{review.text&&<div className="cw-call__q cw-review__why" dir={ownDirection(review.text)}><CardDescription body={review.text} ui={ui} c={c}/></div>}</div></div>
  </section>;
  if(card.symbol?.kind!=='review'||card.archived) return null;
  async function decide(action:'pass'|'sendBack') {
@@ -54,7 +55,7 @@ export function ReviewCallout({company,card,reviewer,ui,c,sym,label,onDone}:{com
  const by=review?.state==='requested'?review.by:card.agent?{agent:card.agent}:null;
  return <section className="cw-call cw-call--wait" aria-label={label}>
   <div className="cw-call__head">{sym('review')}{by&&<span className="cw-call__face" title={nameOf(by,c)}><Face by={by}/></span>}
-   <div className="cw-call__body"><p className="cw-call__q" dir="auto">{review?.state==='requested'&&review.text||c('runReview')}</p></div></div>
+   <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} ui={ui} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}</div></div>
   {reviewer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
     <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy}
