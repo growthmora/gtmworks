@@ -76,8 +76,8 @@ function levelOf(analyser:AnalyserNode,buffer:Uint8Array<ArrayBuffer>) {
  return Math.sqrt(sum/buffer.length);
 }
 type Ends='ended'|'stopPhrase'|'denied'|'unavailable'|'failed'|'off'|'lost';
-// A send's failure, or the request the Engine took it as (lib/read-aloud requestOf), where it says.
-type Sending=(text:string)=>Promise<{failure:string|null,request:string|null}>;
+// A send's failure, or every name of the request the Engine took it as (app/read-aloud requestNamesOf), where it says.
+type Sending=(text:string)=>Promise<{failure:string|null,requests:string[]}>;
 type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language:Language,zone:string|undefined,
  send:Sending,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
 type Call={start:()=>Promise<void>,reply:(ended:Ended|null,settles?:string|null)=>boolean,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
@@ -85,21 +85,22 @@ type Call={start:()=>Promise<void>,reply:(ended:Ended|null,settles?:string|null)
 // The call's own request: its words, and the request the Engine took them as once the send has answered (`sent`). What
 // the thread gives while the send has not answered is held, and weighed once it has: a reply or a question then is
 // another request's unless it names this one.
-type Mine={words:string,request:string|null,sent:boolean,held:[Ended|null,string|null][]};
-const mineOf=(words:string):Mine=>({words,request:null,sent:false,held:[]});
+// A Turn's request goes by its row and its Turn's name (#1511): a reply names the row, a question the Turn.
+type Mine={words:string,requests:string[],sent:boolean,held:[Ended|null,string|null][]};
+const mineOf=(words:string):Mine=>({words,requests:[],sent:false,held:[]});
 // Whether a reply answers the call's own request: by the request both name (a reply to another message, one typed
 // before the call even in the same words, is left to the thread), and by its words only where the Engine named none.
 const plain=(text:string)=>text.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,' ').trim();
-const answers=(ended:Ended,mine:Mine)=>mine.request?ended.request===mine.request:!!ended.asked&&plain(ended.asked)===plain(mine.words);
+const answers=(ended:Ended,mine:Mine)=>mine.requests.length?!!ended.request&&mine.requests.includes(ended.request):!!ended.asked&&plain(ended.asked)===plain(mine.words);
 // Whether a turn with no reply settles the call's own request: every request is settled once the Agent is done
 // (`undefined`), and an open question settles only its own request's.
-const settles=(settled:string|null|undefined,mine:Mine)=>settled===undefined||!!settled&&settled===mine.request;
+const settles=(settled:string|null|undefined,mine:Mine)=>settled===undefined||!!settled&&mine.requests.includes(settled);
 // Held while the send has not answered: a reply, or a question's turn. "The Agent is done" is not held: the Agent is
 // done again once the call's own request ends.
 const held=(mine:Mine,ended:Ended|null,settled:string|null|undefined)=>{ if(mine.sent) return false; if(ended||settled!==undefined) mine.held.push([ended,settled??null]); return true; };
 // The send answered: what was held is weighed, in order, until one is the call's own.
-const answered=(mine:Mine,request:string|null,reply:(ended:Ended|null,settled?:string|null)=>boolean)=>{
- mine.request=request; mine.sent=true;
+const answered=(mine:Mine,requests:string[],reply:(ended:Ended|null,settled?:string|null)=>boolean)=>{
+ mine.requests=requests; mine.sent=true;
  for(const [ended,settled] of mine.held.splice(0)) if(reply(ended,settled)) return;
 };
 
@@ -198,10 +199,10 @@ function chainedCall(hooks:Hooks):Call {
   show({you:text,agent:''}); say(c('liveSaidSent',text,agent));
   if(options.thinkingSound!=='none') quietSound=playThinkingSound(options.thinkingSound);
   const mine=mineOf(text); asked=mine;
-  const {failure,request}=await send(text);
+  const {failure,requests}=await send(text);
   if(over||asked!==mine) return;
   if(failure) { asked=null; quietSound(); toast(c('liveNotSent'),{icon:'alert'}); listen(); return; }
-  said+=1; answered(mine,request,reply);
+  said+=1; answered(mine,requests,reply);
  }
  function reply(ended:Ended|null,settled?:string|null):boolean {
   if(over||phase!=='thinking'||asked===null||held(asked,ended,settled)||(ended?!answers(ended,asked):!settles(settled,asked))) return false;
@@ -307,10 +308,10 @@ function liveCall(hooks:Hooks):Call {
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
   const mine={...mineOf(text),delegation}; asking=mine;
   you=''; set(talking?'speaking':'thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
-  const {failure,request}=await send(text);
+  const {failure,requests}=await send(text);
   if(over||asking!==mine) return;
   if(failure) { toast(c('liveNotSent'),{icon:'alert'}); if(delegation) session?.speak(delegation,c('liveNotSentSpoken',agent)); settled(); return; }
-  exchanges+=1; answered(mine,request,reply);
+  exchanges+=1; answered(mine,requests,reply);
  }
  function reply(ended:Ended|null,closed?:string|null):boolean {
   if(over||!asking||held(asking,ended,closed)||(ended?!answers(ended,asking):!settles(closed,asking))) return false;

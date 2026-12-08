@@ -55,13 +55,14 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
   fake.settings.managedDelay=null; answerList();
   const conversation=page.url().split('/').pop()!;
-  // Its first reply is on the Engine's session; the next message's Run is held working.
-  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${title}`})).toBeVisible();
+  // Its first reply is on the Engine's session (the fake Engine's own words for a message with no `REPLY` line); the next
+  // message is a Turn the fake Engine holds at its first model call (`DELAY`), so Nour works on it (#1511).
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${title}`})).toBeVisible({timeout:20000});
   const session=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
-  fake.settings.liveHold=true;
-  await page.getByLabel('Message',{exact:true}).fill('And the budget');
+  const running=()=>([...fake.settings.chat.live.values()] as {stored:string,running:boolean}[]).some(chat=>chat.stored===session&&chat.running);
+  await page.getByLabel('Message',{exact:true}).fill('And the budget\nDELAY 30\nREPLY Budgeted.');
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect.poll(()=>fake.settings.runs.length).toBe(2);
+  await expect.poll(running,{timeout:20000}).toBe(true);
   const recent=page.locator('#sb-recent .thread-row').filter({hasText:title});
   // A sidebar poll that read the Agent's sessions before the Engine held the new one draws it from its row, by its
   // Agent's name, until the list's next read: a read is fresh for 15 s and the poll asks every 5 s
@@ -90,8 +91,8 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.arc-line')).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(false);
   expect((await laneRowsAsync(`select archived_at from public.conversations where id='${conversation}'`))[0].archived_at,'gtmworks keeps no mark to carry once it answers').toBeNull();
-  // The Run its confirmation named goes on: archiving that did not happen stops nothing.
-  expect(fake.settings.runs[1].stopped).toBeFalsy();
+  // The Turn its confirmation named goes on: archiving that did not happen stops nothing.
+  expect(running()).toBe(true);
 
   // Once it answers, archiving marks the session at once, and gtmworks keeps no mark of its own.
   fake.settings.sessionMarkStatus=null;
@@ -105,15 +106,14 @@ test('A person archives their Conversation from its head while its Agent replies
   expect((await laneRowsAsync(`select archived_at from public.conversations where id='${conversation}'`))[0].archived_at).toBeNull();
 
   // Undo brings it back to the recent chats. It lasts as long as its toast (app/toast.tsx), so it is pressed before the
-  // Engine is asked whether the Run stopped, which the Engine keeps once told (#746).
+  // Engine is asked whether the Turn stopped.
   await toast.getByRole('button',{name:'Undo'}).click();
-  await expect.poll(()=>fake.settings.runs[1].stopped,{message:'the Run is stopped in the Engine'}).toBe(true);
+  await expect.poll(running,{message:'the Turn is stopped in the Engine',timeout:20000}).toBe(false);
   await expect(page.locator('.toast').filter({hasText:'Restored'})).toBeVisible();
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.arc-line')).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(false);
-  // Archived again once its stopped Run has closed, so nothing is left to stop: no confirmation.
-  await expect.poll(async()=>(await laneRowsAsync(`select open_runs from public.conversations where id='${conversation}'`))[0].open_runs,{timeout:30000}).toEqual([]);
+  // Archived again once its Turn has stopped, so nothing is left to stop: no confirmation.
   await archiveFromHead();
   await expect(page.locator('.toast').filter({hasText:'Archived'})).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -121,15 +121,18 @@ test('A person archives their Conversation from its head while its Agent replies
   expect(fake.settings.sessionMarks.every(mark=>Object.keys(mark.body).join()==='archived'),'the archived flag alone: nothing else of the session, nor the Agent\'s memory').toBe(true);
 
   // A message written in it brings it back, and the Engine's mark is taken off.
-  fake.settings.liveHold=false;
-  await page.getByLabel('Message',{exact:true}).fill('Back to it');
+  await page.getByLabel('Message',{exact:true}).fill('Back to it\nREPLY Welcome back.');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page.locator('.toast').filter({hasText:'The conversation is back in your recent chats'})).toBeVisible();
   await expect(page.locator('.arc-line')).toHaveCount(0);
   await expect(recent).toHaveCount(1);
-  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Reply to: Back to it'})).toBeVisible({timeout:20000});
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Welcome back.'})).toBeVisible({timeout:20000});
   await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
- } finally { fake.settings.managedDelay=null; answerList(); fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); await fake.close(); }
+ } finally {
+  fake.settings.managedDelay=null; answerList();
+  for(const chat of [...fake.settings.chat.live.values()] as {live:string}[]) fake.settings.chat.release(chat.live);
+  await fake.close();
+ }
 });
 
 test('A person archives several Conversations from All conversations and one from the sidebar, with Undo, is told which the Engine did not take, and restores them from Archived',async({page})=>{

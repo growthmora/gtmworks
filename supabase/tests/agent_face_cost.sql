@@ -9,7 +9,8 @@ select plan(6);
 --  Helper   its note Run failed on Hidden's old Card: no failure
 --  Planner  Lead handed it work in the Owner's Conversation and its leg failed: a Handover, removed by #1031, so no failure
 --  Scout    it handed work on in the general channel and its follow-up failed: no failure
---  Lead     its last leg there completed, and it has a Run open in its Conversation now: working, and no failure
+--  Lead     its last leg there completed, and its Conversation was written in five minutes ago: idle by the database's
+--           read (its Turn is the server's to add, #1511), and no failure
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
  select ('a7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'10000000-0000-0000-0000-000000000001',
   ('f7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,name,name,n=1,'co-10000000000000000000000000000001'
@@ -22,8 +23,8 @@ insert into public.member_agent_access(company_id,person_id,agent_id)
  where name in ('Maker','Helper','Planner','Scout');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('b7540000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from named where name='Lead'),'Lead');
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at)
- select 'b7540000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',agent,'Lead',array['lead-2'],now()-interval '5 minutes'
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,last_message_at)
+ select 'b7540000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',agent,'Lead',now()-interval '5 minutes'
  from named where name='Lead';
 
 set local session_replication_role=replica;
@@ -51,21 +52,21 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Helper','idle'),('Hidden','idle'),('Lead','working'),('Maker','idle'),('Planner','idle'),('Scout','idle')$$,
- 'the Owner reads no failure: a note Run''s on an old Card, a Handover leg in their Conversation and a follow-up in the general channel are rows of removed features, and its Conversation''s Run is its one work');
+ $$values ('Helper','idle'),('Hidden','idle'),('Lead','idle'),('Maker','idle'),('Planner','idle'),('Scout','idle')$$,
+ 'the Owner reads no failure: a note Run''s on an old Card, a Handover leg in their Conversation and a follow-up in the general channel are rows of removed features');
 select is_empty($$select 1 from public.agent_face_states('10000000-0000-0000-0000-000000000001')
   where failed_at is not null or failed_conversation is not null or failed_channel is not null or failed_card is not null$$,
  'no Agent of the Company names a failure or a place one failed, for any reader');
 select is((select last_work_at from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Planner')),null::timestamptz,
  'nor is a Handover leg''s ending the Agent''s work');
 select results_eq($$select state,working from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')$$,
- $$values ('working',true)$$,'a Run open in its Conversation is');
-select ok((select last_work_at between now()-interval '6 minutes' and now() from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')),
- 'and began with that Conversation''s last message');
+ $$values ('idle',false)$$,'nor is a Conversation''s row work: its Turn is the server''s to add (#1511)');
+select is((select last_work_at from public.agent_face_states('10000000-0000-0000-0000-000000000001') where agent=(select agent from named where name='Lead')),null::timestamptz,
+ 'and no work began on its row');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select * from pg_temp.states()$$,
- $$values ('Helper','idle'),('Lead','working'),('Maker','idle'),('Planner','idle'),('Scout','idle')$$,
+ $$values ('Helper','idle'),('Lead','idle'),('Maker','idle'),('Planner','idle'),('Scout','idle')$$,
  'the Contributor reads the same of the Agents shown to them, and nothing of Hidden');
 
 select * from finish();

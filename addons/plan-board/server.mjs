@@ -1,6 +1,7 @@
 import { isGateKey } from './contract.mjs';
 import { boardStore } from './db.mjs';
 import { planBoardServer, version } from './app.mjs';
+import { wordsOf } from './pages.mjs';
 import { pushOut } from './push-out.mjs';
 import { pushKeys } from './push.mjs';
 import { mailer, mailOut } from './mail-out.mjs';
@@ -16,7 +17,7 @@ const databaseUrl=process.env.PLAN_BOARD_DATABASE_URL??'';
 if(!/^postgres(ql)?:\/\//.test(databaseUrl)) { console.error('PLAN_BOARD_DATABASE_URL must be the Add-on role\'s connection to gtmworks\'s database.'); process.exit(1); }
 // The install's sending service (#1396, smtp.mjs): the Plan board sends email only once its owner set it.
 const mail=mailSettings();
-const store=boardStore(databaseUrl,{mail:mail?mailer(mail):null});
+const store=boardStore(databaseUrl,{mail:mail?mailer(mail):null,words:wordsOf});
 const port=Number.parseInt(process.env.PORT??'',10)||8080;
 const host=process.env.HOST||'0.0.0.0';
 // The domain the install receives email at is the gate's to say, on each request (contract.mjs gateHeaders.receiving).
@@ -39,6 +40,8 @@ const reminding=setInterval(()=>{
  remindingNow=true;
  void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)).finally(()=>{ remindingNow=false; });
 },remindEvery);
+// The install's address (PLAN_BOARD_ORIGIN): an email's links and a report's (#1393) are to it.
+const origin=(()=>{ try { return new URL(process.env.PLAN_BOARD_ORIGIN??'').origin; } catch { return ''; } })();
 // The boards' automation rules (#1392, store/rule-runs.mjs), on the Add-on's own clock: every 5 seconds, a rule runs a
 // few seconds after what sets it going; the local stack looks every second (scripts/web.sh). One pass at a time.
 const automateEvery=(Number.parseInt(process.env.PLAN_BOARD_AUTOMATE_SECONDS??'',10)||5)*1000;
@@ -46,13 +49,12 @@ let automatingNow=false;
 const automating=setInterval(()=>{
  if(automatingNow) return;
  automatingNow=true;
- void store.automate().catch(error=>console.error(`Running the boards' rules failed: ${error.message}`)).finally(()=>{ automatingNow=false; });
+ void store.automate({origin}).catch(error=>console.error(`Running the boards' rules failed: ${error.message}`)).finally(()=>{ automatingNow=false; });
 },automateEvery);
 // The notifications due by email, sent within half a minute of being due (mail-out.mjs, #1396); a periodic email
 // gathers what came in an hour (PLAN_BOARD_EMAIL_PERIOD_MINUTES). The local stack looks every 2 seconds (scripts/web.sh).
 const mailEvery=(Number.parseInt(process.env.PLAN_BOARD_MAIL_SECONDS??'',10)||30)*1000;
 const period=(Number.parseInt(process.env.PLAN_BOARD_EMAIL_PERIOD_MINUTES??'',10)||60)*60000;
-const origin=(()=>{ try { return new URL(process.env.PLAN_BOARD_ORIGIN??'').origin; } catch { return ''; } })();
 let mailingNow=false;
 const mailing=mail?setInterval(()=>{
  if(mailingNow) return;

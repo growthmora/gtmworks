@@ -127,3 +127,74 @@ print(callable(module.relay) and callable(module.refusal))
  assert.equal(run.status,0,run.stderr);
  assert.equal(run.stdout.trim(),'True');
 });
+
+// #1511: on the Engine's socket the tool's sign-in answer carries no link (its card had it, and gtmworks's holder answered
+// the card with Continue: lib/engine/turns/connections.mjs). The plugin's transform_tool_result hook puts each waiting
+// sign-in's link back, from the flows the tool left waiting in the gateway's process, with the Run API's own note, so the
+// Agent says it as on the Run API. An answer that has its link already, and a sign-in of another profile, are left alone.
+const linked=String.raw`
+import importlib.util, json, pathlib, sys, tempfile, types
+plugin = pathlib.Path(sys.argv[1])
+home = str(pathlib.Path(tempfile.mkdtemp()) / ('co-' + 'c' * 32))
+pathlib.Path(home).mkdir()
+def stub(name, **values):
+    module = types.ModuleType(name)
+    for key, value in values.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+    return module
+class Flow:
+    def __init__(self, url, status='pending'):
+        self.url, self.status = url, status
+    def snapshot(self):
+        return {'status': self.status, 'authorization_url': self.url}
+import threading
+stub('tui_gateway')
+stub('tui_gateway.mcp_oauth_sessions', _sessions_lock=threading.Lock(), _sessions={
+    'f1': {'server_name': 'check-app', 'hermes_home': home, 'flow': Flow('https://vendor.example/authorize?state=new'), 'created_at': 2},
+    'f0': {'server_name': 'check-app', 'hermes_home': home, 'flow': Flow('https://vendor.example/authorize?state=old'), 'created_at': 1},
+    'f2': {'server_name': 'done-app', 'hermes_home': home, 'flow': Flow('https://vendor.example/authorize?state=d', 'approved'), 'created_at': 3},
+    'f3': {'server_name': 'other-app', 'hermes_home': '/elsewhere', 'flow': Flow('https://vendor.example/authorize?state=x'), 'created_at': 4},
+})
+stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
+stub('hermes_cli.config', read_user_config_raw=lambda path: {})
+stub('hermes_constants', get_hermes_home=lambda: pathlib.Path(home), hermes_home_key=lambda value: str(pathlib.Path(value)) if value else '')
+stub('utils')
+spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
+module = importlib.util.module_from_spec(spec)
+sys.modules['gtmworks'] = module
+spec.loader.exec_module(module)
+out = []
+for name, result in json.loads(sys.argv[2]):
+    out.append(module._transform_tool_result(tool_name=name, args={}, result=result))
+print(json.dumps(out))
+`;
+const transform=calls=>{
+ const run=spawnSync('python3',['-c',linked,plugin,JSON.stringify(calls)],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ return JSON.parse(run.stdout);
+};
+
+test('a sign-in answer with no link gets each waiting sign-in\'s link back, with the Run API\'s own note', () => {
+ // Continue settles the operation: the Engine marks every target not yet resolved not_connected (v0.23.0
+ // tools/connectors/operation.py settle), though its sign-in still waits for the person.
+ const settled=JSON.stringify({status:'settled',settled_by:'continue',targets:[{name:'check-app',kind:'mcp',action:'authorize',state:'not_connected'},{name:'done-app',kind:'mcp',action:'authorize',state:'connected'},{name:'other-app',kind:'mcp',action:'authorize',state:'not_connected'}],note:'Settled once'});
+ const [given]=transform([['manage_connections',settled]]);
+ const answer=JSON.parse(given);
+ assert.equal(answer.status,'initiated');
+ assert.deepEqual(answer.targets.map(target=>target.connect_url??null),['https://vendor.example/authorize?state=new',null,null]);
+ assert.match(answer.note,/Show any connect_url to the user/);
+ // A sign-in still waiting is initiated, as on the Run API, so the page's read keeps it for the vendor's way back
+ // (lib/company-apps.mjs noteToolSignIns); the others keep the Engine's state.
+ assert.deepEqual(answer.targets.map(target=>target.state),['initiated','connected','not_connected']);
+});
+
+test('an answer that has its link already, another tool\'s, and one with no waiting sign-in are left as they are', () => {
+ const linkedAlready=JSON.stringify({status:'initiated',targets:[{name:'check-app',connect_url:'https://vendor.example/authorize?state=run'}]});
+ assert.deepEqual(transform([
+  ['manage_connections',linkedAlready],
+  ['terminal',JSON.stringify({targets:[{name:'check-app'}]})],
+  ['manage_connections',JSON.stringify({status:'settled',targets:[{name:'unknown-app'}]})],
+  ['manage_connections','not json'],
+ ]),[null,null,null,null]);
+});
