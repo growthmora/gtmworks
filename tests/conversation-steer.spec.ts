@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -64,18 +64,32 @@ const openedLong=async(page:Page,turns:number)=>{
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 const reply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
 // The Conversation's stored session, the live session the fake Engine holds for it, and a held Turn let go.
+// #1947: the row is read without blocking the worker the fake Engine answers from (#1404): a poll of `execFileSync` reads
+// held the fake for seconds at a time on a loaded machine, so the Turn a test waited for could not begin.
 type LiveChat={live:string,stored:string,running:boolean,prompt?:string,pending:Map<string,unknown>};
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored);
-const runningOn=(conversation:string,words:string)=>{ const chat=liveOf(storedOf(conversation)); return !!chat?.running&&String(chat.prompt??'').startsWith(words); };
-const release=(conversation:string)=>fake.settings.chat.release(liveOf(storedOf(conversation))!.live);
+const runningOn=async(conversation:string,words:string)=>{ const chat=liveOf(await storedOf(conversation)); return !!chat?.running&&String(chat.prompt??'').startsWith(words); };
+const release=async(conversation:string)=>fake.settings.chat.release(liveOf(await storedOf(conversation))!.live);
+// The Engine stops waiting on the requests the Conversation's live session has open, as their timeouts would.
+const expire=async(conversation:string)=>fake.settings.chat.expire(liveOf(await storedOf(conversation))!.live);
+// #1947: a decided Permission card is the live Turn's alone and leaves the thread with the Turn's end (`settleEnd` in
+// app/conversation/engine-run.ts): the Engine's session keeps nothing of the request. A test that reads how the card
+// settled holds the Turn after its Step (`HOLD`), reads the card, then lets the Turn go on to its reply; otherwise a Turn
+// that ends at once takes the card with it. The hold is let go once the Turn reached it, never before: a release that
+// comes first finds nothing held, and the Turn then waits for good. The session is read once, so the poll does not block
+// the worker the fake Engine answers from (#1404).
+const writeOn=async(conversation:string)=>{
+ const stored=await storedOf(conversation);
+ await expect.poll(()=>{ const chat=liveOf(stored); return !!chat&&fake.settings.chat.release(chat.live); },{timeout:20000}).toBe(true);
+};
 // The answers the Engine's clarify tool returned on the session, in order.
-const answered=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))!.messages as {role:string,tool_name?:string,content:string}[])
+const answered=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation))!.messages as {role:string,tool_name?:string,content:string}[])
  .filter(row=>row.role==='tool'&&row.tool_name==='clarify').map(row=>JSON.parse(row.content).responses.map((each:{user_response:unknown})=>each.user_response));
 const clarify=(question:string,choices?:string[])=>`CALL clarify ${JSON.stringify(choices?{question,choices}:{question})}`;
 // A tool whose call asks the Engine's approval first, as a plugin's hook does, under a rule key of its own each test.
 const cleaning=()=>fake.settings.chat.tools.set('clean',{approval:()=>({command:'rm -rf build',description:'recursive delete',pattern_key:`clean:${randomUUID()}`}),run:()=>({cleaned:true})});
-const cleaned=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))!.messages as {role:string,tool_name?:string,content:string}[])
+const cleaned=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation))!.messages as {role:string,tool_name?:string,content:string}[])
  .filter(row=>row.role==='tool'&&row.tool_name==='clean').map(row=>row.content.includes('cleaned'));
 const permission=(page:Page)=>page.getByRole('group',{name:'Approval request: recursive delete'});
 
@@ -92,7 +106,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
  await expect(stoppedLine).toContainText('Stopped. Ads stopped mid-reply',{timeout:20000});
  // As any reply that did not finish (#879), it offers to send the message again.
  await expect(stoppedLine.getByRole('button',{name:'Try again'})).toBeVisible();
- await expect.poll(()=>runningOn(conversation,'Write the long plan')).toBe(false);
+ await expect.poll(async()=>runningOn(conversation,'Write the long plan')).toBe(false);
  // #1330: the turn is drawn from the Engine's session as a finished one is, its words above the one stop note.
  const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
  await expect(stopped).toHaveCount(1,{timeout:20000});
@@ -126,16 +140,16 @@ test('Try again on a turn that was stopped sends its message again, and the repl
  const conversation=await opened(page);
  const words='Write the plan\nDELAY 60';
  await send(page,words);
- await expect.poll(()=>runningOn(conversation,'Write the plan'),{timeout:20000}).toBe(true);
+ await expect.poll(async()=>runningOn(conversation,'Write the plan'),{timeout:20000}).toBe(true);
  await page.getByRole('button',{name:'Stop Ads'}).click();
  const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
  await expect(stopped.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
- await expect.poll(()=>runningOn(conversation,'Write the plan')).toBe(false);
+ await expect.poll(async()=>runningOn(conversation,'Write the plan')).toBe(false);
  const sent=fake.settings.chat.prompts.length;
  await stopped.getByRole('button',{name:'Try again'}).click();
  // The same words again, held as before until they are let go.
- await expect.poll(()=>runningOn(conversation,'Write the plan'),{timeout:20000}).toBe(true);
- release(conversation);
+ await expect.poll(async()=>runningOn(conversation,'Write the plan'),{timeout:20000}).toBe(true);
+ await release(conversation);
  await expect(reply(page)).toHaveText(/Reply to: Write the plan/,{timeout:30000});
  expect(fake.settings.chat.prompts.slice(sent),'one Turn started for the press').toEqual([words]);
  await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
@@ -174,9 +188,11 @@ test('the Agent\'s question appears as its card, a pick or typed words reach tha
  await expect(page.getByRole('group',{name:'What is the course called?'})).toBeVisible({timeout:20000});
  const sent=fake.settings.chat.prompts.length;
  await send(page,'Accounting 101');
+ // #1947: the box lets the words go once the Turn took them; a press it dropped, or an answer refused, keeps them there.
+ await expect(page.getByLabel('Message',{exact:true})).toHaveValue('',{timeout:20000});
  await expect(reply(page)).toHaveText(/Name noted\./,{timeout:30000});
  expect(fake.settings.chat.prompts.length,'the answer started no Turn').toBe(sent);
- expect(answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
+ expect(await answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
  expect(counted(),'nothing of it was written to the database').toEqual(before);
 });
 
@@ -195,7 +211,7 @@ test('answered questions stay in the thread with their answers, in order, during
  await expect(city.locator('.opt.is-chosen')).toHaveText(/Giza/);
  await send(page,'Accounting 101');
  await expect(reply(page)).toHaveText(/Planned\./,{timeout:30000});
- expect(answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
+ expect(await answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
  const shownAfter=async(on=page)=>{
   const cards=on.locator('.reply-card--question.is-resolved');
   await expect(cards).toHaveCount(2,{timeout:20000});
@@ -227,7 +243,7 @@ test('a question asked again in the same words keeps the first one answered whil
  await expect(cards.nth(1)).toHaveAttribute('aria-label','Which city?');
  await cards.nth(1).getByRole('button',{name:/Cairo/}).click();
  await expect(reply(page)).toHaveText(/Asked twice\./,{timeout:30000});
- expect(answered(conversation)).toEqual([['Giza'],['Cairo']]);
+ expect(await answered(conversation)).toEqual([['Giza'],['Cairo']]);
  await expect(page.locator('.reply-card--question.is-resolved')).toHaveCount(2,{timeout:20000});
 });
 
@@ -255,22 +271,24 @@ test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to
  test.setTimeout(120000);
  cleaning();
  const conversation=await opened(page);
- await send(page,'Please clean up\nCALL clean {}\nREPLY Cleaned up.');
+ await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Cleaned up.');
  const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
  await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once']);
  await card.getByRole('button',{name:'Allow once'}).click();
  await expect(card).toContainText('Allowed once',{timeout:20000});
+ await writeOn(conversation);
  await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
  // Allowed once, so the same act is asked again.
- await send(page,'Again clean up\nCALL clean {}\nREPLY Left as it was.');
+ await send(page,'Again clean up\nCALL clean {}\nHOLD\nREPLY Left as it was.');
  const again=permission(page).last();
  await expect(again.getByRole('button',{name:'Don’t allow'})).toBeVisible({timeout:20000});
  await again.getByRole('button',{name:'Don’t allow'}).click();
  await expect(again).toContainText('Not allowed',{timeout:20000});
+ await writeOn(conversation);
  await expect(reply(page)).toHaveText(/Left as it was\./,{timeout:30000});
  // The tool ran for the first answer only.
- expect(cleaned(conversation)).toEqual([true,false]);
+ expect(await cleaned(conversation)).toEqual([true,false]);
 });
 
 test('"Always allow" is not offered to a Contributor and is refused on the server',async({page})=>{
@@ -281,7 +299,8 @@ test('"Always allow" is not offered to a Contributor and is refused on the serve
  const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
  await expect(card.getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once']);
- const pending=()=>liveOf(storedOf(conversation))!.pending.size;
+ const stored=await storedOf(conversation);
+ const pending=()=>liveOf(stored)!.pending.size;
  expect(pending()).toBe(1);
  const pressed=await page.request.post('/api/conversations',{headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin},
   data:{company,conversation,intent:'permit',run:'t-anything',permission:'anything',choice:'always'}});
@@ -289,26 +308,28 @@ test('"Always allow" is not offered to a Contributor and is refused on the serve
  expect(pending(),'the Engine was never answered').toBe(1);
  await card.getByRole('button',{name:'Allow once'}).click();
  await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
- expect(cleaned(conversation)).toEqual([true]);
+ expect(await cleaned(conversation)).toEqual([true]);
 });
 
 test('a request left unanswered until the Engine stops waiting shows as not allowed, and a question as closed',async({page})=>{
  test.setTimeout(120000);
  cleaning();
- fake.settings.chat.approvalTimeout=3000; fake.settings.chat.clarifyTimeout=3000;
  // The Turn is held after its Step, so the card is read before the reply ends the Turn: a Permission request is the live
- // Turn's card, which the session does not keep (#1511).
+ // Turn's card, which the session does not keep (#1511). The Engine stops waiting once the card was read open (#1947): a
+ // short timeout raced the card's drawing on a loaded machine, which then drew it already settled.
  const conversation=await opened(page);
  await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Not cleaned.');
  const card=permission(page);
  await expect(card.getByRole('button',{name:'Allow once'})).toBeVisible({timeout:20000});
+ expect(await expire(conversation),'the Engine was waiting on the request').toBe(true);
  await expect(card).toContainText('Not allowed',{timeout:20000});
  await expect(card.getByRole('button')).toHaveCount(0);
- release(conversation);
+ await writeOn(conversation);
  await expect(reply(page)).toHaveText(/Not cleaned\./,{timeout:30000});
  await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY No city.`);
  const asked=page.getByRole('group',{name:'Which city?'});
  await expect(asked.getByRole('button',{name:/Giza/})).toBeVisible({timeout:20000});
+ expect(await expire(conversation),'the Engine was waiting on the question').toBe(true);
  await expect(asked).toContainText('This question can no longer be answered',{timeout:20000});
 });
 
@@ -320,10 +341,10 @@ test('a card answered in one tab closes in the person\'s other tab',async({page,
  await other.goto(`/c/rs-learning/conversations/${conversation}`);
  await expect(other.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // Held before its Step, so the other tab opens on the Turn before it asks.
- await send(page,'Please clean up\nDELAY 60\nCALL clean {}\nREPLY Cleaned up.');
- await expect.poll(()=>runningOn(conversation,'Please clean up'),{timeout:20000}).toBe(true);
+ await send(page,'Please clean up\nDELAY 60\nCALL clean {}\nHOLD\nREPLY Cleaned up.');
+ await expect.poll(async()=>runningOn(conversation,'Please clean up'),{timeout:20000}).toBe(true);
  await other.reload();
- release(conversation);
+ await release(conversation);
  const here=permission(page);
  const there=permission(other);
  await expect(here).toBeVisible({timeout:20000});
@@ -331,12 +352,13 @@ test('a card answered in one tab closes in the person\'s other tab',async({page,
  await here.getByRole('button',{name:'Allow once'}).click();
  await expect(there).toContainText('Allowed once',{timeout:20000});
  await expect(there.getByRole('button')).toHaveCount(0);
+ await writeOn(conversation);
  // A question too: picked in this tab, its card shows the pick in the other.
  await expect(reply(page)).toHaveText(/Cleaned up\./,{timeout:30000});
  await send(page,`Pick a city\nDELAY 60\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY City picked.`);
- await expect.poll(()=>runningOn(conversation,'Pick a city'),{timeout:20000}).toBe(true);
+ await expect.poll(async()=>runningOn(conversation,'Pick a city'),{timeout:20000}).toBe(true);
  await other.reload();
- release(conversation);
+ await release(conversation);
  const asked=other.getByRole('group',{name:'Which city?'});
  await expect(asked).toBeVisible({timeout:20000});
  await page.getByRole('group',{name:'Which city?'}).getByRole('button',{name:/Cairo/}).click();

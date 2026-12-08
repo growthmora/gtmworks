@@ -120,6 +120,19 @@ test('a Conversation whose last message is the person\'s, with no Turn open, say
  await expect(person(page).filter({hasText:'Plan the week'})).toHaveCount(1);
 });
 
+// #1632: Try again sends the Conversation's own stored words, which may end in a marker-shaped line written before the
+// send's refusal. Such words are not a new message: the refusal is for fresh words alone, so Try again still runs them.
+test('Try again on a message whose stored words end like an image marker still runs it',async({page})=>{
+ test.setTimeout(180000);
+ await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the week\n[screenshot]',timestamp:3}]);
+ const line=page.locator('[data-outcome=no-reply]');
+ await expect(line).toHaveText(/No reply/,{timeout:20000});
+ await line.getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the week/,{timeout:30000});
+ expect(turnsOf('Plan the week\n[screenshot]')).toBe(1);
+ await expect(line).toHaveCount(0);
+});
+
 test('Try again reads past a page of tool calls with no reply, and answers the message once',async({page})=>{
  test.setTimeout(180000);
  // A Turn that failed after more than a page of calls: the newest page draws it as cut off (#1408), and Try again's check

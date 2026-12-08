@@ -38,7 +38,7 @@
   "stepsMinutesMany": "{0} min",
   "stepsMinutesSeconds": "{0} {1}",
   "stepDone": "Done",
-  "stepSkipped": "Skipped",
+  "stepFailed": "Failed",
   "stepSearchingTools": "Searching tools",
   "stepReadingTools": "Reading tool details",
   "stepsUsedTook": "{0} · {1}",

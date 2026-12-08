@@ -7,6 +7,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { conversationArguments, conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
+import { imageMarkerRefusal, imageMarkerWords } from '@/lib/attachments.mjs';
 
 // "/" in a private Conversation (#1490, ADR 0046 items 5 and 6). GET: the commands and Skills this person may run there,
 // already filtered by their Role (lib/conversation-commands.mjs); the page never gets the Engine's whole catalogue. POST:
@@ -59,6 +60,8 @@ export async function POST(request:NextRequest) {
   }
   if(typeof body.text!=='string'||!body.text.trim()) return reply({error:'conversationFailed'},400);
   if(messageTooLong(body.text)) return reply({error:'conversationTooLong'},400);
+  // A command's words that would read back as an image the Engine attached are refused as a message's are (#1632).
+  if(imageMarkerWords(body.text)) return reply({error:imageMarkerRefusal},400);
   const allowed=await routePermission(db,file,'POST',body.company,user.id);
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
