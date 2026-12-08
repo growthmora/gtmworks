@@ -157,6 +157,7 @@ function drawComment(comment) {
   const id = comment.id;
   const meta = el('p', { class: 'meta' }, el('bdi', { class: 'who', text: authorOf(comment) }), ' ',
     comment.agent ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
+    comment.copiedFrom ? el('span', { class: 'muted', text: `${t('copiedCommentBy', nameOf(comment.copiedFrom))} ` }) : null,
     el('a', { class: 'time', href: commentAddress(id), 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
     comment.editedAt ? el('span', { class: 'muted', text: ` (${t('edited')})` }) : null);
   const parts = [meta];

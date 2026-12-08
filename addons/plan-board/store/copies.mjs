@@ -65,6 +65,40 @@ export async function copyFiles(db,from,to,person) {
 }
 
 /**
+ * A card's attachments copied onto another card (#1788): each file with a stored copy of its own (`copyStored`, #1719), so
+ * deleting the source card or its attachment never takes the copy's file, and each link by its address, as it was
+ * attached by the person copying. @returns {Promise<Map<string,string>>} each source attachment's id and its copy's
+ * @param {Connection} db @param {string} company @param {string} from @param {string} to @param {string} person
+ */
+export async function copyAttachments(db,company,from,to,person) {
+ /** @type {Map<string,string>} */
+ const copied=new Map();
+ for(const one of await db.query('select id,name,file,type,size,url,created_at from plan_board.attachments where card_id=$1 order by created_at,id for share',[from])) {
+  const [made]=one.file
+   ? await db.query(`insert into plan_board.attachments(company_id,board_id,card_id,name,file,type,size,created_by,created_at)
+     select $1,c.board_id,c.id,$3,gen_random_uuid(),$4,$5,$6,$7 from plan_board.cards c where c.id=$2 returning id,file`,
+     [company,to,one.name,one.type,one.size,person,one.created_at])
+   : await db.query(`insert into plan_board.attachments(company_id,board_id,card_id,name,url,created_by,created_at)
+     select $1,c.board_id,c.id,$3,$4,$5,$6 from plan_board.cards c where c.id=$2 returning id`,
+     [company,to,one.name,one.url,person,one.created_at]);
+  if(one.file) await copyStored(db,company,one.file,made.file);
+  copied.set(one.id,made.id);
+ }
+ return copied;
+}
+
+/**
+ * A card's stickers copied onto another card (#1788): gtmworks's own by their name or the person's upload, where each
+ * stands and how it is turned, in the order it was placed and by whom.
+ * @param {Connection} db @param {string} company @param {string} from @param {string} to
+ */
+export async function copyStickers(db,company,from,to) {
+ await db.query(`insert into plan_board.card_stickers(company_id,board_id,card_id,sticker,upload,x,y,rotate,placed_by,placed_at)
+  select $1,c.board_id,c.id,s.sticker,s.upload,s.x,s.y,s.rotate,s.placed_by,s.placed_at from plan_board.card_stickers s, plan_board.cards c
+  where s.card_id=$2 and c.id=$3 order by s.placed_at,s.id`,[company,from,to]);
+}
+
+/**
  * Labels of another board put on Plan cards that came to the board `to` (#1372, #1379): each card takes the label of the
  * same name and colour there, made when there is none, in the order the labels were made.
  * @param {Connection} db @param {Asker} by @param {string} to

@@ -13,6 +13,7 @@
   "commentLink": "Link to this comment",
   "copyCommentLink": "Copy link",
   "commentLinkCopied": "Link to the comment copied.",
+  "copiedCommentBy": "copied a comment by {0}",
   "linkedCommentGone": "That comment has been deleted.",
   "reply": "Reply",
   "deleteComment": "Delete comment",

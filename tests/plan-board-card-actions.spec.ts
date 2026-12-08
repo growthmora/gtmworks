@@ -15,6 +15,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // card merged into it; and voted on while the board has Voting on. First at the Add-on's HTTP interface through
 // gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const ar=catalogues.ar;
@@ -38,6 +39,15 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 }
 type Entry={id:number,kind:string,list:string|null,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
+/** A file sent as the page sends it (#1375): its bytes as the body, its name in the upload header, its type as the request's. */
+async function send(request:APIRequestContext,path:string,name:string,type:string,bytes:Buffer) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method:'POST',headers:{'content-type':type,'x-plan-board-upload':encodeURIComponent(name)},data:bytes});
+ return {status:answer.status(),body:await answer.json()};
+}
+/** The files of a Company in the storage bucket (#1375, #1719). */
+const stored=(of=company)=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
+/** A PNG of one pixel. */
+const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
 type Card={id:string,name:string|null,number:number,position:number,template:boolean,mirrorOf:string|null,members:string[],labels:string[],voters:string[],due:string|null,
  mirror?:{hidden:boolean,name?:string,boardName?:string,labels?:{name:string,colour:string}[]}};
 type Read={lists:{id:string,name:string,cards:Card[]}[],archivedCards:(Card&{archivedAt:string})[],labels:{id:string,name:string,colour:string}[],features:{voting:boolean}};
@@ -77,22 +87,25 @@ test('through the gate, a Plan card is moved to another board, copied with the p
   await call(request,'PATCH',`cards/${two.id}`,{dates:{start:null,due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}});
   expect((await call(request,'PUT',`cards/${two.id}/vote`)).body.voters).toEqual([reviewer]);
 
-  // Copied on its own board with its labels alone, between One and Two.
+  // Copied on its own board with its labels alone, between One and Two: its dates come with it as they are, whatever
+  // parts are chosen (#1788).
   const copy=await call(request,'POST',`cards/${two.id}/copy`,{name:' Two again ',list:ideas,position:(one.position+two.position)/2,keep:['labels']});
   expect(copy.status).toBe(201);
-  expect(copy.body).toMatchObject({name:'Two again',labels:[video],members:[],due:null,voters:[],template:false,number:3});
+  expect(copy.body).toMatchObject({name:'Two again',labels:[video],members:[],due:'2027-03-01T10:00:00.000Z',voters:[],template:false,number:3});
   // Copied to another board with all of it: its label is the one of its name and colour there, made there.
-  const away=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two away',board:to,list:doing,position:1,keep:['labels','members','dates']})).body as Card;
+  const away=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two away',board:to,list:doing,position:1,keep:['labels','members']})).body as Card;
   const toLabels=(await contents(request,to)).labels.filter(label=>label.name==='Video');
   expect(toLabels).toEqual([{id:away.labels[0],name:'Video',colour:'sky_bold'}]);
   expect(away).toMatchObject({members:[manager,reviewer],due:'2027-03-01T10:00:00.000Z',number:2,voters:[]});
-  expect((await activity(request,to)).find(entry=>entry.card===away.id&&entry.kind==='card.created')?.after).toEqual({name:'Two away',list:doing,position:1,copiedFrom:two.id,kept:['labels','members','dates']});
+  expect((await activity(request,to)).find(entry=>entry.card===away.id&&entry.kind==='card.created')?.after).toEqual({name:'Two away',list:doing,position:1,copiedFrom:two.id,kept:['labels','members']});
   // To a private board: only the members who read it stay on the copy.
   const inside=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two inside',board:closed,list:closedList,position:1,keep:['members']})).body as Card;
   expect(inside.members).toEqual([reviewer]);
   // Refused: a part that is not offered, no name, a list of another board, a board the person does not read or only
   // observes, and the Observer copying out of a board they cannot change onto it.
   for(const [body,refused] of [[{name:'X',list:ideas,position:1,keep:['votes']},{status:400,body:{error:'keepInvalid'}}],
+   // Dates are no longer a part to choose (#1788): they always come with the copy.
+   [{name:'X',list:ideas,position:1,keep:['dates']},{status:400,body:{error:'keepInvalid'}}],
    [{name:' ',list:ideas,position:1,keep:[]},{status:400,body:{error:'nameMissing'}}],
    [{name:'X',list:doing,position:1,keep:[]},{status:400,body:{error:'listInvalid'}}],
    [{name:'X',board:'70000000-0000-4000-8000-00000000dead',list:doing,position:1,keep:[]},{status:400,body:{error:'boardInvalid'}}]] as const) {
@@ -155,6 +168,79 @@ test('through the gate, a Plan card is moved to another board, copied with the p
   const seen=(await call(request,'POST',`lists/${watchedList}/cards`,{name:'Seen'})).body.id as string;
   expect(await call(observer.page.request,'PATCH',`cards/${seen}`,{board:to,list:doing,position:1})).toEqual({status:403,body:{error:'readOnly'}});
  } finally { await Promise.all([context.close(),observer.context.close()]); }
+});
+
+test('through the gate, a copy keeps its attachments and cover, its stickers, its comments and its dates, and its files outlive the source (#1788)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const managerPage=await signedIn(browser,'manager@example.com');
+ const request=page.request;
+ type Copy={id:string,start:string|null,due:string|null,cover:{attachment:string|null,colour:string|null,size:string}|null,
+  attachments:Array<{id:string,name:string,file:string|null,url:string|null,type:string|null,size:number|null}>,
+  stickers:Array<{id:string,sticker:string|null,x:number,y:number,rotate:number}>,comments:number};
+ const cardInCopy=async(board:string,id:string)=>(await contents(request,board)).lists.flatMap(list=>list.cards).find(card=>card.id===id) as unknown as Copy;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Copying'})).body.id as string;
+  const other=(await call(request,'POST','boards',{name:'Copied to'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const otherList=(await call(request,'POST',`boards/${other}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Source'})).body as {id:string};
+  // A file and a link attached, the image made its cover at full size, a sticker turned and stood, dates, and a comment
+  // by another person.
+  const photo=await send(request,`cards/${card.id}/attachments`,'photo.png','image/png',pixel);
+  const file=(photo.body.attachments as Copy['attachments']).find(one=>one.id===photo.body.attachment)!;
+  expect(file).toMatchObject({name:'photo.png',type:'image/png',size:pixel.length});
+  expect((await call(request,'POST',`cards/${card.id}/attachments`,{url:'https://example.com/brief',name:'The brief'})).status).toBe(201);
+  expect((await call(request,'PUT',`cards/${card.id}/cover`,{attachment:file.id,size:'full'})).status).toBe(200);
+  await call(request,'POST',`cards/${card.id}/stickers`,{sticker:'star',x:12.5,y:80,rotate:-30});
+  expect((await call(request,'PATCH',`cards/${card.id}`,{dates:{start:'2027-02-01T09:00:00.000Z',due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}})).status).toBe(200);
+  const said=(await call(managerPage.page.request,'POST',`cards/${card.id}/comments`,{body:'**Ready** for the launch'})).body as {id:string,body:string,madeAt:string};
+  // Copied to another board with every part kept, its dates as they are, and each copied file its own in the storage.
+  const copied=await call(request,'POST',`cards/${card.id}/copy`,{name:'Copy',board:other,list:otherList,position:1,
+   keep:['checklists','labels','members','attachments','comments','stickers']});
+  expect(copied.status).toBe(201);
+  const copy=await cardInCopy(other,copied.body.id);
+  expect(copy).toMatchObject({start:'2027-02-01T09:00:00.000Z',due:'2027-03-01T10:00:00.000Z',cover:{colour:null,size:'full'}});
+  expect(copy.attachments).toHaveLength(2);
+  const copiedFile=copy.attachments.find(one=>one.file)!;
+  expect(copiedFile).toMatchObject({name:'photo.png',type:'image/png',size:pixel.length});
+  expect(copiedFile.file).not.toBe(file.file);
+  expect(copy.cover?.attachment).toBe(copiedFile.id);
+  expect(copy.attachments.find(one=>one.url)).toMatchObject({url:'https://example.com/brief',name:'The brief'});
+  expect(copy.stickers).toMatchObject([{sticker:'star',x:12.5,y:80,rotate:-30}]);
+  // Each copied comment is written by the person who copied the card, at the copy's time, with its text, and names its
+  // original author.
+  const history=(await call(request,'GET',`cards/${copy.id}/history`)).body as {comments:Array<{id:string,body:string,madeAt:string,person:{id:string},copiedFrom:{id:string,name:string}|null}>};
+  const comment=history.comments.find(one=>one.body===said.body)!;
+  expect(comment).toMatchObject({body:said.body,person:{id:reviewer},copiedFrom:{id:manager}});
+  expect(comment.id).not.toBe(said.id);
+  expect(comment.copiedFrom?.name).toBeTruthy();
+  expect(comment.madeAt >= said.madeAt).toBe(true);
+  expect(copy.comments).toBe(1);
+  // The copy's own keep list is the card's activity.
+  expect((await activity(request,other)).find(entry=>entry.card===copy.id&&entry.kind==='card.created')?.after)
+   .toEqual({name:'Copy',list:otherList,position:1,copiedFrom:card.id,kept:['checklists','labels','members','attachments','comments','stickers']});
+  // The worker writes the copied file, and it is read as the source was.
+  await expect.poll(()=>stored().includes(copiedFile.file!),{timeout:20000}).toBe(true);
+  expect(Buffer.compare(await (await request.get(`${addon}/api/files/${copiedFile.file}`)).body(),pixel)).toBe(0);
+  // A part left off is not kept; a colour cover goes with the card whatever else it keeps.
+  const bare=(await call(request,'POST',`cards/${card.id}/copy`,{name:'Bare',board:other,list:otherList,position:2,keep:[]})).body as Copy;
+  expect(bare).toMatchObject({attachments:[],stickers:[],comments:0,cover:null,due:'2027-03-01T10:00:00.000Z'});
+  const tinted=(await call(request,'POST',`lists/${otherList}/cards`,{name:'Tinted'})).body.id as string;
+  expect((await call(request,'PUT',`cards/${tinted}/cover`,{colour:'teal',size:'full'})).status).toBe(200);
+  const tintedCopy=(await call(request,'POST',`cards/${tinted}/copy`,{name:'Tinted copy',list:otherList,position:3,keep:[]})).body as Copy;
+  expect(tintedCopy.cover).toEqual({attachment:null,colour:'teal',size:'full'});
+  // The source card deleted from its archive takes its file, and only its file: the copy's file is still there, read
+  // through its own attachment.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{archived:true})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[card.id]})).status).toBe(200);
+  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(file.file);
+  expect(stored()).toContain(copiedFile.file);
+  const served=await request.get(`${addon}/api/files/${copiedFile.file}`);
+  expect(served.status()).toBe(200);
+  expect(Buffer.compare(await served.body(),pixel)).toBe(0);
+  expect((await request.get(`${addon}/api/files/${file.file}`)).status()).toBe(404);
+ } finally { await Promise.all([context.close(),managerPage.context.close()]); }
 });
 
 test('through the gate, a mirror shows its card live to whoever reads the card\'s board and to nobody else, and changes nothing of it (#1379)',async({browser})=>{
@@ -302,6 +388,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
   const other=await signedIn(browser,'manager@example.com');
+  const commenter=await signedIn(browser,'multi@example.com');
   try {
    const board=(await call(request,'POST','boards',{name:`Actions ${language}`,visibility:'private'})).body.id as string;
    const elsewhere=(await call(request,'POST','boards',{name:`Elsewhere ${language}`})).body.id as string;
@@ -311,6 +398,22 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const cards:Record<string,string>={};
    for(const name of ['Brief','Duplicate','Leaving']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
    await call(request,'POST',`cards/${cards.Duplicate}/members`,{person:reviewer});
+   // What a copy keeps (#1788): a label, a member, a checklist with its item, a file and a link, its image cover, a
+   // sticker, dates, and a comment by someone else on the board.
+   const member='20000000-0000-0000-0000-000000000005';
+   expect((await call(request,'POST',`boards/${board}/members`,{person:member,role:'member'})).status).toBe(201);
+   const label=(await call(request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky'})).body.id as string;
+   await call(request,'POST',`cards/${cards.Brief}/labels`,{label});
+   await call(request,'POST',`cards/${cards.Brief}/members`,{person:member});
+   const checklist=(await call(request,'POST',`cards/${cards.Brief}/checklists`,{name:'Steps'})).body.made.id as string;
+   await call(request,'POST',`checklists/${checklist}/items`,{name:'Draft'});
+   const photo=await send(request,`cards/${cards.Brief}/attachments`,'photo.png','image/png',pixel);
+   await call(request,'POST',`cards/${cards.Brief}/attachments`,{url:'https://example.com/brief',name:'The brief'});
+   await call(request,'PUT',`cards/${cards.Brief}/cover`,{attachment:photo.body.attachment,size:'full'});
+   await call(request,'POST',`cards/${cards.Brief}/stickers`,{sticker:'star',x:12.5,y:80,rotate:-30});
+   await call(request,'PATCH',`cards/${cards.Brief}`,{dates:{start:'2027-02-01T09:00:00.000Z',due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}});
+   const said=(await call(commenter.page.request,'POST',`cards/${cards.Brief}/comments`,{body:'**Ready** for the launch'})).body as {id:string,body:string};
+   expect(said.body).toBe('**Ready** for the launch');
    await page.goto(`${frame}/c/${cards.Brief}`);
    const inner=inside(page);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
@@ -331,23 +434,52 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.template`)).toHaveText(t.templateBadge);
    await menu.getByRole('button',{name:t.createFromTemplate}).click();
    const fromTemplate=open.getByRole('dialog',{name:t.createFromTemplate});
+   // A card made from a template offers the same six parts, all checked, and no Dates (#1788).
+   await expect(fromTemplate.getByRole('checkbox')).toHaveCount(6);
+   for(const part of [fill(t.keepChecklists,'1'),fill(t.keepLabels,'1'),fill(t.keepMembers,'1'),fill(t.keepAttachments,'2'),fill(t.keepComments,'1'),fill(t.keepStickers,'1')])
+    await expect(fromTemplate.getByRole('checkbox',{name:part})).toBeChecked();
    await fromTemplate.getByRole('textbox',{name:t.cardTitle}).fill('Week 1 brief');
    await fromTemplate.getByRole('button',{name:t.createCard}).click();
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief','Week 1 brief','Duplicate','Leaving']);
    await expect(inner.locator('#canvas .card',{hasText:'Week 1 brief'}).locator('.badge.template')).toHaveCount(0);
 
-   // Copied to the other board with its labels alone (it has none) and no member, at the top of Wall.
+   // Copied to the other board with its six parts offered, all checked and counted, and no Dates (#1788); its member
+   // left off, at the top of Wall.
    await menu.getByRole('button',{name:t.copyAction}).click();
    const copying=open.getByRole('dialog',{name:t.copyCard});
    await expect(copying.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Brief');
+   await expect(copying.getByRole('checkbox')).toHaveCount(6);
+   for(const part of [fill(t.keepChecklists,'1'),fill(t.keepLabels,'1'),fill(t.keepMembers,'1'),fill(t.keepAttachments,'2'),fill(t.keepComments,'1'),fill(t.keepStickers,'1')])
+    await expect(copying.getByRole('checkbox',{name:part})).toBeChecked();
    await copying.getByRole('textbox',{name:t.cardTitle}).fill('Brief for them');
-   await copying.getByRole('checkbox',{name:fill(t.keepMembers,'0')}).uncheck();
-   await copying.getByRole('checkbox',{name:t.keepDates}).uncheck();
+   await copying.getByRole('checkbox',{name:fill(t.keepMembers,'1')}).uncheck();
    await copying.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
    await expect(copying.getByRole('combobox',{name:t.list})).toHaveValue(wall);
    await copying.getByRole('button',{name:t.copyCardButton}).click();
    await expect(inner.locator('#status')).toHaveText(fill(t.copiedTo,`Elsewhere ${language}`));
    await expect.poll(async()=>(await contents(request,elsewhere)).lists[0].cards.map(card=>card.name)).toEqual(['Brief for them']);
+   // The copy keeps its dates, its file and link, its image cover, its sticker and its comment, and the member left off.
+   const copiedCard=(await contents(request,elsewhere)).lists[0].cards.find(card=>card.name==='Brief for them') as unknown as
+    {id:string,due:string,members:string[],attachments:Array<{id:string,file:string|null,url:string|null}>,cover:{attachment:string|null,colour:string|null,size:string},
+     stickers:Array<{sticker:string,x:number,y:number,rotate:number}>};
+   expect(copiedCard.due).toBe('2027-03-01T10:00:00.000Z');
+   expect(copiedCard.members).toEqual([]);
+   expect(copiedCard.attachments).toHaveLength(2);
+   const copiedFile=copiedCard.attachments.find(one=>one.file)!;
+   expect(copiedFile.file).not.toBe(photo.body.attachments[0].file);
+   expect(copiedCard.cover).toMatchObject({attachment:copiedFile.id,colour:null,size:'full'});
+   expect(copiedCard.stickers).toMatchObject([{sticker:'star',x:12.5,y:80,rotate:-30}]);
+   const copiedComment=((await call(request,'GET',`cards/${copiedCard.id}/history`)).body.comments as Array<{body:string,person:{id:string},copiedFrom:{id:string}|null}>)
+    .find(one=>one.body==='**Ready** for the launch')!;
+   expect(copiedComment.person.id).toBe(reviewer);
+   expect(copiedComment.copiedFrom?.id).toBe(member);
+   // The copied card, opened: its attachments and its copied comment by its original author.
+   await other.page.goto(`${frame}/c/${copiedCard.id}`);
+   const copiedWindow=inside(other.page).getByRole('dialog',{name:'Brief for them'});
+   await expect(copiedWindow.getByRole('heading',{name:t.attachments})).toBeVisible();
+   await expect(copiedWindow.getByRole('link',{name:fill(t.visitLink,'The brief')})).toBeVisible();
+   await expect(copiedWindow.locator('.comment-text')).toContainText('Ready');
+   await expect(copiedWindow.getByText(fill(t.copiedCommentBy,'عضو'))).toBeVisible();
 
    // Mirrored on the other board: there, the reviewer sees the card, live; the manager, who cannot see this private
    // board, sees only that it is a card they cannot see.
@@ -471,7 +603,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.getByRole('dialog',{name:'Fresh'}).getByRole('group',{name:t.actions})).toBeVisible();
   } finally {
    query(`update public.people set language='en' where id in ('${reviewer}','${manager}')`);
-   await Promise.all([context.close(),other.context.close()]);
+   await Promise.all([context.close(),other.context.close(),commenter.context.close()]);
   }
  });
 }

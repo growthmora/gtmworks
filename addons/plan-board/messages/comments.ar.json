@@ -13,6 +13,7 @@
   "commentLink": "لينك التعليق ده",
   "copyCommentLink": "انسخ اللينك",
   "commentLinkCopied": "اتنسخ لينك التعليق.",
+  "copiedCommentBy": "نسخ تعليق {0}",
   "linkedCommentGone": "التعليق ده اتمسح.",
   "reply": "رد",
   "deleteComment": "امسح التعليق",

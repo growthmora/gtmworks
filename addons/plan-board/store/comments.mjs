@@ -23,6 +23,8 @@ const agentNamed=agent=>`(select json_build_object('id',${agent},'name',a.name,'
 // that name, with no person.
 const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",
  case when c.person_id is null then json_build_object('id',null,'name',c.author_name) else ${personNamed('c.person_id')} end as person,
+ case when c.copied_from is null then null else json_build_object('id',c.copied_from,
+  'name',(select p.name from plan_board.people p where p.person_id=c.copied_from and p.company_id=c.company_id)) end as "copiedFrom",
  case when c.agent_id is null then null else ${agentNamed('c.agent_id')} end as agent,c.mention_id as mention,
  coalesce((select json_agg(${agentNamed('u.agent')} order by u.n) from unnest(c.agents) with ordinality u(agent,n)),'[]') as agents,
  coalesce((select json_agg(json_build_object('id',f.id,'name',f.name,'file',f.file,'type',f.type,'size',f.size) order by f.created_at,f.id)
@@ -129,6 +131,18 @@ export async function copyComments(db,from,to) {
  await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,author_name,author_link,body,mentions,agents,made_at,edited_at,agent_id,mention_id)
   select c.company_id,n.board_id,n.id,c.person_id,c.author_name,c.author_link,c.body,c.mentions,c.agents,c.made_at,c.edited_at,c.agent_id,c.mention_id
   from plan_board.comments c, plan_board.cards n where c.card_id=$1 and n.id=$2 order by c.made_at,c.id`,[from,to]);
+}
+
+/**
+ * A card's comments copied onto its copy, as the person who makes the copy writes them (#1788): each keeps its text, its
+ * mentions and the Agents it named, written at the copy's time by the person copying, and names the author of the comment
+ * it copies (`copied_from`), so nobody is shown writing on a card they never saw. No Agent is asked again, and the files
+ * an Agent handed stay with the first. @param {Connection} db @param {Asker} by @param {string} from @param {string} to
+ */
+export async function copyCommentsByCopier(db,by,from,to) {
+ await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,copied_from)
+  select c.company_id,n.board_id,n.id,$3,c.body,c.mentions,c.agents,c.person_id
+  from plan_board.comments c, plan_board.cards n where c.card_id=$1 and n.id=$2 order by c.made_at,c.id`,[from,to,by.person]);
 }
 
 /** The person watching a Plan card or not, in the transaction given (undo and repeat, #1391). @param {Connection} db @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body */
