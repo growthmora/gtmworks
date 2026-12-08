@@ -201,7 +201,8 @@
 .gw :is(.sov, .details) .rt-skill__name { overflow-wrap: anywhere; }
 .gw :is(.sov, .details) .rt-skill__d { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-running { animation: none; } }
-.gw .details .rt-row.is-flash { animation: gw-ring-flash 1.4s var(--gw-ease-out); }
+/* A Routine just made flashes once, in Settings and in the details (#205, #1782): the same class and the same moment. */
+.gw :is(.sov, .details) .rt-row.is-flash { --text-1: var(--gw-text-1); animation: gw-ring-flash 1.4s var(--gw-ease-out); }
 .gw .details .rt-empty { display: grid; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
 .gw .details .rt-empty .panel-empty { padding-bottom: 0; }
 .gw .details .rt-try {
@@ -221,7 +222,7 @@
 .gw .details .rt-add .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
 .gw .details .rt-add .panel-form__row .btn { flex: 1 1 0; }
 .gw .details .rt-ask { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); margin: 0; }
-@media (prefers-reduced-motion: reduce) { .gw .details .rt-row.is-flash { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-row.is-flash { animation: none; background: var(--gw-bg-active); } }
 /* The details' own secondary button (design-reference: .btn--secondary), for the Routine's Cancel and the time question. */
 .gw .details .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .details .btn--secondary:hover:not(:disabled) { background: var(--gw-btn2-hover); } }

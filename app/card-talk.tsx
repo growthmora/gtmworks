@@ -2,9 +2,11 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { OwnWords } from '@/lib/bidi';
+import { ownDirection } from '@/lib/bidi';
+import { useKeptText } from './kept-text';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
+import { CardDescription } from './card-description';
 import './card-talk.css';
 
 // Talking to the work on a Card (spec #831, #838; design-reference-card: cwCalloutHTML, cwComposerHTML, cwSideHTML's
@@ -13,6 +15,8 @@ import './card-talk.css';
 // Assignee row. Each is one request to gtmworks (app/api/board/card/comments, app/api/board/card/run), which writes the
 // person's name on the Engine and asks it to go on; the window then reads the Card again and the board takes the
 // answer's read. A refusal leaves what was typed and says why in one line.
+// What is typed is kept in the person's browser for that Card and that box (#1746, app/kept-text.ts), so a reload, Back
+// or Forward brings it back; sending clears it.
 
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:BoardAnswer)=>void;
@@ -28,15 +32,16 @@ const sends=(event:KeyboardEvent<HTMLTextAreaElement>,go:()=>void)=>{
 };
 
 /** The comment field (cwComposerHTML). On a Card stopped on a question a comment is the answer, and the Agent goes on. */
-export function CommentField({company,card,c,onDone}:{company:string,card:CompanyCard,c:Say,onDone:Done}) {
- const [text,setText]=useState(''); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
+export function CommentField({company,card,person,c,onDone}:{company:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
+ const kept=useKeptText(person,`card:${card.id}:comment`); const text=kept.text;
+ const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  async function send() {
   if(!text.trim()||busy) return;
   setBusy(true); setSaid('');
   const answer=card.symbol?.kind==='question';
   const sent=await post('/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
-  if(sent.ok) { setText(''); if(sent.body) onDone(sent.body); return; }
+  if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':'cwCommentFailed'));
   if(sent.body?.error==='cardNotAsking') onDone({});
  }
@@ -45,7 +50,7 @@ export function CommentField({company,card,c,onDone}:{company:string,card:Compan
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
     <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c('cwCommentHint')} value={text} disabled={busy}
-     onChange={event=>setText(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
+     onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>
    </div>
   </div>
@@ -55,8 +60,9 @@ export function CommentField({company,card,c,onDone}:{company:string,card:Compan
 
 /** The callout at the top (cwCalloutHTML): the question with its answer box, or a Card stopped after two failures with
  * Continue. A Viewer reads the question and is offered nothing that writes. Null for any other Card. */
-export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,card:CompanyCard,writer:boolean,c:Say,sym:ReactNode,onDone:Done}) {
- const [answer,setAnswer]=useState(''); const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
+export function CardCallout({company,card,writer,person,ui,c,sym,onDone}:{company:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,sym:ReactNode,onDone:Done}) {
+ const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
+ const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState('');
  const kind=card.archived?null:card.symbol?.kind;
  if(kind!=='question'&&kind!=='failed') return null;
  const face=card.agent?<span className="cw-call__face" title={card.agent.name}><AgentFace agent={card.agent.id} size={28}/></span>:null;
@@ -65,7 +71,7 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
   setBusy(true); setSaid('');
   const sent=await go();
   setBusy(false);
-  if(sent.ok) { setAnswer(''); if(sent.body) onDone(sent.body); return; }
+  if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error??'';
   setSaid(c(refused[error]??failed));
   if(refused[error]) onDone({});
@@ -79,11 +85,11 @@ export function CardCallout({company,card,writer,c,sym,onDone}:{company:string,c
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".
   return <section className="cw-call cw-call--wait" aria-label={c(card.question?'cwQuestion':'cwWaitingOnYou')}>
-   {head(card.question?<OwnWords as="p" className="cw-call__q" text={card.question}/>:null)}
+   {head(card.question?<div className="cw-call__q" dir={ownDirection(card.question)}><CardDescription body={card.question} ui={ui} c={c}/></div>:null)}
    {writer&&<>
     <div className="cw-ans"><label className="sr-only" htmlFor="cw-ans">{c('cwYourAnswer')}</label>
      <textarea className="set-input set-textarea" id="cw-ans" rows={2} dir="auto" placeholder={c('cwYourAnswer')} value={answer} disabled={busy}
-      aria-describedby="cw-ans-err" aria-invalid={empty||undefined} onChange={event=>{ setAnswer(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
+      aria-describedby="cw-ans-err" aria-invalid={empty||undefined} onChange={event=>{ kept.write(event.target.value); if(event.target.value.trim()) setEmpty(false); }}
       onKeyDown={event=>sends(event,send)}/>
      <span className="set-err" id="cw-ans-err" hidden={!empty}>{c('cwAnswerEmpty')}</span></div>
     <div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={send}>{c('cwSendAnswer')}</button></div>

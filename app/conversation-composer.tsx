@@ -1082,22 +1082,25 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
   else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
   else if(event.key==='Tab') setOpen(false);
  };
- // design-reference: plusLabel. It names only what the menu holds for this Member.
- const label=`${t('chatMore')}: ${[agents.length>0&&t('plusPartCall'),commands.length>0&&t('plusPartCommands'),attach&&t('plusPartAttach')].filter(Boolean).join(t('plusPartsJoin'))}`;
+ // design-reference: plusLabel. It names only what the menu holds for this Member, in the menu's order (#1608).
+ const label=`${t('chatMore')}: ${[attach&&t('plusPartAttach'),agents.length>0&&t('plusPartCall'),commands.length>0&&t('plusPartCommands')].filter(Boolean).join(t('plusPartsJoin'))}`;
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
-   {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
-   {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
-    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
-   {commands.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('plusCommands')}</div></>}
-   {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
-    <ShellIcon name="slash"/><span className="menu__t">{t(command.label,command.agent)}</span><span className="menu__hint menu__code">{command.command}</span></button>)}
-   {/* design-reference: plusMenuHTML. One separator, then Attach a file and Connect apps together. */}
-   {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
+   {/* design-reference-conversation: "The + menu" (#1608). Attach a file and Add a link come first, with the limits under
+       Attach, so a picture is one press away however many Agents the Company has; the Agents and Commands follow after a line. */}
    {attach&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); pickFile(); }}>
     <ShellIcon name="clip"/><span className="menu__t">{anyFile?<><span>{t('plusAttach')}</span><span className="menu__d">{t('attachLimits',maxFiles)}</span></>:t('plusAttach')}</span></button>}
    {attach&&anyFile&&link&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); link.set(true); }}>
     <ShellIcon name="link"/><span className="menu__t">{t('attachLink')}</span></button>}
+   {attach&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
+   {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
+   {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
+    <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
+   {commands.length>0&&<>{agents.length>0&&<div className="menu__sep" role="separator"/>}<div className="menu__label">{t('plusCommands')}</div></>}
+   {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>
+    <ShellIcon name="slash"/><span className="menu__t">{t(command.label,command.agent)}</span><span className="menu__hint menu__code">{command.command}</span></button>)}
+   {/* design-reference: plusMenuHTML. Connect apps keeps its line from the rows above it, as before (#1608). */}
+   {place&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {place&&<Suspense fallback={null}><ConnectApps place={place} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
    {/* Read replies aloud (#1482): the person's own switch, after the product's entries, in their own Conversation only. */}
    <ReadRepliesSwitch close={()=>close(true)}/>

@@ -7,7 +7,6 @@ import Link from '@/lib/link';
 import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
 import { companyAgents, isNewFor } from '@/lib/sidebar.mjs';
-import { Birth } from '@/components/face-moments';
 import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -21,13 +20,13 @@ import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
 import SidebarProjects from './sidebar-projects';
 import { ProjectsProvider } from './projects';
-import { AgentTile, SidebarLive } from './sidebar-live';
+import { SidebarLive } from './sidebar-live';
 import FirstRunChoice, { FirstRunGate } from './first-run-choice';
-import AgentGrid from './agent-grid';
+import SidebarChats from './sidebar-chats';
 import { chooseWorkMode } from './work-mode-actions';
 import NewChatKey from './new-chat-key';
 import { CommandSearch, SearchBoxButton } from './command-search';
-import { searchBoxConversations } from './all-conversations-actions';
+import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
 import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
@@ -37,7 +36,6 @@ import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
-import TeamChatEntries from './team-chat-entries';
 import { teamChatMarks } from '@/lib/team-chat';
 import { addonCatalogue } from '@/lib/addons.mjs';
 
@@ -62,7 +60,7 @@ type Company = {id:string,slug:string,name:string};
 
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
 // its pages draws only the page, and the sidebar stays as it is, read once; its poll (app/sidebar-live) keeps the counts,
-// the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the four entries; the
+// the chats and the Agents' faces fresh. From the top: the Company, search and a new chat with Lead; the entries; the
 // Agents with Lead first; this person's recent chats and cards; Connect apps, which opens the apps as a sheet over the page (#201), the
 // account and theme. An Owner also sees Update ready above Connect apps when a newer gtmworks exists (#442).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
@@ -95,32 +93,14 @@ export default async function Shell({company,companies,personId,personName,role,
   </div>
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
-   <div className="sb-nav">{shellNav.map(([path,label,icon])=><div key={path} className="sb-row">
+   <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/board'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
    {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
    </div>)}</div>
-   <section className="sb-sec" aria-labelledby="lbl-agents">
-    <h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
-    {/* A tile that arrives during the visit flashes once (#134). */}
-    <AgentGrid company={id||''} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{const fresh=isNewFor(agent,personId); return <li key={agent.id}>
-     <AgentTile agent={agent.id} href={`/c/${slug}/chat/${agent.id}`} named={[agent.name,agent.is_default&&t('mainAgent'),fresh&&t('agentNew'),agent.speciality].filter((part):part is string=>!!part)} title={agent.speciality?`${agent.name} · ${agent.speciality}`:agent.name}>
-      <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
-      {fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
-     </AgentTile>
-    </li>;})}
-    {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
-    {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}</AgentGrid>
-   </section>
-   {/* An Agent's team chat (#1027, ADR 0037): one fixed entry per Agent this Member sees, above the person's own
-       Conversations, marked when something new arrived since they last opened it (#1028). Pressing the Agent's own tile
-       still opens the person's private Conversation with it. */}
-   {!!id&&!!agents.length&&<section className="sb-sec" id="sb-team" aria-label={t('teamChat')}>
-    <h2 className="sb-label" id="lbl-team">{t('teamChat')}</h2>
-    <TeamChatEntries slug={slug} agents={agents.map(({id,name})=>({id,name}))} marks={team??{}}/>
-   </section>}
+   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,speciality:agent.speciality,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} team={team??{}}/>
    {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the team chats and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
    {writer&&<SidebarProjects slug={slug} chats={chats}/>}
@@ -143,7 +123,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
- const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations}/>:null;
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
  const framedPage=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;

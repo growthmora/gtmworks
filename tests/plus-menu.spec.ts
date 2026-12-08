@@ -36,6 +36,11 @@ test.beforeAll(async({},testInfo)=>{
    ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}',null),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}','meta'),
    ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}','writer'),('${nudge}','${company}','${id(4)}','${longName}','Follow-up','${profile}',null),
    ('${wren}','${company}','${id(5)}','${middleName}','Reminders','${profile}',null);
+  -- Ten more, so the Company has the 15 Agents a real one had when Karim's menu hid Attach a file below them (#1608).
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile)
+   select ('68153000-0000-0000-0000-'||lpad((15+n)::text,12,'0'))::uuid,'${company}',
+     ('68153002-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,x.name,'General','${profile}'
+   from unnest(array['Ada','Bram','Cleo','Dev','Eli','Fern','Gus','Hana','Iris','Jon']) with ordinality x(name,n);
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${faye}');
@@ -53,12 +58,13 @@ const send=async(page:Page,conversation:string,message:string,agent?:string)=>{
 const inputsOf=(conversation:string)=>{ const session=String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id);
  return (fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role==='user').map(message=>message.content); };
 const agentOf=(conversation:string)=>rows(`select agent_id from public.conversations where id='${conversation}'`)[0]?.agent_id;
-// The menu's entries under each of its labels, in order, each by its name without the line under it.
+// The menu's entries under each of its labels, in order, each by its name without the line under it. The product's own
+// rows come before any label (#1608), so they are kept under ''.
 const groups=(page:Page)=>page.getByRole('menu').evaluate(menu=>{
  const found:Record<string,string[]>={}; let label='';
  for(const child of menu.children) {
   if(child.classList.contains('menu__label')) found[label=child.textContent||'']=[];
-  else if(child.classList.contains('menu__item')) found[label].push(child.querySelector('.menu__t')?.firstChild?.textContent||'');
+  else if(child.classList.contains('menu__item')) (found[label]??=[]).push(child.querySelector('.menu__t')?.firstChild?.textContent||'');
  }
  return found;
 });
@@ -93,18 +99,18 @@ test('integration: on the Engine an open Conversation keeps its Agent: a message
 test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Agents they see, each with its face, name and @name, and not Reach',async({page})=>{
  for(const path of [`/c/rs-learning/chat/${faye}`,`/c/rs-learning/conversations/${conversations.contributor}`]) {
   if(path.includes('/chat/')) await signIn(page,'reviewer@example.com',path); else await page.goto(path);
-  const plus=page.getByRole('button',{name:'More: call someone, attach'});
+  const plus=page.getByRole('button',{name:'More: attach, call someone'});
   await plus.click();
   await expect(plus).toHaveAttribute('aria-expanded','true');
-  await expect(page.getByRole('menuitem',{name:'Faye @Faye'})).toBeFocused();
+  await expect(page.getByRole('menuitem',{name:/^Attach a file/})).toBeFocused();
   const seen=await page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name').allTextContents();
   expect(seen).not.toContain('Reach');
   // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives.
-  // A Contributor has no Commands (#1202): the attach lines follow the Agents under no label of their own.
+  // A Contributor has no Commands (#1202): the Agents follow Attach a file under their own label (#1608).
   // A person's own Conversation also has Add a link after Attach a file, since its box takes any file and links on the
   // Engine's socket (#1494, #1511), and the Read replies aloud switch last (#1482); an Agent's empty chat has neither.
   const open=path.includes('/conversations/');
-  await expect.poll(()=>groups(page)).toEqual({'Call an agent':[...seen,'Attach a file',...(open?['Add a link']:[]),'Connect apps',...(open?['Read replies aloud']:[])]});
+  await expect.poll(()=>groups(page)).toEqual({'':['Attach a file',...(open?['Add a link']:[])],'Call an agent':[...seen,'Connect apps',...(open?['Read replies aloud']:[])]});
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
@@ -112,11 +118,12 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
 
 test('in a Conversation the Administrator\'s Commands are /agent alone, after "/" and in the "+" menu',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- const plus=page.getByRole('button',{name:/^More: call someone, commands/});
+ const plus=page.getByRole('button',{name:/^More: attach, call someone, commands/});
  await plus.click();
  // Reach and Sage keep the roles an older release gave them, and no job command is listed for either (#1097);
- // Connect apps comes after /agent (design-reference: CMDS).
- await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Make a new agent','Attach a file','Connect apps']);
+ // Attach a file comes first (#1608), and Connect apps after /agent (design-reference: CMDS).
+ await expect.poll(async()=>(await groups(page)).Commands).toEqual(['Make a new agent','Connect apps']);
+ expect((await groups(page))['']).toEqual(['Attach a file']);
  // The "/" list offers the same Command, with the command in code after the line; opening it closes the "+" menu.
  await page.getByRole('textbox',{name:'Message'}).fill('/');
  const options=page.getByRole('listbox',{name:'Suggestions'}).getByRole('option');
@@ -138,12 +145,12 @@ test('integration: on the Engine a command typed in an Agent\'s own Conversation
 
 test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Channels are switched off (#922)',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
- const plus=page.getByRole('button',{name:'More: call someone, commands, attach'});
+ const plus=page.getByRole('button',{name:'More: attach, call someone, commands'});
  await plus.click();
  await expect.poll(async()=>(await groups(page))['Call an agent']).toEqual(expect.arrayContaining(['Faye','Reach','Sage']));
  const found=await groups(page);
- expect(Object.keys(found)).toEqual(['Call an agent','Commands']);
- expect([...found['Call an agent'],...found.Commands]).not.toContain('New channel');
+ expect(Object.keys(found)).toEqual(['','Call an agent','Commands']);
+ expect([found[''][0],...found['Call an agent'],...found.Commands]).not.toContain('New channel');
  await expect(page.getByRole('menuitem',{name:/New channel/})).toHaveCount(0);
 });
 
@@ -153,7 +160,7 @@ test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tal
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
  for(const width of [390,1440]) {
   await page.setViewportSize({width,height:900});
-  const plus=page.getByRole('button',{name:/^More: call someone/});
+  const plus=page.getByRole('button',{name:/^More: attach/});
   await plus.click();
   const row=(name:string)=>page.getByRole('menuitem',{name:`${name} @${name}`});
   await expect(row(longName)).toBeVisible();
@@ -177,5 +184,28 @@ test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tal
   if(width===390) expect(nudgeRow.name.cut).toBe(true);
   expect(wrenRow.name.cut,`at ${width}`).toBe(false);
   await plus.click();
+ }
+});
+
+// #1608: with 15 Agents the number of Agents no longer hides the way to attach: "Attach a file" is the menu's first item
+// and is in view when the menu opens, at 390 and at 1440, with the menu not scrolled.
+test('with 15 Agents "Attach a file" is the "+" menu\'s first item and in view when the menu opens, at 390 and 1440',async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ for(const width of [390,1440]) {
+  await page.setViewportSize({width,height:900});
+  const plus=page.getByRole('button',{name:/^More: attach/});
+  await plus.click();
+  await expect(page.locator('.menu__item--agent')).toHaveCount(15);
+  const first=page.getByRole('menuitem').first();
+  await expect(first).toHaveText('Attach a file');
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
+  const opened=await page.getByRole('menu').evaluate(menu=>{
+   const item=menu.querySelector<HTMLElement>('.menu__item')!;
+   const [box,row]=[menu.getBoundingClientRect(),item.getBoundingClientRect()];
+   return {scrolled:menu.scrollTop,withinMenu:row.top>=box.top-0.5&&row.bottom<=box.bottom+0.5,withinWindow:row.top>=0&&row.bottom<=innerHeight};
+  });
+  expect(opened,`at ${width}`).toEqual({scrolled:0,withinMenu:true,withinWindow:true});
+  await page.keyboard.press('Escape');
  }
 });

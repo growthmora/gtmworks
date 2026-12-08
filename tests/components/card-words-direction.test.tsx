@@ -41,7 +41,7 @@ const styled = async () => {
 const opened = async (read: CompanyCard) => {
  await styled();
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/card?') ? Response.json({ card: read }) : new Promise<Response>(() => {}));
- const screen = await render(<LanguageProvider language="en"><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} seen={null} writer={false} cardHref={id => `#${id}`}
+ const screen = await render(<LanguageProvider language="en"><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} me="p1" seen={null} writer={false} cardHref={id => `#${id}`}
   fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/></div></div></LanguageProvider>);
  return screen;
 };
@@ -75,8 +75,8 @@ test('a Card\'s summary and a run\'s note that hold an Agent\'s profile id are l
  expect(summary.getAttribute('dir')).toBe('rtl');
  expect(runs(summary)).toEqual([['SEO', 'ltr'], ['ag-8823e92ef312f4867aa523e5d9fd5108', 'ltr']]);
  await screen.getByRole('tab', { name: /^Runs/ }).click();
- const note = screen.getByText(withId, { exact: true }).elements().find(element => element.classList.contains('cw-run__n'));
- expect(note?.getAttribute('dir')).toBe('rtl');
+ await expect.poll(() => document.querySelector('.cw-run__n')?.textContent).toBe(withId);
+ expect(document.querySelector('.cw-run__n')?.getAttribute('dir')).toBe('rtl');
 });
 
 test('a description line that holds an Agent\'s profile id is laid out right to left, its English runs isolated across bold', async () => {

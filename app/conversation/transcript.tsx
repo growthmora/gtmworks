@@ -86,9 +86,31 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // already open, follows it as it would one it found open when it opened. A read still open that follows another Turn (its
  // view, or the retry it waits for at a rate limit's reset, #1493), or none yet, may have asked before this Turn began
  // (#1947: a message this tab queued that the other tab handed over), so the page asks to follow again, and does once
- // that read ends.
- const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;
- useEffect(()=>{ if(turnElsewhere&&(!run.following||run.view?.run!==turnElsewhere&&run.retry?.run!==turnElsewhere)) run.follow(false,true); },[turnElsewhere]); // eslint-disable-line react-hooks/exhaustive-deps
+ // that read ends. A new Turn, or its activity moving, reads the session too, so the person's message is drawn while it
+ // runs (#1699); and a Turn that began and ended between two polls is no longer named, so the Conversation's newer
+ // activity (`at`) alone says it happened, and the page reads the session and draws what the Turn left.
+ const chatElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id);
+ const elsewhereSeen=useRef<{turn?:string,at?:string}|null>(null);
+ useEffect(()=>{
+  const now=chatElsewhere?{turn:chatElsewhere.turn,at:chatElsewhere.at}:null;
+  const before=elsewhereSeen.current; elsewhereSeen.current=now;
+  if(!now) return;
+  if(now.turn) {
+   if(!run.following||run.view?.run!==now.turn&&run.retry?.run!==now.turn) run.follow(false,true);
+   if(!before||before.turn!==now.turn||before.at!==now.at) void engine.refresh();
+   return;
+  }
+  if(run.following||before&&before.at===now.at) return;
+  // A failed catch-up stays pending: retry it, as `useReadAgain` does for a followed Turn, until a read lands or the
+  // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
+  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const read=async(wait:number)=>{
+   if(await engine.refresh()!=='again'||stopped) return;
+   timer=setTimeout(()=>void read(Math.min(wait*2,15000)),wait);
+  };
+  void read(1000);
+  return ()=>{ stopped=true; if(timer) clearTimeout(timer); };
+ },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps

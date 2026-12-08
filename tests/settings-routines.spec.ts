@@ -130,12 +130,23 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
 });
 
 test('a Contributor reads the Routines of the Agents shown to them, On or Off, with nothing to change, and the route refuses them',async({page})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/settings?section=routines');
+ // #1826: Recurring tasks is the sidebar's own entry after Marketing board, and pressing it opens Settings on its section.
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ const nav=page.locator('.sidebar .sb-nav');
+ await expect(nav.getByRole('link',{name:'Recurring tasks'})).toBeVisible();
+ await nav.getByRole('link',{name:'Recurring tasks'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
  const overlay=section(page);
+ await expect(overlay.getByRole('heading',{name:'Recurring tasks',level:3})).toBeVisible();
+ await expect(page.locator('.sidebar .sb-nav a[href$="/settings?section=routines"]')).toHaveAttribute('aria-current','page');
  await expect(row(page,'Ads summary')).toBeVisible();
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
  await expect(overlay.getByRole('button',{name:/Run|Change|Add a task|Edit/})).toHaveCount(0);
+ // Closing returns to the page the entry was pressed from, not the chat fallback.
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sov-root')).toHaveCount(0);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');
@@ -148,6 +159,8 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
  await expect(section(page).getByRole('heading',{name:'Recurring tasks',level:3})).toHaveCount(0);
+ // Nor is the sidebar entry, which opens the section a Viewer may not read (#1826).
+ await expect(page.locator('.sidebar').getByRole('link',{name:'Recurring tasks'})).toHaveCount(0);
 });
 
 test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Recurring tasks',async({page})=>{
@@ -330,4 +343,41 @@ test('Run now on a long run says Running at once, follows the run to its end and
   expect(fake.settings.cronRunsUsed.filter(run=>run.id==='aa00000000a1')).toHaveLength(1);
   expect(logRows('routine_run')).toHaveLength(before+1);
  } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); }
+});
+
+// #1782: a Recurring task added to an Agent whose group is far down the list is found at once: the row is brought into
+// view, marked by the one flash and its switch takes the focus, so it is one press away instead of a scroll and a search.
+test.describe('a task added to an Agent far down the list', () => {
+ test.use({ viewport: { width: 390, height: 844 } });
+ const addForAds=async(page:Page,title:string)=>{
+  const overlay=section(page);
+  const ads=overlay.locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:'Ads'})});
+  await ads.getByRole('button',{name:'Add a task'}).click();
+  await overlay.getByLabel('What to do').fill(title);
+  await overlay.getByRole('button',{name:'Add',exact:true}).click();
+ };
+
+ test('is in view, marked and focused',async({page})=>{
+  // Fifteen more Tasks on the main Agent put Ads' group far below the fold at 390 wide.
+  fake.settings.cron.set(profile,[...fake.settings.cron.get(profile)!,...Array.from({length:15},(_,index)=>job(`ab00000000${String(index).padStart(2,'0')}`,`Filler ${index}`,'0 7 * * *',{enabled:false,state:'paused',next_run_at:null}))]);
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await addForAds(page,'Send me the cost per lead');
+  const added=row(page,'Send me the cost per lead');
+  await expect(added).toHaveClass(/is-flash/);
+  await expect(added).toBeInViewport();
+  await expect(added.getByRole('switch',{name:'Send me the cost per lead',exact:true})).toBeFocused();
+ });
+
+ test('with reduced motion is in view, still marked and nothing animates',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await addForAds(page,'Send me the cost per lead too');
+  const added=row(page,'Send me the cost per lead too');
+  await expect(added).toHaveClass(/is-flash/);
+  const drawn=await added.evaluate(element=>{ const css=getComputedStyle(element); return {animation:css.animationName,background:css.backgroundColor}; });
+  expect(drawn.animation).toBe('none');
+  expect(drawn.background).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(added).toBeInViewport();
+  await expect(added.getByRole('switch',{name:'Send me the cost per lead too',exact:true})).toBeFocused();
+ });
 });

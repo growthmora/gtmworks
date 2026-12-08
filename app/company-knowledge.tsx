@@ -24,7 +24,7 @@ export async function readKnowledgeStored(db:Awaited<ReturnType<typeof supabase>
  return {part,edit:error?false as const:edit?{actor_name:edit.actor_name as string|null,created_at:edit.created_at as string}:null,agents:agentsMainFirst(agentRows||[])};
 }
 
-export async function CompanyKnowledge({slug,company,canManage,stored:{part,edit,agents},asked}:{slug:string,company:string,canManage:boolean,stored:KnowledgeStored,asked:number}) {
+export async function CompanyKnowledge({slug,company,canManage,person,stored:{part,edit,agents},asked}:{slug:string,company:string,canManage:boolean,person:string,stored:KnowledgeStored,asked:number}) {
  const {t}=await getI18n();
  const title=t(knowledgeParts.find(([key])=>key===part)![1]);
  // The Agents this reader sees (RLS): a Member is not told of an Agent hidden from them.
@@ -36,6 +36,6 @@ export async function CompanyKnowledge({slug,company,canManage,stored:{part,edit
     {memAgent&&<Link className="link-btn" href={overlayHref(slug,'agents',{agent:memAgent.id,tab:'memory'})}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
   <div className="od-rail know-tabs" role="group" aria-label={t('knowPages')}>{knowledgeParts.map(([key,label])=>
    <Link key={key} replace className="chip" id={`know-tab-${key}`} href={overlayHref(slug,'knowledge',{part:key})} aria-pressed={key===part}>{t(label)}</Link>)}</div>
-  <KnowledgeText company={company} part={part} title={title} canManage={canManage} edit={edit} agents={agents.map(agent=>({id:agent.id}))} asked={asked}/>
+  <KnowledgeText company={company} part={part} title={title} canManage={canManage} person={person} edit={edit} agents={agents.map(agent=>({id:agent.id}))} asked={asked}/>
  </>;
 }
