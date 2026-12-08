@@ -23,9 +23,14 @@ const routes={
  '/denied':(response)=>response.writeHead(200,{'X-Frame-Options':'DENY'}).end('denied'),
  '/passed-on':(response)=>response.writeHead(200,{'Content-Security-Policy':"default-src 'none'; sandbox, frame-ancestors 'self'"}).end('passed-on'),
 };
+// A Plan card's embed view (#1789), at the Add-on's address and at gtmworks's, and paths that say `embed` but are no card.
+const card='0a1b2c3d-4e5f-4061-8273-8495a6b7c8d9';
+const framablePaths=[`/c/${card}?embed`,`/c/rs-learning/plan/c/${card}?embed`];
+const refusedPaths=[`/c/${card}`,`/b/${card}?embed`,`/c/rs-learning/plan/b/${card}?embed`,`/c/rs-learning/plan/c/${card}`];
+for(const path of [...framablePaths,...refusedPaths]) routes[path]=response=>response.writeHead(200,{'Content-Type':'text/html'}).end('embed');
 for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board Add-on',addon]]) {
  test(`${name}: every response refuses frames from another site and keeps a route's own policy`,async()=>{
-  const server=createServer((request,response)=>{ refuseForeignFrames(response); routes[request.url](response); });
+  const server=createServer((request,response)=>{ refuseForeignFrames(response,request.url); routes[request.url](response); });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const at=`http://127.0.0.1:${server.address().port}`;
   try {
@@ -55,6 +60,19 @@ for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board 
    assert.equal(denied.headers.get('content-security-policy'),"frame-ancestors 'none'");
    // An answer passed on that already refuses (the Add-on's, through the gate) is not given the refusal twice.
    assert.equal((await fetch(`${at}/passed-on`)).headers.get('content-security-policy'),"default-src 'none'; sandbox, frame-ancestors 'self'");
+   // A Plan card's embed view alone may be framed by another site (#1789), at the Add-on's address and at gtmworks's:
+   // its `frame-ancestors *` and no X-Frame-Options, which no browser reads over a policy. Any other path says `self`
+   // and SAMEORIGIN, `embed` in its query or not.
+   for(const path of framablePaths) {
+    const answer=await fetch(`${at}${path}`);
+    assert.equal(answer.headers.get('content-security-policy'),'frame-ancestors *',path);
+    assert.equal(answer.headers.get('x-frame-options'),null,path);
+   }
+   for(const path of refusedPaths) {
+    const answer=await fetch(`${at}${path}`);
+    assert.equal(answer.headers.get('content-security-policy'),"frame-ancestors 'self'",path);
+    assert.equal(answer.headers.get('x-frame-options'),'SAMEORIGIN',path);
+   }
   } finally { server.close(); }
  });
 }

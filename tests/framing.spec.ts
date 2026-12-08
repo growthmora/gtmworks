@@ -32,7 +32,7 @@ async function framedElsewhere(page:Page,path:string) {
  elsewhere=createServer((_,response)=>response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
   .end(`<!doctype html><title>Elsewhere</title><iframe src="${own.origin}${path}" width="800" height="600"></iframe>`));
  await new Promise<void>(resolve=>elsewhere!.listen(0,own.hostname,resolve));
- const asked=page.waitForRequest(request=>new URL(request.url()).pathname===path);
+ const asked=page.waitForRequest(request=>{ const url=new URL(request.url()); return `${url.pathname}${url.search}`===path; });
  await page.goto(`${own.protocol}//${own.hostname}:${(elsewhere.address() as AddressInfo).port}/`);
  await asked;
  return page.frames().find(frame=>frame.parentFrame()===page.mainFrame());
@@ -47,3 +47,20 @@ for(const [what,path] of [['a gtmworks page',plan],['a Plan board page',addon]])
   await expect(page.frameLocator('iframe').locator('body')).not.toContainText(/Plan board|Sign in|Content plan/);
  });
 }
+
+// #1789: a Plan card's embed view is the one page another site may frame, and the card it draws inside is framed by it,
+// so both policies name every ancestor: the card's front and its description show, and nothing of the card's board.
+test('a page of another origin frames a Plan card\'s embed and sees the card, and frames nothing else of the Plan board (#1789)',async({page})=>{
+ await signIn(page,'reviewer@example.com',plan);
+ const made=async(path:string,body:unknown)=>await (await page.request.post(`${addon}/api/${path}`,{data:body})).json();
+ const board=(await made('boards',{name:'Framed embed',visibility:'public'})).id;
+ const list=(await made(`boards/${board}/lists`,{name:'Ideas'})).id;
+ const card=(await made(`lists/${list}/cards`,{name:'Framed card'})).id;
+ const origin=new URL(page.url()).origin;
+ const outer=await framedElsewhere(page,`${plan}/c/${card}?embed`);
+ expect(outer).toBeDefined();
+ await expect.poll(()=>outer!.url()).toBe(`${origin}${plan}/c/${card}?embed`);
+ const inner=()=>page.frames().find(frame=>frame.parentFrame()===outer);
+ await expect.poll(()=>inner()?.url()??'').toContain(`${addon}/c/${card}?embed`);
+ await expect(page.frameLocator('iframe').frameLocator('iframe').locator('body')).toContainText('Framed card');
+});

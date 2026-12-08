@@ -324,6 +324,75 @@ export function boardPage(at,board,card,settings) {
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null});
 }
+/** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
+function markdownOf(markdown) {
+ const read=/** @type {(text:string)=>any[]} */(/** @type {any} */(globalThis).planBoardMarkdown.read);
+ const inline=(/** @type {any[]} */ pieces)=>pieces.map(piece=>{
+  switch(piece.kind) {
+   case 'text': return escape(piece.text);
+   case 'break': return '<br>';
+   case 'strong': return `<strong>${inline(piece.inline)}</strong>`;
+   case 'em': return `<em>${inline(piece.inline)}</em>`;
+   case 'del': return `<del>${inline(piece.inline)}</del>`;
+   case 'code': return `<code>${escape(piece.text)}</code>`;
+   case 'link': return `<a href="${escape(piece.href)}" target="_blank" rel="noopener noreferrer">${inline(piece.inline)}</a>`;
+   case 'image': return `<img src="${escape(piece.src)}" alt="${escape(piece.alt)}" loading="lazy">`;
+   case 'mention': case 'agent': return `<bdi class="mention">@${escape(piece.name)}</bdi>`;
+   default: return '';
+  }
+ }).join('');
+ const block=(/** @type {any} */ part)=>{
+  switch(part.kind) {
+   case 'heading': return `<p class="heading h${part.level}" role="heading" aria-level="${3+part.level}" dir="auto">${inline(part.inline)}</p>`;
+   case 'paragraph': return `<p dir="auto">${inline(part.inline)}</p>`;
+   case 'list': return `<${part.ordered?'ol':'ul'} dir="auto"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
+   case 'quote': return `<blockquote>${part.blocks.map(block).join('')}</blockquote>`;
+   case 'code': return `<pre dir="ltr"><code>${escape(part.text)}</code></pre>`;
+   case 'rule': return '<hr>';
+   default: return '';
+  }
+ };
+ return read(markdown).map(block).join('');
+}
+/**
+ * A Plan card's embed view (#1789): its front (its labels, its name, its badges and its members) and its description,
+ * read-only, with a link that opens the card. It is a page of its own, with no scripts, so another site's frame holds
+ * nothing to press; who reads it follows its board, as the card's own address does.
+ * @param {import('./contract.mjs').GateAt} at
+ * @param {{id:string,name:string|null,start:string|null,due:string|null,complete:boolean,description:string|null,
+ *  labels:Array<{name:string,colour:string}>,members:Array<{id:string,name:string}>,board:{id:string,name:string},
+ *  mirror?:{hidden:boolean,name?:string}}} card
+ */
+export function cardEmbedPage(at,card) {
+ const t=wordsOf(at.language);
+ const scheme=at.theme==='device'?'light dark':at.theme;
+ const locale=at.language==='ar'?'ar-EG':'en';
+ const name=card.name??(card.mirror?.hidden?t('mirrorHidden'):card.mirror?.name??'');
+ const short=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'}).format(new Date(iso));
+ const dates=()=>{
+  if(!card.start&&!card.due) return '';
+  const now=Date.now(), due=card.due?Date.parse(card.due):null;
+  const state=card.complete?'done':due===null?'start':due<now?'overdue':due-now<86400000?'soon':'due';
+  const text=card.start&&card.due?t('datesFromTo',short(card.start),short(card.due)):card.due?short(card.due):t('startsOn',short(card.start));
+  const said=/** @type {Record<string,string>} */({start:text,done:t('dueDone',text),overdue:t('dueOverdue',text),soon:t('dueSoon',text),due:t('dueOn',text)})[state];
+  return `<span class="badge dates-badge ${state}" data-state="${state}" role="img" aria-label="${escape(said)}" title="${escape(said)}"><span class="clock" aria-hidden="true"></span><span aria-hidden="true">${escape(text)}</span></span>`;
+ };
+ const initials=(/** @type {string} */ person)=>[...person.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
+ const labels=card.labels.length?`<ul class="front-labels named" aria-label="${escape(t('labels'))}">${card.labels.map(label=>{
+  const colour=colours.find(one=>one.name===label.colour)??colours[0];
+  return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;
+ }).join('')}</ul>`:'';
+ const faces=card.members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${card.members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
+ return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
+  +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
+  +`<link rel="stylesheet" href="${assetsPath}/tokens.css"><link rel="stylesheet" href="${assetsPath}/app.css"><link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
+  +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
+  +labels+`<h1 class="card-title" dir="auto"><bdi>${escape(name)}</bdi></h1>`
+  +`<div class="badges">${dates()}${card.description?`<span class="badge-description" role="img" aria-label="${escape(t('hasDescription'))}" title="${escape(t('hasDescription'))}"></span>`:''}${faces}</div>`
+  +(card.description?`<section class="card-description"><div class="markdown">${markdownOf(card.description)}</div></section>`:'')
+  +`<a class="button" id="embed-open" href="c/${escape(card.id)}">${escape(t('openCardAction'))}</a>`
+  +'</main></body></html>';
+}
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
  * they may ask its Admins to join.

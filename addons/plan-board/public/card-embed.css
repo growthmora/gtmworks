@@ -1,0 +1,9 @@
+/* A Plan card's embed view (#1789): the card alone, as its front and description read on a board, with nothing to press
+   but the link that opens it. */
+body.card-embed { padding: var(--pb-space-md); }
+.card-embed-window { max-width: 720px; margin: 0 auto; padding: var(--pb-space-md); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow-card); }
+.card-embed-window .card-title { margin: var(--pb-space-sm) 0; padding: 0; }
+.card-embed-window .badges { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.card-embed-window .card-description { margin-block-start: var(--pb-space-md); }
+.card-embed-window .markdown { cursor: auto; }
+.card-embed-window #embed-open { margin-block-start: var(--pb-space-md); }
