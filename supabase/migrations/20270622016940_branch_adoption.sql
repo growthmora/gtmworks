@@ -9,9 +9,8 @@
 -- holds: a session another row of the same person and Agent already
 -- holds answers that row's id, so an adoption seen by two workers makes one row, and a branch asked again after its row
 -- was adopted opens it; a session another person's or another Agent's row holds answers null. One writer at a time for a
--- session, so two passes that saw the same unlinked copy make one row, and the previous release's branch_conversation
--- takes the same lock while both versions serve. Only adds (ADR 0023): the previous release reads nothing of the new
--- functions, and branch_conversation answers as it did for /bg and the previous app version.
+-- session, so two passes that saw the same unlinked copy make one row. Only adds (ADR 0023): the previous release reads
+-- nothing of the new functions, and branch_conversation stays as it is for /bg and the previous app version.
 create or replace function public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) returns uuid
  language plpgsql security definer set search_path='' as $$
 declare o public.conversations; held public.conversations;
@@ -35,27 +34,6 @@ begin
  return (select v.id from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=person and v.agent_id=o.agent_id and v.hermes_session_id=session);
 end $$;
 comment on function public.branch_conversation_row(uuid,uuid,uuid,uuid,text) is 'The row of a Conversation branched from one of the person''s own (#1491), or of the Engine copy adopted for one (#1694): its id, never a second row for one session; the server''s alone.';
-
--- The previous release's writer (branch_conversation) takes the same lock as the new one, so an old app's retry and the
--- worker cannot make two rows for one session while both versions serve. Its answers do not change: it still says
--- whether its own row is there, and an adopted row under another id is the person's list to show.
-create or replace function public.branch_conversation(c uuid, person uuid, original uuid, conversation uuid, session text) returns boolean
- language plpgsql security definer set search_path='' as $$
-declare o public.conversations;
-begin
- if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer')
-  then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationNotFound' using errcode='22023'; end if;
- select * into o from public.conversations where id=original;
- if not found or o.person_id<>person or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
-  raise exception 'conversationNotFound' using errcode='P0002'; end if;
- perform pg_advisory_xact_lock(hashtext('branch_conversation:'||session)::bigint);
- if exists(select 1 from public.conversations v where v.hermes_session_id=session and v.id<>conversation) then return false; end if;
- insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
-  values(conversation,c,person,o.agent_id,o.agent_name,session,now())
-  on conflict (id) do nothing;
- return exists(select 1 from public.conversations v where v.id=conversation and v.person_id=person and v.company_id=c and v.agent_id=o.agent_id and v.hermes_session_id=session);
-end $$;
 
 -- The worker's adoption (#1694): the parent is named by its Engine session, which a Conversation row holds, and the
 -- orphan by its own. The row's person and Agent are the parent's, and branch_conversation_row keeps it under the same
