@@ -1,0 +1,6 @@
+{
+ "issue": 1547,
+ "date": "2026-12-07",
+ "en": { "title": "A recurring result you ask for in the chat arrives in the agent’s team chat", "body": "When you ask the main agent for an agent that leaves its recurring work in the chat, it now sends each result to that agent’s team chat, where the whole team reads it, and it asks you where the result goes when you did not say." },
+ "ar": { "title": "النتيجة المتكررة اللي بتطلبها في الشات بتوصل لشات الفريق بتاع الوكيل", "body": "لما تطلب من الوكيل الرئيسي وكيل يسيب شغله المتكرر في الشات، بقى بيبعت كل نتيجة لشات الفريق بتاع الوكيل ده، اللي الفريق كله بيقراه، ولو ما قلتش النتيجة تروح فين بيسألك." }
+}

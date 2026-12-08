@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(22);
 -- #876: a send is checked before any Run starts. The person is an active Member and not a Viewer, the Conversation is
 -- theirs, and they may talk to its Agent; a new Conversation's row is written first, on the session id gtmworks chose.
 -- RS Learning's Owner (…01), Manager (…02), Contributor (…03) and Viewer (…04).
@@ -28,27 +28,9 @@ set local role authenticated;
 select ok(not (public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Plan the launch') ? 'model'),
  'a Conversation that held a model of its own answers none: its Run runs on its Agent''s model');
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000002','Again')->>'session',(select answer->>'session' from first_open),'a second send keeps its session and its Agent');
-select throws_ok($$select public.hold_conversation_run('c8760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','run_876_1')$$,'42501',null,'no browser names a Run for the row to hold');
-reset role;
-select is(public.hold_conversation_run('c8760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','run_876_1'),true,'the server holds the Run started as the row''s open Run');
-set local role authenticated;
-select is((select open_runs from public.conversations where id='c8760000-0000-0000-0000-000000000001'),array['run_876_1'],'the row holds it');
-reset role;
-select is(public.hold_conversation_run('c8760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','run_876_2'),true,'a Run started behind it is held after it');
-select is(public.hold_conversation_run('c8760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','run_876_1'),true,'the same Run held again keeps its place');
-select is((select open_runs from public.conversations where id='c8760000-0000-0000-0000-000000000001'),array['run_876_1','run_876_2'],'in the order they were started');
-set local role authenticated;
-select is(public.end_conversation_run('c8760000-0000-0000-0000-000000000001','run_876_0'),false,'the end of another Run leaves it');
-select is(public.end_conversation_run('c8760000-0000-0000-0000-000000000001','run_876_1'),true,'its own end clears it');
-select is((select open_runs from public.conversations where id='c8760000-0000-0000-0000-000000000001'),array['run_876_2'],'the Run behind it is next');
-select is(public.end_conversation_run('c8760000-0000-0000-0000-000000000001','run_876_2'),true,'and its end clears it too');
-select is((select open_runs from public.conversations where id='c8760000-0000-0000-0000-000000000001'),'{}'::text[],'no Run is open once every end is seen');
 select throws_ok($$select public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000002','a8760000-0000-0000-0000-000000000002','Hi')$$,'P0002',null,'a Member who may not talk to that Agent is refused');
 select is((select count(*)::int from public.conversations where id='c8760000-0000-0000-0000-000000000002'),0,'and no row is written for it');
 select throws_ok($$select public.start_engine_conversation('10000000-0000-0000-0000-000000000001','c8760000-0000-0000-0000-000000000009','a8760000-0000-0000-0000-000000000001','Hi')$$,'P0002',null,'another Member''s Conversation is refused');
-reset role;
-select is(public.hold_conversation_run('c8760000-0000-0000-0000-000000000009','20000000-0000-0000-0000-000000000002','run_876_2'),false,'nor is a Run held on it for them');
-set local role authenticated;
 select ok(not exists(select 1 from pg_proc where proname in ('start_engine_conversation','open_engine_conversation') and pronargs<>4),'no caller names a session: the database chooses it');
 
 -- #883: the old Conversation record is switched off. A Conversation the old record held before any Run of it closed has

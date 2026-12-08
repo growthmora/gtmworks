@@ -220,8 +220,14 @@ export function dictating(finish:(()=>void)|null) { listening=finish; }
 // Agent is done), so the conversation listens again.
 export type Ended={id:number,at:string,body:string,asked?:string|null,request?:string|null};
 let conversing:{conversation:string,reply:(ended:Ended|null,settles?:string|null)=>boolean}|null=null;
-/** The request a send was taken as, or a person's message was: its Run, or the Engine's row where no Run stamped it. */
-export const requestOf=(sent:{run?:string,row?:number}|null|undefined)=>sent?.run?`run:${sent.run}`:sent?.row?`row:${sent.row}`:null;
+/** The request a send was taken as, or a person's message was: the Engine's row of it, else its Run's stamp. A Turn on the
+ * Engine's socket (#1511) is named by its row on both sides: its send answers its Turn's name as `run` too, and the
+ * person's message read back from the session carries only the row. */
+export const requestOf=(sent:{run?:string,row?:number}|null|undefined)=>sent?.row?`row:${sent.row}`:sent?.run?`run:${sent.run}`:null;
+/** Every name a send's request goes by: its row and its Run's stamp, where the Engine gave each (#1511). A Turn's reply
+ * names it by its row, and the question its Turn waits on by the Turn's name, so a live voice conversation knows both
+ * as its own. */
+export const requestNamesOf=(sent:{run?:string,row?:number}|null|undefined)=>[sent?.row?`row:${sent.row}`:null,sent?.run?`run:${sent.run}`:null].filter((name):name is string=>name!==null);
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */

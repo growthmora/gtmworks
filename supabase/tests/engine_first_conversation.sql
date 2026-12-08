@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(21);
 -- #882, #883: on the Engine, in every Company, the main Agent opens its Owner's first Conversation once, but writes
 -- no message: the row marks it, and its first send gives it its session and tells the Run the opening's names. A send
 -- names no model (#1095), and an Agent whose Engine Conversation holds an open Run is working.
@@ -79,34 +79,13 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000883','c8830000-0000-0000-0000-000000000001',null,'Hi')-'session',
  jsonb_build_object('state','engine','agent','f8830000-0000-0000-0000-000000000001','note',null,'owner',true),'a Conversation Lead did not open is told no opening');
 
--- The face: a Run the Engine Conversation's row holds sets its Agent working, for every Member who sees the Agent.
+-- The face (#1511): a Conversation's Turn is held by gtmworks's server, which adds it (lib/agent-face-states.ts); its row
+-- holds no Run, so the database says the Agent is idle however recent its last message.
 reset role;
-update public.conversations set open_runs=array['run_882_1'],last_message_at=now() where id='c8820000-0000-0000-0000-000000000001';
+update public.conversations set last_message_at=now() where id='c8820000-0000-0000-0000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select state from public.agent_face_states('10000000-0000-0000-0000-000000000882') where agent='f8820000-0000-0000-0000-000000000001'),'working',
- 'an Agent whose Engine Conversation holds an open Run is working');
-select throws_ok($$select * from public.held_conversation_runs()$$,'42501',null,'no browser lists the held Runs');
-select throws_ok($$select public.let_go_conversation_run('c8820000-0000-0000-0000-000000000001','run_882_1',false)$$,'42501',null,'nor lets go of one');
-reset role;
-set local role service_role;
-select is((select runs from public.held_conversation_runs() where conversation='c8820000-0000-0000-0000-000000000001'),array['run_882_1'],'the worker lists the Run the row holds, with its Agent''s profile');
-select is(public.let_go_conversation_run('c8820000-0000-0000-0000-000000000001','run_882_1',true),true,'and lets go of it once the Engine says it ended');
-reset role;
-select is((select unseen_run from public.conversations where id='c8820000-0000-0000-0000-000000000001'),'run_882_1','one that did not finish stays as the unseen Run, for its person''s next open to say why');
-set local role authenticated;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is(public.end_conversation_run('c8820000-0000-0000-0000-000000000001','run_882_1'),true,'its person''s open reads its end');
-reset role;
-select is((select unseen_run from public.conversations where id='c8820000-0000-0000-0000-000000000001'),null,'and lets it go');
-update public.conversations set open_runs=array['run_882_2','run_882_3'] where id='c8820000-0000-0000-0000-000000000001';
-set local role service_role;
-select public.let_go_conversation_run('c8820000-0000-0000-0000-000000000001','run_882_2',true);
-select is(public.let_go_conversation_run('c8820000-0000-0000-0000-000000000001','run_882_3',false),true,'a later Run that finished well is let go');
-reset role;
-select is((select unseen_run from public.conversations where id='c8820000-0000-0000-0000-000000000001'),null,'and an earlier one that did not finish is no longer told after it');
-set local role authenticated;
 select is((select state from public.agent_face_states('10000000-0000-0000-0000-000000000882') where agent='f8820000-0000-0000-0000-000000000001'),'idle',
- 'and idle once its end is seen');
+ 'an Agent whose Conversation was just written in is not working by the database''s read');
 select * from finish();
 rollback;

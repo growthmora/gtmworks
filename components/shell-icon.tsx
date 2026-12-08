@@ -19,6 +19,8 @@ const paths = {
  // The reference's arrow, pointing to the start side; the left-to-right interface takes the other one (FLIP).
  arrow: <><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></>,
  arrowLtr: <><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></>,
+ // A chevron that leads on (a folder that opens, a breadcrumb's separator, "All conversations"), drawn for right-to-left:
+ // ShellIcon marks it `gw-fwd`, which app/shell/base.css turns in a left-to-right page, as the reference swaps it (FLIP, #1639).
  chevron: <path d="M15 6l-6 6 6 6"/>,
  download: <><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></>,
  trash: <><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/></>,
@@ -152,5 +154,5 @@ const paths = {
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {
- return <svg className={`gw-icon ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+ return <svg className={`gw-icon${name==='chevron'?' gw-fwd':''} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }

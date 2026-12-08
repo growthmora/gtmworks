@@ -15,7 +15,9 @@ import { reportWait } from './waits';
 // (app/c/[slug]/conversations/[id]/conversation.tsx): a reload shows the words the Engine dropped.
 // After a reload (#1500) a send the Engine queued behind another Turn is still drawn as waiting its turn (`kept`): it is
 // ended only by its own Run's end, a Stop that let it go, or a live read that finds no Turn open (`settle`).
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true,kept?:true};
+// A send the Engine took as a Turn on its socket (#1511) names the Engine's row of its message too (`row`): the session's
+// copy of it carries that row and no Run's stamp.
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true};
 // `again` (#1500): the server had taken this send already, and answered the Turn it started then.
 export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
@@ -66,10 +68,11 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
     if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return false; }
     accepted.add(key);
     const run=typeof answer?.run==='string'?answer.run:undefined;
+    const row=typeof answer?.row==='number'?answer.row:undefined;
     const ended=!!run&&over.has(run);
     change(current=>current.map(sending=>{
      if(sending.key!==key) return sending;
-     const next={...sending,posting:false,...(run?{run}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
+     const next={...sending,posting:false,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
      // A Run answers its message: whatever end a Run before it had marked is not this send's, unless it is its own.
      if(ended) next.ended=true; else delete next.ended;
      return next;
@@ -136,4 +139,6 @@ const handed=new Map<string,Handed>();
 export function handSent(conversation:string,sent:Handed) { handed.set(conversation,sent); setTimeout(()=>handed.delete(conversation),15000); }
 // Whether a first message waits to be handed to this Conversation: its Run is this page's own send (#1066).
 export function sentHere(conversation:string) { return handed.has(conversation); }
+// The Turn that first message started, by its name, which the Conversation's page follows even when it already ended (#1511).
+export function sentTurn(conversation:string) { return handed.get(conversation)?.run??null; }
 export function takeSent(conversation:string) { const sent=handed.get(conversation); handed.delete(conversation); return sent??null; }

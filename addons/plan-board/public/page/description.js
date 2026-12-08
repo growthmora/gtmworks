@@ -270,7 +270,8 @@ function editorFor(card) {
       put(from, to, waiting);
       uploading.set(id, (uploading.get(id) ?? 0) + 1);
       save.disabled = true;
-      write('POST', `cards/${id}/files?name=${encodeURIComponent(file.name || 'image')}`, file).then(made => {
+      // Sent as an attachment is (#1719): kept in the install's storage by the gate, its name in the upload header.
+      write('POST', `cards/${id}/files`, file, { headers: { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name || 'image') } }).then(made => {
         uploading.set(id, uploading.get(id) - 1);
         const now = made ? `![${name}](${made.address})` : '';
         // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
