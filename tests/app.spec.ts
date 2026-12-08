@@ -42,12 +42,17 @@ test('Paperclip Inter and Arabic-only Vazirmatn load locally',async({page,contex
    // The shell and the board (ADR 0013) take the approved reference's face (IBM Plex Sans Arabic) in both languages.
    if(width===1440) for(const heading of await page.locator('.sidebar .sb-label, .board-view h1, .board-view h2').all()) expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toMatch(/^(?:__)?IBM[_ ]Plex[_ ]Sans[_ ]Arabic(?:_|$)/);
    if(path==='home') for(const metric of await page.locator('.stats .stat').all()) {
+    // "Waiting on you" is read in the browser after the page has drawn, and says nothing until it has (home-board.tsx):
+    // its empty box sits at 0,0, which reads as an overlap in Arabic and as no overlap in English (#1952). Each figure
+    // is measured once it is written.
+    await expect(metric.locator('strong')).not.toBeEmpty();
     const geometry=await metric.evaluate(node=>{
      const value=node.querySelector('strong')!,icon=node.querySelector('svg')!;
      const range=document.createRange();range.selectNodeContents(value);
      const text=range.getBoundingClientRect(),graphic=icon.getBoundingClientRect();
-     return {gap:getComputedStyle(node).direction==='rtl'?text.left-graphic.right:graphic.left-text.right};
+     return {width:text.width,gap:getComputedStyle(node).direction==='rtl'?text.left-graphic.right:graphic.left-text.right};
     });
+    expect(geometry.width,'work figure is drawn').toBeGreaterThan(0);
     expect(geometry.gap,'work figure must not overlap its icon').toBeGreaterThanOrEqual(0);
    }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);

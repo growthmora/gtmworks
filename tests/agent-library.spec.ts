@@ -8,10 +8,11 @@ import { chooseLanguageInSettings } from './choose-language';
 import { fileSize } from '../lib/agent-details.mjs';
 
 // #194, #353, #395, #1141: the Library of an Agent is its own folder in the Company's work folder and the images and
-// videos it generated, read through the Engine and never copied into gtmworks. The Owner and Managers open it — the
-// generated images and videos folders leading the list, each folder with how many files it holds and when the newest was saved, a folder inside it, a file's
-// download and the reference's toast — and a Contributor and a Viewer have none and are refused by the server. No page
-// and no answer names the Engine or a path on its disk.
+// videos it generated, read through the Engine and never copied into gtmworks. The Owner and Managers open it — every
+// row newest first, the generated images and videos folders among the work folder's entries by their newest file, each
+// folder with how many files it holds and when the newest was saved, a folder inside it, a file's download and the
+// reference's toast — and a Contributor and a Viewer have none and are refused by the server. No page and no answer
+// names the Engine or a path on its disk.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
@@ -78,16 +79,19 @@ async function openFiles(page:Page,email:string,{id=agent,name='Librarian'}={}) 
 
 test('the Owner opens the Agent\'s Library above its files, its generated images and videos and a folder inside it, and downloads a file from each',async({page})=>{
  const {panel}=await openFiles(page,'omar@example.com');
- // The Library is the Files tab's first section: its heading counts every file the Agent has in either root, the
- // generated images and videos folders lead the list, each with its own count and newest day, each folder's row says how many it holds and
- // when the newest was saved or Empty, and the Files of its Cards and the reader's own Conversations stay below it.
+ // The Library is the Files tab's first section: its heading counts every file the Agent has in either root, every row
+ // is newest first (#1609) with the generated images and videos folders in their place by their newest file, each folder
+ // row says how many it holds and when the newest was saved or Empty, and the Files of its Cards and the reader's own
+ // Conversations stay below it.
  const library=panel.locator('.dp-library');
  await expect(library.locator('.dp-label')).toHaveText('Library of Librarian 4');
  await expect(panel.locator('.dp-label > span').nth(1)).toHaveText('Files 0');
- await expect(library.locator('li.lib-file').first()).toContainText('Generated images');
+ await expect(library.locator('li.lib-file').first()).toContainText('brief.md');
+ await expect(library.locator('li.lib-file').nth(1)).toContainText('Generated images');
  await expect(library.getByRole('button',{name:/^Generated images/})).toHaveAccessibleName(/^Generated images One file · latest /);
- await expect(library.locator('li.lib-file').nth(1)).toContainText('Generated videos');
+ await expect(library.locator('li.lib-file').nth(2)).toContainText('Generated videos');
  await expect(library.getByRole('button',{name:/^Generated videos/})).toHaveAccessibleName(/^Generated videos One file · latest /);
+ await expect(library.locator('li.lib-file').nth(3)).toContainText('reports');
  await expect(library.getByRole('button',{name:/^reports/})).toHaveAccessibleName(/^reports One file · latest /);
  await expect(library.getByRole('button',{name:/^empty/})).toHaveAccessibleName(/^empty Empty$/);
  await expect(library.getByRole('link',{name:'Download brief.md',exact:true})).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?name=brief.md`);
