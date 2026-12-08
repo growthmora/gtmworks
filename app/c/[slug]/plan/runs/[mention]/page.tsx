@@ -9,7 +9,7 @@ import { companyEngine } from '@/lib/engine/handle.mjs';
 import { planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
 import { planRunRead } from '@/lib/plan-board-agent.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
+import { runMessages, runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
 
@@ -49,9 +49,8 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  let steps:RunStep[]|null=[];
  if(run.session&&run.started_at) {
   const engine=await companyEngine(company.id).catch(()=>null);
-  const read=await engine?.on(run.profile??agent.profile)?.sessions.messages(run.session,{offset:0}).catch(()=>null);
-  // The Run is one turn: its pages before the newest are read back to its start, so its first steps are shown too.
-  steps=read?.state==='found'?runSteps([...read.prefix,...read.messages]):read?.state==='missing'?[]:null;
+  const messages=await runMessages(engine?.on(run.profile??agent.profile),run.session);
+  steps=messages?runSteps(messages):null;
  }
  const state=run.outcome??(run.started_at?'working':'waiting');
  const card=`/c/${slug}/plan/c/${run.card_id}#comment-${run.comment_id}`;

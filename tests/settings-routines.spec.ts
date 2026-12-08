@@ -263,6 +263,59 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  await expect(page.getByText('changed the model of a recurring task of Ads').first()).toBeVisible();
 });
 
+// #1825: a Routine's run opens from its last result as its steps and final text, drawn by the Conversation's own steps
+// list; the page and its API refuse a Member who does not see the Agent and a session that is not a run of that Agent's
+// own job.
+test('a Routine\'s run opens with its steps and final text, and another Agent\'s run or one that is not a run is refused',async({page})=>{
+ // Two jobs, each with one stubbed run in the fake Engine: Ads' run opens, Lead's is hidden from the reviewer.
+ const started=Math.floor(Date.now()/1000)-600;
+ const recap='dd00000000d1';
+ const owned=`cron_${recap}_${started*1000}`;
+ fake.settings.cron.get(own(ads))!.push(job(recap,'Weekly recap','0 9 * * 1',{last_run_at:new Date(started*1000).toISOString(),last_status:'ok'}));
+ fake.settings.sessions.set(owned,{profile:own(ads),started_at:started,ended_at:started+2,messages:[
+  {role:'user',content:'Write the weekly recap.',timestamp:started},
+  {role:'assistant',content:'',tool_calls:[{id:'call_1',type:'function',function:{name:'web_search',arguments:'{"query":"weekly leads"}'}}],finish_reason:'tool_calls',timestamp:started+1},
+  {role:'tool',tool_call_id:'call_1',content:'{"success":true,"results":[]}',timestamp:started+1.5},
+  {role:'assistant',content:'Spend 806 EGP, 22 leads.',timestamp:started+2},
+ ]});
+ const brief='ee00000000e1'; const leadRun=`cron_${brief}_${started*1000}`;
+ fake.settings.cron.get(profile)!.push(job(brief,'Lead brief','0 8 * * *',{last_run_at:new Date(started*1000).toISOString(),last_status:'ok'}));
+ fake.settings.sessions.set(leadRun,{profile,started_at:started,ended_at:started+2,messages:[
+  {role:'user',content:'Write the team brief.',timestamp:started},
+  {role:'assistant',content:'The team is ready.',timestamp:started+2},
+ ]});
+
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ const recapRow=row(page,'Weekly recap');
+ await recapRow.getByRole('button',{name:'Show the last result of “Weekly recap”'}).click();
+ await expect(recapRow.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ const open=recapRow.getByRole('link',{name:'Open the run'});
+ await expect(open).toHaveAttribute('href',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
+ await open.click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/routines/${ads}/runs/${owned}\\?routine=${recap}$`));
+ await expect(page.getByRole('main').getByRole('heading',{name:'“Weekly recap” · a run'})).toBeVisible();
+ await expect(page.getByText('Write the weekly recap.',{exact:true})).toBeVisible();
+ await expect(page.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ await page.getByRole('button',{name:/Used 1 tool/}).click();
+ await expect(page.getByText('web_search · weekly leads')).toBeVisible();
+ await expect(page.getByText('Done',{exact:true})).toBeVisible();
+ // An Owner opening a run that is not one of Ads' jobs, or one of another Agent's, is no page of theirs.
+ expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/cron_notarun_1?routine=${recap}`))!.status()).toBe(404);
+ await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
+ expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/${leadRun}?routine=${recap}`))!.status()).toBe(404);
+ expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${leadRun}&routine=${recap}`)).status()).toBe(404);
+ // A session of Ads' job named with Lead's job is not one of that job's runs either.
+ expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}&routine=${brief}`)).status()).toBe(404);
+ // A Member who does not see Ads is not shown its run, and its API answers so too: the reviewer is shown Ads by the
+ // seed's grant, which is taken away here.
+ const reviewer='20000000-0000-0000-0000-000000000003';
+ query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewer}' and agent_id='${ads}'`);
+ await page.context().clearCookies();
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
+ await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
+ expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}&routine=${recap}`)).status()).toBe(404);
+});
+
 // #1356: a run longer than any request. The pinned Engine answers "Run now" only when the run has ended, so the row says
 // "Running" the moment it is pressed, is told the run started once the Engine lists it, follows it, and shows its last run
 // when it has ended: no "That didn't work", no second press, and the run is one row of the log.

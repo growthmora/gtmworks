@@ -127,7 +127,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
   `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and
-  its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board and Apps.
+  its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board, Apps and a
+  Routine's run with its steps (#1825).
   It proves the product's main journey works end to end as a person walks it, on the dev server a cloud session uses,
   which no browser spec walks whole. Its screenshots are kept with the run as `cloud-verify-screenshots`, passed or
   failed, and the stack's logs as `cloud-verify-logs` when it fails. It runs with the browser suite's own area (the

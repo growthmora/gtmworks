@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { cronOf, formOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
@@ -102,10 +103,11 @@ export async function send(company:string,agent:string,action:RoutineAction,fiel
 export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routineNotLogged'),{icon:'shield'}); };
 
 // A Routine's last result (#1029), read from the Engine when the person asks for it and drawn under the row as text; a
-// run that wrote nothing, stayed silent, failed or is still going says so in words.
+// run that wrote nothing, stayed silent, failed or is still going says so in words. A run the Engine holds as a session
+// opens from it (#1825), with its steps and what it ended with, read-only.
 type LastRead={state:'loading'}|{state:'unread'}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
-function LastResult({t,id,read,timezone,now}:{t:T,id:string,read:LastRead,timezone:string|null,now:string}) {
- const {locale}=useI18n();
+function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:string,routine:string,read:LastRead,timezone:string|null,now:string}) {
+ const {locale}=useI18n(); const {slug}=useParams<{slug:string}>();
  if(read.state==='loading') return <span className="rt-result" id={id} role="status"><span className="shimmer">{t('routineLastResultLoading')}</span></span>;
  if(read.state==='unread') return <span className="rt-result" id={id} role="alert">{t('routineLastResultUnread')}</span>;
  const result=read.result;
@@ -115,6 +117,7 @@ function LastResult({t,id,read,timezone,now}:{t:T,id:string,read:LastRead,timezo
  return <span className="rt-result" id={id} data-outcome={result.outcome}>
   {from&&<span className="rt-result__at">{from}</span>}
   {result.outcome==='text'&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
+  {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
  </span>;
 }
 
@@ -208,7 +211,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
-   {lastResult&&<LastResult t={t} id={`${id}-last`} read={lastResult} timezone={routine.timezone} now={now}/>}
+   {lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
    {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={()=>setEditingText(false)}
     onChanged={()=>{ if(onChanged) onChanged(); else router.refresh(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
