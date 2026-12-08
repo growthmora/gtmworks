@@ -881,7 +881,7 @@ test('a Plan card\'s embed view is its front and its description alone, read-onl
  assert.match(html,/<li><p dir="auto">one<\/p><\/li>/);
  assert.match(html,/&#60;script&#62;alert\(1\)&#60;\/script&#62;/, 'a description is never HTML');
  assert.doesNotMatch(html,/<script/i,'the embed has no script at all');
- assert.match(html,new RegExp(`<a class="button" id="embed-open" href="c/${planCard}">Open card</a>`));
+ assert.match(html,new RegExp(`<a class="button" id="embed-open" href="/c/rs-learning/plan/c/${planCard}" target="_blank" rel="noopener noreferrer">Open card</a>`));
  assert.match(html,new RegExp(`data-board="${plan.id}" data-card="${planCard}"`));
  assert.match(html,/<link rel="stylesheet" href="assets\/[0-9a-f]{16}\/card-embed\.css">/);
  // The one address another site may frame (#1789, frame-ancestors.mjs): this answer alone, not the card's own page.
@@ -900,6 +900,20 @@ test('a Plan card\'s embed view is its front and its description alone, read-onl
   assert.equal(closed.status,404,path);
   assert.equal(await closed.text(),'Not found',path);
  }
+});
+
+test('a mirror\'s embed shows the card it mirrors, and a hidden one says only that it is hidden (#1789)',async()=>{
+ const {cardEmbedPage}=await import('../addons/plan-board/pages.mjs');
+ const at={language:'en',theme:'device',prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
+ const own={id:planCard,name:null,start:null,due:null,complete:false,description:null,labels:[],members:[],board:{id:plan.id,name:plan.name}};
+ const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:'2026-12-20T10:00:00.000Z',complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
+ assert.match(mirrored,/A card elsewhere/);
+ assert.match(mirrored,/Video/);
+ assert.match(mirrored,/class="badge dates-badge due"/);
+ assert.match(mirrored,new RegExp(`href="/c/rs-learning/plan/c/${openCard}" target="_blank" rel="noopener noreferrer"`));
+ const hidden=cardEmbedPage(at,{...own,mirror:{hidden:true}});
+ assert.match(hidden,new RegExp(catalogues.en.mirrorHidden));
+ assert.doesNotMatch(hidden,/A card elsewhere|embed-open|Video/);
 });
 
 test('a Guest who reads a board makes no copy of it, and a Member\'s copy is made as before, its maker its Admin (#1768)',async()=>{

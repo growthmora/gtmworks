@@ -57,8 +57,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const open=shown.getByRole('dialog',{name:'Embedded card'});
    await open.getByRole('group',{name:t.actions}).getByRole('button',{name:t.shareAction}).click();
    const sharing=open.getByRole('dialog',{name:t.shareCard});
-   // The embed code: a frame of the card's read-only view at its own address, its own fixed size, named by the card.
-   const said=`<iframe src="${origin}${frame}/c/${card}?embed" width="400" height="300" title="Embedded card"></iframe>`;
+   // The embed code: a frame of the card's read-only view, a page of the Add-on through the gate, its own fixed size,
+   // named by the card.
+   const said=`<iframe src="${origin}${addon}/c/${card}?embed" width="400" height="300" title="Embedded card"></iframe>`;
    await expect(sharing.getByRole('textbox',{name:t.embedCode})).toHaveValue(said);
    // Copied by its button, in the person's own words.
    await sharing.getByRole('button',{name:t.copyEmbed}).click();
@@ -79,33 +80,30 @@ test('the embed shows the card to someone who reads its board, and nothing of it
   // A public board: anyone with its address reads its card, signed in or not.
   const publicOne=await boardWith(reader.page.request,'Public embed','public',{name:'Read by all',description:'Said **plainly**, to everyone.'});
 
-  // A reader of the board sees the card's front and its description, and a link that opens the card.
-  await reader.page.goto(`${frame}/c/${privateOne.card}?embed`);
-  let shown=inside(reader.page);
-  await expect(shown.getByRole('heading',{name:'Read me'})).toBeVisible();
-  await expect(shown.getByText('plainly')).toBeVisible();
-  await expect(shown.getByRole('link',{name:en.openCardAction})).toHaveAttribute('href',`c/${privateOne.card}`);
-  // Read only: a page with nothing to press but that link, and no script at all.
-  await expect(shown.locator('input, textarea, select, button')).toHaveCount(0);
-  await expect(reader.page.locator('iframe')).toHaveCount(1);
-  expect(await reader.page.locator('iframe').getAttribute('src')).toBe(`${addon}/c/${privateOne.card}?embed`);
+  // A reader of the board sees the card's front and its description, and a link that opens the card: the Add-on's page
+  // itself, with no Shell of gtmworks's around it.
+  expect((await reader.page.goto(`${addon}/c/${privateOne.card}?embed`))?.status()).toBe(200);
+  await expect(reader.page.getByRole('heading',{name:'Read me'})).toBeVisible();
+  await expect(reader.page.getByText('plainly')).toBeVisible();
+  await expect(reader.page.getByRole('link',{name:en.openCardAction})).toHaveAttribute('href',`${frame}/c/${privateOne.card}`);
+  await expect(reader.page.getByRole('link',{name:en.openCardAction})).toHaveAttribute('target','_blank');
+  // Read only: a page with nothing to press but that link, no script at all, and no gtmworks Shell around it.
+  await expect(reader.page.locator('input, textarea, select, button')).toHaveCount(0);
+  await expect(reader.page.locator('iframe')).toHaveCount(0);
+  await expect(reader.page.getByRole('navigation')).toHaveCount(0);
 
-  // A Member of the Company who does not read the private board sees nothing of the card: the board's own page says it
-  // is private, as the card's address does.
-  await colleague.page.goto(`${frame}/c/${privateOne.card}?embed`);
-  shown=inside(colleague.page);
-  await expect(shown.getByRole('heading',{name:en.privateBoard})).toBeVisible();
-  await expect(shown.getByText('Read me')).toHaveCount(0);
-  await expect(shown.getByText('plainly')).toHaveCount(0);
+  // A Member of the Company who does not read the private board sees nothing of the card: the missing page.
+  expect((await colleague.page.goto(`${addon}/c/${privateOne.card}?embed`))?.status()).toBe(404);
+  await expect(colleague.page.getByText('Read me')).toHaveCount(0);
+  await expect(colleague.page.getByText('plainly')).toHaveCount(0);
 
   // A visitor on a public board sees its card, as on the board itself.
   const guest=await stranger.newPage();
-  await guest.goto(`${frame}/c/${publicOne.card}?embed`);
-  shown=inside(guest);
-  await expect(shown.getByRole('heading',{name:'Read by all'})).toBeVisible();
-  await expect(shown.getByText('plainly')).toBeVisible();
+  expect((await guest.goto(`${addon}/c/${publicOne.card}?embed`))?.status()).toBe(200);
+  await expect(guest.getByRole('heading',{name:'Read by all'})).toBeVisible();
+  await expect(guest.getByText('plainly')).toBeVisible();
   // A visitor on a private board sees nothing of it: the missing page, as any other address of it.
-  expect((await guest.goto(`${frame}/c/${privateOne.card}?embed`))?.status()).toBe(404);
+  expect((await guest.goto(`${addon}/c/${privateOne.card}?embed`))?.status()).toBe(404);
   await expect(guest.getByText('Read me')).toHaveCount(0);
   await expect(guest.getByText('plainly')).toHaveCount(0);
   await guest.close();

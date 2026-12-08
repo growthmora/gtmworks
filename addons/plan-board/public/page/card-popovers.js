@@ -201,9 +201,9 @@ function drawCardShare(card, shell) {
   const number = card.number ?? shared.read?.number;
   const copy = (value, done) => navigator.clipboard?.writeText(value).then(() => say(t(done)), () => {});
   const linkInput = el('input', { type: 'text', readonly: true, value: link, dir: 'ltr', 'aria-label': t('cardLink'), 'data-focus': 'share-link', onfocus: event => event.target.select() });
-  // The card's embed (#1789): a frame of its read-only view at its own address, under the Company's Plan board, with a
-  // fixed size, which a person pastes into another page.
-  const embedLink = new URL(`${frameAt}/c/${card.id}?embed`, location.origin).href;
+  // The card's embed (#1789): a frame of its read-only view, a page of the Add-on served through the gate like every
+  // other, at a fixed size, which a person pastes into another page.
+  const embedLink = new URL(`${frameAt}/addon/c/${card.id}?embed`, location.origin).href;
   const embedCode = `<iframe src="${embedLink}" width="400" height="300" title="${String(card.name ?? '').replace(/[&<>"]/g, mark => `&#${mark.charCodeAt(0)};`)}"></iframe>`;
   const embedBox = el('textarea', { rows: '3', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
   embedBox.value = embedCode;

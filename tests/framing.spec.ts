@@ -48,8 +48,8 @@ for(const [what,path] of [['a gtmworks page',plan],['a Plan board page',addon]])
  });
 }
 
-// #1789: a Plan card's embed view is the one page another site may frame, and the card it draws inside is framed by it,
-// so both policies name every ancestor: the card's front and its description show, and nothing of the card's board.
+// #1789: a Plan card's embed view is the one page another site may frame — a page of the Add-on through the gate, with
+// nothing of gtmworks's Shell — and every other page of the Plan board stays empty in a foreign frame.
 test('a page of another origin frames a Plan card\'s embed and sees the card, and frames nothing else of the Plan board (#1789)',async({page})=>{
  await signIn(page,'reviewer@example.com',plan);
  const made=async(path:string,body:unknown)=>await (await page.request.post(`${addon}/api/${path}`,{data:body})).json();
@@ -57,10 +57,9 @@ test('a page of another origin frames a Plan card\'s embed and sees the card, an
  const list=(await made(`boards/${board}/lists`,{name:'Ideas'})).id;
  const card=(await made(`lists/${list}/cards`,{name:'Framed card'})).id;
  const origin=new URL(page.url()).origin;
- const outer=await framedElsewhere(page,`${plan}/c/${card}?embed`);
- expect(outer).toBeDefined();
- await expect.poll(()=>outer!.url()).toBe(`${origin}${plan}/c/${card}?embed`);
- const inner=()=>page.frames().find(frame=>frame.parentFrame()===outer);
- await expect.poll(()=>inner()?.url()??'').toContain(`${addon}/c/${card}?embed`);
- await expect(page.frameLocator('iframe').frameLocator('iframe').locator('body')).toContainText('Framed card');
+ const embed=await framedElsewhere(page,`${addon}/c/${card}?embed`);
+ expect(embed).toBeDefined();
+ await expect.poll(()=>embed!.url()).toBe(`${origin}${addon}/c/${card}?embed`);
+ await expect(page.frameLocator('iframe').locator('body')).toContainText('Framed card');
+ await expect(page.frameLocator('iframe').getByRole('navigation')).toHaveCount(0);
 });

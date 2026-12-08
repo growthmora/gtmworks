@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { refuseForeignFrames as gtmworks } from '../lib/frame-ancestors.mjs';
 import { refuseForeignFrames as addon } from '../addons/plan-board/frame-ancestors.mjs';
@@ -23,14 +23,22 @@ const routes={
  '/denied':(response)=>response.writeHead(200,{'X-Frame-Options':'DENY'}).end('denied'),
  '/passed-on':(response)=>response.writeHead(200,{'Content-Security-Policy':"default-src 'none'; sandbox, frame-ancestors 'self'"}).end('passed-on'),
 };
-// A Plan card's embed view (#1789), at the Add-on's address and at gtmworks's, and paths that say `embed` but are no card.
+// A Plan card's embed view (#1789): the card's own page in the Add-On, at gtmworks's address and through the gate, and
+// paths that only look like one, which stay refused. `own` is the program that serves `/c/<card>` itself.
 const card='0a1b2c3d-4e5f-4061-8273-8495a6b7c8d9';
-const framablePaths=[`/c/${card}?embed`,`/c/rs-learning/plan/c/${card}?embed`];
-const refusedPaths=[`/c/${card}`,`/b/${card}?embed`,`/c/rs-learning/plan/b/${card}?embed`,`/c/rs-learning/plan/c/${card}`];
-for(const path of [...framablePaths,...refusedPaths]) routes[path]=response=>response.writeHead(200,{'Content-Type':'text/html'}).end('embed');
-for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board Add-on',addon]]) {
+const embedPaths={
+ gtmworks:[`/c/rs-learning/plan/addon/c/${card}?embed`],
+ 'the Plan board Add-on':[`/c/${card}?embed`],
+};
+const refusedPaths=[`/c/${card}`,`/b/${card}?embed`,`/c/rs-learning/plan/b/${card}?embed`,`/c/rs-learning/plan/c/${card}`,
+ `/c/rs-learning/plan/c/${card}?embed`,`/c/rs-learning/plan/addon/c/${card}`,`/c/rs-learning/plan/x/c/${card}?embed`,
+ `/c/rs-learning/plan/addon/x/c/${card}?embed`,`/c/rs-learning/plan/c/${card}/embed`];
+for(const path of [...new Set([...Object.values(embedPaths).flat(),...refusedPaths,`/c/${card}?embed`])]) routes[path]=response=>response.writeHead(200,{'Content-Type':'text/html'}).end('embed');
+for(const [name,refuseForeignFrames,own] of [['gtmworks',gtmworks,false],['the Plan board Add-on',addon,true]]) {
+ // Only the program that serves the card at `/c/<card>` itself opens it there; gtmworks's `/c/<card>` is a Company page.
+ const refused=own?refusedPaths:[...refusedPaths,`/c/${card}?embed`];
  test(`${name}: every response refuses frames from another site and keeps a route's own policy`,async()=>{
-  const server=createServer((request,response)=>{ refuseForeignFrames(response,request.url); routes[request.url](response); });
+  const server=createServer((request,response)=>{ refuseForeignFrames(response,request.url,own); routes[request.url](response); });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const at=`http://127.0.0.1:${server.address().port}`;
   try {
@@ -60,15 +68,15 @@ for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board 
    assert.equal(denied.headers.get('content-security-policy'),"frame-ancestors 'none'");
    // An answer passed on that already refuses (the Add-on's, through the gate) is not given the refusal twice.
    assert.equal((await fetch(`${at}/passed-on`)).headers.get('content-security-policy'),"default-src 'none'; sandbox, frame-ancestors 'self'");
-   // A Plan card's embed view alone may be framed by another site (#1789), at the Add-on's address and at gtmworks's:
-   // its `frame-ancestors *` and no X-Frame-Options, which no browser reads over a policy. Any other path says `self`
-   // and SAMEORIGIN, `embed` in its query or not.
-   for(const path of framablePaths) {
+   // A Plan card's embed view alone may be framed by another site (#1789): its `frame-ancestors *` and no
+   // X-Frame-Options, which no browser reads over a policy. Any other path says `self` and SAMEORIGIN, even one that
+   // only ends like the card's address.
+   for(const path of embedPaths[name]) {
     const answer=await fetch(`${at}${path}`);
     assert.equal(answer.headers.get('content-security-policy'),'frame-ancestors *',path);
     assert.equal(answer.headers.get('x-frame-options'),null,path);
    }
-   for(const path of refusedPaths) {
+   for(const path of refused) {
     const answer=await fetch(`${at}${path}`);
     assert.equal(answer.headers.get('content-security-policy'),"frame-ancestors 'self'",path);
     assert.equal(answer.headers.get('x-frame-options'),'SAMEORIGIN',path);
@@ -76,6 +84,25 @@ for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board 
   } finally { server.close(); }
  });
 }
+
+test('a request target that does not parse is refused as any other, not thrown out of the request listener (#1789)',async()=>{
+ const server=createServer((request,response)=>{ // A target of its own, sent as it is: `//?embed` parses as no URL.
+  assert.equal(request.url,'//?embed');
+  gtmworks(response,request.url,false);
+  response.writeHead(200,{'Content-Type':'text/plain'}).end('made');
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const port=/** @type {import('node:net').AddressInfo} */(server.address()).port;
+ const answer=await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:'//?embed'},(answered)=>{ answered.resume(); answered.on('end',()=>resolve(answered)); });
+  asked.on('error',reject); asked.end();
+ });
+ try {
+  assert.equal(answer.statusCode,200);
+  assert.equal(answer.headers['content-security-policy'],"frame-ancestors 'self'");
+  assert.equal(answer.headers['x-frame-options'],'SAMEORIGIN');
+ } finally { server.close(); }
+});
 
 test('the Add-on\'s copy is the same code as gtmworks\'s, below its own head',()=>{
  const code=path=>{ const text=readFileSync(path,'utf8'); return text.slice(text.indexOf('const refusal')); };

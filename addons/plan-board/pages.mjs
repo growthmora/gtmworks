@@ -361,36 +361,46 @@ function markdownOf(markdown) {
  * @param {import('./contract.mjs').GateAt} at
  * @param {{id:string,name:string|null,start:string|null,due:string|null,complete:boolean,description:string|null,
  *  labels:Array<{name:string,colour:string}>,members:Array<{id:string,name:string}>,board:{id:string,name:string},
- *  mirror?:{hidden:boolean,name?:string}}} card
+ *  mirror?:{hidden:boolean,id?:string,name?:string,due?:string|null,complete?:boolean,labels?:Array<{name:string,colour:string}>}}} card
  */
 export function cardEmbedPage(at,card) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  const locale=at.language==='ar'?'ar-EG':'en';
- const name=card.name??(card.mirror?.hidden?t('mirrorHidden'):card.mirror?.name??'');
+ // A mirror shows the card it mirrors, as its own view does: that card's name, labels, dates and state when the person
+ // reads its board, and nothing of it but that it is hidden when they do not.
+ const mirror=card.mirror??null;
+ const hidden=mirror?.hidden===true;
+ const shown=mirror&&!hidden?mirror:null;
+ const name=shown?shown.name??'':hidden?t('mirrorHidden'):card.name??'';
+ const labels=shown?shown.labels??[]:hidden?[]:card.labels;
+ const start=shown?null:card.start, due=shown?shown.due:card.due, complete=shown?Boolean(shown.complete):card.complete;
+ const members=mirror?[]:card.members;
+ const description=mirror?null:card.description;
+ const open=shown?.id??card.id;
  const short=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'}).format(new Date(iso));
  const dates=()=>{
-  if(!card.start&&!card.due) return '';
-  const now=Date.now(), due=card.due?Date.parse(card.due):null;
-  const state=card.complete?'done':due===null?'start':due<now?'overdue':due-now<86400000?'soon':'due';
-  const text=card.start&&card.due?t('datesFromTo',short(card.start),short(card.due)):card.due?short(card.due):t('startsOn',short(card.start));
+  if(!start&&!due) return '';
+  const now=Date.now(), at=due?Date.parse(due):null;
+  const state=complete?'done':at===null?'start':at<now?'overdue':at-now<86400000?'soon':'due';
+  const text=start&&due?t('datesFromTo',short(start),short(due)):due?short(due):t('startsOn',short(start));
   const said=/** @type {Record<string,string>} */({start:text,done:t('dueDone',text),overdue:t('dueOverdue',text),soon:t('dueSoon',text),due:t('dueOn',text)})[state];
   return `<span class="badge dates-badge ${state}" data-state="${state}" role="img" aria-label="${escape(said)}" title="${escape(said)}"><span class="clock" aria-hidden="true"></span><span aria-hidden="true">${escape(text)}</span></span>`;
  };
  const initials=(/** @type {string} */ person)=>[...person.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
- const labels=card.labels.length?`<ul class="front-labels named" aria-label="${escape(t('labels'))}">${card.labels.map(label=>{
+ const labelsAt=labels.length?`<ul class="front-labels named" aria-label="${escape(t('labels'))}">${labels.map(label=>{
   const colour=colours.find(one=>one.name===label.colour)??colours[0];
   return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;
  }).join('')}</ul>`:'';
- const faces=card.members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${card.members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
+ const faces=members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
   +`<link rel="stylesheet" href="${assetsPath}/tokens.css"><link rel="stylesheet" href="${assetsPath}/app.css"><link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
   +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
-  +labels+`<h1 class="card-title" dir="auto"><bdi>${escape(name)}</bdi></h1>`
-  +`<div class="badges">${dates()}${card.description?`<span class="badge-description" role="img" aria-label="${escape(t('hasDescription'))}" title="${escape(t('hasDescription'))}"></span>`:''}${faces}</div>`
-  +(card.description?`<section class="card-description"><div class="markdown">${markdownOf(card.description)}</div></section>`:'')
-  +`<a class="button" id="embed-open" href="c/${escape(card.id)}">${escape(t('openCardAction'))}</a>`
+  +labelsAt+`<h1 class="card-title" dir="auto"><bdi>${escape(name)}</bdi></h1>`
+  +`<div class="badges">${dates()}${description?`<span class="badge-description" role="img" aria-label="${escape(t('hasDescription'))}" title="${escape(t('hasDescription'))}"></span>`:''}${faces}</div>`
+  +(description?`<section class="card-description"><div class="markdown">${markdownOf(description)}</div></section>`:'')
+  +(hidden?'':`<a class="button" id="embed-open" href="${escape(at.prefix.replace(/\/addon$/,''))}/c/${escape(open)}" target="_blank" rel="noopener noreferrer">${escape(t('openCardAction'))}</a>`)
   +'</main></body></html>';
 }
 /**
