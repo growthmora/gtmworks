@@ -97,6 +97,8 @@
   "publishedThisWeek": "Published this week",
   "bookingsThisWeek": "Bookings this week",
   "stoppedCards": "Stopped cards",
+  "publishedNotCounted": "Not counted yet: nothing records a published post",
+  "bookingsNotCounted": "Not counted yet: no connected app reports bookings",
   "latestUpdates": "Latest updates",
   "recentCards": "Recent cards",
   "noCardsYet": "No cards yet",

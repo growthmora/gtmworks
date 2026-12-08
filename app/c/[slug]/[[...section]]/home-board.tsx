@@ -3,7 +3,7 @@ import { CircleDot } from 'lucide-react';
 import { MetricCard } from '@/components/paperclip/MetricCard';
 import { AuthoredTitle } from '@/lib/authored-title';
 import { useI18n } from '@/lib/i18n-client';
-import { metricValue } from '@/lib/home-data.mjs';
+import { metricValue, stoppedCount } from '@/lib/home-data.mjs';
 import { useBoard, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { cardAddress } from '@/app/board-card';
 
@@ -28,6 +28,25 @@ export function WaitingFigure({company,rows}:{company:string,rows:number|null}) 
  const cards=useWaitingCards(company);
  const value=rows===null?null:cards===undefined?undefined:rows+cards.length;
  return <MetricCard icon={CircleDot} label={t('boardColWaiting')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?'unavailable text-base sm:text-xl tracking-normal':undefined}/>;
+}
+
+/** "Stopped cards" (#1554): the Cards a person parked or the Engine stopped after failures, from the same board read; the figure opens the board. */
+export function StoppedFigure({company,slug}:{company:string,slug:string}) {
+ const {t,language}=useI18n();
+ const read=useBoard(company);
+ const value=read.board?stoppedCount(read.board.cards):read.state==='failed'?null:undefined;
+ return <MetricCard icon={CircleDot} label={t('stoppedCards')} value={value===undefined?'':metricValue(value,language)} valueClassName={value===null?'unavailable text-base sm:text-xl tracking-normal':undefined} to={`/c/${slug}/work/board`}/>;
+}
+
+/** Home's four figures (#1554): "Waiting on you", the two nothing counts yet, each saying why, and "Stopped cards". */
+export function HomeFigures({company,slug,rows}:{company:string;slug:string;rows:number|null}) {
+ const {t}=useI18n();
+ return <>
+  <article className="stat"><WaitingFigure company={company} rows={rows}/></article>
+  <article className="stat"><MetricCard icon={CircleDot} label={t('publishedThisWeek')} value="—" valueClassName="unavailable text-base sm:text-xl tracking-normal" description={t('publishedNotCounted')}/></article>
+  <article className="stat"><MetricCard icon={CircleDot} label={t('bookingsThisWeek')} value="—" valueClassName="unavailable text-base sm:text-xl tracking-normal" description={t('bookingsNotCounted')}/></article>
+  <article className="stat"><StoppedFigure company={company} slug={slug}/></article>
+ </>;
 }
 
 /** The five Cards made last on the board. */
