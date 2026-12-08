@@ -477,6 +477,48 @@ test('17. Hermes\'s own commands answer as the pinned Engine did', async()=>{
  await exec('17.32','/skills pending');
  await exec('17.33','/memory pending');
  await exec('17.34','/skills approve nothing-held');
+
+ // #1757: a /bg whose asking socket closed. A task still running when a new socket resumes the session sends its
+ // background.complete to that socket (17.35 to 17.37); one that ended while no socket was attached is in the events
+ // session.events.since replays after a resume (17.38, 17.39).
+ const probeText=at=>`probe ${at.toString(16).padStart(8,'0')}`;
+ const rowsOf=messages=>messages.filter(message=>message.role==='user'||message.role==='assistant')
+  .map(message=>`${message.role} "${cut(message.content,60)}"`).join(', ');
+ fake.settings.chat.holdBackground=true;
+ const gone=await create(socket);
+ const goneLive=gone.session_id;
+ const away=await socket.call('prompt.background',{session_id:goneLive,text:`${probeText(1)}\nDELAY 8\nREPLY the background reply after the drop`});
+ const awayTask=away.result.task_id;
+ await socket.close();
+ await until(()=>fake.settings.chat.sockets.size===0,'the asking socket to close');
+ const back=openSocket(); await back.ready;
+ const resumedAway=await back.must('session.resume',{session_id:gone.stored_session_id,profile:PROFILE});
+ line('17.35','session.resume on a new socket after the asking socket closed, its task still running',`same live session id: ${resumedAway.session_id===goneLive?'yes':'no'}`);
+ fake.settings.chat.release('bg');
+ const arrived=await until(()=>back.events.find(event=>event.type==='background.complete'&&event.session_id===resumedAway.session_id&&event.payload?.task_id===awayTask),'the task end on the resumed socket');
+ line('17.36','a task still running when its asking socket closed',`background.complete arrives on the resumed socket: ${arrived?'yes':'no'}`);
+ await until(()=>fake.settings.sessions.get(awayTask)?.messages.some(message=>message.role==='assistant'),'the task reply stored');
+ line('17.37','the background session\'s stored reply after the drop',rowsOf(await storedMessages(awayTask)));
+ await back.close();
+ // A task that ends while its asking socket is away: no socket hears it live, and a resume's playback holds it.
+ const slept=openSocket(); await slept.ready;
+ const endedAway=await create(slept);
+ const endedLive=endedAway.session_id;
+ const endedSeen=Math.max(0,...slept.events.filter(event=>event.session_id===endedLive).map(event=>event.seq||0));
+ const finished=await slept.call('prompt.background',{session_id:endedLive,text:`${probeText(2)}\nDELAY 3\nREPLY the background reply while away`});
+ const finishedTask=finished.result.task_id;
+ await slept.close();
+ await until(()=>fake.settings.chat.sockets.size===0,'the asking socket to close');
+ fake.settings.chat.release('bg');
+ await until(()=>fake.settings.sessions.get(finishedTask)?.messages.some(message=>message.role==='assistant'),'the task reply stored');
+ fake.settings.chat.holdBackground=false;
+ const replay=openSocket(); await replay.ready;
+ const resumedEnded=await replay.must('session.resume',{session_id:endedAway.stored_session_id,profile:PROFILE});
+ const missed=await replay.must('session.events.since',{session_id:resumedEnded.session_id,last_seen:endedSeen});
+ const held=(missed.events??[]).find(event=>event.type==='background.complete'&&event.payload?.task_id===finishedTask);
+ line('17.38','a task that ended while its asking socket was away, the missed events after a resume',held?`hold its background.complete; text "${cut(held.payload?.text)}"`:`hold no background.complete (${[...new Set((missed.events??[]).map(event=>event.type))].join(', ')||'none'})`);
+ line('17.39','the background session\'s stored reply while away',rowsOf(await storedMessages(finishedTask)));
+ await replay.close();
  await socket.close();
 });
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
