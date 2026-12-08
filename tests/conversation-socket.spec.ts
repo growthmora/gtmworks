@@ -472,14 +472,14 @@ test('a file a question names stays drawn while the Turn waits on it',async({pag
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await send(page,`SAY Here is the brief: MEDIA: /work/${profile}/brief.pdf\nCALL clarify {"question":"Send it?","choices":["Now","Later"]}`);
+ await send(page,`SAY Here is the brief: MEDIA: /work/${profile}/brief.pdf\nCALL clarify {"question":"Send it?","choices":["Now","Later"]}\nREPLY Here it is.`);
  await expect(page.getByRole('group',{name:'Send it?'})).toBeVisible({timeout:20000});
  // A reload reads the session's asked row, whose file stays drawn while the live words carry the question.
  await page.reload();
  await expect(page.getByRole('group',{name:'Send it?'})).toBeVisible({timeout:20000});
  await expect(page.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
  await page.getByRole('group',{name:'Send it?'}).getByRole('button',{name:'Now'}).click({timeout:20000});
- await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/fake reply/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Here it is\./,{timeout:20000});
  await expect(page.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
 });
 
