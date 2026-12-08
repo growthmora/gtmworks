@@ -2,10 +2,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { RoutinesSection } from '@/app/settings-routines';
+import { RoutineRow } from '@/app/settings-routines';
+import { i18n } from '@/lib/i18n.mjs';
 import { RoutineRun, type RoutineRunData } from '@/app/c/[slug]/routines/[agent]/runs/[session]/routine-run';
 import { fakeClock, untilDrawn } from './fake-clock';
-import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import type { Routine } from '@/lib/engine.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -21,13 +21,13 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 const agent='3a000000-0000-0000-0000-000000000011';
 const routine:Routine={id:'aa000000a1',name:'Weekly report',prompt:'Write the weekly report.',schedule:{kind:'cron',expr:'0 9 * * 1',minutes:null,display:'0 9 * * 1'},timezone:null,on:true,
  state:'scheduled',nextRunAt:null,lastRunAt:'2026-12-08T09:00:00Z',lastStatus:'ok',lastError:null,toTeamChat:false,model:null,skills:[]};
-const agents:AgentRoutines[]=[{agent,name:'Meta Ads',connection:'c-1',main:false,state:'found',routines:[routine]}];
+const t=i18n('en').t;
 const result=(session:string|null)=>({at:'2026-12-08T09:00:00Z',session,outcome:'text',text:'Spend 806 EGP, 22 leads.'});
 
 test('the last result of a Routine that ran offers Open the run, naming that run\'s session', async () => {
  const session='cron_aa000000a1_1765184400000';
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(session)}),{status:200})));
- const screen = await render(<LanguageProvider language="en"><div className="gw"><RoutinesSection company="co-1" state="found" agents={agents} canManage={false} now={new Date().toISOString()}/></div></LanguageProvider>);
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></LanguageProvider>);
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).not.toBeInTheDocument();
  await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
@@ -37,7 +37,7 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  // A run the Engine keeps no session for opens nothing.
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(null)}),{status:200})));
- const again = await render(<LanguageProvider language="en"><div className="gw"><RoutinesSection company="co-1" state="found" agents={agents} canManage={false} now={new Date().toISOString()}/></div></LanguageProvider>);
+ const again = await render(<LanguageProvider language="en"><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></LanguageProvider>);
  await again.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(again.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
