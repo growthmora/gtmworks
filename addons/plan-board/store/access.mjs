@@ -8,6 +8,8 @@ import { listColumns } from './rows.mjs';
 /** @typedef {import('./boards.mjs').Board} Board */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 export const notFound=()=>new Refused(404,'notFound');
+/** The person asking: anyone with a standing in the Company, a Guest included, no visitor; else the missing page. @param {import('./frame.mjs').Asker} by */
+export const personAsking=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 /** An id from an address, or the missing page. @param {string} id */
 export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); };
 /**
