@@ -214,10 +214,10 @@ export async function changeOne(db,by,cardId,body) {
  * activity says it was emailed (`emailed`); an AI act's card the person adds (#1385) is made in the transaction that
  * decides it.
  * @param {Connection} db @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown}} body
- * @param {{emailed?:boolean}} [how]
+ * @param {{emailed?:boolean,onBoard?:string}} [how] `onBoard`: the board the list must still be on once it is locked (a report, #1393)
  */
-export async function addOne(db,by,listId,body,{emailed=false}={}) {
- const list=await lockedList(db,by,listId,undefined,{cards:'added'});
+export async function addOne(db,by,listId,body,{emailed=false,onBoard}={}) {
+ const list=await lockedList(db,by,listId,onBoard,{cards:'added'});
  if(list.archivedAt) throw notFound();
  const name=nameOf(body.name,16384);
  if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');
