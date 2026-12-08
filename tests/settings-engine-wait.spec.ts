@@ -48,6 +48,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
  for(let load=0;load<3&&quickest>=500;load++) {
+  await settled(page);
   began=Date.now();
   const response=await page.goto(address);
   expect(response?.ok(),address).toBe(true);
@@ -55,6 +56,20 @@ async function firstByte(page:Page,address:string) {
   quickest=Math.min(quickest,timing.responseStart-timing.requestStart);
  }
  return {ms:quickest,began};
+}
+// The page a load leaves has started and ended no request for half a second (#1565): a page that has just drawn starts
+// its own reads as it wakes (the board, the update check, an Agent's presence and parts), each checked for its sign-in on
+// the server, and a load sent among them is drawn beside them, two to five times slower on a loaded runner. A person does
+// not open a page again a tenth of a second after it drew. A read the Engine holds stays open and is no activity.
+const lastActivity=new WeakMap<Page,{at:number}>();
+async function settled(page:Page) {
+ if(!lastActivity.has(page)) {
+  const seen={at:Date.now()}; lastActivity.set(page,seen);
+  const active=()=>{ seen.at=Date.now(); };
+  page.on('request',active); page.on('requestfinished',active); page.on('requestfailed',active);
+ }
+ const seen=lastActivity.get(page)!;
+ await expect.poll(()=>Date.now()-seen.at,{timeout:15000,intervals:[50]}).toBeGreaterThanOrEqual(500);
 }
 // Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine; a
 // read after the release answers at once. `count` is how many reads the hold has taken.
@@ -80,6 +95,16 @@ function countOpen(page:Page) {
  return seen;
 }
 
+// The pages the router asked the server to draw (an RSC request: a prefetch or a navigation), by path and sorted
+// parameters. A page opened asks for nothing to draw itself again: an Agent's page focused its own tab, whose link
+// prepared that same page, and every open drew it twice on the server (#1565).
+const addressOf=(url:string)=>{ const at=new URL(url,'http://x'); at.searchParams.delete('_rsc'); at.searchParams.sort(); return `${at.pathname}?${at.searchParams}`; };
+function pagesAsked(page:Page) {
+ const asked:string[]=[];
+ page.on('request',request=>{ if(request.headers()['rsc']==='1') asked.push(addressOf(request.url())); });
+ return asked;
+}
+
 // Each page, what gtmworks stores that it draws at once, and what fills in once the Engine answers.
 const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['locator']>,filled:(page:Page)=>ReturnType<Page['locator']>}[]=[
  {name:'an Agent\'s page',address:`/c/rs-learning/settings?agent=${lead}`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
@@ -98,7 +123,14 @@ test('with every management read held until the page has drawn, each Settings pa
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ // Each page is drawn once before it is measured, the Engine answering (#1565): a lane's server and browser draw a page
+ // slower the first time, and in CI's 20-run repeat 17 of 18 misses were a lane's first test, the first draw of an
+ // Agent's page, while every later repeat passed. A page that waits on the Engine draws at once here and still misses
+ // the budget below, where the Engine is held. The Engine answers here, so a part may already have taken the place of
+ // what gtmworks stores (an Owner's Agent name becomes its own field once About is read): either shows the page drawn.
+ for(const each of pages) { await page.goto(each.address); await expect(each.stored(page).or(each.filled(page)).first(),`${each.name}: drawn before it is measured`).toBeVisible(); }
  const open=countOpen(page);
+ const asked=pagesAsked(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  for(const each of pages) {
   holding=holdReads();
@@ -113,6 +145,7 @@ test('with every management read held until the page has drawn, each Settings pa
   holding.release();
   await expect(reading,`${each.name}: filled in`).toHaveCount(0,{timeout:60000});
   await expect(each.filled(page).first()).toBeVisible();
+  expect(asked.filter(address=>address===addressOf(each.address)),`${each.name}: drawn once`).toEqual([]);
  }
  expect(open.most,'Engine reads open at once on one page').toBeLessThanOrEqual(4);
  expect(open.most).toBeGreaterThan(0);

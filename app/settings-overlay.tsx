@@ -7,7 +7,6 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
-import { permitted } from '@/lib/route-permissions.mjs';
 import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
@@ -68,55 +67,64 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // ?agent=<id> alone opens that Agent's page.
  const section=pickSection(query.section??(query.agent?'agents':undefined),role);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
- // The Engine dashboard's row is the install owner's alone (#915), by the rule its routes ask; a failed read is no.
- const installOwner=owner&&await permitted(db,'installOwner',company.id,userId);
  const needAgents=['members','agents'].includes(section);
- const agents:Agent[]=needAgents?agentsMainFirst((await db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name')).data||[]):[];
- const members:Member[]=section==='members'?orderMembers(((await db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null)).data||[]) as unknown as Member[]):[];
- // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
- const memberCount=section==='company'&&workMode!=='alone'?(await db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company.id).is('removed_at',null)).count??0:0;
- // Which Agents each Member sees (#15): every Member's switches, read by an Owner or a Manager.
- const allowed=new Set(section==='members'&&canManage?((await db.from('member_agent_access').select('person_id,agent_id').eq('company_id',company.id)).data||[]).map(row=>`${row.person_id}:${row.agent_id}`):[]);
- // Email invitations ended by the Invite link release (#953): listed as ended, never claimed, for an Administrator or a
- // Manager to read and make a link for that person instead.
- const ended:TeamEndedInvitation[]=section==='members'&&canManage?((await db.from('member_invitations').select('id,email,role').eq('company_id',company.id).is('claimed_at',null).not('ended_at','is',null).order('created_at')).data||[]):[];
- // Invite links still waiting for their Person (#951), read only for an Administrator: pending_invite_links checks that
- // Role again, and another Role asks for none.
- const links:InviteLink[]=section==='members'&&owner?(((await db.rpc('pending_invite_links',{c:company.id})).data||[]) as unknown as InviteLink[]):[];
- // The Members' change log (#1351), newest first, for every Member of a Company with a team, as row-level security allows.
- // A read that fails is null, said as unread rather than as an empty history, and logged.
- const auditRead=section==='members'&&workMode!=='alone'?await db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}):null;
- if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
- const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
- // Settings → Models draws what gtmworks stores here and reads each part the Engine backs from the browser (#791, ADR
- // 0030; app/settings-models-parts.tsx): the sign-ins, the model choices, the keys, each Provider's models and speech.
- const names=section==='models'?await readProviderNames(db,company.id):{};
- // The Owner's order of the Providers and which are switched off (#619), read for every Member; null when unread.
- const order=section==='models'?await readProviderOrder(db,company.id):null;
- // Every part the Engine backs (usage, learning, Routines, the work sandbox, an Agent's About, Skills, How it works,
- // voice, permissions, model and memory, the apps, the models) is read by the browser after the page is drawn (#898,
- // ADR 0030: app/settings-section-parts.tsx, app/settings-agent-parts.tsx): no Settings page waits on the Engine.
- // The person's own note for the Agents in this Company (RLS: nobody else reads it).
- // A Member's own voice preferences (#1481): their own row's three overrides, none until they choose.
- // A read that fails draws no choices: a save sends all three, so one made over values never read would clear the others.
- const voiceRead=section==='your-voice'?await db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',userId).maybeSingle():null;
- const ownVoice=voiceRead?voicePreferencesRead(voiceRead):null;
- const memberNote=section==='account'?(await db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle()).data?.note||'':'';
- const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
- const tab:AgentTab=agentTab(query.tab,owner);
- // Each Agent's state for this reader, read in one call as the sidebar reads it (#699).
- const stateOf=section==='agents'?(await agentFaceStates(db,company.id)).of:()=>({state:'idle' as const});
  // A read that fails leaves its part of Settings empty, and says so in the server's log.
  const failed=<T,>(what:string,fallback:T)=>(failure:unknown):T=>{ console.error(`Settings: ${what} not read:`,company.id,(failure as {message?:string})?.message||'unknown error'); return fallback; };
- // The People an Administrator may add from another Company they administer (#952), for the Team table's add section.
- const candidates:{person_id:string,name:string,company:string}[]=section==='members'&&owner?await addablePeople(db,company.id).catch(failed('people from other Companies',[])):[];
- // What the database holds of Learning (#28): its Agents, drawn before the Engine's learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
- const storedLearning=section==='learning'?await readStoredLearning(db,{company:company.id}).catch(()=>({state:'failed' as const,agents:null})):null;
- // Company knowledge's chosen part as gtmworks stores it: its last edit and the Agents that read it (#27).
- const knowledge=section==='knowledge'?await readKnowledgeStored(db,company.id,query.part):null;
- // The Add-ons page (#1367): the catalogue as the database reads it for this Company, an Administrator's alone.
- const addons=section==='addons'&&owner?await db.rpc('company_addons',{c:company.id}).then(({data,error})=>error||!Array.isArray(data)?null:data as AddonRow[]):null;
- // Every read this page awaits is the database's (ADR 0030), and all of them are done here.
+ // Every read this page awaits is the database's (ADR 0030), and none of them needs another's answer: they all start
+ // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
+ // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second).
+ const [installOwner,agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons]=await Promise.all([
+  // The Engine dashboard's row is the install owner's alone (#915), by the rule its routes ask (an Owner here who owns
+  // the install); a failed read is no. The Role is the layout's read of this request, so only the install is asked.
+  owner&&db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
+  needAgents?db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
+  section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
+  // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
+  section==='company'&&workMode!=='alone'?db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company.id).is('removed_at',null).then(({count})=>count??0):0,
+  // Which Agents each Member sees (#15): every Member's switches, read by an Owner or a Manager.
+  section==='members'&&canManage?db.from('member_agent_access').select('person_id,agent_id').eq('company_id',company.id).then(({data})=>data||[]):[],
+  // Email invitations ended by the Invite link release (#953): listed as ended, never claimed, for an Administrator or a
+  // Manager to read and make a link for that person instead.
+  section==='members'&&canManage?db.from('member_invitations').select('id,email,role').eq('company_id',company.id).is('claimed_at',null).not('ended_at','is',null).order('created_at').then(({data})=>(data||[]) as TeamEndedInvitation[]):[],
+  // Invite links still waiting for their Person (#951), read only for an Administrator: pending_invite_links checks that
+  // Role again, and another Role asks for none.
+  section==='members'&&owner?db.rpc('pending_invite_links',{c:company.id}).then(({data})=>(data||[]) as unknown as InviteLink[]):[],
+  // The Members' change log (#1351), newest first, for every Member of a Company with a team, as row-level security allows.
+  // A read that fails is null, said as unread rather than as an empty history, and logged.
+  section==='members'&&workMode!=='alone'?db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}).then(read=>read):null,
+  // Settings → Models draws what gtmworks stores here and reads each part the Engine backs from the browser (#791, ADR
+  // 0030; app/settings-models-parts.tsx): the sign-ins, the model choices, the keys, each Provider's models and speech.
+  section==='models'?readProviderNames(db,company.id):{},
+  // The Owner's order of the Providers and which are switched off (#619), read for every Member; null when unread.
+  section==='models'?readProviderOrder(db,company.id):null,
+  // Every part the Engine backs (usage, learning, Routines, the work sandbox, an Agent's About, Skills, How it works,
+  // voice, permissions, model and memory, the apps, the models) is read by the browser after the page is drawn (#898,
+  // ADR 0030: app/settings-section-parts.tsx, app/settings-agent-parts.tsx): no Settings page waits on the Engine.
+  // A Member's own voice preferences (#1481): their own row's three overrides, none until they choose.
+  // A read that fails draws no choices: a save sends all three, so one made over values never read would clear the others.
+  section==='your-voice'?db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',userId).maybeSingle().then(read=>read):null,
+  // The person's own note for the Agents in this Company (RLS: nobody else reads it).
+  section==='account'?db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle().then(({data})=>data?.note||''):'',
+  // Each Agent's state for this reader, read in one call as the sidebar reads it (#699).
+  section==='agents'?agentFaceStates(db,company.id):null,
+  // The People an Administrator may add from another Company they administer (#952), for the Team table's add section.
+  section==='members'&&owner?addablePeople(db,company.id).catch(failed('people from other Companies',[])):[],
+  // What the database holds of Learning (#28): its Agents, drawn before the Engine's learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
+  section==='learning'?readStoredLearning(db,{company:company.id}).catch(()=>({state:'failed' as const,agents:null})):null,
+  // Company knowledge's chosen part as gtmworks stores it: its last edit and the Agents that read it (#27).
+  section==='knowledge'?readKnowledgeStored(db,company.id,query.part):null,
+  // The Add-ons page (#1367): the catalogue as the database reads it for this Company, an Administrator's alone.
+  section==='addons'&&owner?db.rpc('company_addons',{c:company.id}).then(({data,error})=>error||!Array.isArray(data)?null:data as AddonRow[]):null,
+ ]);
+ const agents:Agent[]=agentsMainFirst(agentRows);
+ const members:Member[]=orderMembers(memberRows as unknown as Member[]);
+ const allowed=new Set(accessRows.map(row=>`${row.person_id}:${row.agent_id}`));
+ if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
+ const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
+ const ownVoice=voiceRead?voicePreferencesRead(voiceRead):null;
+ const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
+ const tab:AgentTab=agentTab(query.tab,owner);
+ const stateOf=faces?faces.of:()=>({state:'idle' as const});
  markSettingsOpen('reads',section);
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
  const ro=!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>;

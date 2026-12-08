@@ -15,6 +15,7 @@ import { imageType } from '../addons/plan-board/files.mjs';
 import { assetsPath } from '../addons/plan-board/assets.mjs';
 import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
+import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -854,6 +855,40 @@ test('a visitor opens a public board\'s Plan card at its own address, and gets t
  assert.equal((await fetch(`http://127.0.0.1:${port}/c/${openCard}`,{method:'POST',headers:visitor})).status,404);
  // A Member of the Company opens either card at its address.
  for(const card of [openCard,planCard]) assert.equal((await ask(`/c/${card}`,gate())).status,200,card);
+});
+
+test('a Guest who reads a board makes no copy of it, and a Member\'s copy is made as before, its maker its Admin (#1768)',async()=>{
+ const source='70000000-0000-4000-8000-000000000001', made='70000000-0000-4000-8000-0000000000c1';
+ // The store's statements, answered as the database answers them for a board of the Company the person reads and is not on.
+ const copier=(/** @type {string|null} */ on=null)=>{
+  /** @type {Array<[string,unknown[]]>} */
+  const asked=[];
+  const db={changes:[],mirrors:new Set(),took:()=>{},query:async(/** @type {string} */ sql,/** @type {unknown[]} */ params=[])=>{
+   asked.push([sql,params]);
+   if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:source}];
+   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:source,name:'Content plan',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
+    madeAt:'2026-12-05T00:00:00.000Z',madeBy:company,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
+   if(/^select role from plan_board\.members/.test(sql)) return on?[{role:on}]:[];
+   if(/^insert into plan_board\.boards/.test(sql)) return [{id:made,name:params[1],made_at:new Date('2026-12-07T00:00:00Z'),visibility:params[3],template:false}];
+   if(/insert into plan_board\.activity/.test(sql)) return [{at:'2026-12-07T00:00:00Z'}];
+   return [];
+  }};
+  const store=boardMenuStore(/** @type {any} */({inCompany:(/** @type {unknown} */ _by,/** @type {(db:unknown)=>unknown} */ work)=>work(db)}));
+  return {asked,copy:(/** @type {string} */ role)=>store.copyBoard({person,company,role},source,{name:'Mine'})};
+ };
+ // A Guest, on the board as its Member, is refused before the board is read: no board, membership or activity entry.
+ const guest=copier('member');
+ await assert.rejects(guest.copy('guest'),error=>error instanceof Refused&&error.status===403&&error.message==='readOnly');
+ assert.deepEqual(guest.asked,[]);
+ // A Company Viewer is refused the same.
+ await assert.rejects(copier().copy('viewer'),error=>error instanceof Refused&&error.status===403);
+ // A Member of the Company copies it, its maker its first Admin.
+ const member=copier();
+ assert.deepEqual(await member.copy('contributor'),{id:made,name:'Mine',madeAt:'2026-12-07T00:00:00.000Z',visibility:'company',role:'admin',starred:false,closed:false,template:false});
+ const membership=member.asked.find(([sql])=>sql.startsWith('insert into plan_board.members'));
+ assert.ok(membership?.[0].includes("'admin'"));
+ assert.deepEqual(membership?.[1],[company,made,person]);
+ assert.ok(member.asked.some(([sql,params])=>/insert into plan_board\.activity/.test(sql)&&params[5]==='board.created'));
 });
 
 test('every answer of the Add-on refuses to be framed by another site: a page, the API, its files and the missing page (#1954)',async()=>{
