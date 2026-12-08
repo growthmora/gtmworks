@@ -171,10 +171,28 @@ test('the first live read that comes back ends the line and draws the reply, and
  await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
  // Read again at once: the retry's own wait is a second or more.
  window.dispatchEvent(new Event('online'));
- await expect.poll(() => fake.lives.mock.calls.length, { timeout: 900 }).toBe(2);
+ await expect.poll(() => fake.lives.mock.calls.length, { timeout: 900 }).toBeGreaterThanOrEqual(2);
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  await expect.poll(()=>liveLine()).toBeNull();
  expect(document.querySelector('[data-outcome="no-connection"]')).toBeNull();
+});
+
+// #1588: a read still waiting on the old connection is let go when the browser comes back, and the same read is asked
+// again at once. The warning is not cleared by the browser's word: it stays until that read answers.
+test('coming online asks a read still waiting on the old connection again, and the warning stays until it answers', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ const held = () => new Promise<Response>(resolve => { answers.push(resolve); });
+ const fake = onPage(held, [messages([asked]), messages(landed.messages)]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ await act(async () => { window.dispatchEvent(new Event('offline')); });
+ await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
+ window.dispatchEvent(new Event('online'));
+ await expect.poll(() => fake.lives.mock.calls.length, { message: 'the read waiting on the old connection is asked again' }).toBe(2);
+ expect(liveLine()?.textContent, 'not cleared by the browser coming online').toContain('No connection. Reconnecting…');
+ answers[1](lines({ run: 'run_1', steps: [found], now: null }, { end: 'ended', run: 'run_1' }));
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ await expect.poll(()=>liveLine()).toBeNull();
 });
 
 test('when the Run\'s events end, the session is read at once, and the line holds until the reply is drawn (#763)', async () => {

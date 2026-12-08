@@ -89,17 +89,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // Whether a live read is on, the one looking for the next Run included: none on, the row holds no Run that works.
  const [following,setFollowing]=useState(open);
  // Whether the page cannot reach gtmworks's server (#1588): the browser says it is offline, or the live read did not
- // come back. The working line says so in place of "Thinking"; the first read that comes back ends it.
- const [browserOffline,setBrowserOffline]=useState(false);
- const [unreachable,setUnreachable]=useState(false);
- // The wait before a read is asked again, ended at once when the browser's connection comes back.
- const wake=useRef<(()=>void)|null>(null);
- useEffect(()=>{
-  const down=()=>setBrowserOffline(true);
-  const up=()=>{ setBrowserOffline(false); wake.current?.(); };
-  window.addEventListener('offline',down); window.addEventListener('online',up);
-  return ()=>{ window.removeEventListener('offline',down); window.removeEventListener('online',up); };
- },[]);
+ // come back. It stays until a live read comes back, which is the first word that the page can reach the server again.
+ const [noConnection,setNoConnection]=useState(false);
  const reading=useRef<AbortController|null>(null);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
  const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
@@ -111,6 +102,11 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
  // the row holds is followed, in the order they were started, until the row holds none.
  const again=useRef(false);
+ // The waits a read is between tries in (#1588), all of them: an `online` event ends each, so a background catch-up's
+ // wait never hides the live read's own wake.
+ const wake=useRef<Set<()=>void>>(new Set());
+ // The read in flight now, and how it was asked for, so `online` asks it again rather than wait on a dead connection.
+ const followingNow=useRef<[boolean,boolean,string|null]>([false,false,null]);
  // A card settles once: the first word on it (this page's press, or the live read's) stays.
  const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now?.card.id===settled.id&&!now.settled?{...now,settled,at:new Date().toISOString()}:now),[]);
  // `next`: the read that looks for the next Run once one ended, which shows the Agent working only once it finds one.
@@ -119,6 +115,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const follow=useCallback((next=false,opened=false,turn:string|null=null)=>{
   if(turn) mineTurnRef.current=turn;
   if(reading.current) { again.current=true; return; }
+  followingNow.current=[next,opened,turn];
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
   if(!next||again.current) { setWorking(true); setUnfinished(null); }
@@ -129,8 +126,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
   // The wait before a read is asked again, ended by `online` rather than waited out.
   const rest=(ms:number)=>new Promise<void>(resolve=>{
-   const done=()=>{ clearTimeout(timer); if(wake.current===done) wake.current=null; resolve(); };
-   const timer=setTimeout(done,ms); wake.current=done;
+   const done=()=>{ clearTimeout(timer); wake.current.delete(done); resolve(); };
+   const timer=setTimeout(done,ms); wake.current.add(done);
   });
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let told:Unfinished|null=null;
@@ -142,7 +139,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     const asked=mineTurnRef.current;
     const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${asked?`&turn=${encodeURIComponent(asked)}`:''}`,{cache:'no-store',signal:stopped.signal});
     // The server answered: whatever it says, the page's connection is back.
-    setUnreachable(false);
+    setNoConnection(false);
     // Signed out, no longer allowed, or the Conversation or its Agent gone: no later read can answer, so the read ends.
     if(response.status===401||response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); end='none'; }
     else {
@@ -262,12 +259,28 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    }
    // A read cut short replays the Run's events from its start, so the words are drawn again from the first, and the
    // card it waits on, if any, again from the Run's record. The page says it cannot reach the server until one comes back.
-   setUnreachable(true);
+   setNoConnection(true);
    await rest(Math.min(1000*2**failures,15000));
    if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
   };
   void read(0);
  },[company,conversation,settle,setRetry]);
+ // The browser's own connection (#1588): a lost one says so in place of "Thinking", and a returning one asks the read
+ // again at once, whether it was between tries or still waiting on the old connection, rather than wait it out.
+ useEffect(()=>{
+  const down=()=>setNoConnection(true);
+  const up=()=>{
+   for(const each of [...wake.current]) each();
+   const stopped=reading.current;
+   if(!stopped) return;
+   // The read still waiting on the old connection is let go, and the same read is asked again now: its late end is
+   // ignored, so it cannot overwrite the read that replaces it.
+   reading.current=null; stopped.abort(); again.current=false;
+   follow(...followingNow.current);
+  };
+  window.addEventListener('offline',down); window.addEventListener('online',up);
+  return ()=>{ window.removeEventListener('offline',down); window.removeEventListener('online',up); };
+ },[follow]);
  // A read in progress stops only when the page goes or follows another Conversation (#1077). The page can be drawn again
  // with no open Run while the read after a Run's end still waits for the reply: an Agent was made, and the live route
  // had already let the row go. That read is what lets the live turn go, so it goes on.
@@ -288,5 +301,5 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[]);
- return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,noConnection:browserOffline||unreachable,asking,settle,retry,steers,steerAsking,steerSent};
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,steerAsking,steerSent};
 }
