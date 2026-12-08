@@ -254,6 +254,10 @@ test('a search finds Members by what a Member would type, in English and in Arab
     assert.ok(findSections(word, 'owner', ar).some(([key]) => key === 'members'), word);
   // A page the Role may not open is not found by its words either: Backup's "restore" for a Manager.
   assert.deepEqual(findSections('restore', 'manager', en), []);
+  // Each typed word may sit in a different field: “invite members” is a word of what Members does and its own name,
+  // as the one search box finds it.
+  assert.deepEqual(findSections('invite members', 'owner', en).map(([key]) => key), ['members']);
+  assert.deepEqual(findSections('اعزم عضو', 'owner', ar).map(([key]) => key), ['members']);
 });
 
 test('every Settings section has its search words in both catalogues (#1552)', () => {

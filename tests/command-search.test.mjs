@@ -89,7 +89,7 @@ test('a Member whose Role writes but who may not write a Conversation is not off
 // as Settings' own search does.
 test('a setting answers to what it does, beside its name', () => {
  const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: key => messages.en[key] });
- for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private'])
+ for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private', 'invite members'])
   assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:members'), word);
  assert.ok(findInBox(entries, 'company').items.some(item => item.id === 'setting:members'));
 });
