@@ -1,0 +1,6 @@
+{
+ "issue": 1886,
+ "date": "2026-12-08",
+ "en": { "title": "The main Agent reads your team before it makes an Agent, a Routine or a Task", "body": "Asked for a Task or a Routine for “the right Agent”, the main Agent now reads the Company’s team first: every Agent, what it does, and the Routines each one already runs. It picks an Agent that already does the job instead of making another, and it does not add a Routine an Agent already runs." },
+ "ar": { "title": "الوكيل الرئيسي بيشوف فريقك قبل ما يعمل وكيل أو روتين أو مهمة", "body": "لما تطلب مهمة أو روتين «للوكيل المناسب»، الوكيل الرئيسي بقى بيقرا فريق الشركة الأول: كل وكيل وبيعمل إيه، والروتينات اللي كل واحد شغال عليها. فبيختار وكيل موجود بيعمل الشغل بدل ما يعمل وكيل تاني، ومش بيضيف روتين جديد لواحد عنده نفس الروتين." }
+}
