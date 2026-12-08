@@ -8,6 +8,7 @@ import { InfoTip } from './settings-info';
 import { SetCount } from './settings-count';
 import { knowledgeCharacters, knowledgeLimit } from '@/lib/company-knowledge.mjs';
 import { saveCompanyKnowledge } from './company-knowledge-actions';
+import { useKeptText } from './kept-text';
 import { toast } from './toast';
 
 type KnowledgeOutcome=Awaited<ReturnType<typeof saveCompanyKnowledge>>;
@@ -26,7 +27,7 @@ const saved:KnowledgeOutcome[]=['companyKnowledgeSaved','companyKnowledgeCleared
 // After a good save the editor stays open on the saved words, read-only and busy, until the read made after the save
 // comes back (`fresh` for a newer drawing of the page, `asked`), then closes on it; it cannot be closed meanwhile: the old text is never shown, and Edit never opens on it,
 // so the next save is made over the text just saved (#1924).
-export default function KnowledgeEditor({company,part,title,body,fresh,readAt,asked,children}:{company:string,part:string,title:string,body:string,fresh:boolean,readAt:number,asked:number,children:ReactNode}) {
+export default function KnowledgeEditor({company,part,title,body,person,fresh,readAt,asked,children}:{company:string,part:string,title:string,body:string,person:string,fresh:boolean,readAt:number,asked:number,children:ReactNode}) {
  const {t}=useI18n(); const router=useRouter();
  const [draft,setDraft]=useState<string|null>(null); const [error,setError]=useState<KnowledgeOutcome|''>('');
  // `behind`: the read the page held when a save was refused as changed; `now`: a read made since has come back.
@@ -44,6 +45,16 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,as
  const [pending,startTransition]=useTransition();
  const editButton=useRef<HTMLButtonElement>(null); const field=useRef<HTMLTextAreaElement>(null); const moved=useRef(false);
  const busy=pending||closing;
+ const kept=useKeptText(person,`knowledge:${company}:${part}`); const fromDraft=useRef(false);
+ // An unsaved page comes back after a reload or Back with its editor open, over the page it opened on (#1746): the save
+ // made from it is refused as changed if the page changed meanwhile, as any save over a change is (#1359).
+ useEffect(()=>{
+  if(fromDraft.current||!kept.restored||!fresh||draft!==null) return;
+  fromDraft.current=true; moved.current=true;
+  setError(''); setBehind(null); setOpened(kept.from??body); setDraft(kept.text);
+ },[kept.restored,fresh]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when a kept page and this visit's read are both here
+ // A refusal as changed takes the page as it is now as what the editor opened (#1359): the kept draft follows it.
+ useEffect(()=>{ if(draft!==null&&draft===kept.text) kept.write(draft,opened); },[opened]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the text the editor opened moved
  // Saved words waiting for the page read again are not unsaved: a link out of Settings is not held back for them.
  const editing=draft!==null; const dirty=draft!==null&&!closing&&draft.trim()!==body.trim();
  useEffect(()=>{ if(moved.current) (editing?field:editButton).current?.focus(); },[editing]);
@@ -61,14 +72,14 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,as
   return ()=>document.removeEventListener('click',leaving,true);
  },[dirty,t]);
  const open=()=>{ moved.current=true; setError(''); setBehind(null); setOpened(body); setDraft(body); };
- const close=()=>{ if(busy) return; moved.current=true; shut(); };
+ const close=()=>{ if(busy) return; moved.current=true; kept.clear(); shut(); };
  const save=()=>{ if(draft===null||busy) return; startTransition(async()=>{
   const outcome=await saveCompanyKnowledge(company,part,opened,draft).catch(():KnowledgeOutcome=>'companyKnowledgeFailed');
   if(outcome==='companyKnowledgeChanged') { setBehind(latestRead.current); router.refresh(); }
   if(!saved.includes(outcome)) { setError(outcome); field.current?.focus(); return; }
   toast(t(outcome,title));
   // The page leaves edit mode once the text is read again after the save, so the old text is never shown in between.
-  moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); router.refresh();
+  kept.clear(); moved.current=true; setError(''); setBehind(null); setSavedOver(latestAsked.current); router.refresh();
  }); };
  const keys=(event:KeyboardEvent<HTMLElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); close(); }
@@ -80,7 +91,7 @@ export default function KnowledgeEditor({company,part,title,body,fresh,readAt,as
    <div className="set-field"><span className="set-label-row"><label className="set-label" htmlFor="know-edit" id="know-edit-l">{t('knowEditPart',title)}</label>
     <InfoTip about={title} id="know-edit-hint">{t('knowEditHint')}</InfoTip></span>
     <textarea ref={field} className="set-input set-textarea know-ta" id="know-edit" rows={12} dir="auto" aria-describedby="know-edit-hint know-edit-count know-edit-err" aria-invalid={!!error||undefined} readOnly={busy}
-     value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); }}/>
+     value={draft} onChange={event=>{ setDraft(event.target.value); setError(''); kept.write(event.target.value,opened); }}/>
     <div className="set-hint-row set-hint-row--end"><SetCount id="know-edit-count" count={knowledgeCharacters(draft)} limit={knowledgeLimit}/></div>
     {error&&<span className="set-err" id="know-edit-err" role="alert">{t(error)}</span>}
    </div>

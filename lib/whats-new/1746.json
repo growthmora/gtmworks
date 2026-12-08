@@ -1,0 +1,6 @@
+{
+ "issue": 1746,
+ "date": "2026-12-08",
+ "en": { "title": "What you type on a card waits for you", "body": "A comment, an answer, a send-back reason, a title or a description you were typing on a card, and a Company knowledge page you didn’t save, are kept in your browser and come back after a reload or Back, the way an unsent message does in a conversation." },
+ "ar": { "title": "اللي بتكتبه على بطاقة مستنيك", "body": "التعليق أو الإجابة أو سبب الإرجاع أو العنوان أو الوصف اللي بتكتبه على بطاقة، وصفحة معرفة الشركة اللي ماحفظتهاش، بيتحفظوا في المتصفح بتاعك وبيرجعوا لما تعمل تحديث للصفحة أو ترجع، زي الرسالة اللي ماتبعتتش في محادثة." }
+}

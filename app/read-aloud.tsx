@@ -230,7 +230,7 @@ export const requestOf=(sent:{run?:string,row?:number}|null|undefined)=>sent?.ro
 export const requestNamesOf=(sent:{run?:string,row?:number}|null|undefined)=>[sent?.row?`row:${sent.row}`:null,sent?.run?`run:${sent.run}`:null].filter((name):name is string=>name!==null);
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }
-/** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
+/** "Read replies aloud" in the box's "+" menu, last, after the product's own rows and the Agents and Commands. */
 export function ReadRepliesSwitch({close}:{close:()=>void}) {
  const where=useReadAloudPlace(); const c=useText(); const {on}=useReadRepliesAloud();
  if(!where) return null;

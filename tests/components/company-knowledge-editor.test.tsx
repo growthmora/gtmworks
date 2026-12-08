@@ -21,9 +21,9 @@ afterEach(() => { save.mockReset(); refresh.mockReset(); });
 const company = '10000000-0000-0000-0000-000000000001';
 const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
 // `asked`: the drawing of the page the read answers (a save's refresh draws the page again with a newer one).
-const editor = (body: string, readAt: number, fresh = true, asked = 1) => <LanguageProvider language="en">
+const editor = (body: string, readAt: number, fresh = true, asked = 1, at = company) => <LanguageProvider language="en">
  <div className="gw"><div className="sov">
-  <KnowledgeEditor company={company} part="decisions" title="Decisions" body={body} fresh={fresh} readAt={readAt} asked={asked}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
+  <KnowledgeEditor company={at} part="decisions" person="p1" title="Decisions" body={body} fresh={fresh} readAt={readAt} asked={asked}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
  </div></div>
 </LanguageProvider>;
 
@@ -210,4 +210,71 @@ test('a read asked before the save that lands after it does not close the editor
  await screen.rerender(editor('Line 1\nLine 2', 3, true, 2));
  await screen.getByRole('button', { name: 'Edit' }).click();
  await expect.element(field).toHaveValue('Line 1\nLine 2');
+});
+
+// #1746: an unsaved page is kept in the person's own browser, as a Conversation's unsent message is (#1478), and comes
+// back with its editor open after a reload or Back — over the page it opened on, so a page someone changed meanwhile is
+// still refused as changed (#1359) rather than silently replaced.
+const draftOf = (part: string) => (JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null') as { drafts: Record<string, { text: string, from?: string }> } | null)?.drafts[`knowledge:${company}:${part}`];
+test('an unsaved page comes back with its editor open after a reload or Back; opening alone keeps nothing, and Cancel clears it', async () => {
+ const screen = await render(editor('Decision 1: Riyadh first.', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ // An opened editor with nothing changed keeps nothing: no page opens by itself on the next visit.
+ expect(draftOf('decisions')).toBeUndefined();
+ await field.fill('Decision 1: Riyadh first.\nDecision 2: Cairo next.');
+ expect(draftOf('decisions')).toMatchObject({ text: 'Decision 1: Riyadh first.\nDecision 2: Cairo next.', from: 'Decision 1: Riyadh first.' });
+ // A reload, or Back and Forward, draws Settings again from the browser's own kept page.
+ await screen.unmount();
+ const again = await render(editor('Decision 1: Riyadh first.', 2));
+ await expect.element(again.getByRole('textbox', { name: 'Edit “Decisions”' })).toHaveValue('Decision 1: Riyadh first.\nDecision 2: Cairo next.');
+ // Cancelled, the page is let go.
+ await again.getByRole('button', { name: 'Cancel' }).click();
+ expect(draftOf('decisions')).toBeUndefined();
+ await expect.element(again.getByRole('button', { name: 'Edit' })).toBeVisible();
+});
+
+test('saving a page that came back clears the kept page', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('Decision 2: Cairo first.');
+ await screen.unmount();
+ // The page someone else changed meanwhile: the save must still be made over the page the draft opened on.
+ const again = await render(editor('Decision 1, changed elsewhere', 2));
+ const back = again.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await expect.element(back).toHaveValue('Decision 2: Cairo first.');
+ save.mockResolvedValueOnce('companyKnowledgeSaved');
+ await again.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+ // Made over the page it opened on, not over the read that is newer.
+ expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 1', 'Decision 2: Cairo first.');
+ await vi.waitFor(() => expect(draftOf('decisions')).toBeUndefined());
+});
+
+test('a draft belongs to its Company: the same part in another Company opens with nothing of it', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ await screen.getByRole('textbox', { name: 'Edit “Decisions”' }).fill('Only RS Academy decides this.');
+ expect(draftOf('decisions')?.text).toBe('Only RS Academy decides this.');
+ await screen.unmount();
+ const other = await render(editor('Other company decision', 2, true, 1, '10000000-0000-0000-0000-000000000002'));
+ await expect.element(other.getByRole('button', { name: 'Edit' })).toBeVisible();
+ expect(other.getByRole('textbox', { name: 'Edit “Decisions”' }).query()).toBeNull();
+ // The first Company's draft is still there for it.
+ expect(draftOf('decisions')?.text).toBe('Only RS Academy decides this.');
+});
+
+test('a page cleared in the editor is kept as an empty draft and comes back open and empty; cancelling it lets it go', async () => {
+ const screen = await render(editor('Decision 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('');
+ expect(draftOf('decisions')).toMatchObject({ text: '', from: 'Decision 1' });
+ await screen.unmount();
+ const again = await render(editor('Decision 1', 2));
+ // The editor opens by itself, empty: the person's clearing is the edit that waited, not nothing.
+ await expect.element(again.getByRole('textbox', { name: 'Edit “Decisions”' })).toHaveValue('');
+ await again.getByRole('button', { name: 'Cancel' }).click();
+ expect(draftOf('decisions')).toBeUndefined();
 });

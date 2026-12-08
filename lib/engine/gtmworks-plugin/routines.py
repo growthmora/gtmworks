@@ -8,6 +8,9 @@ schedule another Agent's work on itself. This names the profile instead. The job
 its text, a five-field schedule, the zone it is read in when one is named, and delivery ``local``, so its result is kept
 with the Routine, where Settings shows its last result, and reaches no chat until an Administrator turns on "Send the
 result to the team chat" on it. What it leans on is listed in docs/engine-probes/team-routine.md.
+
+It also reads every job of a named profile, paused and finished ones included, for the main Agent's read-team tool
+(#1886): through the Engine's own repair-free peek of that profile's store, never the read that saves a legacy file.
 """
 from __future__ import annotations
 
@@ -58,6 +61,20 @@ def secret_like(text: str) -> bool:
 
 class Refused(Exception):
     """The Engine would not make the job; its words, kept short, reach the Agent's reply."""
+
+
+def listed(profile: str) -> list[dict]:
+    """Every job the named profile holds, the paused and finished ones included, read through the Engine's own store for
+    that profile without its repair-on-read write: ``list_jobs`` wraps a bare-list ``jobs.json`` (a legacy store) and saves
+    it, so this uses the Engine's own repair-free peek and its own normalisation instead. Reads, and writes nothing
+    (#1886)."""
+    from hermes_cli.web_server_cron import _cron_profile_home, _cron_store_scope
+    _name, home = _cron_profile_home(profile)
+    with _cron_store_scope(home) as scoped:
+        jobs = scoped._peek_jobs_unlocked()
+        if jobs is None:
+            raise RuntimeError("the profile's jobs store could not be read")
+        return [scoped._normalize_job_record(job) for job in jobs if isinstance(job, dict)]
 
 
 def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None, deliver: str = DELIVER) -> dict:
