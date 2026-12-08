@@ -1,0 +1,6 @@
+{
+ "issue": 2216,
+ "date": "2026-12-09",
+ "en": { "title": "A starred Plan board is first in the Boards switcher at once", "body": "Star a board, then open the Boards switcher: the board is first and marked at once, with no reload." },
+ "ar": { "title": "البورد اللي عليه نجمة بيبقى أول واحد في البوردات على طول", "body": "حط نجمة على بورد وافتح البوردات: بيبقى أول واحد ومعلّم عليه على طول، من غير ما تستنى الصفحة تحمّل تاني." }
+}
