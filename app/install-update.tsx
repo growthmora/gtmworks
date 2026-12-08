@@ -26,7 +26,7 @@ async function readState():Promise<InstallUpdateState|null|undefined> {
 export default function InstallUpdate({offer=false,initial,onAsked}:{offer?:boolean,initial?:InstallUpdateState|null,onAsked?:()=>void}) {
  const {t}=useI18n();
  const [update,setUpdate]=useState<InstallUpdateState|null|undefined>(initial);
- // Drawn in the browser only (the state is read there), so the result an Owner closed is known from the first render.
+ // Drawn in the browser only (the state is read there), so the result the install owner closed is known from the first render.
  const [seen,setSeen]=useState<string|null>(()=>{ try { return localStorage.getItem(seenKey); } catch { return null; } });
  const [asking,setAsking]=useState(false);
  const [pending,setPending]=useState(false);

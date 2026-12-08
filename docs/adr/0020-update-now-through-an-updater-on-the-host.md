@@ -33,7 +33,7 @@ Update ready (#442) used to read `lib/whats-new.json` from the `main` **branch**
 
 - The offer now reads the commit the published `:main` index records in its `org.opencontainers.image.revision` annotation — the same value the release workflow compares before publishing (#448), so there is one source for "the newest main" and not a second one. The app fetches an anonymous pull token for the public package, then the index, over HTTPS: it still chooses no version and still reaches no Docker.
 - A merge with no published image yet offers nothing, and a main install is offered only the entries that image carries that its own build lacks.
-- When the updater finds nothing newer after an Owner's request, it records `current` with the version still running, and the Owner reads that they already run the newest gtmworks rather than the same offer coming back.
+- When the updater finds nothing newer after the install owner's request, it records `current` with the version still running, and the install owner reads that they already run the newest gtmworks rather than the same offer coming back.
 
 ## Consequences
 

@@ -37,22 +37,19 @@ const overlay = (role: string, installOwner = false) => {
   </LanguageProvider>);
 };
 
-test('the install owner sees Backup in Settings; no other Role does, and the server opens another section for them', async () => {
-  const owner = await overlay('owner', true);
-  await expect.element(owner.getByRole('link', { name: 'Backups' })).toBeVisible();
-  await expect.element(owner.getByRole('heading', { name: 'What a backup holds' })).toBeVisible();
-  await owner.unmount();
-
-  // An Administrator of a Company who is not the install owner (#917).
-  expect(pickSection('backup', 'owner')).not.toBe('backup');
-  const other = await overlay('owner');
-  expect(other.getByRole('link', { name: 'Backups' }).elements()).toHaveLength(0);
-  expect(other.getByRole('heading', { name: 'What a backup holds' }).elements()).toHaveLength(0);
-  await other.unmount();
-
-  for (const role of ['manager', 'contributor', 'viewer']) {
-    expect(pickSection('backup', role, true)).not.toBe('backup');
+test('the install owner sees Backup in Settings, whatever their Role; no one else does, and the server opens another section for them', async () => {
+  // The install owner, as this Company's Owner, a Manager, a Contributor and a Viewer (#917): the flag alone.
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
     const screen = await overlay(role, true);
+    await expect.element(screen.getByRole('link', { name: 'Backups' })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'What a backup holds' })).toBeVisible();
+    await screen.unmount();
+  }
+
+  // Everyone else, an Administrator of this Company who is not the install owner included.
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
+    expect(pickSection('backup', role)).not.toBe('backup');
+    const screen = await overlay(role);
     expect(screen.getByRole('link', { name: 'Backups' }).elements()).toHaveLength(0);
     expect(screen.getByRole('heading', { name: 'What a backup holds' }).elements()).toHaveLength(0);
     await screen.unmount();

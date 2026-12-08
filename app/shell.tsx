@@ -115,7 +115,7 @@ export default async function Shell({company,companies,personId,personName,role,
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
   {/* Update now (#443, #917): the update the install owner asked for, and how it ended, read by the browser so the page waits for nothing. */}
   {installOwner&&<InstallUpdate/>}
-  <div className="sb-foot sidebar-bottom">{company?<><UpdateReady company={company.id} person={personId} installOwner={installOwner}/><AppsButton/>{account}</>:account}</div>
+  <div className="sb-foot sidebar-bottom">{company?<><UpdateReady person={personId} installOwner={installOwner}/><AppsButton/>{account}</>:account}</div>
  </>;
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.

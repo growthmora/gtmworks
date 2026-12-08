@@ -5,7 +5,6 @@ import UpdateReady, { hiddenKey, seenKey } from '@/app/update-ready';
 import { whatsNew } from './whats-new';
 
 // Update ready and What's new (#442), at the foot of the sidebar (app/shell.tsx).
-const company = '10000000-0000-0000-0000-000000000001';
 const person = '20000000-0000-0000-0000-000000000001';
 const entry = (issue: number) => ({ issue, date: '2026-11-21', en: { title: `Title ${issue}`, body: `Sentence ${issue}.` }, ar: { title: `عنوان ${issue}`, body: `جملة ${issue}.` } });
 const update = { version: 'v1.3.0', date: new Date(Date.now() - 3 * 86400000).toISOString(), entries: [1, 2, 3, 4, 5, 6, 7].map(entry) };
@@ -21,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const answering = (body: object) => { answer = async () => new Response(JSON.stringify(body), { status: 200 }); };
-const tree = (installOwner: boolean, language: 'en' | 'ar' = 'en', key = 0) => <LanguageProvider key={key} language={language}><div className="gw"><UpdateReady company={company} person={person} installOwner={installOwner}/></div></LanguageProvider>;
+const tree = (installOwner: boolean, language: 'en' | 'ar' = 'en', key = 0) => <LanguageProvider key={key} language={language}><div className="gw"><UpdateReady person={person} installOwner={installOwner}/></div></LanguageProvider>;
 const shown = (installOwner: boolean, language: 'en' | 'ar' = 'en') => render(tree(installOwner, language));
 // Opening gtmworks again: the same place drawn anew, which asks again.
 const reopened = async (screen: Awaited<ReturnType<typeof shown>>, times: number) => {
@@ -44,7 +43,7 @@ test('the install owner on an older version sees Update ready, with its version,
  await expect.element(screen.getByText('gtmworks update', { exact: true })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Copy the command gtmworks update' })).toBeVisible();
  await expect.element(dialog).toMatchTextContent(/If you didn’t install gtmworks, send this command to whoever did\./);
- expect(asked).toHaveBeenCalledWith(`/api/update?company=${company}`);
+ expect(asked).toHaveBeenCalledWith('/api/update');
 });
 
 test('the notice reads in Arabic too', async () => {

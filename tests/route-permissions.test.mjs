@@ -181,28 +181,26 @@ test('the Engine dashboard is for an Administrator of the Company who is the ins
  assert.equal(await permission({ ...members(['owner']).db, rpc: async () => ({ data: null, error: { message: 'down' } }) }, 'installOwner', company), 'failed');
 });
 
-// #917 (decision 0156): Update now, the update it reads and Update ready are the install owner's alone. The install-wide
-// routes name no Company, so they ask only the flag; Update ready names the Company it is read in, and an Owner of
-// another Company, a Manager and a Viewer are refused.
+// #917 (decision 0156): Update now, the update it reads and Update ready are the install owner's alone. Each is
+// install-wide, so its route names no Company and asks only the flag; an Administrator of a Company who is not the
+// install owner is refused, and a failed read of the flag is a failure.
 test('Update now, its state and Update ready answer the install owner alone', async () => {
- const company = '10000000-0000-0000-0000-000000000001';
  const flag = value => async name => { assert.equal(name, 'is_install_owner'); return { data: value, error: null }; };
- for (const [file, method] of [['app/api/install-update/route.ts', 'GET'], ['app/api/install-update/route.ts', 'POST']]) {
+ for (const [file, method] of [['app/api/install-update/route.ts', 'GET'], ['app/api/install-update/route.ts', 'POST'], ['app/api/update/route.ts', 'GET']]) {
   const level = requiredFor(routePermissions, file, method);
   assert.equal(level, 'installOwner', `${file} ${method}`);
   assert.equal(await permitted({ ...members([]).db, rpc: flag(true) }, level), true);
   assert.equal(await permitted({ ...members([]).db, rpc: flag(false) }, level), false);
  }
- const level = requiredFor(routePermissions, 'app/api/update/route.ts', 'GET');
- assert.equal(level, 'installOwner');
- const asked = (roles, installOwner) => ({ ...members(roles).db, rpc: flag(installOwner) });
- assert.equal(await permitted(asked(['owner'], true), level, company), true, 'the install owner reads Update ready');
- assert.equal(await permitted(asked(['owner'], false), level, company), false, 'an Owner of another Company is refused');
- assert.equal(await permitted(asked(['manager'], true), level, company), false);
- assert.equal(await permitted(asked(['viewer'], true), level, company), false);
  assert.equal(await permitted({ auth: { getUser: async () => ({ data: { user: null } }) } }, 'installOwner'), false, 'nobody signed in is refused');
+ // In a Company the level still means an Administrator of it who is the install owner (#915): that is the dashboard's rule.
+ const company = '10000000-0000-0000-0000-000000000001';
+ const asked = (roles, installOwner) => ({ ...members(roles).db, rpc: flag(installOwner) });
+ assert.equal(await permitted(asked(['owner'], true), 'installOwner', company), true);
+ assert.equal(await permitted(asked(['owner'], false), 'installOwner', company), false);
+ assert.equal(await permitted(asked(['manager'], true), 'installOwner', company), false);
  // A failed read of the flag is a failure, never a yes.
- assert.equal(await permission({ ...members(['owner']).db, rpc: async () => ({ data: null, error: { message: 'down' } }) }, level, company), 'failed');
+ assert.equal(await permission({ ...members([]).db, rpc: async () => ({ data: null, error: { message: 'down' } }) }, 'installOwner'), 'failed');
 });
 
 // #1371: the Plan board Add-on is a Guest's of the Company as well as every Member's; a Guest reaches nothing else, and a

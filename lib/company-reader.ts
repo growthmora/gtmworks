@@ -17,8 +17,8 @@ export const companyOf=cache(async(slug:string)=>{
 // Who reads a Company's page (#789): companyOf with their name, their Role there and what it lets them do (manage the
 // Company, write in its chats; the database decides both). Worked out once per request, so the
 // Company's layout (its Shell) and the page under it share one read of each. A page that has more to read first starts
-// it beside its own reads and awaits it with them. `installOwner` is whether they are also the install owner (#915,
-// #917): an Administrator of this Company who first-run made.
+// it beside its own reads and awaits it with them. `installOwner` is whether they made the install (#915), whatever
+// their Role here (#917): Update ready, Update now and Backup are theirs alone.
 export const companyReader=cache(async(slug:string)=>{
  const of=await companyOf(slug);
  if(!of) return null;
@@ -33,5 +33,5 @@ export const companyReader=cache(async(slug:string)=>{
   db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
  ]);
  const role=String(mustRead(membershipRead,'membership')?.role||'');
- return {...of,person:person as {name:string}|null,role,manage,canWrite,installOwner:role==='owner'&&installOwnerRead};
+ return {...of,person:person as {name:string}|null,role,manage,canWrite,installOwner:installOwnerRead};
 });

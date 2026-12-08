@@ -41,7 +41,7 @@ function ago(date:string,locale:string) {
 // newer gtmworks exists on the install's channel. It opens the version, how long ago it came out, the lines it brings
 // and the one command that installs it; the web app never updates the server itself (#442, Decided). After an update,
 // What's new shows once what arrived. Anyone but the install owner sees neither; a failed check shows nothing.
-export default function UpdateReady({company,person,installOwner}:{company:string,person:string,installOwner:boolean}) {
+export default function UpdateReady({person,installOwner}:{person:string,installOwner:boolean}) {
  const {t,locale}=useI18n();
  const [update,setUpdate]=useState<Update|null>(null);
  const [open,setOpen]=useState(false);
@@ -49,7 +49,7 @@ export default function UpdateReady({company,person,installOwner}:{company:strin
  useEffect(()=>{
   if(!installOwner) return;
   let live=true;
-  fetch(`/api/update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
+  fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
    if(body.update&&read(hiddenKey(person))!==keyOf(body.update)) setUpdate(body.update);
    // What's new as this build ships it, read by the server from its files (#1231).
@@ -60,7 +60,7 @@ export default function UpdateReady({company,person,installOwner}:{company:strin
    if(write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)))&&fresh.length) setArrived(fresh);
   }).catch(()=>{});
   return ()=>{live=false;};
- },[company,person,installOwner]);
+ },[person,installOwner]);
  if(!installOwner) return null;
  const hide=()=>{ if(update) write(hiddenKey(person),keyOf(update)); setOpen(false); setUpdate(null); };
  return <>

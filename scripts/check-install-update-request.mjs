@@ -18,7 +18,7 @@ if(step==='request') {
  const named=await rpc('request_install_update',{version:'v0.0.0',channel:'main'});
  assert.ok(named.status>=400,`a request that names a version is refused (${named.status})`);
  const asked=await rpc('request_install_update');
- assert.equal(asked.status,200,`the Owner's request is recorded (${asked.status})`);
+ assert.equal(asked.status,200,`the install owner's request is recorded (${asked.status})`);
  console.log(await asked.json());
 } else if(step==='refused') {
  const asked=await rpc('request_install_update');

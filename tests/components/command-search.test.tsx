@@ -123,7 +123,17 @@ test('an Administrator is offered the Administrator settings, and Enter opens on
  expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
 });
 
-// #917: Backup is the install owner's alone, so an Administrator who is not the install owner is offered none.
+// #917: Backup is the install owner's alone, whatever their Role, so a Contributor who is the install owner is offered
+// it, while an Administrator who is not the install owner is offered none.
+test('Backup is offered to the install owner alone, whatever their Role', async () => {
+ const owner = await drawn('contributor', true, true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(owner.getByRole('combobox'), 'backup');
+ await expect.element(owner.getByRole('option', { name: /Backup/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
+});
+
 test('an Administrator who is not the install owner is offered no Backup', async () => {
  const owner = await drawn('owner', true);
  await userEvent.keyboard('{Control>}k{/Control}');

@@ -70,13 +70,15 @@ test('an Administrator is offered every view, the Agents, the writing actions an
  assert.deepEqual(findInBox(entries, 'lead').items.map(entry => entry.id), ['agent:lead']);
 });
 
-// #917: Backup is the install owner's alone, so an Administrator who is not the install owner is offered none, though
-// every other Administrator setting is theirs.
-test('an Administrator who is not the install owner is offered no Backup', () => {
+// #917: Backup is the install owner's alone, whatever their Role, so an Administrator who is not the install owner is
+// offered none while a Contributor who is the install owner is.
+test('Backup is offered to the install owner alone, whatever their Role', () => {
  const entries = offered('owner', true);
  assert.ok(!named(entries, 'settings').includes('settingsBackup'));
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(offered('owner', true, true).some(entry => entry.id === 'setting:backup'));
+ assert.ok(offered('contributor', true, true).some(entry => entry.id === 'setting:backup'));
+ assert.ok(!named(offered('contributor', true), 'settings').includes('settingsBackup'));
 });
 
 test('a Contributor is offered no Administrator setting and no Administrator action', () => {

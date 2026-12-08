@@ -47,16 +47,17 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
 test('the install owner alone sees Backup (#33, #917)', () => {
   assert.equal(visibleSections('owner', true).length, 18);
   assert.equal(visibleSections('owner').length, 16);
-  for (const role of ['manager', 'contributor', 'viewer']) {
-    assert.ok(!visibleSections(role, true).some(([key]) => key === 'backup'), `Backup is the install owner's: ${role}`);
-    assert.notEqual(pickSection('backup', role, true), 'backup', `a request for Backup falls back: ${role}`);
-    // So are the Add-ons (#1367): only an Administrator installs, removes or updates one.
-    assert.notEqual(pickSection('addons', role), 'addons', `a request for Add-ons falls back: ${role}`);
+  // The install owner sees it whatever their Role in this Company, as the database checks it (#917).
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
+    assert.ok(visibleSections(role, true).some(([key]) => key === 'backup'), `Backup is the install owner's: ${role}`);
+    assert.equal(pickSection('backup', role, true), 'backup', `a request for Backup opens it: ${role}`);
+    assert.ok(!visibleSections(role).some(([key]) => key === 'backup'), `no one else sees Backup: ${role}`);
+    assert.notEqual(pickSection('backup', role), 'backup', `a request for Backup falls back: ${role}`);
   }
-  // An Administrator of a Company who is not the install owner has gtmworks's own Settings and no Backup.
-  assert.ok(!visibleSections('owner').some(([key]) => key === 'backup'));
+  // The Add-ons are every Administrator's alone (#1367).
+  for (const role of ['manager', 'contributor', 'viewer']) assert.notEqual(pickSection('addons', role), 'addons', `a request for Add-ons falls back: ${role}`);
+  // An Administrator who is not the install owner has gtmworks's own Settings and no Backup.
   assert.notEqual(pickSection('backup', 'owner'), 'backup');
-  assert.equal(pickSection('backup', 'owner', true), 'backup');
 });
 
 // #1132: the tools' keys are an Administrator's alone, in the Engine group; a request for them from any other Role falls
@@ -230,9 +231,11 @@ test('a search finds the sections the Role sees by their name in the interface l
   assert.deepEqual(findSections('  ACCOUNT ', 'owner', en).map(([key]) => key), ['account']);
   // Every word of the name counts, not only its first: "Recurring tasks" for "tasks".
   assert.deepEqual(findSections('tasks', 'owner', en).map(([key]) => key), ['routines']);
-  // Backup is the install owner's (#917), Usage the Owner's and Managers': a Role that may not open them is never told they exist.
+  // Backup is the install owner's (#917), whatever their Role, Usage the Owner's and Managers': a Role that may not open
+  // them is never told they exist.
   assert.deepEqual(findSections('back', 'manager', en), []);
   assert.deepEqual(findSections('back', 'owner', en), []);
+  assert.deepEqual(findSections('back', 'viewer', en, true).map(([key]) => key), ['backup']);
   assert.deepEqual(findSections('usage', 'contributor', en), []);
   assert.deepEqual(findSections('company', 'viewer', en).map(([key]) => key), ['members', 'lines'], 'a Viewer\'s Company pages are the Members (#1351) and the Business lines');
   assert.deepEqual(findSections('lines', 'viewer', en).map(([key]) => key), ['lines']);
