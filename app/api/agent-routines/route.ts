@@ -36,17 +36,17 @@ export async function GET(request:NextRequest) {
   const company=request.nextUrl.searchParams.get('company'); const agent=request.nextUrl.searchParams.get('agent');
   if(!isUuid(company)||!isUuid(agent)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','GET',company,user.id)) return reply({error:'routineNotAllowed'},403);
+  // One run of one of the Agent's Routines, by its session and the job it names (#1825): its page reads it again while
+  // it runs. Asked before `routine` alone, which is the last result: a run's read carries both.
+  const run=request.nextUrl.searchParams.get('run');
+  if(run!==null) {
+   const read=await readRoutineRun(db,{company,agent,session:run,routine:request.nextUrl.searchParams.get('routine')});
+   return read.state==='found'?reply({run:read.run}):refused(read.state);
+  }
   const routine=request.nextUrl.searchParams.get('routine');
   if(routine!==null) {
    const last=await readRoutineLastResult(db,{company,agent,routine});
    return last.state==='found'?reply({result:last.result}):refused(last.state);
-  }
-  // One run of one of the Agent's Routines, by its session and the job it names (#1825): its page reads it again while
-  // it runs.
-  const run=request.nextUrl.searchParams.get('run');
-  if(run!==null) {
-   const read=await readRoutineRun(db,{company,agent,session:run,routine});
-   return read.state==='found'?reply({run:read.run}):refused(read.state);
   }
   const read=await readAgentRoutines(db,{company,agent});
   return read.state==='found'?reply({routines:read.routines}):refused(read.state);
