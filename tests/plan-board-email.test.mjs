@@ -45,8 +45,10 @@ test('an email is sent over SMTP to the catcher, signed in, in the person\'s lan
   assert.deepEqual({user:mail.user,password:mail.password,from:mail.from,to:mail.to},{user:'plan',password:'p@ss',from:'plan@example.com',to:['delivered@resend.dev']});
   assert.match(mail.message,/^Date: Sun, 06 Dec 2026 10:00:00 \+0000$/m);
   assert.match(mail.message,/^Auto-Submitted: auto-generated$/m);
-  // The catcher's copy reads back as it was written: its subject and sender's name in UTF-8, its text whole.
-  const read=readMessage(mail.message);
+  // The catcher's copy reads back as it was written: its subject and sender's name in UTF-8, its text whole, its
+  // Message-ID its key (#1840).
+  const {key,...read}=readMessage(mail.message);
+  assert.match(key,/^[0-9a-f]{32}@example\.com$/);
   assert.deepEqual(read,{from:'plan@example.com',to:['delivered@resend.dev'],subject:'إشعار جديد',text,files:[]});
   // Its HTML reads right to left, each address a link.
   const html=Buffer.from(mail.message.split('Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g,''),'base64').toString('utf8');
@@ -85,9 +87,11 @@ test('a message received is read for its sender, its addresses, its subject and 
  // An encoded display name is never an address: the sender is the mailbox written in angle brackets.
  assert.equal(readMessage('From: =?UTF-8?Q?=3Cvictim=40example.com=3E?= <stranger@example.com>\r\nTo: abc@in.example.com\r\n\r\nx')?.from,'stranger@example.com');
  assert.equal(readMessage('From: =?UTF-8?Q?victim=40example.com?=\r\nTo: abc@in.example.com\r\n\r\nx'),null);
- // A plain message.
- assert.deepEqual(readMessage('From: Sara <sara@example.com>\r\nTo: abc@in.example.com\r\nSubject: New idea\r\n\r\nWrite the brief.\r\n'),
-  {from:'sara@example.com',to:['abc@in.example.com'],subject:'New idea',text:'Write the brief.',files:[]});
+ // A plain message, with no Message-ID: its key is the digest of its bytes (#1840).
+ const plain='From: Sara <sara@example.com>\r\nTo: abc@in.example.com\r\nSubject: New idea\r\n\r\nWrite the brief.\r\n';
+ const {key:plainKey,...plainSaid}=readMessage(plain);
+ assert.match(plainKey,/^[0-9a-f]{64}$/);
+ assert.deepEqual(plainSaid,{from:'sara@example.com',to:['abc@in.example.com'],subject:'New idea',text:'Write the brief.',files:[]});
  // A multipart one, alternative plain and HTML in quoted-printable, with an attachment, its subject in encoded words over
  // two lines, Cc'd: the plain text, its quoted answer and signature left out.
  const multipart=[
@@ -98,7 +102,9 @@ test('a message received is read for its sender, its addresses, its subject and 
   'Content-Transfer-Encoding: quoted-printable','','=D8=A7=D9=83=D8=AA=D8=A8 the brief, it is a long line that goes =','on.','',
   'On Sun, Dec 6, 2026, Omar wrote:','> Earlier','--inner--','--outer','Content-Type: application/pdf','Content-Disposition: attachment; filename=a.pdf',
   'Content-Transfer-Encoding: base64','','JVBERi0=','--outer--',''].join('\r\n');
- assert.deepEqual(readMessage(multipart),{from:'sara@example.com',to:['one@in.example.com','two@in.example.com'],subject:'فكرة جديدة',
+ const {key:multipartKey,...multipartSaid}=readMessage(multipart);
+ assert.match(multipartKey,/^[0-9a-f]{64}$/);
+ assert.deepEqual(multipartSaid,{from:'sara@example.com',to:['one@in.example.com','two@in.example.com'],subject:'فكرة جديدة',
   text:'اكتب the brief, it is a long line that goes on.',files:[{name:'a.pdf',type:'application/pdf',size:5}]});
  // HTML alone is read as its text; a body in another charset is decoded in it.
  assert.equal(readMessage('From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>One &amp; two</p><script>x()</script><p>Three</p>')?.text,'One & two\nThree');
@@ -108,6 +114,20 @@ test('a message received is read for its sender, its addresses, its subject and 
  // No sender, no message.
  assert.equal(readMessage('Subject: nobody\r\n\r\nx'),null);
  assert.equal(ownText('Mine\n-- \nSara\nPhone'),'Mine');
+});
+
+test('a message\'s key is its Message-ID, angle brackets and spaces trimmed, or else the digest of its bytes (#1840)',()=>{
+ const head='From: sara@example.com\r\nTo: abc@in.example.com\r\n';
+ const key=message=>readMessage(message)?.key;
+ assert.equal(key(`${head}Message-ID: <one@example.com>\r\n\r\nx`),'one@example.com');
+ assert.equal(key(`${head}Message-ID: < a b >\r\n\r\nx`),'ab');
+ // At most 998 characters.
+ assert.equal(key(`${head}Message-ID: <${'a'.repeat(1200)}@example.com>\r\n\r\nx`)?.length,998);
+ // No Message-ID: the SHA-256 of the message's bytes as they came; the same bytes are the same key, one byte more another.
+ assert.match(key(`${head}\r\nx`)??'',/^[0-9a-f]{64}$/);
+ assert.equal(key(`${head}\r\nx`),key(`${head}\r\nx`));
+ assert.notEqual(key(`${head}\r\nx`),key(`${head}\r\nx!`));
+ assert.notEqual(key(`${head}Message-ID: <one@example.com>\r\n\r\nx`),key(`${head}Message-ID: <two@example.com>\r\n\r\nx`));
 });
 
 test('a message\'s files are each named part but its text, inline images too, their names decoded (#1834)',()=>{
@@ -199,10 +219,14 @@ test('a message received reaches the Add-on only through the gate, at a board\'s
   for(const named of [{'x-gtmworks-company':'10000000-0000-0000-0000-000000000001'},{'x-gtmworks-person':person},{'x-gtmworks-role':'contributor'}])
    assert.equal((await post(message('bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'),named)).status,404);
   assert.equal(asked.length,0);
-  // A board's address: the store is asked with its token and the message as read.
+  // A board's address: the store is asked with its token and the message as read, with its key (#1840).
   const board=await post(message('bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'));
   assert.equal(board.status,201);
-  assert.deepEqual(asked.pop(),[{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:['bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'],subject:'Idea',text:'Write it.',files:[]}]);
+  const [boardTo,boardMessage]=asked.pop();
+  assert.deepEqual(boardTo,{token:'bbbbbbbbbbbbbbbbbbbbbbbb'});
+  const {key:boardKey,...boardSaid}=boardMessage;
+  assert.match(boardKey,/^[0-9a-f]{64}$/);
+  assert.deepEqual(boardSaid,{from:'sara@example.com',to:['bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'],subject:'Idea',text:'Write it.',files:[]});
   // A person's address for a card, with the install key's mark, here delivered by the envelope alone (Bcc): the store is
   // asked with the card's id and the person's. One with another mark, or at another domain, is nobody's.
   const address=cardEmail(key,'in.example.com',card,person);
@@ -261,13 +285,17 @@ test('a message\'s files are stored in the Company it would be written in, hande
  try {
   // The gate asks the Add-on with the message's head alone, then stores each file in the Company it answered, and hands
   // the whole message over naming each by its place among the message's files.
+  const saidOf=(/** @type {any} */ handed)=>{ const said={...handed}; delete said.key; return said; };
   const two=await deliver(message('Files',named('notes.txt','text/plain','hello'),named('logo.png','image/png',png)));
   assert.equal(two.status,201);
-  assert.deepEqual(asked[0],['where',{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:[address],subject:'Files',text:'',files:[]}]);
+  assert.deepEqual(asked[0].slice(0,2),['where',{token:'bbbbbbbbbbbbbbbbbbbbbbbb'}]);
+  assert.deepEqual(saidOf(asked[0][2]),{from:'sara@example.com',to:[address],subject:'Files',text:'',files:[]});
+  assert.match(asked[0][2].key,/^[0-9a-f]{64}$/);
   assert.deepEqual(stored.map(({company,type,size})=>({company,type,size})),[{company,type:'text/plain',size:5},{company,type:'image/png',size:png.length}]);
-  assert.deepEqual(asked[1],['in',{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:[address],subject:'Files',text:'Two files.',files:[
+  assert.deepEqual(asked[1].slice(0,2),['in',{token:'bbbbbbbbbbbbbbbbbbbbbbbb'}]);
+  assert.deepEqual(saidOf(asked[1][2]),{from:'sara@example.com',to:[address],subject:'Files',text:'Two files.',files:[
    {stored:{id:stored[0].id,size:5,type:'text/plain'},name:'notes.txt'},
-   {stored:{id:stored[1].id,size:png.length,type:'image/png'},name:'logo.png'}]}]);
+   {stored:{id:stored[1].id,size:png.length,type:'image/png'},name:'logo.png'}]});
   assert.deepEqual(forgotten,[]);
   // A message below 500 is not taken: its files, stored for it, are deleted at once.
   assert.equal((await deliver(message('Refuse',named('notes.txt','text/plain','hello')))).status,404);

@@ -56,14 +56,14 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** A message as the install's mail service hands it over: whole, to the install's address, with its secret. */
-async function deliver(request:APIRequestContext,to:string,{from,subject,text,files=[]}:{from:string,subject:string,text:string,files?:Array<{name:string,type:string,bytes:Buffer}>},secret=receivingSecret) {
+async function deliver(request:APIRequestContext,to:string,{from,subject,text,files=[],headers=[]}:{from:string,subject:string,text:string,files?:Array<{name:string,type:string,bytes:Buffer}>,headers?:string[]},secret=receivingSecret) {
  const raw=files.length?[
-  `From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="mail"','',
+  `From: ${from}`,`To: ${to}`,`Subject: ${subject}`,...headers,'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="mail"','',
   '--mail','Content-Type: text/plain; charset=utf-8','',text,
   ...files.flatMap(file=>['--mail',`Content-Type: ${file.type}; name="${file.name}"`,`Content-Disposition: attachment; filename="${file.name}"`,
    'Content-Transfer-Encoding: base64','',file.bytes.toString('base64')]),
   '--mail--',''].join('\r\n')
-  : [`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',text].join('\r\n');
+  : [`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,...headers,'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',text].join('\r\n');
  const answer=await request.fetch(`/api/plan-board-email?to=${encodeURIComponent(to)}`,{method:'POST',headers:{authorization:`Bearer ${secret}`,'content-type':'message/rfc822'},data:raw});
  return {status:answer.status(),body:read(await answer.text())};
 }
@@ -282,6 +282,65 @@ test('through the gate, a message\'s files become the card\'s attachments and a 
   await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch plan.pdf')})).toBeVisible();
   await expect(open.locator('section[aria-labelledby="card-labels"] .chip:not(.add)')).toHaveText('Urgent');
   await expect(open.locator('section[aria-labelledby="card-members"] .face:not(.add)').first()).toHaveAttribute('title','مدير');
+ } finally {
+  await Promise.all([admin.context.close(),member.context.close()]);
+ }
+});
+
+/** A message the mail service hands over twice writes its card or comment once, by its key at that address (#1840). */
+test('a handover tried again writes its card or comment once, by the message\'s key at the address; distinct messages and addresses stay distinct (#1840)',async({browser,request})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Again',visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
+  const address=(await call(member.request,'GET',`boards/${board}/email`)).body.address as string;
+  const cards=()=>Number(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)[0].n);
+  const comments=(card:string)=>Number(laneRows(`select count(*)::int as n from plan_board.comments where card_id='${card}'`)[0].n);
+
+  // The same message twice at a board's address: one card, and the second handover answers the first card's id.
+  const one={from:'manager@example.com',subject:'One card',text:'Once.',headers:['Message-ID: <1840-one@example.com>']};
+  const first=await deliver(request,address,one);
+  expect(first).toEqual({status:201,body:{card:expect.any(String)}});
+  expect(await deliver(request,address,one)).toEqual({status:201,body:{card:first.body.card}});
+  expect(cards()).toBe(1);
+
+  // Two messages with different Message-IDs to that address are two cards.
+  expect((await deliver(request,address,{from:'manager@example.com',subject:'Two cards',text:'x',headers:['Message-ID: <1840-two-a@example.com>']})).status).toBe(201);
+  const other=await deliver(request,address,{from:'manager@example.com',subject:'Two cards',text:'x',headers:['Message-ID: <1840-two-b@example.com>']});
+  expect(other.status).toBe(201);
+  expect(other.body.card).not.toBe(first.body.card);
+  expect(cards()).toBe(3);
+
+  // A message with no Message-ID, handed over twice, is one card by the digest of its bytes; one byte different another.
+  const digest=await deliver(request,address,{from:'manager@example.com',subject:'Digest',text:'x'});
+  expect(digest.status).toBe(201);
+  expect(await deliver(request,address,{from:'manager@example.com',subject:'Digest',text:'x'})).toEqual({status:201,body:{card:digest.body.card}});
+  const changed=await deliver(request,address,{from:'manager@example.com',subject:'Digest',text:'y'});
+  expect(changed.status).toBe(201);
+  expect(changed.body.card).not.toBe(digest.body.card);
+  expect(cards()).toBe(5);
+
+  // The same message at another board's address is that board's own card.
+  const elsewhere=(await call(admin.request,'POST','boards',{name:'Again elsewhere',visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${elsewhere}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  await call(admin.request,'POST',`boards/${elsewhere}/lists`,{name:'Ideas'});
+  const secondAddress=(await call(member.request,'GET',`boards/${elsewhere}/email`)).body.address as string;
+  const written=await deliver(request,secondAddress,one);
+  expect(written.status).toBe(201);
+  expect(written.body.card).not.toBe(first.body.card);
+  expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${elsewhere}'`)).toEqual([{n:1}]);
+  expect(cards()).toBe(5);
+
+  // A card's address: the same message twice is one comment, and the second handover answers the first comment's id.
+  const emailed=(await call(member.request,'GET',`cards/${first.body.card}`)).body.email as string;
+  const said={from:'manager@example.com',subject:'Re: One card',text:'Done, see the draft.\n\nOn Friday, Sara wrote:\n> Once.',headers:['Message-ID: <1840-comment@example.com>']};
+  const commented=await deliver(request,emailed,said);
+  expect(commented).toEqual({status:201,body:{comment:expect.any(String),card:first.body.card}});
+  expect(await deliver(request,emailed,said)).toEqual({status:201,body:{comment:commented.body.comment,card:first.body.card}});
+  expect(comments(first.body.card)).toBe(1);
+  expect(laneRows(`select body from plan_board.comments where card_id='${first.body.card}'`)).toEqual([{body:'Done, see the draft.'}]);
  } finally {
   await Promise.all([admin.context.close(),member.context.close()]);
  }
