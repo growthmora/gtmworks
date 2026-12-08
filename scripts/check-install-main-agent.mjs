@@ -432,8 +432,8 @@ if(step==='make') {
   const readMade=read.agents.find(one=>one.profile===made.profile);
   assert.ok(readMade,`${made.profile} is in the team: ${JSON.stringify(read.agents).slice(0,400)}`);
   assert.deepEqual([readMade.name,readMade.speciality],[name,'Writes the install check.']);
-  assert.deepEqual(readMade.routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.state,Boolean(one.next_run_at)]),
-   [[readName,'0 9 * * 4','Africa/Cairo','local','on',true]],'its Routine is read with schedule, zone, delivery, state and next run');
+  assert.deepEqual(readMade.routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.on,one.state,Boolean(one.next_run_at)]),
+   [[readName,'0 9 * * 4','Africa/Cairo','local',true,'scheduled',true]],'its Routine is read with schedule, zone, delivery, on, state and next run');
   const unmarkedRead=await askedRead(other);
   assert.equal(unmarkedRead.success,false,JSON.stringify(unmarkedRead));
   assert.match(unmarkedRead.error,/Only an Administrator of this Company can see the team/);

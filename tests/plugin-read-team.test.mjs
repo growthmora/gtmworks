@@ -7,14 +7,17 @@ import { dirname, join } from 'node:path';
 // #1886: asked for a Card or a Routine "for the right Agent", the main Agent read the team by searching past sessions and
 // guessing, and made a second Agent and a second Routine for one job. The read tool answers the whole team from the
 // Engine's own data inside the Engine: every Agent's profile and speciality, and the Routines on each profile, the main
-// Agent's own included, with schedule, zone, delivery, state and next run. It changes nothing. The plugin's Python runs
-// on real profile folders, with stand-ins for the Engine's own modules: each profile's jobs are read through the Engine's
-// cron store for a named profile (hermes_cli/web_server_cron.py _call_cron_for_profile, list_jobs with the paused ones
-// included), as the pinned release keeps them (docs/engine-probes/team-routine.md).
+// Agent's own included, with schedule, zone, delivery, on/off, the Engine's own state and next run. It changes nothing.
+// The plugin's Python runs on real profile folders, with stand-ins for the Engine's own modules. Each profile's jobs are
+// read through the Engine's repair-free peek and its own normalisation (cron/jobs.py `_peek_jobs_unlocked`,
+// `_normalize_job_record` under `web_server_cron._cron_store_scope`), because `list_jobs` saves a legacy bare-list
+// `jobs.json` as it reads it; the stand-in for that repairing call writes, so the byte-for-byte check catches a regression
+// (docs/engine-probes/team-routine.md).
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
 import importlib.util, json, pathlib, sys, tempfile, types
+from contextlib import contextmanager
 import yaml
 
 plugin = pathlib.Path(sys.argv[1])
@@ -51,32 +54,69 @@ home = {'value': main}
 stub('hermes_constants', get_hermes_home=lambda: home['value'])
 stub('utils', atomic_yaml_write=lambda path, data, sort_keys=False: pathlib.Path(path).write_text(yaml.safe_dump(data), encoding='utf-8'))
 
-def jobs(home):
-    store = home / 'cron' / 'jobs.json'
-    return json.loads(store.read_text())['jobs'] if store.exists() else []
+def job(ident, name, expr, zone, deliver, on, state, next_run):
+    return {'id': ident, 'name': name, 'schedule': {'kind': 'cron', 'expr': expr, 'display': expr}, 'schedule_display': expr,
+            'timezone': zone, 'deliver': deliver, 'enabled': on, 'state': state, 'next_run_at': next_run}
 
-def keep(home, *entries):
+def keep(home, *entries, legacy=False):
     store = home / 'cron' / 'jobs.json'
     store.parent.mkdir(exist_ok=True)
-    store.write_text(json.dumps({'jobs': list(entries)}))
+    store.write_text(json.dumps(list(entries) if legacy else {'jobs': list(entries)}))
 
-def job(ident, name, expr, zone, deliver, on, next_run):
-    entry = {'id': ident, 'name': name, 'schedule': {'kind': 'cron', 'expr': expr, 'display': expr}, 'schedule_display': expr,
-             'timezone': zone, 'deliver': deliver, 'enabled': on, 'state': 'scheduled' if on else 'paused', 'next_run_at': next_run}
-    return entry
+# The main Agent's own Routines: scheduled, manually paused, a finished one-shot and a failed one, each keeping the state
+# the Engine gives it. The Writer's store is the legacy bare list the Engine's own list_jobs would rewrite on read.
+keep(main, job('aaaaaaaaaaaa', 'Thursday report', '0 16 * * 4', 'Africa/Cairo', 'local', True, 'scheduled', '2026-12-10T16:00:00+02:00'),
+          job('bbbbbbbbbbbb', 'Old daily digest', '0 9 * * *', 'Africa/Cairo', 'bot-chat', False, 'paused', '2026-12-09T09:00:00+02:00'),
+          job('cccccccccccc', 'One-off launch', '0 9 * * 4', 'Africa/Cairo', 'local', False, 'completed', '2026-12-04T09:00:00+02:00'),
+          job('dddddddddddd', 'Broken digest', '0 9 * * 4', 'Africa/Cairo', 'local', True, 'error', '2026-12-11T09:00:00+02:00'))
+keep(writer, job('eeeeeeeeeeee', 'Weekly marketing report', '0 9 * * 4', 'Africa/Cairo', 'bot-chat', True, 'scheduled', '2026-12-10T09:00:00+02:00'),
+     legacy=True)
 
-# The main Agent's own Routines, one on and one paused, and the Writer's: the read tool answers both profiles.
-keep(main, job('aaaaaaaaaaaa', 'Thursday report', '0 16 * * 4', 'Africa/Cairo', 'local', True, '2026-12-10T16:00:00+02:00'),
-          job('bbbbbbbbbbbb', 'Old daily digest', '0 9 * * *', 'Africa/Cairo', 'bot-chat', False, '2026-12-09T09:00:00+02:00'))
-keep(writer, job('cccccccccccc', 'Weekly marketing report', '0 9 * * 4', 'Africa/Cairo', 'bot-chat', True, '2026-12-10T09:00:00+02:00'))
+# The Engine's own read of a named profile's jobs: the repair-free peek, and its own normalisation of each record. The
+# scoped store is the profile's folder; nothing here writes.
+class Store:
+    def __init__(self, folder):
+        self.folder = folder
+    def _peek_jobs_unlocked(self):
+        store = self.folder / 'cron' / 'jobs.json'
+        if not store.exists():
+            return []
+        data = json.loads(store.read_text())
+        if isinstance(data, list):
+            return data
+        return data.get('jobs', []) if isinstance(data, dict) else None
+    def _normalize_job_record(self, entry):
+        record = dict(entry)
+        schedule = record.get('schedule')
+        if isinstance(schedule, dict):
+            record['schedule_display'] = record.get('schedule_display') or schedule.get('display') or schedule.get('expr') or '?'
+        stored = str(record.get('state') or '').strip()
+        if stored not in ('completed', 'error'):
+            if record.get('enabled', True) is False:
+                record['state'] = 'paused'
+            else:
+                record['state'] = 'scheduled' if stored in ('', 'paused') else stored
+        return record
+@contextmanager
+def _cron_store_scope(folder):
+    yield Store(folder)
 
-# The Engine's own read of a named profile's jobs, as the cron route's list makes it: that profile's store alone, paused
-# jobs included, each row naming its profile.
-asked = []
+def _cron_profile_home(profile):
+    return profile, base / str(profile)
+
+# The Engine's own list_jobs path, which saves a legacy bare-list store as it reads it: a call here would change the file.
+# The tool must never use it.
+repaired = []
 def _call_cron_for_profile(profile, func_name, *args):
-    asked.append([profile, func_name, list(args)])
-    return [dict(entry, profile=profile) for entry in jobs(base / str(profile))]
-stub('hermes_cli.web_server_cron', _call_cron_for_profile=_call_cron_for_profile)
+    repaired.append([profile, func_name, list(args)])
+    store = base / str(profile) / 'cron' / 'jobs.json'
+    if store.exists():
+        data = json.loads(store.read_text())
+        if isinstance(data, list):
+            store.write_text(json.dumps({'jobs': data}))
+    return [dict(entry, profile=profile) for entry in json.loads(store.read_text())['jobs']] if store.exists() else []
+stub('hermes_cli.web_server_cron', _cron_profile_home=_cron_profile_home, _cron_store_scope=_cron_store_scope,
+     _call_cron_for_profile=_call_cron_for_profile)
 
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec)
@@ -94,13 +134,13 @@ out['unchanged_unmarked'] = snapshot() == before
 module.marks.read = lambda session: {'person': 'member-1', 'until': 9e9, 'tools': ['connections']}
 out['sign_in_only'] = json.loads(module.read_team({}, session_id='s'))
 out['unchanged_refused'] = snapshot() == before
-out['asked_refused'] = list(asked)
+out['repaired_refused'] = list(repaired)
 
 module.marks.read = lambda session: {'person': 'owner-1', 'until': 9e9, 'tools': ['make', 'connections']}
 before = snapshot()
 out['team'] = json.loads(module.read_team({}, session_id='s'))
 out['unchanged'] = snapshot() == before
-out['asked'] = asked
+out['repaired'] = repaired
 out['team_rule'] = module.TEAM_RULE
 out['description'] = module.READ_SCHEMA['description']
 registered = []
@@ -129,35 +169,35 @@ test('the read tool answers every Agent of the team with its speciality, and eac
  assert.deepEqual(team.agents.map(agent=>[agent.name,agent.main,agent.speciality]),
   [['Lead',true,''],['Analyst',false,'Reads the board.'],['Writer',false,'Writes the weekly post.']],
   'the main Agent first, then every named Agent with what it does; an unnamed profile is left out');
- // The main Agent's own Routines are listed under it, in the Engine's own fields: schedule, zone, delivery, state, next run.
- assert.deepEqual(team.agents[0].routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.state,one.next_run_at]),
-  [['Thursday report','0 16 * * 4','Africa/Cairo','local','on','2026-12-10T16:00:00+02:00'],
-   ['Old daily digest','0 9 * * *','Africa/Cairo','bot-chat','paused',null]]);
- assert.deepEqual(team.agents[2].routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.state,one.next_run_at]),
-  [['Weekly marketing report','0 9 * * 4','Africa/Cairo','bot-chat','on','2026-12-10T09:00:00+02:00']]);
+ // The main Agent's own Routines are listed under it, in the Engine's own fields: schedule, zone, delivery, on, the
+ // Engine's state and the next run. A finished one-shot keeps `completed`, a failed one `error`, not `paused`.
+ assert.deepEqual(team.agents[0].routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.on,one.state,one.next_run_at]),
+  [['Thursday report','0 16 * * 4','Africa/Cairo','local',true,'scheduled','2026-12-10T16:00:00+02:00'],
+   ['Old daily digest','0 9 * * *','Africa/Cairo','bot-chat',false,'paused',null],
+   ['One-off launch','0 9 * * 4','Africa/Cairo','local',false,'completed',null],
+   ['Broken digest','0 9 * * 4','Africa/Cairo','local',true,'error','2026-12-11T09:00:00+02:00']]);
+ assert.deepEqual(team.agents[2].routines.map(one=>[one.name,one.schedule,one.timezone,one.deliver,one.on,one.state,one.next_run_at]),
+  [['Weekly marketing report','0 9 * * 4','Africa/Cairo','bot-chat',true,'scheduled','2026-12-10T09:00:00+02:00']],
+  'a legacy bare-list jobs.json is read too');
  assert.deepEqual(team.agents[1].routines,[],'an Agent with no Routine answers none');
- // Each profile was read through the Engine's own named-profile list, with its paused jobs included.
 });
 
 test('the read tool refuses outside an Administrator\'s private session, with the team tools\' reason, and asks the Engine nothing', () => {
- const {unmarked,sign_in_only,asked_refused,unchanged_unmarked,unchanged_refused}=run();
+ const {unmarked,sign_in_only,repaired_refused,unchanged_unmarked,unchanged_refused}=run();
  for(const answer of [unmarked,sign_in_only]) {
   assert.equal(answer.success,false);
   assert.match(answer.error,/Only an Administrator of this Company can see the team/);
   assert.match(answer.error,/private Conversation with the main Agent/);
  }
- assert.deepEqual(asked_refused,[],'no profile\'s jobs are read');
+ assert.deepEqual(repaired_refused,[],'no profile\'s jobs are read');
  assert.equal(unchanged_unmarked,true);
  assert.equal(unchanged_refused,true);
 });
 
-test('the read tool changes nothing: every profile and its jobs is byte-for-byte the same after a call', () => {
- const {unchanged,asked}=run();
+test('the read tool changes nothing: profiles and jobs are byte-for-byte the same after a call, a legacy bare list included', () => {
+ const {unchanged,repaired}=run();
  assert.equal(unchanged,true);
- assert.deepEqual(asked.map(([profile,func,args])=>[profile,func,args]),
-  [['co-'+'c'.repeat(32),'list_jobs',[true]],['ag-'+'b'.repeat(32),'list_jobs',[true]],
-   ['ag-'+'a'.repeat(32),'list_jobs',[true]]],
-  'each Agent\'s own profile is read once, paused jobs included, and nothing is written');
+ assert.deepEqual(repaired,[],'the repairing list_jobs path is never used, so a legacy store is not rewritten');
 });
 
 test('the prompt section and the tool\'s description say to read the team before making an Agent, a Routine or a Card for one', () => {
@@ -167,6 +207,7 @@ test('the prompt section and the tool\'s description say to read the team before
  assert.match(team_rule,/every Agent, what it does and the Routines it already runs, yours included/);
  assert.match(team_rule,/Use an Agent that already does the job instead of making another/);
  assert.match(team_rule,/never add a Routine an Agent already runs/);
+ assert.match(team_rule,/A Card the person asked for never waits on the read: when the tool refuses, make the Card as they asked/);
  assert.match(description,/before you make an Agent, put a Routine on an Agent, or make a Card for "the right Agent"/);
  assert.match(description,/use an Agent that already does the job instead of making another/);
 });

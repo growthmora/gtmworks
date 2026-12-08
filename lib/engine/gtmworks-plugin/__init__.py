@@ -113,7 +113,8 @@ TEAM_RULE = ("## Managing the team\n"
              "the gtmworks_remove_agent tool. Before you make an Agent, put a Routine on an Agent, or make a Card for an "
              "Agent, read the team with the gtmworks_read_team tool: it answers every Agent, what it does and the "
              "Routines it already runs, yours included. Use an Agent that already does the job instead of "
-             "making another, and never add a Routine an Agent already runs. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
+             "making another, and never add a Routine an Agent already runs. A Card the person asked for never waits "
+             "on the read: when the tool refuses, make the Card as they asked. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
              "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. "
              "Recurring work belongs to the Agent that does it: put its Routine on that Agent with the "
              "gtmworks_add_routine tool, the Agent you have just made included, and never schedule another Agent's "
@@ -370,17 +371,23 @@ def _shared_skills(path) -> None:
 
 
 def _routine_answered(job: dict) -> dict:
-    """One Routine as people read it: its name, schedule and zone, where its result goes, whether it is on, and its next
-    run. A paused Routine has no next run, as the Engine's own list leaves it out (lib/engine/routines.mjs)."""
+    """One Routine as people read it: its name, schedule and zone, where its result goes, whether it is on, the Engine's
+    own state, and its next run. A finished one-shot keeps ``completed`` and a failed one ``error``, as the Engine's list
+    keeps them, so the main Agent never takes them for a paused Routine (``on`` is the Engine's enabled flag)."""
     on = job.get("enabled") is not False and job.get("state") != "paused"
+    stored = job.get("state")
+    state = stored if isinstance(stored, str) and stored else ("scheduled" if on else "paused")
+    schedule = job.get("schedule")
+    if isinstance(schedule, dict):
+        schedule = schedule.get("display") or schedule.get("expr") or schedule.get("value") or schedule.get("run_at")
     deliver = job.get("deliver")
     if isinstance(deliver, list):
         deliver = ",".join(part for part in deliver if isinstance(part, str))
     return {"id": job.get("id"), "name": job.get("name"),
-            "schedule": job.get("schedule_display") or job.get("schedule") or "",
+            "schedule": job.get("schedule_display") or schedule or "",
             "timezone": job.get("timezone"),
             "deliver": deliver.strip() if isinstance(deliver, str) and deliver.strip() else routines.DELIVER,
-            "state": "on" if on else "paused",
+            "on": on, "state": state,
             "next_run_at": job.get("next_run_at") if on else None}
 
 
