@@ -26,7 +26,7 @@ export function AgentWork({company,slug,agent}:{company:string,slug:string,agent
 }
 
 /** How many things wait on the reader, as the sidebar's count counts them: their rows and the board's Cards on them (#841). */
-export function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
+function WaitingFigure({company,rows}:{company:string,rows:number|null}) {
  const {t,language}=useI18n();
  const cards=useWaitingCards(company);
  const value=rows===null?null:cards===undefined?undefined:rows+cards.length;
@@ -34,7 +34,7 @@ export function WaitingFigure({company,rows}:{company:string,rows:number|null}) 
 }
 
 /** "Stopped cards" (#1554): the Cards a person parked or the Engine stopped after failures, from the same board read; the figure opens the board. */
-export function StoppedFigure({company,slug}:{company:string,slug:string}) {
+function StoppedFigure({company,slug}:{company:string,slug:string}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
  const value=read.board?stoppedCount(read.board.cards):read.state==='failed'?null:undefined;
