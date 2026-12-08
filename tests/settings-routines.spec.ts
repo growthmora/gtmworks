@@ -139,6 +139,10 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
  await expect(overlay.getByRole('button',{name:/Run|Change|Add a task|Edit/})).toHaveCount(0);
+ // Closing returns to the page the entry was pressed from, not the chat fallback.
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sov-root')).toHaveCount(0);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');

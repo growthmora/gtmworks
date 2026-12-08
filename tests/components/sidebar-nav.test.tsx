@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, MouseEvent } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({
  useSearchParams: () => new URLSearchParams(route.search),
  useSelectedLayoutSegments: () => ['home'],
 }));
-vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+vi.mock('@/lib/link', () => ({ default: ({ onClick, ...props }: ComponentProps<'a'>) => <a {...props} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/> }));
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key;
 const sidebar = (role: string) => <LanguageProvider language="en"><ShellPlace lead="lead" chatAgents={{}}>
@@ -61,6 +61,15 @@ test('only a Role that may open Settings › Recurring tasks is shown the entry,
  const label = shellNav('owner').find(([path]) => path === routinesPath)![1];
  expect((en as Record<string, string>)[label]).toBe('Recurring tasks');
  expect((ar as Record<string, string>)[label]).toBe('المهام المتكررة');
+});
+
+test('the entry remembers the page it was opened from, so closing Settings returns there', async () => {
+ await page.viewport(1440, 900);
+ route.pathname = '/c/rs-learning/home'; route.search = '';
+ sessionStorage.removeItem('gw-settings-from');
+ const screen = await render(sidebar('owner'));
+ await screen.getByRole('link', { name: 'Recurring tasks' }).click();
+ expect(JSON.parse(sessionStorage.getItem('gw-settings-from')!)).toEqual({ from: `${location.pathname}${location.search}`, focus: null });
 });
 
 test('the entry is marked current while Settings › Recurring tasks is open', async () => {
