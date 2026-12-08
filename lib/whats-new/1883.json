@@ -1,0 +1,6 @@
+{
+ "issue": 1883,
+ "date": "2026-12-07",
+ "en": { "title": "A card whose agent asks you again stays in Waiting on you", "body": "When an agent stops on the same question a second time, its card now waits in Waiting on you with your answer box, instead of moving to Ideas." },
+ "ar": { "title": "البطاقة اللي وكيلها بيسألك تاني بتفضل في «مستنيك»", "body": "لما الوكيل يقف عند نفس السؤال مرة تانية، البطاقة بتفضل في «مستنيك» ومعاها مكان ردّك، بدل ما تروح للأفكار." }
+}

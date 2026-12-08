@@ -5,7 +5,7 @@ import { isAsked } from './conversations';
 import { readConversationFile } from './conversation-messages/files';
 import { stagedReferences } from './conversation-references.mjs';
 import { leadingReferences } from './reference-text.mjs';
-import { startConversationTurn, turnsOnSocket } from './conversation-start.mjs';
+import { startConversationTurn } from './conversation-start.mjs';
 import type { EngineSend } from './conversation-send';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -24,7 +24,6 @@ type Service={rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:un
 // `nothing`: the session no longer holds that message as the page drew it (another tab ran it again, or the page is
 // behind); the page reads the session again.
 export async function rerunConversation(db:Database,service:Service,{company,person,conversation,row,message,sendKey}:{company:string,person:string,conversation:string,row:number,message?:string,sendKey:string}):Promise<EngineSend> {
- if(!await turnsOnSocket(db,company)) return {state:'refused',error:'conversationFailed',status:409};
  const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
  if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
  const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id};

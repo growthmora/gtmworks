@@ -78,7 +78,9 @@ export function projectCalls(ctx) {
  const {state,projectCall}=ctx;
  return [
   // The Engine's projects (#1497, section 7 of the probe): one store for each profile, which checks no folder on disk.
+  // Each call is kept in `projectsAsked` ({method, profile}), so a test counts what the Engine was asked (#1692).
   [['projects.list','projects.get','projects.create','projects.update','projects.archive','projects.delete','projects.set_active','projects.tree'],({method,params,ok,fail})=>{
+   state.projectsAsked.push({method,profile:typeof params.profile==='string'&&params.profile?params.profile:'default'});
    return projectCall(method,params,ok,fail),true;
   }],
   [['llm.oneshot'],({params,ok,fail})=>{

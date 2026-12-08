@@ -34,7 +34,7 @@ function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${connection}','${name}','Marketing',${makeDefault},'${profile}');
   end $$;`);
   agents[name]={id,profile,connection};
-  // Each Agent's own profile is one the lane's Engine serves, so a send is a Run there (#883).
+  // Each Agent's own profile is one the lane's Engine serves, so a message is a Turn there (#883, #1511).
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  }
  return agents;
@@ -52,13 +52,23 @@ test.describe.configure({mode:'parallel'});
 const send=(page:Page,data:object)=>page.request.post('/api/conversations',{data:{company,...data}});
 // The Engine session a Conversation's row names (#883).
 const sessionOf=(conversation:string)=>JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id as string;
+type Fake=Awaited<ReturnType<typeof laneHermes>>;
+// Every private Conversation's message is a Turn on the Engine's chat socket (#1511): the live session the fake Engine
+// holds for a Conversation's stored one names the profile its Turns run on.
+const liveOf=(fake:Fake,conversation:string)=>{ const stored=sessionOf(conversation); return [...fake.settings.chat.live.values()].find(chat=>chat.stored===stored) as {profile:string,stored:string}|undefined; };
+// A message with a `DELAY` line holds its Turn until the test lets it go (tests/fake-hermes-socket.mjs), so its Agent is
+// seen at work; once the Turn is held, it is let go.
+const held='\nDELAY 60';
+const letGo=async(fake:Fake)=>{
+ await expect.poll(()=>fake.settings.chat.held.size,{timeout:20000}).toBeGreaterThan(0);
+ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live);
+};
+const letAllGo=(fake:Fake)=>{ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live); };
 
 test('The Owner starts a private conversation from the board and from Home, and the reply arrives without a reload',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes();
- // Each Run's reply is written a word at a time, slowly enough that its Agent is seen thinking (#883: the Run is the
- // Engine's, on the Conversation's own session).
- fake.settings.livePace=400;
+ // The message's Turn is held until its Agent is seen thinking, on the Conversation's own session (#883, #1511).
  let agents={};
  const responses:Promise<string>[]=[];
  const placeholders=await watchPlaceholders(page);
@@ -75,7 +85,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .empty-chat h2')).toHaveText('Nour');
   const text=`Plan the launch week خطة الإطلاق ${Date.now()}`;
-  await page.getByLabel('Message',{exact:true}).fill(text);
+  await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.evaluate(()=>{(window as unknown as {stayed:boolean}).stayed=true;});
   // The chat just started holds only the message sent, drawn at once: its first read, here a second late, shows no
   // placeholder before it lands (#1072).
@@ -87,20 +97,22 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const conversation=page.url().split('/').pop()!;
   await expect(page.locator('.msg[data-author=person]')).toHaveText(new RegExp(text));
   await page.unroute(reads,lateRead);
-  // While the Run is open its Agent's tile thinks; when it ends the face is done for a moment, then idle, its dot too
+  // While the Turn runs its Agent's tile thinks; when it ends the face is done for a moment, then idle, its dot too
   // (#184, #697).
   const face=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'}).locator('.fw');
   await expect(face.locator('.face')).toHaveAttribute('data-state','thinking');
   await expect(face.locator('.dot')).toHaveClass('dot dot--thinking');
+  await letGo(fake);
   await expect(face.locator('.face')).toHaveAttribute('data-state','done');
   await expect(face.locator('.face')).toHaveAttribute('data-state','idle');
   await expect(face.locator('.dot')).toHaveClass('dot dot--idle');
   await expect(page.locator('.msg[data-author=person]')).toHaveText(new RegExp(text));
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   expect(await page.evaluate(()=>(window as unknown as {stayed?:boolean}).stayed)).toBe(true);
-  const runs=fake.settings.requests.filter(request=>request.method==='POST'&&request.path?.endsWith('/v1/runs'));
-  expect(runs.map(request=>request.path)).toEqual([`/p/${Nour.profile}/v1/runs`]);
-  expect(fake.settings.runs.map(run=>run.sessionId),'the Run is on the Conversation\'s own session').toEqual([sessionOf(conversation)]);
+  // The message is a Turn on Nour's own profile, on the Conversation's own session, and no Run (#1511).
+  expect(fake.settings.chat.prompts).toEqual([`${text}${held}`]);
+  expect(liveOf(fake,conversation)?.profile,'the Turn is on the Conversation\'s own session, on Nour\'s profile').toBe(Nour.profile);
+  expect(fake.settings.runs).toHaveLength(0);
   // A chat that arrives whole shows no placeholder (#172): opened, or reached from the sidebar. Opened again, its
   // messages are this browser's last read, drawn once the page's code runs (#875): until then the server's placeholder
   // waits unseen however late that code arrives (#1072), here a second late.
@@ -126,8 +138,8 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/);
   await expect(page.locator('.msg[data-author=person]')).toContainText('From Home');
   await expect(page.locator('.msg[data-author=agent]')).toContainText('Reply to: From Home');
-  expect(fake.settings.runs.at(-1)!.sessionId).toBe(sessionOf(page.url().split('/').pop()!));
-  expect(fake.settings.requests.filter(request=>request.method==='POST').at(-1)!.path).toBe(`/p/${Mona.profile}/v1/runs`);
+  expect(fake.settings.chat.prompts.at(-1)).toBe('From Home');
+  expect(liveOf(fake,page.url().split('/').pop()!)?.profile).toBe(Mona.profile);
   // The Hermes key never reaches the browser: no response while sending carries it.
   page.off('requestfinished',record);
   const bodies=await Promise.all(responses);
@@ -192,7 +204,9 @@ test('isolation: another member and another company get not found, and a company
    const refused=await send(owner,{conversation,message:'Hello',sendKey:randomUUID()});
    expect(refused.status()).toBe(404); expect((await refused.json()).error).toBe('conversationNotFound');
   } finally { await context.close(); query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
-  expect(fake.settings.runs).toHaveLength(1);
+  // Only the Conversation's own person's message went to the Engine, as a Turn (#1511).
+  expect(fake.settings.chat.prompts).toEqual(['Private plan']);
+  expect(fake.settings.runs).toHaveLength(0);
  } finally { detach(agents); await fake.close(); }
 });
 
@@ -218,8 +232,9 @@ test('A Contributor starts a conversation and gets the reply; nobody else reads 
    await expect(member.locator('.msg[data-author=person]')).toContainText(text);
    await expect(member.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${text}`})).toBeVisible();
    await expect(member.getByLabel('Message',{exact:true})).toBeVisible();
-   expect(fake.settings.runs.map(run=>run.sessionId)).toEqual([sessionOf(conversation)]);
-   expect(fake.settings.requests.filter(request=>request.method==='POST').at(-1)!.path).toBe(`/p/${Mona.profile}/v1/runs`);
+   // A Turn on Mona's profile, on the Conversation's own session (#1511).
+   expect(fake.settings.chat.prompts).toEqual([text]);
+   expect(liveOf(fake,conversation)?.profile).toBe(Mona.profile);
    // The company's Owner (Omar here) cannot read it.
    expect((await page.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(404);
   } finally { await context.close(); }
@@ -242,6 +257,7 @@ test('A Viewer has no composer and the server refuses their message',async({page
    const refused=await send(viewer,{conversation:randomUUID(),message:'Hello',sendKey:randomUUID()});
    expect(refused.status()).toBe(403); expect((await refused.json()).error).toBe('conversationNotAllowed');
   } finally { await context.close(); }
+  expect(fake.settings.chat.prompts).toHaveLength(0);
   expect(fake.settings.runs).toHaveLength(0);
  } finally { detach(agents); await fake.close(); }
 });
@@ -297,8 +313,8 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
 });
 
 // An Agent's face is alive (#133, #697): a pressed tile's face hops on the page it opens, a hovered tile and the chat
-// head lift their face, and while the Run is held open the chat head's face and the details' face think, then are done.
-test('An Agent face hops when its tile is pressed, lifts on hover, and shows its Run thinking and then done',async({page})=>{
+// head lift their face, and while the Turn is held the chat head's face and the details' face think, then are done (#1511).
+test('An Agent face hops when its tile is pressed, lifts on hover, and shows its Turn thinking and then done',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes();
  let agents={};
@@ -334,10 +350,9 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.2s cubic-bezier(0.2, 0, 0, 1)');
   await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).hover();
   await expect.poll(()=>page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('matrix(1, 0, 0, 1, 0, -2)');
-  // The Run held open: the chat head's face and the details' face think, their light swirling.
-  fake.settings.liveHold=true;
+  // The Turn held: the chat head's face and the details' face think, their light swirling.
   const text=`Alive ${Date.now()}`;
-  await page.getByLabel('Message',{exact:true}).fill(text);
+  await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   const pill=page.locator('#btn-details');
@@ -350,17 +365,17 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await expect(page.locator('#details .fw--lg > .dot')).toHaveClass(/\bdot--thinking\b/);
   expect(await face.locator('.f-swirl').evaluate(element=>{ const style=getComputedStyle(element); return [style.animationName,style.animationDuration,style.animationIterationCount].join(' '); })).toBe('gw-face-swirl 3.4s infinite');
   expect(await page.locator('#details .dp-id__state').textContent()).toBeTruthy();
-  // The Run ends: the face is done for 1600ms, its eyes smiling and a hop, timed in the page as it starts and ends.
+  // The Turn ends: the face is done for 1600ms, its eyes smiling and a hop, timed in the page as it starts and ends.
   await page.evaluate(()=>{ const times:number[]=[]; (window as unknown as {done:number[]}).done=times; const face=document.querySelector<HTMLElement>('#details .fw--lg .face')!;
    new MutationObserver(()=>{ const shown=face.dataset.state==='done'; if(shown!==(times.length%2===1)) times.push(performance.now()); }).observe(face,{attributes:true,attributeFilter:['data-state']}); });
-  fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
+  await letGo(fake);
   await expect(face).toHaveAttribute('data-state','done',{timeout:20000});
   await expect(face).toHaveAttribute('data-moment','done');
   await expect(face).not.toHaveAttribute('data-state','done');
   const [added,removed]=await page.evaluate(()=>(window as unknown as {done:number[]}).done);
   expect(removed-added).toBeGreaterThanOrEqual(1550); expect(removed-added).toBeLessThan(1800);
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
- } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
+ } finally { letAllGo(fake); detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
 });
 
 test('With reduced motion an Agent at work still shows its state and its end, and no face moves',async({page})=>{
@@ -376,8 +391,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
   await tile.hover();
   expect(await tile.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('none');
-  fake.settings.liveHold=true;
-  await page.getByLabel('Message',{exact:true}).fill(`Still ${Date.now()}`);
+  await page.getByLabel('Message',{exact:true}).fill(`Still ${Date.now()}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   const pill=page.locator('#btn-details');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
@@ -388,7 +402,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   const still=await page.evaluate(()=>[...document.querySelectorAll('.face')].every(face=>face.getAnimations({subtree:true}).every(animation=>animation.playState!=='running'))
    &&[...document.querySelectorAll('.face *')].every(element=>getComputedStyle(element).animationName==='none'));
   expect(still).toBe(true);
-  fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
+  await letGo(fake);
   await expect(face).toHaveAttribute('data-state','done',{timeout:20000});
- } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
+ } finally { letAllGo(fake); detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
 });
