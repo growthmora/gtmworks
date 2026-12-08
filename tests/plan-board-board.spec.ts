@@ -1349,3 +1349,45 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  } finally { await context.close(); }
 });
 
+test('the board menu drawer opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
+ const board=inside(page);
+ try {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  // A name about this wide puts the head's tools, the Visibility button among them, under the drawer's left edge at 1280.
+  const made=(await call(page.request,'POST','boards',{name:'Board with a name'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${made}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Old'})).body.id as string;
+  await call(page.request,'PATCH',`cards/${card}`,{archived:true});
+  await page.goto(`${frame}/b/${made}`);
+  await expect(board.locator('#visibility-button')).toBeVisible();
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
+  // At 1280 by 720 the drawer's left edge lies over the Visibility button; a press there is the drawer's, not the button's.
+  expect(await board.locator('#board-menu').evaluate(drawer=>{
+   const button=document.getElementById('visibility-button')!, shown=button.getBoundingClientRect(), box=drawer.getBoundingClientRect();
+   const at=document.elementFromPoint(box.left+1,shown.top+shown.height/2);
+   return {overlap:shown.right>box.left+1&&shown.top<box.bottom&&shown.bottom>box.top&&shown.left<box.right,
+    drawer:Boolean(at&&drawer.contains(at)),button:Boolean(at&&button.contains(at))};
+  })).toEqual({overlap:true,drawer:true,button:false});
+  // On a phone the head stays under the Share dialog and the board menu, as #1397 made it.
+  await board.getByRole('button',{name:en.close,exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  const under=async(panel:string)=>board.locator(panel).evaluate(element=>{
+   const button=document.getElementById('visibility-button')!, box=button.getBoundingClientRect();
+   const at=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+   return Boolean(at&&element.contains(at));
+  });
+  await board.getByRole('button',{name:en.share,exact:true}).click();
+  await expect(board.locator('.share')).toBeVisible();
+  expect(await under('.share')).toBe(true);
+  await board.locator('#share .close').click();
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await expect(board.locator('#board-menu')).toBeVisible();
+  expect(await under('#board-menu')).toBe(true);
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
