@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, askedTurn, chooseTurn, openTurn, turnEvents } from './engine/handle.mjs';
+import { agentEngine, answerTurn, askedTurn, chooseTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 
@@ -104,6 +104,20 @@ export async function answerConversationTurn(db:Database,steer:Steer&{question:s
 // is kept by the Engine on the Agent's own profile, under the Agent's hold, and who allowed it is the
 // person's record, named by the rule keys the request carried (tools/approval.py _persist_choice saves those). A request
 // the Engine no longer waits on answers the choice it settled with, or not allowed.
+// How long an Always allow whose reply was lost waits for the holder to settle it (#1693): a settlement arrives live, or
+// with the events the holder missed when its socket came back, moments after the drop, and the delivery hold lasts 60s.
+const lateAllowWait=5000;
+// The holder's settlement of the request, when it comes within `wait` ms: null when it has not, or does not (#1693).
+async function settledWithin(conversation:string,request:string,wait:number) {
+ const stop=new AbortController();
+ const timer=setTimeout(()=>stop.abort(),wait); timer.unref?.();
+ try {
+  for await(const event of followTurns(conversation,0,stop.signal)) {
+   if(event.kind==='settled'&&event.settled.id===request) return event.settled;
+  }
+  return null;
+ } finally { clearTimeout(timer); }
+}
 export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
@@ -123,17 +137,30 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
  if(asked.kind!=='permission'||!asked.choices.includes(steer.choice)) return {error:'conversationFailed',status:400};
  const held=steer.choice==='always'?await holdAgent(db,steer):null;
  if(held&&'error' in held) return held;
+ const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
+ const recordAllowed=()=>allows.length?db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{}):Promise.resolve();
  let mayStillLand=false;
  try {
   const delivered=await chooseTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission,choice:steer.choice});
   if(delivered==='answered') {
-   const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
-   if(steer.choice==='always'&&allows.length) await db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{});
+   if(steer.choice==='always') await recordAllowed();
    return {state:'decided',choice:steer.choice,at,first:true};
   }
   if(delivered==='taken') return {error:'permissionFailed',status:409};
-  mayStillLand=delivered==='unreachable';
-  return mayStillLand?{error:'conversationEngineNotReached',status:502}:lapsed();
+  if(delivered!=='unreachable') return lapsed();
+  mayStillLand=true;
+  // The reply was lost, but the Engine may have taken the choice and written its keys while the person's record waited
+  // (#1693). The holder settles the request when the Engine's own word arrives (its request.cancel, resolved, live or
+  // with the missed events): an Always allow settled that way is recorded as the answered path writes it, and its hold
+  // ends. One settled otherwise, or not within the bound, records nothing and its hold runs out as before.
+  if(held&&steer.choice==='always') {
+   const settled=await settledWithin(steer.conversation,steer.permission,lateAllowWait);
+   if(settled?.kind==='permission'&&'choice' in settled&&settled.choice==='always') {
+    await recordAllowed();
+    mayStillLand=false;
+   }
+  }
+  return {error:'conversationEngineNotReached',status:502};
  } finally {
   if(held&&!mayStillLand) await db.rpc('end_permission_delivery',{c:steer.company,conversation:steer.conversation,held:held.until}).then(()=>{},()=>{});
  }

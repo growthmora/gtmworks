@@ -5,7 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { engineServing } from './engine-records.mjs';
 import { forgetTurns, openTurns, sendTurn } from '../lib/engine/turns.mjs';
 import { revokeAgentPermission } from '../lib/standing-permissions.mjs';
-import { asking, guarded } from './conversation-turns-helpers.mjs';
+import { chatOf } from '../lib/open-turns.mjs';
+import { settle } from '../lib/engine/turns/requests.mjs';
+import { asking, guarded, until } from './conversation-turns-helpers.mjs';
 
 // #1125: an Always allow pressed in a Conversation writes the Agent's list of standing permissions on the Engine, whose
 // settings route replaces the whole list. It is handed to the Engine only under the Agent's hold, the one a revoke takes
@@ -109,6 +111,7 @@ test('Allow once and Don\'t allow are not held back by a revoke, and take no hol
    const decided=await permitConversationTurn(db,{company,...asking,choice});
    assert.deepEqual('state' in decided&&[decided.state,decided.choice],['decided',choice]);
    assert.equal(asked.includes('begin_permission_delivery'),false,`${choice} asks for no hold`);
+   assert.equal(asked.includes('record_permission_allowed'),false,`${choice} records nothing as allowed`);
   }
   assert.deepEqual(allowlist(fake),['recursive delete']);
   assert.equal(shared.hold?.by,manager);
@@ -139,16 +142,69 @@ test('a revoke started while an Always allow is being delivered waits for it, an
  } finally { await fake.close(); }
 });
 
-test('an Always allow whose delivery may still land keeps its hold, so no revoke reads the list until it has run out',async()=>{
+// An Always allow whose answer was lost: the fake Engine takes the choice and drops the socket before it says so, and
+// leaves the request open for the test to settle it, as the Engine's own word would (#1693).
+async function lostReply(fake,shared,asking) {
+ fake.settings.chat.dropOnAnswer=true;
+ fake.settings.chat.dropAnswerSettles=false;
+ const pressed=press(shared,owner,asking,'always');
+ await until(()=>!chatOf(asking.conversation)?.attached,'the answer to be lost');
+ const chat=chatOf(asking.conversation);
+ return {pressed,settleWith:(/** @type {any} */ how)=>settle(chat,asking.permission,how)};
+}
+
+test('an Always allow whose reply was lost is recorded once against the person who pressed it when the Engine settles it as always, and its hold ends (#1693)',async()=>{
  const fake=await engineServing(company);
  try {
   profileOn(fake,['recursive delete']);
   const shared=store(); const asking=await waiting(fake);
-  // The socket is cut after the Engine took the answer and before it said so: whether it landed is not known.
+  // The socket is cut after the Engine took the answer and before it said so: whether it landed is not known. The Engine
+  // settles it as always, read back with the missed events once the socket is back.
   fake.settings.chat.dropOnAnswer=true;
-  assert.deepEqual(await press(shared,owner,asking,'always'),{error:'conversationEngineNotReached',status:502});
-  assert.equal(shared.hold?.by,owner,'the hold is left to run out by itself');
+  assert.deepEqual(await press(shared,owner,asking,'always'),{error:'conversationEngineNotReached',status:502},'the person is still told the Engine was not reached');
+  assert.deepEqual(allowlist(fake),['recursive delete',key],'the Engine kept the key');
+  assert.deepEqual(shared.allowed,[key],'the person who pressed it is recorded once');
+  assert.equal(shared.hold,null,'the late settlement ends the delivery\'s hold');
+ } finally { await fake.close(); }
+});
+
+test('an Always allow whose reply was lost and settles as once or deny records nothing, and its hold runs out by itself (#1693)',async()=>{
+ for(const choice of /** @type {const} */(['once','deny'])) {
+  const fake=await engineServing(company);
+  try {
+   profileOn(fake,['recursive delete']);
+   const shared=store(); const asking=await waiting(fake);
+   const {pressed,settleWith}=await lostReply(fake,shared,asking);
+   settleWith({choice});
+   assert.deepEqual(await pressed,{error:'conversationEngineNotReached',status:502});
+   assert.deepEqual(shared.allowed,[],`${choice} records nothing`);
+   assert.equal(shared.hold?.by,owner,'the hold is left to run out by itself');
+  } finally { await fake.close(); }
+ }
+});
+
+test('an Always allow whose reply was lost and whose request settled closed records nothing, and its hold runs out by itself (#1693)',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,['recursive delete']);
+  const shared=store(); const asking=await waiting(fake);
+  const {pressed,settleWith}=await lostReply(fake,shared,asking);
+  settleWith({closed:true});
+  assert.deepEqual(await pressed,{error:'conversationEngineNotReached',status:502});
   assert.deepEqual(shared.allowed,[]);
+  assert.equal(shared.hold?.by,owner,'the hold is left to run out by itself');
+ } finally { await fake.close(); }
+});
+
+test('an Always allow whose reply was lost and whose request never settles within the bound records nothing, and its hold runs out by itself (#1693)',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,['recursive delete']);
+  const shared=store(); const asking=await waiting(fake);
+  const {pressed}=await lostReply(fake,shared,asking);
+  assert.deepEqual(await pressed,{error:'conversationEngineNotReached',status:502});
+  assert.deepEqual(shared.allowed,[]);
+  assert.equal(shared.hold?.by,owner,'the hold is left to run out by itself');
  } finally { await fake.close(); }
 });
 
