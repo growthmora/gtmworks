@@ -22,20 +22,24 @@ const seconds=hours=>now/1000-hours*3600;
 // adoption follows adopt_branch_conversation: a session a row of the same person and Agent already holds answers that row,
 // another row's session is never taken over, and a person who may not write (a Viewer, a removed Member, a hidden Agent)
 // gets nothing. Every adopt call is kept so a case can count them.
-function database({held=[],parents=[parentRow],mayWrite=()=>true}={}) {
+function database({held=[],parents=[parentRow],mayWrite=()=>true,drift=null}={}) {
  /** @type {Map<string,{id:string,person_id:string,agent_id:string,session:string}>} */ const rows=new Map();
- const adopted=[];
- return {rows,adopted,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
-  if(name==='conversation_drift') return {data:[{company_id:rs,profile,sessions:[...held,...rows.keys()]}],error:null};
-  if(name!=='adopt_branch_conversation') return {data:null,error:{message:`unexpected ${name}`}};
+ const adopted=[]; const driftPages=[];
+ const groups=()=>drift??[{company_id:rs,profile,sessions:[...held,...rows.keys()]}];
+ return {rows,adopted,driftPages,rpc:(/** @type {string} */ name,/** @type {any} */ args)=>{
+  if(name==='conversation_drift') {
+   const all=groups();
+   return {range:(/** @type {number} */ from,/** @type {number} */ to)=>{ driftPages.push([from,to]); return Promise.resolve({data:all.slice(from,to+1),error:null}); }};
+  }
+  if(name!=='adopt_branch_conversation') return Promise.resolve({data:null,error:{message:`unexpected ${name}`}});
   const parent=parents.find(row=>row.company_id===args.c&&row.hermes_session_id===args.parent);
-  if(!parent) return {data:null,error:{message:'conversationNotFound',code:'P0002'}};
+  if(!parent) return Promise.resolve({data:null,error:{message:'conversationNotFound',code:'P0002'}});
   adopted.push({...args,person:parent.person_id,original:parent.id});
-  if(!mayWrite()) return {data:null,error:{message:'conversationNotAllowed',code:'42501'}};
+  if(!mayWrite()) return Promise.resolve({data:null,error:{message:'conversationNotAllowed',code:'42501'}});
   const existing=[...rows.values()].find(row=>row.session===args.session);
-  if(existing) return {data:existing.person_id===parent.person_id&&existing.agent_id===parent.agent_id?existing.id:null,error:null};
+  if(existing) return Promise.resolve({data:existing.person_id===parent.person_id&&existing.agent_id===parent.agent_id?existing.id:null,error:null});
   rows.set(args.session,{id:args.conversation,person_id:parent.person_id,agent_id:parent.agent_id,session:args.session});
-  return {data:args.conversation,error:null};
+  return Promise.resolve({data:args.conversation,error:null});
  }};
 }
 const fresh=()=>({memory:{drift:0},health:upkeepSchedule()});
@@ -60,6 +64,21 @@ test('a branch over an hour old with a parent a row holds is adopted for its per
    [{person_id:person,agent_id:agent,session:'session_branch'}],'the parent row\'s person and Agent, the orphan\'s session');
   assert.equal(db.adopted.length,1,'only the branch is asked about');
   assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method==='DELETE'),[],'nothing is deleted on the Engine');
+ } finally { await fake.close(); }
+});
+
+test('the rows\' groups are read every page, so one behind the first 1,000 is not missed',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  session(fake,'session_parent',{started:seconds(3)});
+  session(fake,'session_branch',{started:seconds(2),parent:'session_parent',branchedFrom:'session_parent'});
+  const drift=[...Array.from({length:1000},()=>({company_id:rs,profile:'no-such-profile',sessions:[]})),
+   {company_id:rs,profile,sessions:['session_parent']}];
+  const db=database({held:['session_parent'],drift});
+  assert.deepEqual(await keepBranchConversations(db,{...fresh(),now:()=>now}),{adopted:1,refused:0});
+  assert.deepEqual(db.driftPages,[[0,999],[1000,1999]],'the group behind the first page is read');
+  assert.deepEqual([...db.rows.values()].map(row=>row.session),['session_branch']);
  } finally { await fake.close(); }
 });
 
