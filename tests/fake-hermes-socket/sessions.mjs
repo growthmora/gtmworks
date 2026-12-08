@@ -50,6 +50,9 @@ export function sessionsOf(ctx) {
   // The next prompt.submit is lost on its way: its socket is dropped before the Engine takes it, so the session never
   // holds the message and no turn begins (#1940).
   loseOnSubmit:false,
+  // The next this many prompt.submit are never taken and never answered, on a socket that stays open: the session holds
+  // no message and no turn begins, and the holder's call times out as a lost answer (#1940).
+  holdOnSubmit:0,
   // A tool's connection card waits this long for its connection.respond (tools/connectors/operation.py: 600 s); a test
   // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
   cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
