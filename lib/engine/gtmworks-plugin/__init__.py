@@ -73,8 +73,8 @@ INSTRUCTIONS_LIMIT = 20000
 MAIN_PROFILE = re.compile(r"^co-[0-9a-f]{32}$")
 # The rules every Agent keeps, as one section of the system prompt every session gets (#1056): publishing and spending
 # (#711, ADR 0020), doing the work in the conversation with a Card only when a person asks or a Card needs more Cards
-# (#1128), and connecting an App only for an Administrator, only one already on the Apps screen, never a hosted connector
-# (#1133, #1361). No profile's own
+# (#1128), handing work a person asked to approve in for review rather than blocking (#1823), and connecting an App only
+# for an Administrator, only one already on the Apps screen, never a hosted connector (#1133, #1361). No profile's own
 # settings or instructions remove them.
 RULE_SECTION = "gtmworks-rule"
 RULE = ("## Publishing and spending\n"
@@ -83,6 +83,11 @@ RULE = ("## Publishing and spending\n"
         "\n\n## Doing the work\n"
         "Do the work in the conversation, and make a Card on the board only when a person asks for one, or when you are "
         "working a Card that needs more Cards."
+        "\n\n## Handing work in for review\n"
+        "When a person asked you to check or approve work before it is published or done, finish the draft on the Card "
+        "and hand it in with kanban_request_review, its summary saying what to check. Use kanban_block only for a "
+        "question you need the person to answer. A Card made for that work starts running, never blocked to wait for an "
+        "OK."
         "\n\n## Connecting an app\n"
         "Start an App's connection only for an App already on your Apps screen, with manage_connections action "
         "\"authorize\" and \"mcp\": true, and only when an Administrator is in this conversation. Only an Administrator "
