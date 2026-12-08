@@ -14,7 +14,7 @@ import {provideCompanySpace,writeSharedSkill} from '../../../lib/engine/skills.m
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 import {lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
 import {leadSoul} from '../../../lib/company-profiles.mjs';
-import {businessLinesName,businessLinesSkill,indexLimit,lineParts,lineSkill,lineSkillName,partText} from '../../../lib/business-lines-skill.mjs';
+import {businessLinesName,businessLinesSkill,indexLimit,lineParts,lineSkill,lineSkillName} from '../../../lib/business-lines-skill.mjs';
 
 const hex=c=>c.repeat(32);
 const LEAD=`co-${hex('1')}`, SPACE=`cs-${hex('1')}`;
@@ -27,6 +27,8 @@ const say=line=>console.log(line);
 const record=(question,ok,why)=>{ say(`${ok?'YES':'NO '} ${question}: ${why}`); if(!ok) process.exitCode=1; };
 const short=p=>p&&p.length>12?`${p.slice(0,6)}…`:String(p);
 const call=(name,args)=>`CALL ${name} ${JSON.stringify(args)}`;
+// A part's heading and text, as lib/business-lines-skill.mjs builds them (kept local: #1916 stopped exporting it).
+const partText=(part,holds=part.holds)=>`## ${part.heading}\n\n${holds}\n`;
 const mentions=async needle=>(await fetch(`${process.env.MODEL_ADDRESS}/requests?contains=${encodeURIComponent(needle)}`).then(response=>response.json())).count;
 const toolAnswers=async(profile,session)=>(await must(`read ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${encodeURIComponent(profile)}&order=oldest&limit=60`)))
  .messages.filter(one=>one.role==='tool').map(one=>String(one.content));

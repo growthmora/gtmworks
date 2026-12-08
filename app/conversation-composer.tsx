@@ -259,8 +259,8 @@ const notWalking:Walk={at:-1,held:'',list:[]};
 // `after`: the list is what can follow that command (#1509).
 type SuggestionList={token:{type:string,q:string,start:number,end:number},items:Suggestion[],index:number,after?:string};
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once,
-// with its session's queue full, or holding an image it could not let go (#1761). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
-const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull','conversationImageStray']);
+// or holding an image it could not let go (#1761). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
+const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationImageStray']);
 const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:

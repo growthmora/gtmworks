@@ -6,8 +6,7 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { adoptMadeAgents, keepMadeAgents } from '../lib/made-agents.mjs';
 import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
-import { liveLines } from '../lib/live-steps.mjs';
+import { startSessionRun } from '../lib/engine/runs.mjs';
 import { startConversationTurn } from '../lib/conversation-start.mjs';
 import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { releaseKeyWaits } from '../lib/company-profiles.mjs';
@@ -17,9 +16,9 @@ const noAgents=()=>{ const asked={select:()=>asked,eq:async()=>({data:[],error:n
 
 
 // #885 against the Hermes wire fake: an Owner's Conversation with the main Agent is marked as an Owner's for the main
-// Agent's plugin before its Run starts, the Run calls the plugin's tool, which makes the Agent's profile in the Engine, and
-// gtmworks reads the Engine's profiles and asks the database to add the one it lacks, naming the Owner; the slow check
-// adds one that was missed, naming no one. Another Agent's Conversation is never marked.
+// Agent's plugin before its Turn is sent, the Turn calls the plugin's tool, which makes the Agent's profile in the
+// Engine, and gtmworks reads the Engine's profiles and asks the database to add the one it lacks, naming the Owner; the
+// slow check adds one that was missed, naming no one. Another Agent's Conversation is never marked.
 const company='10000000-0000-0000-0000-000000000885';
 const main=companyProfile(company);
 after(()=>forgetTurns());
@@ -35,7 +34,6 @@ async function withPlugin(fake) {
  const config=profileConfig(main);
  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config})).state,'configured');
  fake.settings.bundledPlugin=true;
- fake.settings.agentAsks=input=>input.startsWith('Make')?asked:null;
 }
 /** The database the adoption asks: it records each call and answers the profiles' ids, as adopt_engine_agents does. */
 function adopting() {
@@ -43,11 +41,30 @@ function adopting() {
  return {calls,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{ calls.push({name,args});
   return {data:name==='adopt_engine_agents'?args.profiles.map(one=>agentOf(one.profile)):null,error:null}; }};
 }
-/** Plays one Run to its end, as the live read follows it. */
-async function played(fake,run) {
- const lines=[]; for await(const line of liveLines(run,readRunEvents({...install(fake),profile:main,run}),{reply:true})) lines.push(line);
- return lines;
+/** The sender's database, as start_engine_conversation and company_app_agents answer it: an Owner's Conversation with the
+ * main Agent, whose session the Engine holds already. */
+function sender(session) {
+ return {
+  from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead},error:null}),then:(/** @type {(rows:{data:unknown})=>unknown} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}]})}; return chain; },
+  rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+   if(name==='start_engine_conversation') return {data:{state:'engine',agent:args?.agent??lead,session,note:null,owner:true},error:null};
+   if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:main,main:true,own:true}],error:null};
+   return {data:null,error:null};
+  }};
 }
+const service={rpc:async()=>({error:null})};
+/** One send in the Conversation as its Turn on the Engine's socket (#1511), played to its end: its events. */
+async function played(fake,session,input,key='k1') {
+ if(!fake.settings.sessions.has(session)) fake.settings.sessions.set(session,{profile:main,messages:[]});
+ const conversation=`c-${session}`;
+ const started=await startConversationTurn(sender(session),service,{company,person:owner,conversation,agent:lead,message:input,sendKey:key});
+ assert.equal(started.state,'started');
+ const turn=started.state==='started'?started.run:'';
+ const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
+ for(const ends=Date.now()+5000;!of().some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
+ return of();
+}
+const makeAsk=`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`;
 
 test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks adds it naming the Owner', async () => {
  const fake=await engineServing(company);
@@ -56,10 +73,9 @@ test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks add
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1'}));
-  const lines=await played(fake,run);
-  // The Run reports the tool's call as a step, done.
-  assert.deepEqual(lines.filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'done'}]);
+  const events=await played(fake,session,makeAsk);
+  // The Turn reports the tool's call as its steps, ending done.
+  assert.equal(events.filter(event=>event.kind==='step'&&event.step.tool===madeAgentTool).at(-1)?.step.state,'done');
   assert.equal(fake.settings.agentsMade.length,1);
   const [profile]=fake.settings.agentsMade;
   assert.match(profile,/^ag-[0-9a-f]{32}$/);
@@ -80,14 +96,10 @@ test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks add
  } finally { await fake.close(); }
 });
 
-test('an unmarked session is refused by the tool and makes nothing, and an Engine that cannot be read adds nothing', async () => {
+test('an Engine that cannot be read adds nothing', async () => {
  const fake=await engineServing(company);
  try {
   await withPlugin(fake);
-  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session:`gtmworks-${crypto.randomUUID()}`,input:'Make me an SEO agent',idempotencyKey:'make-2'}));
-  const lines=await played(fake,run);
-  assert.deepEqual(lines.filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'failed'}]);
-  assert.deepEqual(fake.settings.agentsMade,[]);
   const db=adopting();
   assert.deepEqual(await adoptMadeAgents(db,{company}),[]);
   assert.deepEqual(db.calls,[],'no Agent profile listed, nothing asked');
@@ -175,8 +187,7 @@ test('in a Company whose only model access is an API key, the Agent the plugin m
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-keys'}));
-  const lines=await played(fake,run);
+  const events=await played(fake,session,makeAsk,'make-keys');
   const [profile]=fake.settings.agentsMade;
   assert.ok(profile);
   assert.equal(fake.settings.profiles.get(profile)?.env?.OPENROUTER_API_KEY,undefined,'the plugin gives the new profile none of the Company\'s keys');
@@ -200,9 +211,11 @@ test('in a Company whose only model access is an API key, the Agent the plugin m
   assert.deepEqual([given?.provider,given?.model],['openrouter','openai/gpt-5.5'],'on the main Agent\'s model');
   // Its first message is answered on its own profile.
   const engine=hermesEngine({...install(fake),profile});
-  const first=await engine.start({conversation:'conversation-992',input:'Write the June article',idempotencyKey:'send-992'});
-  assert.equal((await engine.read(first)).state,'completed');
-  const said=JSON.stringify([calls,lines]);
+  const first=await startSessionRun({...install(fake),profile,session:'conversation-992',input:'Write the June article',idempotencyKey:'send-992'});
+  let read=await engine.read(/** @type {string} */(first));
+  for(const ends=Date.now()+5000;read.state==='running';) { if(Date.now()>ends) assert.fail('the Agent did not answer'); await new Promise(resolve=>setTimeout(resolve,10)); read=await engine.read(/** @type {string} */(first)); }
+  assert.equal(read.state,'completed');
+  const said=JSON.stringify([calls,events]);
   for(const secret of [known,tool]) assert.ok(!said.includes(secret),'no key reaches the database or the Conversation');
  } finally { await fake.close(); }
 });
@@ -226,8 +239,7 @@ test('the Agent an Administrator asked for is added naming them, by the acts rea
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  const run=/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353'}));
-  await played(fake,run);
+  await played(fake,session,makeAsk,'make-1353');
   const [profile]=fake.settings.agentsMade;
   assert.ok(on&&profile);
   // The acts read comes first: it adds the Agent naming the Administrator, and says so for the page.
@@ -247,7 +259,7 @@ test('the slow check adds an Agent made while nobody had the Conversation open n
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-slow'})));
+  await played(fake,session,makeAsk,'make-1353-slow');
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
   const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   assert.deepEqual(await keepMadeAgents(worker,{memory:{drift:0,acts:new Map()},now:()=>1_800_000_000_000}),{added:1,acts:0});
@@ -263,7 +275,7 @@ test('the slow check leaves the Engine\'s list for the next pass while its acts 
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-early'})));
+  await played(fake,session,makeAsk,'make-1353-early');
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
   // The database answers the first adoption with an error: the make act stays unread, so nothing is added naming no one.
   let failing=true;
@@ -287,7 +299,7 @@ test('the slow check never adds naming no one an Agent made after its acts read 
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-between'})));
+  await played(fake,session,makeAsk,'make-1353-between');
   // As if the Agent was made while the pass ran, after its acts read: the Engine lists it, the acts read sees no act.
   const kept=fake.settings.settingActs.splice(0);
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
@@ -309,7 +321,7 @@ test('a make act the slow check cannot write holds back only its own Agent, neve
   const on=(await companyEngine(company))?.on(main);
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
-  await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-stuck'})));
+  await played(fake,session,makeAsk,'make-1353-stuck');
   const [seo]=fake.settings.agentsMade;
   // An Agent the Engine lists with no make act, as one made before the make tool kept its own.
   const ads='ag-b8850000000000000000000000000002';

@@ -1,7 +1,8 @@
 // CI runs this on stdin inside /app in the installed web container, after the conversation check. It proves, on the
 // pinned release, that the engine contract creates an Agent as a profile in the bundled Engine through its management
-// listener (ADR 0011) with the install key, reads it back, that a Run then starts for it and is read back, and that the
-// contract removes the profile again (ADR 0016) so it reads back as missing, while the default profile is never removed.
+// listener (ADR 0011) with the install key, reads it back, that a Run then starts for it (gtmworks's own start of a
+// session's Run, lib/engine/runs.mjs) and is read back through the contract, and that the contract removes the profile
+// again (ADR 0016) so it reads back as missing, while the default profile is never removed.
 // Removing an Agent in Settings deletes its profile with this same call (#1099, the Engine handle's agents.remove): the
 // Engine then lists no such profile, and a second removal of a profile already gone answers missing, which removes the
 // Agent's row all the same.
@@ -9,6 +10,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 const {hermesEngine:engineFor}=await import(`${process.cwd()}/lib/engine/contract.mjs`);
+const {startRun}=await import(`${process.cwd()}/lib/engine/runs.mjs`);
 const {listProfiles}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 
 assert.ok(process.env.ENGINE_KEY,'the install key is in the web container');
@@ -27,9 +29,10 @@ assert.equal(found.agent.ready,true);
 assert.equal((await engine.readAgent(`${name}-missing`)).state,'missing');
 assert.equal((await engineFor({...connection,key:randomBytes(32).toString('hex')}).readAgent(name)).state,'refused');
 
-// One Agent is one profile: a Run for it uses the Agent's name as the profile, with the same key.
+// One Agent is one profile: a Run for it uses the Agent's name as the profile, with the same key, and a session key of
+// its own as a Conversation's first start names one.
 const agent=engineFor({...connection,profile:name});
-const run=await agent.start({conversation:randomUUID(),input:'مرحباً، اكتب عنواناً قصيراً.',idempotencyKey:randomUUID()});
+const run=await startRun({...connection,profile:name,input:'مرحباً، اكتب عنواناً قصيراً.',sessionKey:randomUUID(),idempotencyKey:randomUUID()});
 assert.equal(typeof run,'string','a Run started for the new Agent');
 // The Engine knows the Run under that profile; it is read until it ends or a minute passes. Unreachable is the contract's
 // "could not be asked this time, the run may still finish" (lib/engine.mjs), so it is read again like a running Run, and

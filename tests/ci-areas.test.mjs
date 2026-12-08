@@ -119,7 +119,7 @@ for (const path of [
 
 for (const path of [
   'tests/frame.spec.ts', 'tests/proxy/production-shape.spec.ts', 'tests/sign-in.ts',
-  'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/fake-engine.mjs', 'tests/offline.mjs', 'tests/offline-browser.ts',
+  'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/offline.mjs', 'tests/offline-browser.ts',
   'playwright.config.ts', 'playwright.proxy.config.ts', 'scripts/web.sh', 'scripts/local-db.sh',
   'scripts/proxy-stack.sh', 'scripts/ci-image.sh', 'supabase/seed.sql',
   // The first-run and screen specs import its reset helpers; every browser lane is built from the migrations, the

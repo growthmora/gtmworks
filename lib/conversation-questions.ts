@@ -64,7 +64,7 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
    if(!question.trim()) return [];
    const choices=askedChoices(strings(asked?.choices)?.length?asked?.choices:response?.choices_offered);
    const multiple=asked?.multi_select===true&&choices.length>0;
-   // Several picks reach the Engine as one JSON array of their texts (lib/engine/runs.mjs answerRun), read back as that list
+   // Several picks reach the Engine as one JSON array of their texts (lib/engine/turns/requests.mjs answerTurn), read back as that list
    // for a several-pick question only: on any other, words that look like a list are the words typed.
    const given=answers[at]?.answer??null;
    const sent=multiple&&typeof given==='string'&&given.trim().startsWith('[')?strings(parsed(given)):null;
