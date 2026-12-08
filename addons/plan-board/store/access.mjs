@@ -8,6 +8,8 @@ import { listColumns } from './rows.mjs';
 /** @typedef {import('./boards.mjs').Board} Board */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 export const notFound=()=>new Refused(404,'notFound');
+/** The person asking: anyone with a standing in the Company, a Guest included, no visitor; else the missing page. @param {import('./frame.mjs').Asker} by */
+export const personAsking=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 /** An id from an address, or the missing page. @param {string} id */
 export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); };
 /**
@@ -16,11 +18,21 @@ export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCa
  * (#1371). The people a Plan card's members are picked from (#1372), and those an item's reminder may go to (#1663).
  * @param {string} board
  */
-// A person's Drawer (#1394) is read by its owner alone, a Company Administrator's own included.
-export const readsBoardOf=board=>`(exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of=p.person_id and p.role not in ('viewer','guest'))
+// A person's Drawer (#1394) is read by its owner alone, a Company Administrator's own included. A function declaration, so
+// rows.mjs, which access.mjs imports, may build its columns from it as it loads.
+export function readsBoardOf(board) { return `(exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of=p.person_id and p.role not in ('viewer','guest'))
  or (not exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of is not null)
  and (p.role='owner' or (p.role<>'guest' and exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private'))
- or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))))`;
+ or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))))`; }
+/**
+ * Whether the card member `m` (a row of plan_board.card_members) reads the board of the Plan card `card` names, an alias
+ * of plan_board.cards other than `b`, `m` and `p`, in SQL (#1663, #1698). A person taken off a private board, or on a board
+ * made private, keeps their place on its cards, and every read of a card's members, and its reminder, names only those
+ * who read its board now: added back, they are on their cards again. @param {string} card
+ */
+export function memberReads(card) {
+ return `exists(select 1 from plan_board.people p where p.company_id=${card}.company_id and p.person_id=m.person_id and ${readsBoardOf(`${card}.board_id`)})`;
+}
 /** Whether a person of this standing makes boards (#1383): a Member of the Company who may write, never a Guest or a visitor. @param {Asker} by */
 export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].includes(by.role);
 /**
@@ -209,12 +221,14 @@ export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  * for (#1379): `true` that one alone, `'any'` either.
  * @param {Connection} db @param {Asker} by @param {string} id
  * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string}} [options] `board`, a board already locked
- * for the change (a card moving to another board locks both, in their order)
+ * for the change (a card moving to another board locks both, in their order) and not locked again: a card no longer on
+ * it is refused 409 changed, the board it is on now neither locked nor checked (#1769)
  */
 export const lockedCard=async(db,by,id,{may='change',archived=false,board}={})=>{
  const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
- if(may==='change') { if(found.board!==board) await lockedBoard(db,by,found.board); }
+ if(board!==undefined&&found.board!==board) throw new Refused(409,'changed');
+ if(may==='change') { if(board===undefined) await lockedBoard(db,by,found.board); }
  else {
   const access=await accessOf(db,by,found.board,{lock:true});
   if(!access.reads||!by.person) throw notFound();

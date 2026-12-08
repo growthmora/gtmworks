@@ -1,4 +1,4 @@
-import { idOf, notFound, readBoard, readsBoardOf } from './access.mjs';
+import { idOf, memberReads, notFound, readBoard, readsBoardOf } from './access.mjs';
 import { notifyReminded } from './notifications.mjs';
 import { iso } from './rows.mjs';
 
@@ -25,10 +25,10 @@ export const remindersStore=({inCompany,pool})=>({
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
    let recorded=0;
    for(const company of companies) {
-    // A card's members who read its board (#1663): one taken off a private board, or a board made private, keeps their
-    // place on the card but is not reminded of it.
+    // A card's members who read its board (#1663, memberReads): one taken off a private board, or a board made private,
+    // keeps their place on the card but is not reminded of it.
     const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m
-     where m.card_id=c.id and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoardOf('c.board_id')})),'{}')`;
+     where m.card_id=c.id and ${memberReads('c')}),'{}')`;
     try { recorded+=await inCompany({company},async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people,watchers)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers},
       -- Then those who watch it and are not its members (#1376), kept apart: who watches is each person's own.

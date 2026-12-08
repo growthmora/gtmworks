@@ -1,6 +1,8 @@
 -- #1092, the cutover: the face's and the work's reads name only what exists, keep the previous release's signatures and
 -- grants, and drop nothing. The Routines a profile runs now are the web server's held read (#1035), merged over the
 -- database's answer, and a Run's failure is no failure any more: no switched-off table is read to find one.
+-- What this checked of a Conversation's Run was removed by 20270621015111_conversation_runs_removed_cutover.sql (#1511),
+-- whose own check proves it gone.
 select json_build_object(
  'signatures_kept',to_regprocedure('public.agent_face_states(uuid)') is not null
   and to_regprocedure('public.agent_work(uuid)') is not null
@@ -15,9 +17,7 @@ select json_build_object(
    'public.agent_handovers','public.note_runs','public.agent_rules','public.lead_agent_requests',
    'public.agent_access_requests','public.agent_change_proposals','public.routine_runs_open','public.routine_results',
    'public.conversation_run_ends']) n),
- 'reads_what_exists',position('open_runs' in pg_get_functiondef('public.agent_work(uuid)'::regprocedure))>0
-  and position('last_message_at' in pg_get_functiondef('public.agent_work(uuid)'::regprocedure))>0
-  and position('agent_key_waits' in pg_get_functiondef('public.agent_face_states(uuid)'::regprocedure))>0,
+ 'reads_what_exists',position('agent_key_waits' in pg_get_functiondef('public.agent_face_states(uuid)'::regprocedure))>0,
  'marks_kept',(select count(*)=2 from pg_attribute where attrelid='public.agent_reader_marks'::regclass
    and attname in ('failure_seen_at','woken_at') and not attisdropped),
  'tables_kept',to_regclass('public.routine_runs_open') is not null and to_regclass('public.routine_results') is not null

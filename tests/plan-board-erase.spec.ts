@@ -67,6 +67,8 @@ async function heldWay() {
 const held=()=>laneRows(`select (select count(*) from plan_board.boards where company_id='${rsLearning}')::int as boards,
  (select count(*) from plan_board.person_settings where company_id='${rsLearning}')::int as settings,
  (select count(*) from plan_board.activity where company_id='${rsLearning}')::int as activity`)[0];
+/** How many searches the Company's Administrator saved (#1865). */
+const savedSearches=()=>query(`select count(*) from plan_board.saved_searches where company_id='${rsLearning}' and person_id='${omar}'`);
 /** Statements run as the Company's Administrator, as the Add-ons page runs them with their own client. */
 const asOmar=(sql:string)=>`set local role authenticated; select set_config('request.jwt.claim.sub','${omar}',true); ${sql}`;
 const turnOff=`select public.remove_addon('${rsLearning}','plan-board')`;
@@ -121,6 +123,9 @@ test('writes the gate let through before the Plan board was turned off, reaching
   const board=JSON.parse((await call(at.request,'POST','boards',{name:'Launch'})).text).id as string;
   expect((await call(at.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).status).toBe(201);
   expect((await call(at.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
+  // A search the Administrator saved (#1865): it goes with the rest.
+  expect((await call(at.request,'POST','saved-searches',{query:'q=launch'})).status).toBe(201);
+  expect(savedSearches()).toBe('1');
   // Writes the gate let through while it is on, under the turn-on it read (contract.mjs onSince), held on their way
   // to the database: a new board, and colour-blind mode set again, on each way. Before #1628 they landed after the
   // erasure, dated after its request, and stayed.
@@ -131,6 +136,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   turnOffAndDelete();
   await expect.poll(erased,{timeout:15000}).toBe(true);
   expect(held()).toEqual({boards:0,settings:0,activity:0});
+  expect(savedSearches()).toBe('0');
   // The first reach the database now, after the erasure was acknowledged: each is refused as the gate now refuses it,
   // and neither leaves a board, a setting or an activity entry.
   early.letGo();

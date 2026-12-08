@@ -23,8 +23,7 @@ import { newLive } from '@/app/conversation/live-store';
 // the server once the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228).
-// `anyFile`: the Company's Turns run on the Engine's socket, so the box takes any file and links (#1494).
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,anyFile=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,anyFile?:boolean,children:ReactNode}) {
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
@@ -44,7 +43,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
   <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
-  <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)} anyFile={anyFile}/>
+  <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
 }
 

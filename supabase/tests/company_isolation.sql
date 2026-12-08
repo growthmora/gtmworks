@@ -13,7 +13,7 @@ insert into isolation_matrix(name) values
  ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_profile_leftovers'),('agent_profiles'),
  ('agent_requests'),('agent_rules'),
  ('channel_agents'),('channel_archives'),('channel_attachments'),('channel_invitees'),('channel_messages'),('channel_notes'),('channel_people'),('channel_permissions'),('channel_reads'),('channel_runs'),('channels'),
- ('addon_erasures'),('plan_board_file_drops'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_log'),
+ ('addon_erasures'),('plan_board_file_drops'),('plan_board_file_writes'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_log'),
  ('company_fallback_models'),('company_profile_keepers'),('company_profiles'),('company_provider_models'),('company_shared_spaces'),
  ('good_morning_results'),('good_mornings'),('good_morning_switches'),
  ('conversation_archives'),('conversation_attachments'),('conversation_messages'),('conversation_notes'),('conversation_queued_turns'),
@@ -36,6 +36,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('addon_erasures', $${"addon": "'plan-board'"}$$),
  -- A Plan board file waiting to go from storage (#1375) names the file.
  ('plan_board_file_drops', $${"file": "gen_random_uuid()"}$$),
+ -- A Plan board file waiting to be written to storage (#1719) names the file and the one it is copied from.
+ ('plan_board_file_writes', $${"file": "gen_random_uuid()", "source": "gen_random_uuid()"}$$),
  -- An AI act on a Plan card (#1385) is a summary asked on a card.
  ('plan_board_acts', $${"act": "'summary'", "card_id": "gen_random_uuid()", "list_id": "null"}$$),
  -- An Invite link (#950) is an invite with its label, a Role that is not Administrator, its hash and its end.

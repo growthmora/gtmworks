@@ -5,6 +5,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { recordTeamChatWriter, sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
+import { messageTooLong } from '@/lib/message-length.mjs';
 
 // An Agent's team chat (#1027, ADR 0037): the page reads it (GET) while the Agent is writing, and one person's message
 // goes to the Engine's Bot Chat as one Run (POST). The page's own render reads it too; neither keeps a message.
@@ -37,8 +38,10 @@ export async function POST(request:NextRequest) {
   if(!user) return refuse('teamChatNotFound',401);
   let body; try { body=await request.json() as Record<string,unknown>; } catch { return refuse('teamChatFailed',400); }
   if(!isUuid(body.company)||!isUuid(body.agent)
-   ||!isUuid(body.sendKey)||typeof body.message!=='string'||!body.message.trim()||body.message.length>20000)
+   ||!isUuid(body.sendKey)||typeof body.message!=='string'||!body.message.trim())
    return refuse('teamChatFailed',400);
+  // Words past the limit have their own answer, the Conversation's (lib/message-length.mjs, #1585).
+  if(messageTooLong(body.message)) return refuse('conversationTooLong',400);
   const company=body.company, agent=body.agent;
   if(!await routeAllowed(db,'app/api/team-chat/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
   const sent=await sendTeamChat(db,{company,agent,person:user.id,message:body.message,sendKey:body.sendKey});
