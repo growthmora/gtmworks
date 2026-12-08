@@ -237,7 +237,7 @@ no_mailbox() {
 install_source() { sh scripts/install.sh 2>&1 | tee "$1"; }
 complete_setup() {
   docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) --env-file <(grep -E '^SETUP_CODE=' .env.install) \
-    -e APP_ORIGIN=http://localhost:3000 \
+    -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
     node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs && main_agent_plugin_settled
 }
 # The Plan board Add-on driven through gtmworks's gate as first run's Owner (scripts/check-install-plan-board.mjs), step $1

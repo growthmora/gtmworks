@@ -537,7 +537,6 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .opt--static:hover .opt__key', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .reply-card .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .step__dot', 'box-shadow', '0 0 0 2px var(--gw-bg-chrome)'],
-    ['app/shell.css', '.gw .step--skipped .step__dot', 'box-shadow', 'inset 0 0 0 1.5px var(--gw-text-3), 0 0 0 2px var(--gw-bg-chrome)'],
     ['app/update-ready.css', '.gw .upd-cmd', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
   ];
 }

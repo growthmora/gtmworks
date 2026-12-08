@@ -39,9 +39,12 @@ exit 0
 // fails, or waits to be stopped in an area of its own subshell, as the real proof runs its areas; the area ignores
 // SIGTERM, as a command can. The area becomes one long sleep (exec keeps SIGTERM ignored): a loop of short sleeps could
 // take a Ctrl-C that lands as it forks the next sleep for one its child handled, and run on, holding the run open (#1760).
+// The area writes its markers with the shell's own redirections, never a command of its own such as `touch`: a Ctrl-C
+// the test sends once it sees the marker could land after that command has exited and before the area has reaped it,
+// which bash also reads as a Ctrl-C its child handled, so the area went on to its sleep and held the run open (#1768).
 const proof = `#!/usr/bin/env bash
 printf %s "\${DOCKER_HOST:-}" > "$FAKE_DOCKER_STATE/proof-docker-host"; echo $$ > "$FAKE_DOCKER_STATE/proof-pid"
-case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; echo $BASHPID > "$FAKE_DOCKER_STATE/area-pid"; touch "$FAKE_DOCKER_STATE/proving"; exec sleep 100000);; esac
+case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; echo $BASHPID > "$FAKE_DOCKER_STATE/area-pid"; : > "$FAKE_DOCKER_STATE/proving"; exec sleep 100000);; esac
 `;
 
 let root, repo, bin;

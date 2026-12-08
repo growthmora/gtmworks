@@ -1,7 +1,8 @@
 'use client';
 // The tool calls the Engine reported for a reply's Run (#141; design-reference: stepsHTML, toggle-steps): how many and
 // how long, on a button that opens and closes their list, one line per call and whether it ended ("Done") or failed
-// ("Skipped", the reference's other state). A call reads as Hermes's own label of it where Hermes gave one (#1329), and
+// ("Failed", in the danger colour with an alert, and the first line of the Engine's error under it, #1640). A call reads
+// as Hermes's own label of it where Hermes gave one (#1329), and
 // pressing it shows the raw detail beneath: the tool's name and the Engine's preview, the line a call with no label reads
 // as. Opened, the lines rise one after another and each check draws itself, only for a moment after opening (`is-just`).
 // Drawn by a Conversation, which supplies the words of its own catalogue; Hermes's labels are its own words, never in it.
@@ -9,6 +10,7 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from '
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { CopyPill } from '@/app/reply-markdown';
+import { RunningTime } from '@/app/running-time';
 import type { RunStep, RunSteps } from '@/lib/conversations';
 import type { StepDetail, StepFieldName } from '@/lib/step-detail.mjs';
 
@@ -26,7 +28,9 @@ export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:Step
 // What a Step opens to (#1475; design-reference-conversation 5-reading-a-reply.html "Steps"): `live` is what the open
 // Turn's read sent for it, `load` reads it from the session once the reply is in. While neither has it, a Step opens to
 // its raw line, as #1329 drew it.
-export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>};
+// `since` and `until` (#1549): when the call running now started and, once the Turn ended, when it did, on the page's clock.
+export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>,since?:number,until?:number};
+
 const fieldWords:Record<StepFieldName,{name:string,what:string}>={
  query:{name:'stepFieldQuery',what:'stepWhatQuery'},command:{name:'stepFieldCommand',what:'stepWhatCommand'},path:{name:'stepFieldPath',what:'stepWhatPath'},
  link:{name:'stepFieldLink',what:'stepWhatLink'},code:{name:'stepFieldCode',what:'stepWhatCode'},output:{name:'stepFieldOutput',what:'stepWhatOutput'},
@@ -78,11 +82,14 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
   if(!open&&!live&&load&&(loaded===undefined||loaded==='failed')) { setLoaded(null); load(index).then(got=>setLoaded(got??'failed'),()=>setLoaded('failed')); }
  };
  const line=step.label?<bdi>{step.label}</bdi>:rawLine(step,c,cb);
- const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span></span>:null)
-  :<span className="step__state">{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:c('stepSkipped')}</span>;
- return <li className={`step step--${step.state==='failed'?'skipped':running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
+ // The call running now counts its own time beside Running (#1549).
+ const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span>
+  <RunningTime since={opening?.since} until={opening?.until} className="step__time" label={time=>c('stepRunningFor',time)}/></span>:null)
+  :<span className={`step__state${step.state==='failed'?' step__state--fail':''}`}>{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:<><ShellIcon name="alert"/>{c('stepFailed')}</>}</span>;
+ return <li className={`step step--${running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
   <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>
   {state}
+  {step.state==='failed'&&step.error&&<p className="step__error" dir="auto">{step.error}</p>}
   {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??null} id={detail} c={c} cb={cb}/>}
  </li>;
 }

@@ -13,18 +13,21 @@ export const noteSentences = Object.freeze({
   itemUnchecked: 'noteItemUnchecked', itemDueChanged: 'noteItemDueChanged', listAdded: 'noteListAdded', listArchived: 'noteListArchived',
   listRestored: 'noteListRestored', removedFromBoard: 'noteRemovedFromBoard', joinAsked: 'noteJoinAsked', memberJoined: 'noteMemberJoined',
   boardClosed: 'noteBoardClosed', boardReopened: 'noteBoardReopened', boardVisibility: 'noteBoardVisibility',
+  agentAnswered: 'noteAgentAnswered',
 });
 const roleWords = Object.freeze({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' });
 const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' });
 
 /**
  * A notification's sentence, and the address it opens under the Plan board (its card's, or its board's).
- * @param {{kind:string,board:{id:string,name:string},card:{id:string,name:string|null}|null,actor:{name:string|null}|null,about:Record<string,any>}} note
+ * @param {{kind:string,board:{id:string,name:string},card:{id:string,name:string|null}|null,actor:{name:string|null,agent?:boolean,for?:string|null}|null,about:Record<string,any>}} note
  * @param {(name:string,...values:string[])=>string} t
  */
 export function noteSaid(note, t) {
   const about = note.about ?? {};
-  const who = note.actor ? note.actor.name || t('noteSomeone') : '';
+  // An Agent is named with the Member it acted for, as its comment shows it (#1846); to that Member, by its name alone.
+  const actorName = note.actor ? note.actor.name || (note.actor.agent ? t('anAgent') : t('noteSomeone')) : '';
+  const who = note.actor?.agent && note.kind !== 'agentAnswered' ? t('noteAgentFor', actorName, note.actor.for || t('noteSomeone')) : actorName;
   // A mirror has no name of its own: it is said as one, whatever card it shows.
   const card = note.card ? note.card.name || t('mirrorOf') : note.board.name;
   const more = {

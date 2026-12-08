@@ -192,18 +192,24 @@ test('a /bg\'s end that comes before its task is named still ends its Turn, and 
   const made=randomUUID();
   const task=(await runSide({conversation,kind:'background',text:'REPLY the task\'s reply',follow:made})).session;
   await openTurns(connection,{conversation:made,session:task});
-  const read=async(stop)=>{ const lines=[]; const done=new AbortController(); for await(const line of turnLines(made,done.signal)) { lines.push(line); if(stop?.(line,lines)) break; if('end' in line) break; } done.abort(); return lines; };
+  const read=async(stop)=>{ const lines=[]; const done=new AbortController(); for await(const line of turnLines(made,done.signal,[])) { lines.push(line); if(stop?.(line,lines)) break; if('end' in line) break; } done.abort(); return lines; };
   const first=read((line,lines)=>{ if(lines.length===1) void sendTurn({conversation:made,text:'REPLY mine'}); return false; });
   const lines=await first;
-  assert.deepEqual(lines[0],{run:task,steps:[],now:null,background:true});
+  // Each view says how long the task has run (#1549).
+  const untimed=({ran,began,...line})=>{ assert.equal(typeof ran,'number'); assert.equal(typeof began,'number'); return line; };
+  assert.deepEqual(untimed(lines[0]),{run:task,steps:[],now:null,background:true});
   const mine=lines.find(line=>line.run&&line.run!==task&&!('end' in line));
   assert.ok(mine,'the person\'s Turn is followed');
   assert.equal(mine.background,undefined,'its Stop is offered');
   assert.equal(lines.filter(line=>'delta' in line).map(line=>line.delta).join(''),'mine');
-  assert.deepEqual(lines.at(-1),{end:'ended',run:mine.run});
+  // A Turn that ended before its send was answered names the person's row once the answer comes (#1511).
+  const {row,...ending}=lines.at(-1);
+  assert.deepEqual(ending,{end:'ended',run:mine.run});
+  assert.ok(row===undefined||Number.isSafeInteger(row),'a row, when named, is the Engine\'s');
   const next=read();
   assert.ok(fake.settings.chat.release('bg'));
-  assert.deepEqual(await next,[{run:task,steps:[],now:null,background:true},{end:'ended',run:task}]);
+  const [view,end]=await next;
+  assert.deepEqual([untimed(view),end],[{run:task,steps:[],now:null,background:true},{end:'ended',run:task}]);
  } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 

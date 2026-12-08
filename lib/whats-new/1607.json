@@ -1,0 +1,6 @@
+{
+ "issue": 1607,
+ "date": "2026-12-07",
+ "en": { "title": "Escape on a file’s preview keeps the agent’s details open on a phone", "body": "On a narrow screen, Escape on a file you opened from an agent’s details now closes only the preview and puts you back on the file’s row, so you can open the next file at once." },
+ "ar": { "title": "Escape على معاينة الملف بقى بيسيب تفاصيل الوكيل مفتوحة على الموبايل", "body": "على الشاشة الصغيرة، Escape على ملف فتحته من تفاصيل الوكيل بقى بيقفل المعاينة بس وبيرجّعك على سطر الملف، فتقدر تفتح الملف اللي بعده على طول." }
+}

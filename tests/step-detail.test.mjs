@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partSize, stepDetail } from '../lib/step-detail.mjs';
+import { errorLine, partSize, stepDetail } from '../lib/step-detail.mjs';
 
 // #1475: what a Step opens to, from the Engine's own arguments and answer (design-reference-conversation
 // 5-reading-a-reply.html "Steps": a search's query and links, a command and its output, a read's path and output, a write's
@@ -130,6 +130,21 @@ for(const [form,value] of [
 test('a secret in a list item takes the lines set in under its name, not its siblings\' keys',()=>{
  const detail=stepDetail({tool:'read_file',args:{path:'users.yaml'},answer:{content:'users:\n  - password: !!str |\n      first-secret-line\n    name: bob\n  - name: ann'},ended:true,failed:false});
  assert.equal(detail.fields.find(field=>field.name==='output')?.text,'users:\n    name: bob\n  - name: ann');
+});
+
+// #1640: the line a failed Step's row shows: the first line of the Engine's error only, cleaned and cut as a preview is,
+// with a secret's line left out; a call with no error text has none.
+test('the short error a failed Step carries is the first line of the Engine\'s error, cut and cleaned',()=>{
+ assert.equal(errorLine({success:false,error:"sandbox returned non-image data for '/opt/data/work/plan.png'\nthe second line"}),
+  "sandbox returned non-image data for '/opt/data/work/plan.png'");
+ assert.equal(errorLine(JSON.stringify({success:false,error:'  first\r\nsecond  '})),'first');
+ assert.equal(errorLine({success:false,error:'x'.repeat(400)}),`${'x'.repeat(299)}…`);
+ assert.equal(errorLine({success:false,error:'password: hunter2\nnot found'}),'not found','a secret line is left out');
+ assert.equal(errorLine({success:false,error:'password\u0001: hunter2\nnot found'}),'not found','a control character does not hide a secret line');
+ const opened=stepDetail({tool:'terminal',args:{command:'x'},answer:{error:'password\u0001: hunter2\nnot found'},ended:true,failed:true}).error??'';
+ assert.ok(opened.includes('not found')&&!opened.includes('hunter2'),'the opened detail leaves the secret line out too');
+ assert.equal(errorLine({success:false}),null,'no error text, no line');
+ assert.equal(errorLine({output:'',exit_code:1}),null);
 });
 
 test('a run of a token\'s start is read once along it',()=>{

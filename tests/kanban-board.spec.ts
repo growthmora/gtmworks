@@ -97,7 +97,11 @@ test('the board\'s frame and column heads are in the page\'s first answer, and i
  // While the Engine is slow the frame stands with its heads and says the board is being read; the Cards follow.
  fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board')?1500:null;
  try {
-  const read=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board');
+  // The read awaited is the board page's own. Home, the page left, reads the same board for its sidebar and its own
+  // board (app/board-read.ts), and a read of its still on its way when the page is left answers after it, its body gone
+  // with the page (#1310): the read is told apart by the page that asked it.
+  const read=page.waitForResponse(async response=>new URL(response.url()).pathname==='/api/board'
+   &&new URL(await response.request().headerValue('referer')??'http://_/').pathname==='/c/rs-learning/work/board');
   await page.goto('/c/rs-learning/work/board');
   await expect(board(page).locator('.col__name')).toHaveText(['Waiting on you','Ideas','Planned','In progress','Done']);
   await expect(page.getByRole('status').filter({hasText:'Reading the board…'})).toBeVisible();
