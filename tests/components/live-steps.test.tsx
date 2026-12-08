@@ -286,6 +286,59 @@ test.each(['sending', 'queued'] as const)('a %s message queued behind the workin
  expect(order).toEqual(['asked', 'live', 'queued']);
 });
 
+// #1589: a message sent from another page of the Conversation is drawn on this one at once, above the live Turn it starts;
+// once the session is read and holds the Engine's row of it, that row takes its place and it is drawn once.
+test('a message sent from another page is drawn at once, and the session\'s own row takes its place with no copy (#1589)', async () => {
+ let push: (line: unknown) => void = () => {}; let close: () => void = () => {};
+ const held = new ReadableStream<Uint8Array>({ start(controller) { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); close = () => controller.close(); } });
+ const opened = new Response(held, { headers: { 'Content-Type': 'application/x-ndjson' } });
+ const stored = { id: 5, author: 'person' as const, author_name: '', body: 'From my phone', created_at: at, row: 12 };
+ // The read at the Turn's end holds the row. A later read may no longer hold it (an edit or /undo cut it), and a read
+ // again plays the sent line back: neither may draw the old message again. That read waits, so the copied message is seen.
+ let land: () => void = () => {};
+ const landed = new Promise<void>(resolve => { land = resolve; });
+ let reads = 0;
+ const fake = onPage(async () => {
+  reads += 1;
+  return reads === 1 ? opened : reads === 2 ? lines({ sent: { turn: 't-1', text: 'From my phone', row: 12 } }, { end: 'none' }) : lines({ end: 'none' });
+ }, [messages([asked]), messages([asked, stored]), async () => { await landed; return messages([asked])(); }, messages([asked])]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ push({ run: 't-1', steps: [], now: null });
+ push({ sent: { turn: 't-1', text: 'From my phone', row: null } });
+ const drawn = () => [...document.querySelectorAll('.turns > li[data-author="person"]')].filter(node => node.textContent?.includes('From my phone'));
+ await expect.poll(() => drawn().length).toBe(1);
+ expect(drawn()[0].getAttribute('data-kind'), 'drawn as sent, before the session holds it').toBe('sending');
+ const order = [...document.querySelectorAll('.turns > li')];
+ expect(order.indexOf(drawn()[0]), 'above the live Turn it starts').toBeLessThan(order.indexOf(document.querySelector('li[data-live]')!));
+ push({ end: 'ended', run: 't-1', row: 12 }); close();
+ await expect.poll(() => drawn()[0]?.getAttribute('data-kind'), { message: 'the session\'s own row takes its place' }).toBeNull();
+ expect(drawn().length).toBe(1);
+ // The session no longer holds the row, and the line is played back: the message was retired with its row, so nothing is
+ // drawn and nothing is left looking unsent.
+ land();
+ await expect.poll(() => fake.sessions.mock.calls.length, { message: 'the read after the cut' }).toBe(3);
+ await expect.poll(() => drawn().length).toBe(0);
+ await screen.unmount();
+});
+
+test('a message sent while a Turn runs is drawn on the other page as waiting after the current reply, as on the sender\'s (#1589)', async () => {
+ let push: (line: unknown) => void = () => {};
+ const held = new ReadableStream<Uint8Array>({ start(controller) { push = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } });
+ const opened = new Response(held, { headers: { 'Content-Type': 'application/x-ndjson' } });
+ let reads = 0;
+ const fake = onPage(async () => ++reads === 1 ? opened : lines({ end: 'none' }), [messages([asked])]);
+ const screen = await render(fake.page);
+ await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
+ push({ run: 't-1', steps: [], now: null });
+ push({ sent: { turn: 't-2', text: 'And the budget?', row: null } });
+ await expect.element(screen.getByText('And the budget?')).toBeVisible();
+ await expect.element(screen.getByText('It’ll read this after the current reply')).toBeVisible();
+ const order = [...document.querySelectorAll('.turns .msg')].map(node => node.hasAttribute('data-live') ? 'live' : node.textContent?.includes('And the budget?') ? 'queued' : 'asked');
+ expect(order).toEqual(['asked', 'live', 'queued']);
+ await screen.unmount();
+});
+
 // #1475: on a Turn on the Engine's socket, whose view names each call, the call made now is drawn running at the end of
 // the list. Opened, it shows its arguments as its live read sent them and says its answer comes when it is back; once it
 // ends, the same opened Step fills in its output, with no press again.

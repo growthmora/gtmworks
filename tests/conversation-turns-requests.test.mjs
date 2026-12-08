@@ -74,7 +74,7 @@ test('a request raised while nobody reads is kept, read by the reader who comes,
  const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY later'});
  await asking(conversation,'permission');
  const stop=new AbortController(); const seen=[];
- const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { seen.push(event.kind); if(event.kind==='asking') assert.equal(await chooseTurn({conversation,turn:sent.turn,request:event.ask.id,choice:'once'}),'answered'); if(event.kind==='end') return; } })();
+ const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { if(event.kind!=='sent') seen.push(event.kind); if(event.kind==='asking') assert.equal(await chooseTurn({conversation,turn:sent.turn,request:event.ask.id,choice:'once'}),'answered'); if(event.kind==='end') return; } })();
  await reading; stop.abort();
  assert.deepEqual(seen,['turn','step','asking','settled','step','delta','end']);
 });

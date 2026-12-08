@@ -17,7 +17,7 @@ test('a reader who comes in mid-Turn reads the Steps so far, then the rest as it
  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
  assert.deepEqual(read(conversation),['turn']);
  const stop=new AbortController(); const first=[]; const second=[];
- const reading=async(into)=>{ for await(const event of followTurns(conversation,0,stop.signal)) { into.push(event.kind); if(event.kind==='end') return; } };
+ const reading=async(into)=>{ for await(const event of followTurns(conversation,0,stop.signal)) { if(event.kind!=='sent') into.push(event.kind); if(event.kind==='end') return; } };
  const reads=[reading(first),reading(second)];
  fake.settings.chat.release(liveOf(session).live);
  await Promise.all(reads);
@@ -148,7 +148,7 @@ test('a reader away while the Turn ends reads its end at once, with no new event
  for(;;) {
   const next=await Promise.race([reader.next(),new Promise(resolve=>setTimeout(()=>resolve({late:true}),2000))]);
   assert.ok(!next.late,'the events were waiting and were not read');
-  kinds.push(next.value.kind); if(next.value.kind==='end') break;
+  if(next.value.kind!=='sent') kinds.push(next.value.kind); if(next.value.kind==='end') break;
  }
  stop.abort();
  assert.deepEqual(kinds,['delta','end']);

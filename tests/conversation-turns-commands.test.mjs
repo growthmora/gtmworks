@@ -192,7 +192,7 @@ test('a /bg\'s end that comes before its task is named still ends its Turn, and 
   const made=randomUUID();
   const task=(await runSide({conversation,kind:'background',text:'REPLY the task\'s reply',follow:made})).session;
   await openTurns(connection,{conversation:made,session:task});
-  const read=async(stop)=>{ const lines=[]; const done=new AbortController(); for await(const line of turnLines(made,done.signal)) { lines.push(line); if(stop?.(line,lines)) break; if('end' in line) break; } done.abort(); return lines; };
+  const read=async(stop)=>{ const lines=[]; const done=new AbortController(); for await(const line of turnLines(made,done.signal,[])) { lines.push(line); if(stop?.(line,lines)) break; if('end' in line) break; } done.abort(); return lines; };
   const first=read((line,lines)=>{ if(lines.length===1) void sendTurn({conversation:made,text:'REPLY mine'}); return false; });
   const lines=await first;
   // Each view says how long the task has run (#1549).

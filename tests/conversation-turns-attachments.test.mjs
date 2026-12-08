@@ -118,6 +118,21 @@ test('a message sent while a Turn runs keeps its own images: the Engine takes th
  assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
 });
 
+// #1589: the line another page draws the message by names the images staged with it, from the Engine's own name for each
+// (an image is not in the message's words), and carries what the person typed, never the Engine's question for images
+// alone (lib/conversation-references.mjs prepareAttachments).
+test('a message sent with an image is told to the other page with the image\'s name, and the person\'s own words (#1589)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendWith(conversation,{text:'',files:[pixel]});
+ assert.equal(sent.state,'started');
+ const line=turnEvents(conversation,0).find(event=>event.kind==='sent');
+ assert.equal(line?.turn,sent.turn);
+ assert.equal(line?.text,'','the Engine\'s question for images alone is not the person\'s message');
+ assert.equal(line?.files?.length,1);
+ assert.match(line?.files?.[0]??'',/^upload_.*\.png$/);
+});
+
 test('a file, a folder and an image referenced with "@" are read in the sandbox and staged for the Turn; a link the Engine fetches; the reply reads them',async()=>{
  const conversation=randomUUID();
  const work=`/opt/data/work/${PROFILE}`;
