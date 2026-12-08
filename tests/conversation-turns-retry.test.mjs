@@ -10,6 +10,10 @@ import { fake, connection, until, read, ended, rows, onTheFakeEngine } from './c
 
 onTheFakeEngine();
 
+// The Turn's own end among the events kept: a message's `sent` line (#1589) may follow it, as a Turn that ends in a moment
+// can end before the send's answer reaches this process.
+const endOf=conversation=>turnEvents(conversation,0).findLast(event=>event.kind==='end');
+
 test('a Turn a rate limit ended is retried at the limit\'s reset as the same message, and says when',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
@@ -49,9 +53,9 @@ test('a message staging an image lets the scheduled retry go first, so the retry
  await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
  await ended(conversation);
- const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ const retry=endOf(conversation).retry.turn;
  assert.equal(letRetryGo({conversation}),true);
- const let_=turnEvents(conversation,0).at(-1);
+ const let_=endOf(conversation);
  assert.deepEqual([let_.turn,let_.outcome,let_.cause],[retry,'stopped','rateLimit']);
  assert.equal(scheduledRetry(conversation),null);
  assert.equal(letRetryGo({conversation}),false);
@@ -62,10 +66,10 @@ test('Cancel stops the retry before it is sent, and leaves the person\'s message
  const {session}=await openTurns(connection,{conversation,session:null});
  const sent=await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
  await ended(conversation);
- const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ const retry=endOf(conversation).retry.turn;
  // Stop names the retry as it names any open Turn; nothing reaches the Engine.
  assert.equal(await stopTurn({conversation,turn:retry}),'stopped');
- const cancelled=turnEvents(conversation,0).at(-1);
+ const cancelled=endOf(conversation);
  assert.equal(cancelled.turn,retry);
  assert.equal(cancelled.outcome,'stopped');
  assert.equal(cancelled.cause,'rateLimit');
@@ -87,7 +91,7 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
   // Each its own words: the fake model keeps a limit's reset by the message's text.
   await sendTurn({conversation,text:`LIMIT 1\nREPLY the retry of a ${act}`});
   await ended(conversation);
-  const retry=turnEvents(conversation,0).at(-1).retry.turn;
+  const retry=endOf(conversation).retry.turn;
   // The reset comes and the retry reads the session's history; it is held there while the person acts.
   let release=()=>{}; let reading=false;
   fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
@@ -116,7 +120,7 @@ test('a retry whose answer is lost is taken as sent, never sent again, and its T
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 1\nDELAY 1\nREPLY taken at the reset'});
  await ended(conversation);
- const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ const retry=endOf(conversation).retry.turn;
  // The socket drops as the retry's cut is sent: the Engine took it, and plays its Turn back once the socket is open again.
  // Its Turn is held until the holder has read its row, as a Turn that runs a while is.
  fake.settings.chat.dropOnSubmit=true;
@@ -142,7 +146,7 @@ test('a retry the socket drops before its cut ends failed by the person\'s row, 
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 1\nREPLY never cut'});
  await ended(conversation);
- const first=turnEvents(conversation,0).at(-1);
+ const first=endOf(conversation);
  fake.settings.chat.beforeHistory=ws=>{ ws.terminate(); };
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===first.retry.turn),'the retry to end');
  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===first.retry.turn);
@@ -158,7 +162,7 @@ test('a retry a rate limit ends again is not retried once more: the person sends
  const text='LIMIT 1\nREPLY limited twice';
  await sendTurn({conversation,text});
  await ended(conversation);
- const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ const retry=endOf(conversation).retry.turn;
  // The provider's limit holds past the first reset: the fake model refuses the retry too.
  fake.settings.chat.limits.set(text,Math.ceil(Date.now()/1000)+60);
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry),'the retry to end');
@@ -174,7 +178,7 @@ test('a retry whose message is no longer the session\'s last cuts nothing: it en
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 2\nREPLY not cut over'});
  await ended(conversation);
- const first=turnEvents(conversation,0).at(-1);
+ const first=endOf(conversation);
  // A message the session gained another way while the retry waited (a Run on the same session, as the probe's 7.6 runs
  // one): the cut before the person's row would take it too.
  const live=[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
@@ -192,7 +196,7 @@ test('a message sent while a retry waits lets the retry go: the new message is t
  await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
  await ended(conversation);
- const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ const retry=endOf(conversation).retry.turn;
  const next=await sendTurn({conversation,text:'REPLY the next one'});
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'the next message to end');
  assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn===retry?'retry':event.turn===next.turn?'next':'failed',event.outcome]),

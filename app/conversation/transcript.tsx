@@ -10,7 +10,7 @@ import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, takeSent } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
-import { isAsked, unanswered } from '@/lib/conversations';
+import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { ConversationTurns } from '@/app/conversation/turns';
@@ -94,6 +94,16 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const [before,setBefore]=useState<ReadonlyMap<number,ReadonlySet<number>>>(new Map());
  const [spent,setSpent]=useState<ReadonlyMap<number,number>>(new Map());
  const people=(engine.page?.messages??[]).filter(message=>message.author==='person');
+ // A person's message another page of this Conversation sent (#1589), drawn as sent from here, in the queue's place,
+ // until the session's own row of it is read. One this page sent draws its own message already.
+ const elsewhere=useMemo<ConversationMessage[]>(()=>{
+  const mine=new Set(record.messages.flatMap(message=>message.kind==='sending'&&message.run?[message.run]:[]));
+  const rows=new Set((engine.page?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[]));
+  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row===null||!rows.has(send.row))).map(send=>({
+   id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
+   ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
+   ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
+ },[record.messages,engine.page,run.sends,run.view]);
  const drawnSent=record.messages.filter(message=>message.kind==='sending');
  if(drawnSent.some(message=>!before.has(message.id))) {
   const next=new Map(before);
@@ -210,10 +220,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    const at=merged.findIndex(existing=>existing.created_at>message.created_at);
    merged.splice(at<0?merged.length:at,0,message);
   }
-  const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
+  // What waits its turn is drawn last, the messages sent from any page of this Conversation in the order they were sent.
+  const pending=[...activeSends,...elsewhere].sort((one,two)=>one.created_at.localeCompare(two.created_at));
+  const base=page?{...record,messages:[...merged,...pending],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.lostRun,run.steers,retryRuns,retriedCuts]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.lostRun,run.steers,retryRuns,retriedCuts,elsewhere]);
  // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, drawn cut there at once,
  // with the Turn the Engine starts followed; a Company whose Turns are Runs offers neither (no message names its row).
  const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:()=>run.follow(),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),

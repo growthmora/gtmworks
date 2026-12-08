@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { heldSession, followTurns, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRow, turnRows } from '../lib/engine/turns.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). A
@@ -100,6 +101,51 @@ test('two tabs opening one Conversation at once share its one session and one re
  await ended(conversation);
  assert.deepEqual(read(conversation),['turn','once','end done']);
  assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
+});
+
+// #1589: a message handed to the Engine is a line of the Conversation's events from that moment, with the person's words,
+// so a page that did not send it draws it before the reply begins; a person's other Conversation of the same Agent is
+// told nothing of it.
+test('a message sent from one page is read by the other before the reply, and another Conversation of the Agent is told nothing (#1589)',async()=>{
+ const conversation=randomUUID(); const theirs=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await openTurns(connection,{conversation:theirs,session:null});
+ const stop=new AbortController(); const heard=[];
+ const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { heard.push(event); if(event.kind==='end') break; } })();
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY read from both pages'});
+ await until(()=>heard.some(event=>event.kind==='sent'),'the sent line to reach the other reader');
+ assert.deepEqual(heard.filter(event=>event.kind==='sent').map(event=>[event.turn,event.text]),[[sent.turn,'DELAY 1\nREPLY read from both pages']]);
+ assert.ok(!heard.some(event=>event.kind==='delta'),'before the reply begins');
+ assert.deepEqual(turnEvents(theirs,0),[],'another person\'s Conversation of the same Agent is told nothing');
+ fake.settings.chat.release(liveOf(session).live);
+ await reading; stop.abort();
+ assert.equal(heard.at(-1).outcome,'done');
+});
+
+// #1589: a message sent while a Turn runs is a line of its own at once, named by its Turn, as waiting; its row is the
+// Engine's once its own Turn begins, which is how the page's copy makes way for the session's message.
+test('a message queued behind a Turn is read at once as waiting, and its own Turn then names the Engine\'s row (#1589)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const second=await sendTurn({conversation,text:'DELAY 1\nREPLY second'});
+ assert.equal(second.state,'queued');
+ const stop=new AbortController(); const lines=turnLines(conversation,stop.signal);
+ /** @type {{turn:string,text:string,row?:number|null}|null} */
+ let told=null;
+ for await(const line of lines) if(line.sent?.turn===second.turn) { told=line.sent; break; }
+ stop.abort();
+ assert.equal(told?.text,'DELAY 1\nREPLY second');
+ assert.equal(told?.row,null,'no row until the message\'s own Turn begins');
+ const waiting=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content.startsWith('DELAY 1\nREPLY second'));
+ assert.equal(waiting,undefined,'the Engine writes no row of it while it waits');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'&&event.turn===second.turn),'the queued Turn to begin');
+ const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content.startsWith('DELAY 1\nREPLY second'))?.id;
+ await until(()=>turnRow(conversation,second.turn)===row,'the Engine\'s row of the queued message');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
+ await ended(conversation,2);
 });
 
 test('a message whose answer is lost is taken as started, never sent again, and its Turn keeps its name',async()=>{
