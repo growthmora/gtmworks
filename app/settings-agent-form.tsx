@@ -37,7 +37,7 @@ export function AgentName({agent,name}:{agent:string,name:string}) {
  return <li className="panel-row"><div className="set-field od-fill">
   <label className="set-label" htmlFor="set-name">{t('settingsName')}</label>
   <input className="set-input" id="set-name" type="text" dir="auto" maxLength={64} autoComplete="off" spellCheck={false} value={value} aria-describedby="set-name-hint"
-   onChange={event=>setDraftValue('name',event.target.value)}/>
+   onChange={event=>setDraftValue(agent,'name',event.target.value)}/>
   <span className="set-hint" id="set-name-hint">{t('settingsNameHandle')} <bdi dir="ltr">{`@${value.trim().toLowerCase()}`}</bdi></span>
  </div></li>;
 }
