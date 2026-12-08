@@ -140,7 +140,8 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
+  # TEMPORARY (#2215): every shard repeats the six listed Conversation Turn tests 20 times with no retry; reverted before the last push.
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/live-steps.spec.ts tests/provider-fallback.spec.ts tests/unsent-draft.spec.ts tests/conversation-socket.spec.ts tests/conversation-queue.spec.ts tests/conversation-rerun.spec.ts --project=functional --repeat-each=20 --retries=0 --trace=retain-on-failure --grep "while Lead works, its step now|with None, a request that ran out|an Administrator applies Claude Sonnet|with Claude Sonnet applied, the same request|one Agent changed straight in the Engine|once the Fallback model runs out too|a Manager reads the Fallback model|a message the Engine took whose answer was lost|a Turn a rate limit ends shows the retry at its reset|a message with a file goes to the Engine's own queue|Regenerate under the latest reply asks again"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
