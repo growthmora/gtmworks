@@ -1,0 +1,6 @@
+{
+ "issue": 1609,
+ "date": "2026-12-08",
+ "en": { "title": "The file an agent just made is at the top of its Library", "body": "An agent’s Library now lists its files newest first, at the top and inside every folder, and a folder takes its place by the newest file it holds, so the file a Run just wrote is the first row." },
+ "ar": { "title": "الملف اللي عمله وكيلك لسه دلوقتي بقى أول واحد في مكتبته", "body": "مكتبة الوكيل بقت بتعرض الملفات الأحدث الأول، في أول المكتبة وجوّه كل فولدر، والفولدر بياخد مكانه حسب أحدث ملف فيه، فالملف اللي الشغل لسه كتبه بقى أول سطر." }
+}
