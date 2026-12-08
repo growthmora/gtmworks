@@ -81,9 +81,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
- // already open, follows it as it would one it found open when it opened.
+ // already open, follows it as it would one it found open when it opened. A read still open that follows another Turn (its
+ // view, or the retry it waits for at a rate limit's reset, #1493), or none yet, may have asked before this Turn began
+ // (#1947: a message this tab queued that the other tab handed over), so the page asks to follow again, and does once
+ // that read ends.
  const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;
- useEffect(()=>{ if(turnElsewhere&&!run.following) run.follow(false,true); },[turnElsewhere]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{ if(turnElsewhere&&(!run.following||run.view?.run!==turnElsewhere&&run.retry?.run!==turnElsewhere)) run.follow(false,true); },[turnElsewhere]); // eslint-disable-line react-hooks/exhaustive-deps
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
