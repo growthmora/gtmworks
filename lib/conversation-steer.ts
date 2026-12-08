@@ -118,6 +118,26 @@ async function settledWithin(conversation:string,request:string,wait:number) {
   return null;
  } finally { clearTimeout(timer); }
 }
+// The keys among the request's that the Engine's own profile lists, read until two reads agree they are there, for a
+// short while: a late settlement is recorded as what the Engine kept, so a key it never kept is not written back by a
+// later revoke (CodeRabbit on #1693). Nothing when the profile cannot be read; the hold then runs out with no record.
+const keptWait=250, keptFor=2000;
+async function keptKeys(db:Database,steer:Steer,keys:string[]):Promise<string[]> {
+ const {data:found}=await db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>();
+ if(!found?.agent_id) return [];
+ const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
+ if(target.state!=='found') return [];
+ let seen:string[]|null=null;
+ for(const until=Date.now()+keptFor;Date.now()<until;) {
+  const read=await target.engine.config.standingPermissions();
+  if(read.state!=='found') return [];
+  const kept=keys.filter(key=>read.entries.includes(key));
+  if(kept.length&&seen?.length===kept.length&&kept.every((key,at)=>key===seen?.[at])) return kept;
+  if(kept.length) seen=kept;
+  await new Promise(resolve=>setTimeout(resolve,keptWait));
+ }
+ return seen??[];
+}
 export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
@@ -138,12 +158,12 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
  const held=steer.choice==='always'?await holdAgent(db,steer):null;
  if(held&&'error' in held) return held;
  const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
- const recordAllowed=()=>allows.length?db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{}):Promise.resolve();
+ const recordAllowed=(entries:string[])=>entries.length?db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries}).then(()=>{},()=>{}):Promise.resolve();
  let mayStillLand=false;
  try {
   const delivered=await chooseTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission,choice:steer.choice});
   if(delivered==='answered') {
-   if(steer.choice==='always') await recordAllowed();
+   if(steer.choice==='always') await recordAllowed(allows);
    return {state:'decided',choice:steer.choice,at,first:true};
   }
   if(delivered==='taken') return {error:'permissionFailed',status:409};
@@ -151,13 +171,17 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
   mayStillLand=true;
   // The reply was lost, but the Engine may have taken the choice and written its keys while the person's record waited
   // (#1693). The holder settles the request when the Engine's own word arrives (its request.cancel, resolved, live or
-  // with the missed events): an Always allow settled that way is recorded as the answered path writes it, and its hold
-  // ends. One settled otherwise, or not within the bound, records nothing and its hold runs out as before.
+  // with the missed events): an Always allow settled that way is recorded as what the Engine's own profile lists, and its
+  // hold ends. One settled otherwise, not kept by the Engine, or not within the bound records nothing and its hold runs
+  // out as before.
   if(held&&steer.choice==='always') {
    const settled=await settledWithin(steer.conversation,steer.permission,lateAllowWait);
    if(settled?.kind==='permission'&&'choice' in settled&&settled.choice==='always') {
-    await recordAllowed();
-    mayStillLand=false;
+    const kept=await keptKeys(db,steer,allows);
+    if(kept.length) {
+     await recordAllowed(kept);
+     mayStillLand=false;
+    }
    }
   }
   return {error:'conversationEngineNotReached',status:502};

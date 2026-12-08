@@ -60,7 +60,7 @@ function database(shared,person) {
    if(name==='log_permission_revoked') return done;
    return {data:null,error:{message:`unexpected ${name}`}};
   },
-  from:()=>{ const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:{id:'conversation'},error:null})}; return query; },
+  from:()=>{ const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:{id:'conversation',agent_id:ads},error:null})}; return query; },
  };
  return {db,asked};
 }
@@ -153,18 +153,35 @@ async function lostReply(fake,shared,asking) {
  return {pressed,settleWith:(/** @type {any} */ how)=>settle(chat,asking.permission,how)};
 }
 
-test('an Always allow whose reply was lost is recorded once against the person who pressed it when the Engine settles it as always, and its hold ends (#1693)',async()=>{
+ test('an Always allow whose reply was lost is recorded once against the person who pressed it when the Engine settles it as always, and its hold ends (#1693)',async()=>{
  const fake=await engineServing(company);
  try {
   profileOn(fake,['recursive delete']);
   const shared=store(); const asking=await waiting(fake);
   // The socket is cut after the Engine took the answer and before it said so: whether it landed is not known. The Engine
-  // settles it as always, read back with the missed events once the socket is back.
+  // settles it as always, read back with the missed events once the socket is back, and its profile is read back to name
+  // only the key it kept.
   fake.settings.chat.dropOnAnswer=true;
   assert.deepEqual(await press(shared,owner,asking,'always'),{error:'conversationEngineNotReached',status:502},'the person is still told the Engine was not reached');
   assert.deepEqual(allowlist(fake),['recursive delete',key],'the Engine kept the key');
   assert.deepEqual(shared.allowed,[key],'the person who pressed it is recorded once');
   assert.equal(shared.hold,null,'the late settlement ends the delivery\'s hold');
+ } finally { await fake.close(); }
+});
+
+test('an Always allow whose reply was lost and whose keys the Engine did not keep records nothing, so a later revoke cannot write them back (#1693)',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,['recursive delete']);
+  const shared=store(); const asking=await waiting(fake);
+  // The holder settles it Always from its own delivery, but the Engine's profile holds no such key (another answer
+  // surface took the request): nothing is recorded, so a later revoke writes no key back into the allowlist.
+  const {pressed,settleWith}=await lostReply(fake,shared,asking);
+  settleWith({choice:'always'});
+  assert.deepEqual(await pressed,{error:'conversationEngineNotReached',status:502});
+  assert.deepEqual(allowlist(fake),['recursive delete'],'the Engine kept nothing');
+  assert.deepEqual(shared.allowed,[],'so the person\'s record names nothing');
+  assert.equal(shared.hold?.by,owner,'the hold is left to run out by itself');
  } finally { await fake.close(); }
 });
 
