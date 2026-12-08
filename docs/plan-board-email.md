@@ -86,7 +86,7 @@ The install answers:
 | `201` | Taken. |
 | `202` | Dropped: a sender the address does not take. Nothing is written, and nothing is sent back. |
 | `404` | An address that is nobody's (`{"error":"noSuchAddress"}`). Any other `404` is the install not taking mail: receiving is off, or the secret is wrong. |
-| `413` | Larger than 1 MiB. |
+| `413` | Larger than `largestMessage`, about 14.4 MiB: one 10 MiB file in base64 plus 1 MiB of message. |
 
 Have the service bounce a message answered with `404` and `noSuchAddress` to its sender, take `201` and `202` as
 delivered, and try any other answer again later. A message answered with `202` is not bounced:
@@ -135,7 +135,14 @@ export default {
 that person chose (the top or the bottom of the list):
 
 - its subject is the card's name;
-- its text is the card's description.
+- its text is the card's description;
+- its files, inline images among them, are the card's attachments: each is stored and attached as a file uploaded on
+  the card is, up to 10 MiB each and 50 files, and counts as an attachment the sender added. A file over 10 MiB, or one
+  the card's attachments refuse, is left out and the rest are still taken;
+- `@name` in its subject puts that person on the card, and `#label` that label: `@name` is a board member whose email
+  address's part before its `@` is `name`, or whose name with its spaces taken out is, ignoring case; `#label` is a
+  label whose name, with `_` read as a space, is `label`, or, for a label with no name, whose colour's name is. Both are
+  taken out of the card's name; a word that names nobody (or, with `@`, more than one person) stays in it as written.
 
 Anyone with the address can add cards as that person, so it is taken only from that person's own email address. The
 address can be reset at any time (**Reset email address**), and the old one then stops working. The board's activity
@@ -145,7 +152,9 @@ says the person emailed the card to the list.
 person on the card:
 
 - it is taken only from that person's own email address, and only while they may comment on the card;
-- what the sender quoted from an earlier message, and their signature, are left out.
+- what the sender quoted from an earlier message, and their signature, are left out;
+- its files are added to the card's attachments, as a commenter's uploads are. A sender who may comment on the card but
+  not change it has the comment taken without its files; a message that has files and no text makes the comment name
+  the files it brought.
 
-A message from anyone else is dropped, with a line in the Plan board's log, and nothing is written on the board. A
-message's attachments are not taken yet (#1834).
+A message from anyone else is dropped, with a line in the Plan board's log, and nothing is written on the board.
