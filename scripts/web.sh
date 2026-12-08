@@ -45,8 +45,10 @@ plan_board_url=${PLAN_BOARD_ADDRESS#http://}
 # Its email (#1396): the browser suite gives the Add-on its lane's local SMTP catcher as the sending service and the app a
 # receiving domain and secret (playwright.config.ts, tests/lane.mjs mailHostOf); a local run has none, so no email is
 # offered, as on an install whose owner set none. The Add-on sends what is due every 2 seconds, and links to the app.
-# Its data is its own schema of the lane's database, reached by its own role (#1367, scripts/local-db.sh).
-plan_board_database=${PLAN_BOARD_DATABASE_URL:-postgresql://plan_board:plan-board-local@127.0.0.1:$((24322 + 100 * lane))/postgres}
+# Its data is its own schema of the lane's database, reached by its own role (#1367, scripts/local-db.sh); its address's
+# host and port are the stack's own, from the status above, where supabase/config.toml sets them (#1651).
+db_authority=$(printf '%s\n' "$status" | sed -n 's|^DB_URL="[^@]*@\([^/]*\)/.*"$|\1|p')
+plan_board_database=${PLAN_BOARD_DATABASE_URL:-postgresql://plan_board:plan-board-local@$db_authority/postgres}
 PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
 plan_board_pid=$!
 GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &

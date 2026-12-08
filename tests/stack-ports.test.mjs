@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { maxLanes, portOf, stackPorts } from './lane.mjs';
+import { supabaseSettings } from '../lib/supabase-settings.mjs';
+
+// The local stack's ports are written in supabase/config.toml alone (#1651): every script, library and agent doc reads
+// them from there (tests/lane.mjs, `supabase status`) instead of repeating a number. Moving a port (#1645) then means
+// editing the config only.
+
+// The places a port used to be typed by hand, and every root config file beside them. supabase/config.toml is the one
+// place that writes them, and tests and fixtures may name them (they prove the scripts read the configured ones).
+const folders = ['scripts/', 'lib/', 'app/', 'worker/', 'addons/', 'docs/agents/'];
+const rootConfig = /^[^/]+\.(?:mjs|mts|ts|json|ya?ml|sh|example)$/;
+const inScope = path => path !== 'package-lock.json' && (folders.some(folder => path.startsWith(folder)) || rootConfig.test(path));
+const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
+ .split('\0').filter(path => path && inScope(path) && existsSync(path) && statSync(path).isFile());
+const texts = new Map();
+for (const path of tracked) {
+ const bytes = readFileSync(path);
+ if (!bytes.subarray(0, 8000).includes(0)) texts.set(path, bytes.toString('utf8'));
+}
+
+// Every port any lane's stack binds: lane 0's as supabase/config.toml sets them, and each other lane's, moved by 100.
+const ports = Object.keys(stackPorts).flatMap(role => Array.from({ length: maxLanes }, (_, lane) => portOf(role, lane)));
+
+function offenders(files) {
+ return [...files].flatMap(([path, text]) => text.split('\n').flatMap((line, index) =>
+  ports.filter(port => new RegExp(`\\b${port}\\b`).test(line)).map(port => `${path}:${index + 1}: ${port}`)));
+}
+
+test('the stack\'s ports are written in supabase/config.toml alone', () => {
+ assert.ok(texts.size > 50, `only ${texts.size} files scanned`);
+ assert.ok(texts.has('scripts/web.sh') && texts.has('docs/agents/cloud-verify.md'));
+ assert.equal(texts.has('supabase/config.toml'), false, 'the config is the one file the guard keeps out of its way');
+ assert.deepEqual(offenders(texts), []);
+});
+
+test('the guard fails on a stack port copied into a temporary copy of the tree', () => {
+ const copy = new Map(texts);
+ copy.set('scripts/planted.sh', `db=127.0.0.1:${portOf('db', 1)}\n`);
+ assert.deepEqual(offenders(copy), [`scripts/planted.sh:1: ${portOf('db', 1)}`]);
+});
+
+// scripts/web.sh asks `supabase status` for the stack's addresses; the Plan board gets its database's host and port from
+// the database URL it reports, with its own role and password kept as they are (#1367, #1651).
+function planBoardDatabase(t, lane) {
+ const dir = mkdtempSync(join(tmpdir(), `gtmworks-web-${lane}-`));
+ t.after(() => rmSync(dir, { recursive: true, force: true }));
+ const bin = join(dir, 'bin');
+ mkdirSync(bin);
+ const stub = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+ const found = join(dir, 'database');
+ stub('npx', 'printf \'%s\\n\' "$GTMWORKS_TEST_STATUS"');
+ // The Plan board writes the address it was given; the app's server waits for it, so the script never exits first.
+ stub('node', `if [[ \${1:-} == addons/plan-board/server.mjs ]]; then printf '%s\\n' "\${PLAN_BOARD_DATABASE_URL:-}" > "$GTMWORKS_TEST_DB"; fi
+if [[ \${1:-} == scripts/web-server.mjs ]]; then for _ in $(seq 1 500); do [[ -s "$GTMWORKS_TEST_DB" ]] && break; sleep 0.01; done; fi`);
+ const run = spawnSync('bash', ['scripts/web.sh'], { encoding: 'utf8', env: {
+  ...process.env, LANE: String(lane), PATH: `${bin}:${process.env.PATH}`, GTMWORKS_TEST_DB: found,
+  GTMWORKS_TEST_STATUS: [
+   'API_URL="http://127.0.0.1:1"', 'ANON_KEY="anon"', 'SERVICE_ROLE_KEY="service"',
+   `DB_URL="postgresql://postgres:postgres@127.0.0.1:${portOf('db', lane)}/postgres"`,
+  ].join('\n'),
+ } });
+ assert.equal(run.status, 0, run.stderr);
+ return readFileSync(found, 'utf8').trim();
+}
+
+test('the Plan board\'s database address comes from the port the stack reports', t => {
+ assert.equal(planBoardDatabase(t, 0), 'postgresql://plan_board:plan-board-local@127.0.0.1:24322/postgres');
+ assert.equal(planBoardDatabase(t, 1), 'postgresql://plan_board:plan-board-local@127.0.0.1:24422/postgres');
+});
+
+test('cloud:up prints the local database and inbox addresses from the stack\'s ports (#1651)', () => {
+ const [database, inbox] = execFileSync(process.execPath, ['scripts/cloud-addresses.mjs'], { encoding: 'utf8' }).trimEnd().split('\n');
+ assert.equal(database, 'postgresql://postgres:postgres@127.0.0.1:24322/postgres');
+ assert.equal(inbox, 'http://127.0.0.1:24324');
+});
+
+// lib/supabase-settings.mjs ships in a release image, which has no config and no tests/lane.mjs (lib/ may not import
+// tests/): it reads the [api] port from the checkout's config when there is one, and is empty otherwise (#1651).
+test('supabaseSettings reads the local URL from supabase/config.toml and holds no port of its own', t => {
+ assert.equal(supabaseSettings({ NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co' }).url, 'https://example.supabase.co');
+ assert.equal(supabaseSettings({}).url, `http://127.0.0.1:${portOf('api')}`);
+ const dir = mkdtempSync(join(tmpdir(), 'gtmworks-release-'));
+ t.after(() => rmSync(dir, { recursive: true, force: true }));
+ const settingsUrl = pathToFileURL(resolve('lib/supabase-settings.mjs')).href;
+ const url = execFileSync(process.execPath, ['--input-type=module', '-e', `import { supabaseSettings } from '${settingsUrl}'; process.stdout.write(supabaseSettings({}).url);`],
+  { cwd: dir, encoding: 'utf8' });
+ assert.equal(url, '');
+});
