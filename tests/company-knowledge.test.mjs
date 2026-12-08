@@ -30,6 +30,15 @@ test('a page is counted as the database counts it', () => {
  assert.equal(knowledgeCharacters(undefined), 0);
 });
 
+// #1927 review: the editor counts on every draft render, so a long run of spaces inside the page costs one pass, not
+// a retry from each of them.
+test('a long run of spaces is read in time', () => {
+ const started = performance.now();
+ assert.equal(knowledgeCharacters('x' + ' '.repeat(40000) + 'x'), 40002);
+ assert.equal(knowledgeCharacters(' '.repeat(40000) + 'x' + ' '.repeat(40000)), 1);
+ assert.ok(performance.now() - started < 200, `${performance.now() - started} ms`);
+});
+
 test('a part asked for by its key is shown, and anything else shows the brand voice', () => {
  assert.equal(pickPart('banned'), 'banned');
  for (const other of [undefined, '', 'memory', 'Voice', ['banned']]) assert.equal(pickPart(other), 'voice', String(other));
