@@ -3,18 +3,19 @@ import { draw, toggleComplete } from './lists.js';
 import { idle } from './board.js';
 import { cardOf, initials, openCard, personOf } from './card.js';
 import { moveCardTo } from './drag.js';
+import { shown } from './filter.js';
 import { chip, datesBadge } from './front-parts.js';
 import { fieldsShown } from './custom-fields.js';
 import { valueWords } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { held } from './state.js';
 
-// The Table view (#1387, spec #1365 story 69): a row per open Plan card of the board, in the board's order (its lists in
-// theirs, each list's cards in theirs), with its card, list, labels, members, due date and each Custom Field while the
-// board has them on. A column of the card, list or due date sorts the rows up or down, and Board order puts them back.
-// In the board's order a Member moves a row by dragging it or with the arrow keys on its handle: the card moves on the
-// board as it does when dragged there, within its list or into the list of the rows it lands among. A Member marks a card
-// complete from its row, and its name opens it.
+// The Table view (#1387, spec #1365 story 69): a row per open Plan card of the board the filter shows (#1390), in the
+// board's order (its lists in theirs, each list's cards in theirs), with its card, list, labels, members, due date and
+// each Custom Field while the board has them on. A column of the card, list or due date sorts the rows up or down, and
+// Board order puts them back. In the board's order a Member moves a row by dragging it or with the arrow keys on its
+// handle: the card moves on the board as it does when dragged there, within its list or into the list of the rows it
+// lands among. A Member marks a card complete from its row, and its name opens it.
 /** The column the rows are sorted by, and whether down (Z to A, the latest first); null in the board's order. */
 Object.assign(held, { tableSort: null });
 
@@ -26,8 +27,8 @@ const nameOf = card => mirrorOf(card) ? (mirrorOf(card).hidden ? t('mirrorHidden
 /** The due date a row shows and sorts by: a mirror's card's, or its own. */
 const dueOf = card => mirrorOf(card) ? mirrorOf(card).due ?? null : card.due;
 const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
-/** The rows of the board's open cards, in the board's order. */
-const rowsOf = () => held.board.lists.flatMap((list, at) => list.cards.map((card, index) => ({ card, list, at, index })));
+/** The rows of the board's open cards the filter shows (#1390), in the board's order. */
+const rowsOf = () => held.board.lists.flatMap((list, at) => list.cards.flatMap((card, index) => shown(card) ? [{ card, list, at, index }] : []));
 const boardOrder = (one, other) => one.at - other.at || one.index - other.index;
 /** Each sortable column, compared up; a card with no due date is last whichever way the dates are sorted. */
 const sorts = {
@@ -58,10 +59,14 @@ function sortBy(column) {
 function moveRow(card, to) {
   const order = rowsOf().map(row => row.card).filter(one => one !== card);
   to = Math.max(0, Math.min(order.length, to));
-  const beside = order[to - 1] ?? order[to];
-  if (!beside) return;
-  const target = held.board.lists.find(list => list.cards.includes(beside));
-  const index = order.slice(0, to).filter(one => target.cards.includes(one)).length;
+  const before = order[to - 1], after = order[to];
+  if (!before && !after) return;
+  const target = held.board.lists.find(list => list.cards.includes(before ?? after));
+  const others = target.cards.filter(one => one !== card);
+  // With the board's filter on (#1390) the rows are some of the list's cards: as a card dropped on the board (drag.js),
+  // it lands right after the row drawn before it, or right before the one drawn after it, at the list's end if neither.
+  const drawnBefore = others.includes(before) ? before : null, drawnAfter = others.includes(after) ? after : null;
+  const index = drawnBefore ? others.indexOf(drawnBefore) + 1 : drawnAfter ? others.indexOf(drawnAfter) : others.length;
   if (moveCardTo(card, target, index)) say(t('rowMoved', nameOf(card), target.name, String(index + 1)));
 }
 /**
@@ -70,11 +75,13 @@ function moveRow(card, to) {
  */
 function stepRow(card, by) {
   const lists = held.board.lists, from = lists.find(list => list.cards.includes(card));
-  const index = from.cards.indexOf(card) + by;
-  const [target, at] = index >= 0 && index < from.cards.length ? [from, index]
-    : by < 0 ? [lists[lists.indexOf(from) - 1], 'end'] : [lists[lists.indexOf(from) + 1], 0];
+  // The rows drawn for its list: with the filter on (#1390), its cards it shows.
+  const rows = from.cards.filter(shown), beside = rows[rows.indexOf(card) + by];
+  const target = beside ? from : lists[lists.indexOf(from) + (by < 0 ? -1 : 1)];
   if (!target) return;
-  const place = at === 'end' ? target.cards.length : at;
+  const others = target.cards.filter(one => one !== card);
+  // It lands right before or after the row it passes, the cards the filter hides left where they are.
+  const place = !beside ? (by < 0 ? others.length : 0) : others.indexOf(beside) + (by < 0 ? 0 : 1);
   if (moveCardTo(card, target, place)) say(t('rowMoved', nameOf(card), target.name, String(place + 1)));
 }
 /** A row dragged by its handle: carried under the pointer among the rows, and moved where it is let go. */

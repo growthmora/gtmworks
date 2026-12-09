@@ -295,6 +295,34 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await switcher.getByRole('button',{name:t.viewBoard,exact:true}).click();
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
    await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
+   // The board's filter (#1390) narrows the Table's rows and the Calendar's entries too, and a row moved while it is on
+   // lands among the rows drawn, the cards it hides keeping their places around it (#1889).
+   const banner=inner.locator('#filter-banner');
+   await page.goto(`${frame}/b/${board}?filter=keyword:one`);
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','7'));
+   await switcher.getByRole('button',{name:t.viewTable}).click();
+   await expect(names).toHaveText(['One']);
+   // The Calendar shows that card alone, and a checklist item only with its card.
+   await switcher.getByRole('button',{name:t.viewCalendar}).click();
+   await expect(dayCell(today).locator('.cal-card')).toHaveText(['One']);
+   await expect(dayCell(today).locator('.cal-item')).toHaveCount(0);
+   // The filter's button stays in the board's head in the views: a keyword typed there narrows them at once. One and
+   // Three are shown, Two is hidden.
+   await inner.locator('#filter-button').click();
+   const filterPanel=inner.getByRole('dialog',{name:t.filterTitle});
+   await filterPanel.getByRole('searchbox',{name:t.filterKeyword}).fill('e');
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'5','7'));
+   await expect(dayCell(today).locator('.cal-card')).toHaveText(['One','Three']);
+   await filterPanel.press('Escape');
+   await expect(filterPanel).toBeHidden();
+   // Stepped down, One goes past the row drawn below it and right after its card, the hidden Two left between them.
+   await switcher.getByRole('button',{name:t.viewTable}).click();
+   await expect(names).toHaveText(['Webinar','Carousel','Reel','One','Three']);
+   const oneRow=table.getByRole('button',{name:fill(t.moveRow,'One')});
+   await oneRow.focus();
+   await oneRow.press('ArrowDown');
+   await expect(names).toHaveText(['Webinar','Carousel','Reel','Three','One']);
+   await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Story','Two','Three','One']);
    // A board with no dates says so in the Calendar.
    const empty=(await call(request,'POST','boards',{name:`Empty ${language}`})).body.id as string;
    await page.goto(`${frame}/b/${empty}`);
