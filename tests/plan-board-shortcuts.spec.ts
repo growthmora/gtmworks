@@ -212,6 +212,9 @@ test('through the gate, Z puts a Plan card back into the slot its own move sprea
  const request=page.request;
  try {
   const board=(await call(request,'POST','boards',{name:'Undo a spread'})).body.id as string;
+  // The manager is on the board before the page's first read, so their card added later is an act of their own, not the
+  // reviewer's (which would end the redo).
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
   const since=(await contents(request,board)).lastChange;
   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const add=async(name:string,position:number)=>(await call(request,'POST',`lists/${ideas}/cards`,{name,position})).body as Card;
