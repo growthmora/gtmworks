@@ -27,7 +27,7 @@ export async function POST(request:NextRequest) {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {db,company,person,sent}=who;
   if(Object.hasOwn(sent,'project')) return reply({error:'cardLineInvalid'},400);
-  const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,line:sent.line});
+  const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,publishOn:sent.publishOn,line:sent.line,board:who.board});
   if(made.state==='made') return await withBoard(who,{made:made.id});
   // A retry whose key had made a Card, sent changed (#1744): nothing is changed, and the answer names that Card.
   if(made.state==='alreadyMade') return reply({error:'cardAlreadyMade',made:made.id},409);
@@ -42,11 +42,11 @@ export async function PATCH(request:NextRequest) {
   const dating=Object.hasOwn(sent,'publishOn');
   if(dating===Object.hasOwn(sent,'assignee')) return reply({error:'cardInvalid'},400);
   if(dating) {
-   const dated=await dateCompanyCard(db,{company,me,card:sent.card,publishOn:sent.publishOn});
+   const dated=await dateCompanyCard(db,{company,me,card:sent.card,publishOn:sent.publishOn,board:who.board});
    if(dated.state==='dated') return await withBoard(who,{dated:sent.card});
    const [error,status]=failures[dated.state]; return reply({error},status);
   }
-  const assigned=await assignCompanyCard(db,{company,me,card:sent.card,assignee:sent.assignee});
+  const assigned=await assignCompanyCard(db,{company,me,card:sent.card,assignee:sent.assignee,board:who.board});
   if(assigned.state==='assigned') return await withBoard(who,{assigned:sent.card});
   const [error,status]=failures[assigned.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

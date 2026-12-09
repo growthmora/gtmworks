@@ -9,6 +9,7 @@ import type { ArchiveStop } from '@/lib/archive-stops';
 import type { BoardAnswer, BoardCardSeen } from '@/app/card-window';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { useLineWords } from '@/app/card-line';
+import { boardQuery, useBoardChoice } from '@/app/board-read';
 import './board-archive.css';
 import { counted } from '@/lib/i18n.mjs';
 
@@ -21,9 +22,9 @@ import { counted } from '@/lib/i18n.mjs';
 // Cards at a time, newest made first, and its search asks the server.
 
 type Answer=BoardAnswer&{archived?:string[],restored?:string[],left?:string[],stops?:ArchiveStop[],error?:string};
-async function send(method:'POST'|'PATCH',body:object):Promise<{status:number,answer:Answer|null}> {
+async function send(company:string,method:'POST'|'PATCH',body:object):Promise<{status:number,answer:Answer|null}> {
  try {
-  const response=await fetch('/api/board/archive',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch(`/api/board/archive?${boardQuery(company)}`,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
  } catch { return {status:0,answer:null}; }
 }
@@ -49,7 +50,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
  const named=(ids:string[],restore:boolean)=>setLeft(ids.length?{restore,titles:ids.map(id=>titles.current.get(id)??'')}:null);
  async function restore(ids:string[],{undo=false}:{undo?:boolean}={}) {
   setLeft(null);
-  const {status,answer}=await send('PATCH',{company,cards:ids,undo});
+  const {status,answer}=await send(company,'PATCH',{company,cards:ids,undo});
   if(status!==200||!answer) { toast(t('cardRestoreRefused'),{icon:'x'}); return []; }
   onBoard(answer); onChange();
   const done=answer.restored??[];
@@ -64,7 +65,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
    const stops=stopsOf(ids.flatMap(id=>cards.filter(card=>card.id===id)));
    if(stops.length) { setConfirming({ids,stops,done}); return; }
   }
-  const {status,answer}=await send('POST',{company,cards:ids,stop});
+  const {status,answer}=await send(company,'POST',{company,cards:ids,stop});
   if(status===409&&answer?.stops?.length) { setConfirming({ids,stops:answer.stops,done}); return; }
   if(status!==200||!answer) { toast(t('cardArchiveFailedRetry'),{icon:'x'}); return; }
   onBoard(answer); onChange();
@@ -134,12 +135,12 @@ type Page={cards:Archived[],total:number,next:number|null};
  */
 export function ArchivedList({company,writer,query,version,cardHref,openCard,restore,total}:{company:string,writer:boolean,query:string,version:number,
  cardHref:(id:string)=>string,openCard:(event:MouseEvent<HTMLAnchorElement>,id:string)=>void,restore:(ids:string[])=>void,total:(count:number)=>void}) {
- const {t,locale}=useI18n(); const lineWords=useLineWords();
+ const {t,locale}=useI18n(); const lineWords=useLineWords(); const board=useBoardChoice(company);
  const [page,setPage]=useState<(Page&{query:string})|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  const said=useRef(total); useEffect(()=>{ said.current=total; });
  async function read(from:number,keep:Archived[]) {
   setState('reading');
-  const answer=await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&from=${from}&q=${encodeURIComponent(query)}`,{cache:'no-store'})
+  const answer=await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&from=${from}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Page:null,()=>null);
   return answer?{...answer,cards:[...keep,...answer.cards]}:null;
  }
@@ -148,7 +149,7 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
   const timer=setTimeout(()=>void read(0,[]).then(found=>{ if(!live) return; if(found) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }),query?250:0);
   return ()=>{ live=false; clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` is this render's; the list reads again on these
- },[company,query,version]);
+ },[company,board,query,version]);
  const more=async()=>{ if(!page?.next) return; const found=await read(page.next,page.cards); if(found) { setPage({...found,query}); setState('read'); } else setState('failed'); };
  const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>

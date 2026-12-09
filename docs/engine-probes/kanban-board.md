@@ -352,3 +352,22 @@ What is left is narrower than the race it closes: the PATCH writes the Agent (`a
 (schedule_task), each in its own transaction, so a tick that claims the Card in the moment between the two would still
 be parked by it. The issue's race needs a tick in the milliseconds between two HTTP calls; this needs one in the
 microseconds inside one.
+
+## 13. The boards (#2162)
+
+Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/kanban_db_boards.py`,
+`hermes_cli/kanban_transfer.py`), unmodified:
+
+| Route | What it does |
+| --- | --- |
+| `GET /boards` | `{boards:[{slug,name,total,is_current,…}], current}`: the default board first, then every board under `<root>/kanban/boards/<slug>/` holding a `board.json`, archived ones left out; `total` counts the Tasks that are not archived |
+| `POST /boards` | `{slug,name?,…}`; idempotent under an existing slug; `switch` in the body would set the Engine's current board — gtmworks never sends it, and never calls `/boards/{slug}/switch` |
+| `PATCH /boards/{slug}` | the display metadata, its name among it; the slug never changes |
+| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived. `default` cannot be removed |
+| `POST /boards/{slug}/export` | `{output?,attachments?,logs?}`; writes a `tar.gz` and answers `{board,archive,size,counts}`. A path is exchanged, not bytes: the archive is read back through the Engine's managed files route (`GET /api/files/download?path=`) |
+| `POST /boards/import` | `{archive,slug?,switch?}`; a new board from an archive on the Engine's disk, its slug suffixed when taken; answers `{board,requested_board,name,counts,…}` |
+
+Every other board route takes `?board=<slug>` (absent: the Engine's current board), and so does the event WebSocket
+(`/events?board=`). gtmworks sends the slug a person chose on every call and never calls `/boards/{slug}/switch`; the
+person's choice stays in their browser. A board archive is put on the Engine through `POST /api/files/upload-stream`
+(`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`).

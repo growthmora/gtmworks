@@ -79,7 +79,7 @@ test('a done Card is read with its description, summary, comments under their au
   // Read with the Engine's key, and nothing written.
   const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
   assert.ok(asked.every(request=>request.method==='GET'&&request.authorization===`Bearer ${fake.settings.key}`));
-  assert.ok(asked.some(request=>request.path===`/api/plugins/kanban/tasks/${id}`));
+  assert.ok(asked.some(request=>request.path===`/api/plugins/kanban/tasks/${id}?board=default`));
  } finally { await fake.close(); }
 });
 

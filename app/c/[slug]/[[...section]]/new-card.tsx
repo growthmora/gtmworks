@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
-import type { BoardLine } from '@/app/board-read';
+import { boardQuery, type BoardLine } from '@/app/board-read';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/new-card.css';
 
@@ -46,7 +46,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); titleField.current?.focus(); },[]);
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'})
+  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
  },[company]);
@@ -118,7 +118,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
   if(!title.trim()) { setMissing(true); titleField.current?.focus(); return; }
   setSaving(true); setFailed(''); setMadeBefore('');
   let answer:Response|null=null;
-  try { answer=await fetch('/api/board/cards',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,publishOn,...line?{line}:{}})}); } catch { answer=null; }
+  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,publishOn,...line?{line}:{}})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
   if(answer?.ok&&body?.made) { onMade(body); close(); return; }
   setSaving(false);

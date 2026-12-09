@@ -9,7 +9,7 @@ import { columnText } from '@/lib/board-columns.mjs';
 import { calendarMonth, filterCards, lineChoices, sortCards, viewChoices } from '@/lib/board-views.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { workDate } from '@/lib/work-date.mjs';
-import { useBoard, type Board, type BoardCard } from '@/app/board-read';
+import { boardQuery, useBoard, type Board, type BoardCard } from '@/app/board-read';
 import { ShellIcon } from '@/components/shell-icon';
 import '@/app/board.css';
 
@@ -63,7 +63,7 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  const columnName=(name:string)=>columnText(workflow,name,t,language==='ar');
  const save=async(card:BoardCard,day:string)=>{
   setDateFailed(false);
-  const response=await fetch('/api/board/cards',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,publishOn:day})}).catch(()=>null);
+  const response=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,publishOn:day})}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {cards?:unknown,main?:Board['main'],lines?:Board['lines'],columns?:Board['columns'],manual?:Board['manual']}|null;
   if(response?.ok&&body&&Array.isArray(body.cards)) read.accept({cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines}:{},
    ...Array.isArray(body.columns)?{columns:body.columns}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual}:{}});

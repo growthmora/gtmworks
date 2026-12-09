@@ -1,5 +1,6 @@
 'use client';
 import { toast } from '@/app/toast';
+import { boardQuery } from '@/app/board-read';
 import { canMove } from '@/lib/board-columns.mjs';
 import type { BoardColumn, BoardLine } from './board-read';
 
@@ -13,7 +14,7 @@ export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name
 /** Sends one change; answers the route's body with `ok`, or `ok:false` with its error (or none when nothing answered). */
 export async function changeCard(company:string,card:string,change:CardChange):Promise<ChangeAnswer&{ok:boolean}> {
  let response:Response|null=null;
- try { response=await fetch('/api/board/card/edit',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,change})}); } catch { response=null; }
+ try { response=await fetch(`/api/board/card/edit?${boardQuery(company)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,change})}); } catch { response=null; }
  const body=await response?.json().catch(()=>null) as ChangeAnswer|null;
  return {...body??{},ok:!!response?.ok};
 }

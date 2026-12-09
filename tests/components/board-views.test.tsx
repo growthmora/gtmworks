@@ -59,7 +59,7 @@ function engine(start: BoardCard[] = cards, named = lines): Engine {
    board = board.map(found => found.id === body.card ? { ...found, publishOn: body.publishOn || null } : found);
    return answer({ dated: body.card, cards: board, main: null, columns, manual });
   }
-  if (url === `/api/board?company=${company}`) {
+  if (url.startsWith(`/api/board?company=${company}`)) {
    state.reads++; await state.hold;
    return state.down ? answer({ error: 'boardUnreachable' }, 503) : answer({ cards: board, main: null, lines: named, columns, manual });
   }

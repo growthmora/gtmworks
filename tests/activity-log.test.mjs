@@ -555,6 +555,18 @@ test('a Business line removed names the line as it was and the slug its archived
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved', language);
 });
 
+test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names, in both languages (#2162)', () => {
+ const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
+ for(const [action,key] of Object.entries(cases)) {
+  const entry=describeEntry({ subject: 'company', action, details: { slug: 'launch', name: 'Launch', ...action==='board_renamed'?{old_name:'Launch one'}:{} } });
+  assert.deepEqual(entry.act,[key],action);
+  assert.equal(entry.obj,'Launch',action);
+  for(const language of ['en','ar']) assert.notEqual(i18n(language).t(key),key,`${language} ${action}`);
+ }
+ const renamed=describeEntry({ subject: 'company', action: 'board_renamed', details: { slug: 'launch', old_name: 'Launch one', name: 'Launch' } });
+ assert.deepEqual([renamed.from,renamed.to],[{text:'Launch one'},{text:'Launch'}]);
+});
+
 test('a hub Skill installed, updated or removed names the Skill, and the Agent it was for or every Agent, in both languages (#1259)', () => {
  const forOne = describeEntry({ subject: 'company', action: 'skill_hub_installed', details: { skill: 'one-three-one-rule', for: 'agent', agent_name: 'Writer' } });
  assert.deepEqual([forOne.act, forOne.obj], [['logActSkillHubInstalledFor', { text: 'Writer' }], 'one-three-one-rule']);

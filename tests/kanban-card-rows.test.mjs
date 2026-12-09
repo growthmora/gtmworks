@@ -25,12 +25,15 @@ test('a row whose task is gone from the Engine is forgotten; one of a Card still
  try {
   const kept=fake.settings.kanban.task({title:'December ad copy',status:'ready'}).id;
   const archived=fake.settings.kanban.task({title:'Old webinar',status:'archived'}).id;
-  const db=database({[rs]:[kept,archived,'t_gone0001'],[aleem]:['t_aleem001']});
+  // A Task on another of the Company's boards is still the Engine's, so its row stays too (#2162).
+  fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'});
+  const other=fake.settings.kanban.on('launch').task({title:'Plan the launch',status:'todo'}).id;
+  const db=database({[rs]:[kept,archived,other,'t_gone0001'],[aleem]:['t_aleem001']});
   assert.deepEqual(await keepKanbanCards(db,{...fresh(),now:()=>1_000_000}),{forgotten:1});
   assert.deepEqual(db.forgotten,[{c:rs,tasks:['t_gone0001']}]);
   // The Engine was only read, and its delete never asked for.
   const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),['GET /api/plugins/kanban/board?include_archived=true']);
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),['GET /api/plugins/kanban/boards','GET /api/plugins/kanban/board?include_archived=true&board=default','GET /api/plugins/kanban/board?include_archived=true&board=launch']);
  } finally { await fake.close(); }
 });
 
