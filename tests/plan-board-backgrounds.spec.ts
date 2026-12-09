@@ -409,6 +409,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(popover.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
    await popover.getByRole('searchbox',{name:t.searchPhotos}).fill('sea');
    await popover.getByRole('button',{name:t.search,exact:true}).click();
+   // The search's redraw keeps the focus on the button pressed, never taking it to the search box.
+   await expect(popover.getByRole('button',{name:t.search,exact:true})).toBeFocused();
    const photos=popover.getByRole('list',{name:t.photos});
    await expect(photos.getByRole('link')).toHaveText(['Mona Ali','Karim Saad']);
    await expect(photos.getByRole('link',{name:'Mona Ali'})).toHaveAttribute('href',`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`);
