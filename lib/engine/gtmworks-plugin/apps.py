@@ -16,7 +16,8 @@ A command server runs in the Company's Work sandbox from its Agent's own work fo
 sandboxServer); its copy starts in the other Agent's folder, the one line of its remote command that names it.
 
 An App the other Agent already has, switched on, is left as it is: its own sign-in or keys are never replaced. A given App
-reaches the other Agent's Runs on the gateway's housekeeping, within a few minutes, with no restart (P2b, P8).
+reaches the other Agent's Runs on its next turn, an open Conversation included, with no new Conversation: the give tool
+asks the plugin to reload that profile's MCP servers (servers.py, `ask_in`).
 
 Nothing here returns a key's value or a token: an answer names Apps and states only. No value leaves the Engine.
 """

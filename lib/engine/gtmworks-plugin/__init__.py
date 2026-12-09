@@ -49,17 +49,20 @@ A time zone written for an Agent reaches it with no Engine restart (#1245): the 
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
 start of each turn, so the clock a turn's tools read is the one the config holds.
 
-A command server saved again under its own name (a replaced key, #1108) restarts in the gateway once no Run of its
-profile is in progress, so the Agent's next Run uses it: gtmworks asks for it through the plugin's route once the new entry
-is installed, and the plugin's turn hooks make it (servers.py).
+An App added to, removed from or changed for an Agent reaches its open Conversations on their next turn (#2253): the
+plugin reloads the profile's MCP servers once no Run of it is in progress, an added one connected, a changed one
+restarted with its new definition and a removed one gone, and refreshes its cached sessions, so the Conversation's very
+next turn has the App (servers.py). gtmworks asks for it through the plugin's route after every app write, and a server
+saved again under its own name with a new key (#1108) is one of those changes.
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
 comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is
 written by the Engine's own ``_write_profile_model``, the call its dashboard's profile route makes, and its config and soul
 by ``read_user_config_raw`` and ``atomic_write_text``. The cleared time zone leans on ``hermes_time.reset_cache`` and
 on plugin sections being rendered before the time line, listed in docs/engine-probes/settings-schema.md (W4, W5).
-Restarting a server comes from others listed in docs/engine-probes/server-restart.md, and the connections tool's waiting flow from others listed in
-docs/engine-probes/connections-tool.md. Each probe is the check at each Engine pin bump.
+Reloading MCP servers comes from others listed in docs/engine-probes/app-reload.md and docs/engine-probes/server-restart.md,
+and the connections tool's waiting flow from others listed in docs/engine-probes/connections-tool.md. Each probe is the
+check at each Engine pin bump.
 """
 from __future__ import annotations
 
@@ -198,7 +201,7 @@ NOT_OWNER_GIVE = ("Only an Administrator of this Company can give an Agent an Ap
                   "private Conversation with the main Agent.")
 MAIN_GIVE = "The main Agent's own Apps are connected on the Apps screen, not given."
 # What the answer tells the main Agent to say: when the Apps reach the Agent, and who finishes a waiting sign-in.
-GIVEN_NOTE = ("An App that works reaches the Agent's next Runs within a few minutes. An App that waits for a sign-in "
+GIVEN_NOTE = ("An App that works reaches the Agent's next Runs, its open Conversations included, on its next turn. An App that waits for a sign-in "
               "works once the Administrator signs in to it for that Agent: the button under your reply, or the Apps "
               "screen.")
 
@@ -778,13 +781,14 @@ def _team(profiles) -> list:
 
 def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> dict:
     """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. An App that
-    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it. Answers, for the tool's answer,
-    the Apps whose act could not be written (#1447), or nothing when every act was."""
+    works is asked into the Agent's next turn's reload (servers.py), so its next Run has it, an open Conversation
+    included. Answers, for the tool's answer, the Apps whose act could not be written (#1447), or nothing when every act
+    was."""
     working = [one["app"] for one in given if one["state"] == apps.WORKING]
     if working and home is not None:
         try:
             servers.ask_in(home, working)
-        except Exception:  # noqa: BLE001 - the Engine's housekeeping connects it within a few minutes anyway
+        except Exception:  # noqa: BLE001 - the Engine's housekeeping connects it on its next turn anyway
             pass
     missed = []
     for one in given:
@@ -1173,7 +1177,7 @@ def register(ctx) -> None:
 
     # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
     section(RULE_SECTION, _rule, RULE)
-    # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
+    # Every profile's turns are counted, so an asked MCP reload waits for none of them to be in progress (#2253, #1108).
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)
     # A time zone written since the last read is the one each turn reads (#1245).

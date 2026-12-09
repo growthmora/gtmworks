@@ -161,7 +161,8 @@ test('a key App and a command server are given with their keys and work; a brows
   [writer_profile,'meta-ads','sign_in'],[writer_profile,'odoo','working'],
  ]);
  assert.ok(recorded.every(row=>['gtmworks_give_apps','gtmworks_make_agent'].includes(row[0])&&row[1]==='s'&&row[2]==='owner-1'));
- // Each Agent's working Apps are asked to connect at its next turn, so its next Run has them (servers.py).
+ // Each Agent's working Apps are asked into its next turn's reload, so its next Run has them, an open Conversation
+ // included (servers.py).
  assert.deepEqual(connects.slice(0,2),[[analyst_profile,['klaviyo','odoo']],[writer_profile,['odoo']]]);
  // No key and no token is in any answer.
  const said=JSON.stringify([one,every]);
@@ -172,7 +173,7 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
  const {made,made_home,made_acts}=run();
  assert.equal(made.success,true,JSON.stringify(made));
  assert.deepEqual(made.apps,[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'odoo',state:'working'}]);
- assert.match(made.note,/within a few minutes/);
+ assert.match(made.note,/on its next turn/);
  // Who sees the new Agent, and where an Administrator chooses (#1548): the plugin states gtmworks's rule, it reads no row.
  assert.equal(made.seen,'Only the Company\'s Administrators see Researcher until someone chooses who else does: tell the person so, and that they choose under "Who sees it" on the card under your reply, or in Settings › Members.');
  assert.deepEqual(Object.keys(made_home.config.mcp_servers),['meta-ads','klaviyo','odoo']);
