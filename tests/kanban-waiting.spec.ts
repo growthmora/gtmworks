@@ -187,8 +187,7 @@ test('a Task is given to an Agent only: nobody\'s list or bell holds it until a 
   await expect(list(mona).locator(`.kcard[data-card="${card}"]`)).toHaveCount(0);
   const before=await bellCount(mona);
   // The Agent asks a question on it: now it waits on the person who made it, and shows until it is answered.
-  const asked=kanban.run(card,{profile:adsProfile,status:'blocked',outcome:'blocked',summary:'Which headline?',ended_at:Math.floor(Date.now()/1000)});
-  kanban.event(card,'blocked',{reason:'Which headline?'},asked.id);
+  kanban.block(card,{reason:'Which headline?'});
   await expect(list(mona).locator(`.kcard[data-card="${card}"] [data-sym="onYou"]`)).toHaveCount(1);
   await expect(bell(mona).locator('.sb-count__n')).toHaveText(String(before+1));
  } finally { await mona.close(); }
@@ -197,7 +196,7 @@ test('a Task is given to an Agent only: nobody\'s list or bell holds it until a 
 test('with the Engine stopped the bell keeps its last count, and the list its Tasks; the page still draws without it',async({browser})=>{
  const page=await as(browser,'omar');
  try {
-  const count=await holds(page,['hiddenReview']);
+  const count=await holds(page,['given','hiddenReview']);
   fake.settings.managementStatus=503;
   // The board is read again (the window comes back to it) and the Engine does not answer.
   const refused=page.waitForResponse(response=>response.url().includes('/api/board?')&&response.status()===503);

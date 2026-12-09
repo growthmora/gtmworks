@@ -10,6 +10,7 @@
   "caption": "Caption",
   "nextActor": "Next actor",
   "design": "Design",
+  "publishingDate": "Publishing date",
   "movedTheCardFromTo": "Moved the task from {0} to {1}",
   "stage": "Stage",
   "updated": "Updated {0}{1}",

@@ -167,7 +167,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
 test('reduced motion disables hover, veil and card animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
-  for (const step of clickPath.slice(0, 7)) {
+  for (const step of clickPath) {
     const timing = await measureClick(page, step);
     expect(timing.longest).toBe(0);
   }

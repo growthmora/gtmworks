@@ -10,6 +10,7 @@
   "caption": "النص",
   "nextActor": "الدور على",
   "design": "التصميم",
+  "publishingDate": "موعد النشر",
   "movedTheCardFromTo": "نقل المهمة من {0} إلى {1}",
   "stage": "مرحلة",
   "updated": "حدّث {0}{1}",

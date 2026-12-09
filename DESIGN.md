@@ -356,15 +356,6 @@ components:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.column-title}'
     padding: 0px
-  table-header:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.muted-ink}'
-    padding: 10px 12px
-  avatar:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.circle}'
-    size: 24px
   stat:
     typography: '{typography.stat-figure}'
     rounded: '{rounded.lg}'
