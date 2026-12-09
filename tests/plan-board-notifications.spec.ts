@@ -27,6 +27,9 @@ const named:Record<string,string>=Object.fromEntries(Object.entries(people).map(
  */
 const pushKeys=async(key:string)=>(await import(pathToFileURL(resolve('addons/plan-board/push.mjs')).href) as typeof import('../addons/plan-board/push.mjs')).pushKeys(key);
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+// A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
+// and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
+const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
@@ -59,11 +62,11 @@ const toldSince=(after:number)=>laneRows(`select person_id,kind from plan_board.
  .map(row=>`${named[row.person_id as string]??row.person_id} ${row.kind}`).sort();
 
 test('through the gate, each notification reaches the people it is about and no one else, and each person reads and marks their own',async({browser})=>{
- const admin=await signedIn(browser,'reviewer@example.com');
- const member=await signedIn(browser,'manager@example.com');
- const observer=await signedIn(browser,'multi@example.com');
- const viewer=await signedIn(browser,'viewer@example.com');
- const owner=await signedIn(browser,'omar@example.com');
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const member=await signedIn(browser,'manager@example.com',home);
+ const observer=await signedIn(browser,'multi@example.com',home);
+ const viewer=await signedIn(browser,'viewer@example.com',home);
+ const owner=await signedIn(browser,'omar@example.com',home);
  try {
   // A board of the Company made by a Contributor, its Admin, with a Member and an Observer; the Company's Viewer and
   // Administrator read it, being Members of the Company.
@@ -274,7 +277,7 @@ for(const language of ['en','ar'] as const) {
  test(`a Member reads their notifications in the bell, grouped by card, marks them read, filters them and turns on desktop notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
   query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
-  const author=await signedIn(browser,'reviewer@example.com');
+  const author=await signedIn(browser,'reviewer@example.com',home);
   const reader=await signedIn(browser,'manager@example.com');
   await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
   await reader.context.addInitScript(pushService);
