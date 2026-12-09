@@ -182,10 +182,11 @@ case "${1:-check}" in
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
-  # The checkout is the pull request's merge commit: its second parent is the base branch this run tests against. The
-  # event's base commit is where the branch was cut, so a branch that merged main would count main's own changes too.
+  # The checkout is GitHub's pull request merge commit, "Merge <head> into <base>": its first parent is the base branch
+  # this run tests against. The event's base commit is where the branch was cut, so a branch that merged main would
+  # count main's own changes too.
   tested=$base
-  second=$(git rev-parse --verify -q 'HEAD^2') && tested=$second
+  if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
   changed=()
   while IFS= read -r spec; do changed+=("$spec"); done < <(git diff --name-only "$tested" -- 'tests/*.spec.ts' 'tests/**/*.spec.ts')
   helpers=$(git diff --name-only "$tested" -- 'tests/*.ts' 'tests/**/*.ts' | grep -v '\.spec\.ts$' || true)

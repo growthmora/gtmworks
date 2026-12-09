@@ -154,7 +154,7 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(start >= 0, 'ci.sh has a specs arm');
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
-  assert.match(arm, /second=\$\(git rev-parse --verify -q 'HEAD\^2'\) && tested=\$second/);
+  assert.match(arm, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
   assert.match(arm, /npx playwright test --only-changed="\$tested" --repeat-each=10 --retries=0/);
   // #2432: a helper every spec imports selects the whole suite, more than the job's hour of repeats. Then only the
   // spec files the pull request itself changed repeat; the whole suite still runs once in `integration`.
