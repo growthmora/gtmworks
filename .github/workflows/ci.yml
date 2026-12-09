@@ -483,8 +483,9 @@ jobs:
     if: ${{ always() && !cancelled() && (needs.changes.outputs.integration == 'light' || needs.image.result == 'success') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
     # A shard runs its files in about ten minutes; the light leg runs the whole suite in one job when no spec can be
-    # placed, which is the sum of every file's measured time on its four lanes plus the build, so it gets clear room.
-    timeout-minutes: 60
+    # placed, which is the sum of every file's measured time on its four lanes plus the build: that reached the hour on
+    # #2409, so it gets more room (#2441).
+    timeout-minutes: 90
     strategy:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false

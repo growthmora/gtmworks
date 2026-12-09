@@ -176,9 +176,10 @@ case "${1:-check}" in
   # The whole suite runs in `integration`; this stage repeats only what the pull request touched. `alone` and `measured`
   # stay in: their projects run one worker, so a changed chat-steps, message-drawn, face-frames or navigation spec is
   # repeated with the machine to itself, as `chat-open` and `budgets` give it.
-  # A change to a helper every spec imports (the shared browser fixture) makes --only-changed take the whole suite, whose
-  # ten repeats cannot fit this job's hour (#2432): then only the spec files the pull request itself changed repeat, and
-  # the whole suite still runs once in `integration`. A helper-only change repeats nothing here.
+  # A change in app or lib code no spec imports, or a helper every spec imports, makes --only-changed take the whole
+  # suite, whose ten repeats cannot fit this job's hour (#2432): when it selects more than 60 tests, only the spec files
+  # the pull request itself changed repeat, and the whole suite still runs once in `integration`. A change with no
+  # changed spec repeats nothing here.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
@@ -189,12 +190,8 @@ case "${1:-check}" in
   if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
   changed=()
   while IFS= read -r spec; do changed+=("$spec"); done < <(git diff --name-only "$tested" -- 'tests/*.spec.ts' 'tests/**/*.spec.ts')
-  helpers=$(git diff --name-only "$tested" -- 'tests/*.ts' 'tests/**/*.ts' | grep -v '\.spec\.ts$' || true)
-  selected=0
-  if [[ -n $helpers ]]; then
-    selected=$(npx playwright test --only-changed="$tested" --list --reporter=json | node -e '
+  selected=$(npx playwright test --only-changed="$tested" --list --reporter=json | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);let n=0;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])n+=t.tests?.length||1;w(y)}};w(r);console.log(n)})')
-  fi
   load_images
   images_loaded
   start_lanes
