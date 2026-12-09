@@ -170,7 +170,7 @@ test.each([['en', 'Stopped on the same question again: it waits for a person'], 
   column: 'waiting', symbol: { kind: 'question' }, question: 'Here is the draft with your two hooks. OK?' };
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url.startsWith('/api/board/card?')) return new Response(JSON.stringify({ card }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  if (url === '/api/board/card/comments') { posted.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  if (url.startsWith('/api/board/card/comments')) { posted.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">

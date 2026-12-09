@@ -27,7 +27,7 @@ const cardOf = (fields: Partial<CompanyCard> = {}): CompanyCard => ({
 const drawn = async (language: Language, children: React.ReactNode) => render(
  <LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">{children}</div></LooksProvider></LanguageProvider>);
 const refused = (path: string, posted: unknown[]) => vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
- if (url !== path) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+ if (!url.startsWith(path)) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
  posted.push(JSON.parse(String(init?.body)));
  return new Response(JSON.stringify({ error: 'cardTooLong' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
 });
