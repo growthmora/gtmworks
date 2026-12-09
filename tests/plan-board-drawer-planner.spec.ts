@@ -1,7 +1,8 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
+import { holdErasure } from './plan-board-erasure';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -501,29 +502,21 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
 test('through the gate, a Drawer is in none of the Company\'s collections, and one about to be erased takes no card (#1394, #1801)',async({browser})=>{
  const {context,page}=await signedIn(browser,'omar@example.com');
  const request=page.request;
- // The eraser (store/erase.mjs) takes a request it can lock alone: held here, the request stays pending while the Drawer is
- // asked to take a card, as when a person writes in the moment between an Administrator's erasure and the eraser's turn.
- const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
- let erasure='';
+ // The request stays pending while the Drawer is asked to take a card, as when a person writes in the moment between an
+ // Administrator's erasure and the eraser's turn (#1801).
+ let hold: Awaited<ReturnType<typeof holdErasure>>|undefined;
  try {
   const drawer=(await call(request,'GET','me/drawer')).body as Drawer;
   const collection=(await call(request,'POST','collections',{name:'Launch'})).body as {id:string};
   expect((await call(request,'PUT',`collections/${collection.id}/boards/${drawer.board}`)).status).toBe(400);
   expect(laneRows(`select count(*)::int as n from plan_board.collection_boards where board_id='${drawer.board}'`)).toEqual([{n:0}]);
-  erasure=execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',
-   `insert into public.addon_erasures(company_id,addon,requested_at,erased_at) values ('${company}','plan-board',now(),now()) returning id`],{encoding:'utf8'}).trim().split('\n')[0];
-  holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
-  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
-  query(`update public.addon_erasures set erased_at=null,requested_at=now() where id=${erasure}`);
+  hold=await holdErasure(company);
   const added=await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Too late',at:'top'});
   expect(added).toMatchObject({status:409,body:{error:'erasing'}});
   expect((await call(request,'GET','me/drawer')).status).toBe(409);
   expect(laneRows(`select count(*)::int as n from plan_board.cards where name='Too late'`)).toEqual([{n:0}]);
  } finally {
-  if(erasure) query(`update public.addon_erasures set erased_at=now() where id=${erasure}`);
-  holding.stdin.end('rollback;\n');
-  holding.kill();
-  if(erasure) query(`delete from public.addon_erasures where id=${erasure}`);
+  await hold?.dispose();
   await context.close();
  }
 });
