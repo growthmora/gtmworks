@@ -9,6 +9,7 @@ import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
+import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
@@ -84,37 +85,42 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 const refLine=new RegExp(`^@(file|url):${referencePattern}$|^@session:\\S+$`);
 const unquoted=referenceValue;
 type MessageRef={kind:'file'|'url'|'session',value:string,line:string};
-// Who a page is read for: the Agent's profile.
-export type Reader={profile:string};
-function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
- const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
- for(let found=imageRefLine.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
+// Who a page is read for: the Agent's profile, and — for a session imported from another app (#2009) — the images a
+// Turn of this session staged (`images`), the only ones its rows may draw. `images` absent: every marker is read as it
+// always was.
+export type Reader={profile:string,images?:ReadonlySet<string>};
+function socketParts(text:string,images?:ReadonlySet<string>):{body:string,images:string[],refs:MessageRef[]}|null {
+ const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
+ const lines=text.split('\n'); const shown:string[]=[]; const refs:MessageRef[]=[];
+ for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
  let head=0;
  for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { const session=found[1]?null:linkedSession(found[0]);
   if(!found[1]&&!session) break;
   refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
- if(!images.length&&!refs.length) return null;
+ if(!shown.length&&!refs.length) return null;
  const body=lines.slice(head?head+1:0).join('\n');
- return {body:body===engineQuestion&&images.length?'':body,images,refs};
+ return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs};
 }
 /** @param {SessionMessage} [message] */
 // A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
 // row a Run wrote before, with no such head, is read as the Run wrote it.
-export function messageParts(message:SessionMessage|undefined,profile:string):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
+export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,''),[profile]); return {body,paths,images:[],refs:[]}; }
- const sent=socketParts(text);
+ const sent=socketParts(text,images);
  if(sent) return {body:sent.body,paths:[],images:sent.images,refs:sent.refs};
- const lines=text.split('\n'); let markers=0; const images:string[]=[];
+ // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
+ if(images) return {body:text,paths:[],images:[],refs:[]};
+ const lines=text.split('\n'); let markers=0; const found:string[]=[];
  while(lines.length&&screenshotLine.test(lines.at(-1)!)) { lines.pop(); markers++; }
- for(let hint=imageHintLine.exec(lines.at(-1)??'');hint;hint=imageHintLine.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
- if(!images.length||markers!==images.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[],refs:[]};
+ for(let hint=imageHintLine.exec(lines.at(-1)??'');hint;hint=imageHintLine.exec(lines.at(-1)??'')) { found.unshift(hint[1]); lines.pop(); }
+ if(!found.length||markers!==found.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[],refs:[]};
  lines.pop();
  const body=lines.join('\n');
- return {body:body===engineQuestion?'':body,paths:[],images,refs:[]};
+ return {body:body===engineQuestion?'':body,paths:[],images:found,refs:[]};
 }
-const replyText=(message:SessionMessage|undefined,profile:string)=>messageParts(message,profile).body;
+const replyText=(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>)=>messageParts(message,profile,images).body;
 // Every part of a turn's words in order (#1477): what the Agent wrote beside its steps, then its reply, for "Copy full
 // response". Read from the session with the turn, never kept; carried only when they say more than the reply's own
 // `body`: several parts, or words beside a step before a reply that is a file alone.
@@ -189,7 +195,7 @@ const reactionOn=(message:SessionMessage|undefined,whose:'reply'|'person'):{reac
  return row===null&&!held?.mine?{}:{reaction:{...(row!==null?{row}:{}),mine:held?.mine??null,agent:null}};
 };
 // Whether an Agent's message is a reply a person reads: words, or a file it names.
-const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,paths}=messageParts(message,profile); return !!body.trim()||paths.length>0; };
+const hasReply=(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>)=>{ const {body,paths}=messageParts(message,profile,images); return !!body.trim()||paths.length>0; };
 // The row of a reply a person reads and may react to (#1492): an Agent's message with words or a file, on the Engine's row
 // `row`. A person's own message, a tool call or a step is no such row, though the Engine would keep a reaction on it.
 export const isReplyRow=(message:SessionMessage|undefined,row:number,profile:string)=>message?.role==='assistant'&&rowOf(message)===row&&!toolTurn(message)&&hasReply(message,profile);
@@ -204,16 +210,16 @@ export const fileKey=/^([ifc])(\d{1,15})-(\d{1,2})$/;
 // sandbox (#1338): it is the page's own, and never leaves it.
 type NamedFile=MessageFile&{work?:true};
 type NamedChange=ChangedFile&{work?:true};
-/** @param {SessionMessage} message @param {number} id @param {string} profile */
-function namedFiles(message:SessionMessage,id:number,profile:string):{files:NamedFile[],missed:string[]} {
- const {paths,images,refs}=messageParts(message,profile);
- const files:NamedFile[]=images.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
+/** @param {SessionMessage} message @param {number} id @param {string} profile @param {ReadonlySet<string>} [images] */
+function namedFiles(message:SessionMessage,id:number,profile:string,images?:ReadonlySet<string>):{files:NamedFile[],missed:string[]} {
+ const {paths,images:shown,refs}=messageParts(message,profile,images);
+ const files:NamedFile[]=shown.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
  // Each keeps its reference as the Engine holds it (`ref`), so Try again sends it again as it was.
  // A linked Conversation (#1505) is named by its session, which the page's read turns into the reader's own Conversation.
- refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:images.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value,ref:ref.line}
-  :{id:images.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
+ refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:shown.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:shown.length+n,name:ref.value,link:ref.value,ref:ref.line}
+  :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path); const at=ownReplyFile(path,profile);
   if(!at) { missed.push(name); return; }
@@ -254,7 +260,7 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // Each reply and each stopped or cut turn carries its Turn's thinking (#1487), its time by `thoughtMsOf`.
 /** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {Reader} reader @param {boolean} newest */
 // `details` (#1475): each Step carries what it opens to, for the read of one Step; a page never asks for them.
-export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,{profile}:Reader,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null,details=false):PageMessage[] {
+export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,{profile,images}:Reader,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null,details=false):PageMessage[] {
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
  // A message the Engine archived with no words left (#1488): one line where it was, for each run of them in a row.
@@ -280,7 +286,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   else if(all[index]?.role!=='user') lastOf.set(turn,index);
   turnAt[index]=turn;
   if(isStopRow(all[index])) stopRow.set(turn,index);
-  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isFailedRow(all[index])&&hasReply(all[index],profile)) lastText.set(turn,index);
+  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isFailedRow(all[index])&&hasReply(all[index],profile,images)) lastText.set(turn,index);
  }
  // The questions drawn where the message at `index` asked them: those of a turn stopped later only once answered, the
  // rest drawn closed in the stopped turn.
@@ -291,21 +297,21 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  for(let index=prefix.length;index<prefix.length+page.length;index++) {
   const message=all[index];
   if(startsTurn(message)) turn=index;
-  const body=replyText(message,profile);
+  const body=replyText(message,profile,images);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    // The Engine's note a cut turn is run again with (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
    if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||kanbanNotice.test(body)||delegationRow(message)) continue;
    if(compactedMessage(message)) { compacted(message,turn); continue; }
-   const {files}=namedFiles(message,idOf(message),profile);
+   const {files}=namedFiles(message,idOf(message),profile,images);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
    if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
   const stoppedLater=(stopRow.get(turn)??-1)>index;
-  const beside=besideAsk(message,index)?{body:replyText(message,profile),...namedFiles(message,idOf(message),profile)}:null;
+  const beside=besideAsk(message,index)?{body:replyText(message,profile,images),...namedFiles(message,idOf(message),profile,images)}:null;
   const besideOf=()=>beside?{body:beside.body,...(beside.files.length?{files:beside.files}:{}),...(beside.missed.length?{missed:beside.missed}:{})}:{body:''};
   const asks=askedAt(index);
   asks.forEach((asked,at)=>{
@@ -345,20 +351,20 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=said?namedFiles(said,idOf(said),profile):{files:[],missed:[]};
+   const {files,missed}=said?namedFiles(said,idOf(said),profile,images):{files:[],missed:[]};
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile,images):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest)});
    continue;
   }
-  if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile)&&!stoppedLater) {
+  if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=namedFiles(message,idOf(message),profile);
+   const {files,missed}=namedFiles(message,idOf(message),profile,images);
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }
@@ -382,6 +388,24 @@ async function openingOf(db:Database,company:string,found:Found):Promise<Convers
   created_at:found.created_at??new Date(0).toISOString()};
 }
 
+// The images a person's row of a session imported from another app may draw (#2009): the Engine stages an image only for
+// a Turn of a Conversation's own and writes the `@image:` line naming it on that Turn's row, while the rows the foreign
+// importer wrote came in before the session started. So an image staged at or after the session's start is a Turn's, and
+// any other marker is the log's own words. The facts are the Engine's: the session's `source` names the app the importer
+// took it from (hermes_state_portability.py import_foreign_history, hermes_cli/foreign_sessions.py _SOURCE_DB_NAMES) and
+// its start is the import's, and the Engine's files route lists each staged `upload_*` image with its time. `undefined`
+// for any other session, whose markers are read as they always were; nothing of this is kept in gtmworks.
+type ImageTrustEngine={sessions:{record(session:string):Promise<{state:'found'|'missing'|'unreachable',source?:string|null,startedAt?:number|null}>},files:{socketUploads(since:number):Promise<{state:'found',paths:string[]}|{state:'unreachable'}>}};
+/** @param {ImageTrustEngine} engine @param {string} session @param {SessionMessage[]} messages @returns {Promise<ReadonlySet<string>|undefined>} */
+export async function personImageTrust(engine:ImageTrustEngine,session:string,messages:SessionMessage[]):Promise<ReadonlySet<string>|undefined> {
+ const names=(text:string)=>/@image:|\[Image attached at: |\[screenshot/.test(text);
+ if(!messages.some(message=>message?.role==='user'&&names(textOf(message.content)))) return undefined;
+ const record=await engine.sessions.record(session).catch(()=>null);
+ if(record?.state!=='found'||!record.source||!importedSources.some(source=>source===record.source)) return undefined;
+ if(record.startedAt===null||record.startedAt===undefined) return new Set();
+ const staged=await engine.files.socketUploads(record.startedAt*1000).catch(()=>({state:'unreachable' as const}));
+ return staged.state==='found'?new Set<string>(staged.paths):new Set<string>();
+}
 // One page of a Conversation's messages from its Agent's Engine session (#875), read through the Engine handle on the
 // profile the reader sees the Agent on. None when the Conversation has no session yet or its Company no Engine; notSeen
 // when the Agent is hidden from the reader; agentMissing when the Engine no longer holds the Agent's profile (#1058),
@@ -424,7 +448,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
-  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile},offset===0,row=>thoughtTime(found.id,row));
+  const images=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
+  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images},offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
   // says it cannot be read now. One the Engine generated (its images and videos roots) is read from the Engine itself,
   // sandbox or not (#1338). The sandbox is asked once, and only for a page that names a work folder's file.

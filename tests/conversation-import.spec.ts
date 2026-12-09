@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // #1498 (spec #1460 story 86): on an Agent's empty chat, a person continues a session from Claude Code or Codex. They
 // choose its file and the app it came from; the Engine imports it into the Agent's profile (the fake Engine reads it as
@@ -46,6 +47,12 @@ const codexLog=lines([{type:'session_meta',payload:{id:`codex-${randomUUID()}`,c
 // What the Engine still has of an uploaded log where its importer lists them.
 const leftOnDisk=()=>[...(fake.settings.fileBytes as Map<string,unknown>).keys()].filter(path=>/^\/opt\/data\/\.(claude|codex)\//.test(path));
 const conversationsOf=(person:string)=>list(`select id::text,agent_id::text,hermes_session_id from public.conversations where person_id='${person}' and agent_id='${agent}' order by created_at`);
+// The words of each of a Conversation's own messages, as the Engine's session keeps them.
+const personRowsOf=(conversation:string)=>{
+ const stored=String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+ return ((fake.settings.sessions as unknown as Map<string,{messages:{role:string,content:unknown}[]}>).get(stored)?.messages??[])
+  .filter(message=>message.role==='user').map(message=>String(message.content));
+};
 
 const openImport=async(page:Page)=>{
  await page.getByRole('button',{name:'Continue from Claude Code or Codex'}).click();
@@ -82,6 +89,49 @@ test('a Claude Code session becomes the person\'s own Conversation with the Agen
  expect(fake.settings.runs.length,'no Run was started').toBe(runs);
  await page.reload();
  await expect(page.locator('.msg').filter({hasText:'Review the pricing page copy'})).toBeVisible({timeout:20000});
+});
+
+// #2009: the Engine imaged a click on an imported log's turn like a Turn's own row, but never staged an image for it. A
+// marker in the log is the person's words, while an image staged for a later Turn of the same Conversation still draws.
+test('a log whose turn ends in another Conversation\'s @image: line shows it as words, and a later image still draws',async({page})=>{
+ test.setTimeout(180000);
+ // A Conversation of the same person and Agent whose own image the log then names.
+ const first=randomUUID();
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${first}','${company}','${omar}','${agent}','Ads',null)`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}`);
+ const box=page.getByLabel('Message',{exact:true});
+ await expect(box).toBeVisible({timeout:20000});
+ await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png()});
+ await box.fill('Our logo'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
+ await expect.poll(()=>personRowsOf(first).at(-1)??'',{timeout:30000}).toMatch(/^Our logo\n@image:\S+$/);
+ const staged=/^Our logo\n@image:(\S+)$/.exec(personRowsOf(first).at(-1)!)![1];
+ // The same Agent's chat brings a log whose own user turn ends with that line.
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ const dialog=await openImport(page); const id=`claude-${randomUUID()}`;
+ await choose(dialog,'poisoned.jsonl',lines([{type:'summary',summary:'Shared notes'},
+  {type:'user',sessionId:id,cwd:'/Users/someone/site',message:{role:'user',content:`Look at our logo\n@image:${staged}`}},
+  {type:'assistant',sessionId:id,message:{role:'assistant',content:'I see only words.'}}]));
+ await dialog.getByRole('button',{name:'Import'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ const imported=page.url().split('/').at(-1)!;
+ // The line is the person's words, and no image is drawn from it, in the thread or its HTML.
+ const said=page.locator('.msg[data-author=person]').first();
+ await expect(said.locator('.bubble--user')).toContainText(`@image:${staged}`,{timeout:20000});
+ await expect(page.locator('.msg img')).toHaveCount(0);
+ // The Engine's row is kept as the log wrote it: gtmworks reads it and changes nothing.
+ await expect.poll(()=>personRowsOf(imported).at(0)??'',{timeout:20000}).toContain(`@image:${staged}`);
+ expect(leftOnDisk(),'the uploaded log is not left where the Engine lists it').toEqual([]);
+ // An image attached to a later message of the same Conversation still draws, after a reload.
+ await page.locator('.composer input[type=file]').setInputFiles({name:'later.png',mimeType:'image/png',buffer:png()});
+ await box.fill('This one is mine'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: This one is mine/,{timeout:30000});
+ await page.reload();
+ const later=page.locator('.msg[data-author=person]').last();
+ await expect(later.locator('.bubble--user')).toHaveText('This one is mine',{timeout:20000});
+ await expect(later.locator('.msg-files .file-thumb img')).toHaveCount(1);
+ await expect(page.locator('.msg[data-author=person] img')).toHaveCount(1);
+ await expect(page.locator('.msg[data-author=person]').first().locator('.bubble--user')).toContainText(`@image:${staged}`,{timeout:20000});
 });
 
 test('a Codex log is taken as Codex\'s by its name, and imported',async({page})=>{
