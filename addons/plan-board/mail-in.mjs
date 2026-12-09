@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { largestMessage } from './contract.mjs';
 // Email in (#1396, spec #1365 story 98): a message the install received, as the install's mail service passed it on whole
 // (RFC 5322 with MIME, RFC 2045 to 2047), read for what the Plan board takes from it: who sent it, the addresses it was
@@ -267,10 +268,10 @@ export function ownText(text) {
 
 /**
  * A message as the Plan board reads it: who it is from (the address of its From), the addresses it was sent to (To and
- * Cc), its subject on one line, the text its sender wrote, and its files' names, types and sizes (`filesOf`, in its
- * order); null for what is not a message.
+ * Cc), its subject on one line, the text its sender wrote, its files' names, types and sizes (`filesOf`, in its
+ * order), and its key (#1840): null for what is not a message.
  * @param {Buffer|string} message
- * @returns {{from:string,to:string[],subject:string,text:string,files:Array<{name:string,type:string,size:number}>}|null}
+ * @returns {{from:string,to:string[],subject:string,text:string,files:Array<{name:string,type:string,size:number}>,key:string}|null}
  */
 export function readMessage(message) {
  const raw=rawOf(message);
@@ -283,7 +284,12 @@ export function readMessage(message) {
  const subject=headerWords(headers.get('subject')??'').replace(/\s+/g,' ').trim().slice(0,1000);
  const root=partOf(raw);
  const text=textPart(root);
- return {from,to,subject,text:ownText(text?textOf(text):''),files:filesIn(root).map(({name,type,bytes})=>({name,type,size:bytes.length}))};
+ // The message's identity (#1840): its Message-ID, angle brackets, spaces and control characters trimmed (a NUL would
+ // be refused by the database and retried forever), at most 998 characters; else the SHA-256 of its bytes as they came,
+ // so a handover the mail service tries again is the same message.
+ const said=(headers.get('message-id')??'').replace(/[<>\s\u0000-\u001f\u007f]/g,'').slice(0,998);
+ const key=said||createHash('sha256').update(Buffer.from(raw,'latin1')).digest('hex');
+ return {from,to,subject,text:ownText(text?textOf(text):''),files:filesIn(root).map(({name,type,bytes})=>({name,type,size:bytes.length})),key};
 }
 
 /**

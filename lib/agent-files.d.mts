@@ -8,9 +8,11 @@ export type LibraryView={state:'found',entries:LibraryRow[]}|{state:'missing'|'r
 export function agentLibrary(db:SupabaseClient,request:{company:string,agent:unknown,folder?:unknown,root?:unknown}):Promise<LibraryView>;
 export function agentFileDownload(db:SupabaseClient,request:{company:string,agent:string,folder?:unknown,name:unknown,root?:unknown}):Promise<LibraryFile>;
 // One file as the preview may draw it (#195): its kind, its type, its whole size, whether more follows, and the text only
-// for the kinds drawn as text.
-export type PreviewKind='image'|'text'|'table'|'none';
-export type LibraryPreviewBody={name:string,kind:PreviewKind,type:string,byteSize:number,truncated:boolean,text:string|null};
+// for the kinds drawn as text. A workbook carries its first sheet instead (#1641): its head row, the rows under it, how
+// many rows the sheet has in all, and how many sheets the workbook has.
+export type PreviewKind='image'|'text'|'table'|'sheet'|'none';
+export type LibrarySheetTable={head:string[]|null,rows:string[][],total:number,sheets:number};
+export type LibraryPreviewBody={name:string,kind:PreviewKind,type:string,byteSize:number,truncated:boolean,text:string|null,sheet?:LibrarySheetTable};
 export type PreviewView={state:'found',preview:LibraryPreviewBody}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'|'failed'|'sandboxStopped',preview:null};
 export function agentFilePreview(db:SupabaseClient,request:{company:string,agent:string,folder?:unknown,name:unknown,root?:unknown}):Promise<PreviewView>;
 // One file or one empty folder of a Library root deleted, checked and logged (#1260, #1263).

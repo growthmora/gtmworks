@@ -4,11 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { xlsx } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
-// #195: a file's row in an Agent's Library opens a read-only preview — the picture, the text, the CSV's rows, or its icon
-// and Download — with the keyboard on Download. The close button, Escape and a press on the backdrop each close it and
-// give the keyboard back to the row, the download is the row's same file with the toast drawn inside the dialog, and a
-// Contributor and a Viewer get no content from the read route. Nothing of an SVG or a page is ever drawn.
+// #195: a file's row in an Agent's Library opens a read-only preview — the picture, the text, the CSV's rows, the Excel
+// workbook's first sheet (#1641), or its icon and Download — with the keyboard on Download. The close button, Escape and
+// a press on the backdrop each close it and give the keyboard back to the row, the download is the row's same file with
+// the toast drawn inside the dialog, and a Contributor and a Viewer get no content from the read route. Nothing of an
+// SVG or a page is ever drawn.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
@@ -22,6 +24,7 @@ const long='a'.repeat(600*1024);
 const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13]);
 const svg='<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>';
 const csv='name,spend\nA,10\nB,20\n';
+const plan=xlsx([['Lecture','Price'],['One','299'],['Two','349']]);
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -34,12 +37,14 @@ test.beforeAll(async({},testInfo)=>{
   {name:'brief.md',size:Buffer.byteLength(brief),mtime:at},
   {name:'long.txt',size:long.length,mtime:at},
   {name:'q3.csv',size:Buffer.byteLength(csv),mtime:at},
+  {name:'plan.xlsx',size:plan.length,mtime:at},
   {name:'shot.png',size:png.length,mtime:at},
   {name:'logo.svg',size:Buffer.byteLength(svg),mtime:at},
  ]);
  fake.settings.fileBytes.set(`${work}/brief.md`,{body:brief,type:'text/markdown'});
  fake.settings.fileBytes.set(`${work}/long.txt`,{body:long,type:'text/plain'});
  fake.settings.fileBytes.set(`${work}/q3.csv`,{body:csv,type:'text/csv'});
+ fake.settings.fileBytes.set(`${work}/plan.xlsx`,{body:plan,type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  fake.settings.fileBytes.set(`${work}/shot.png`,{body:png,type:'image/png'});
  fake.settings.fileBytes.set(`${work}/logo.svg`,{body:svg,type:'image/svg+xml'});
  query(`do $$ begin
@@ -146,6 +151,12 @@ test('a PNG is drawn, an SVG is never drawn, a CSV is a table, and a long file s
  // The rows of a CSV, its head row included.
  await row(library,'q3.csv').click();
  await expect(dialog(page).locator('table th')).toHaveText(['name','spend']);
+ await expect(dialog(page).locator('table tbody tr')).toHaveCount(2);
+ await dialog(page).getByRole('button',{name:'Close',exact:true}).click();
+ await expect(dialog(page)).toBeHidden();
+ // An Excel workbook's first sheet is drawn as the same kind of table (#1641).
+ await row(library,'plan.xlsx').click();
+ await expect(dialog(page).locator('table th')).toHaveText(['Lecture','Price']);
  await expect(dialog(page).locator('table tbody tr')).toHaveCount(2);
  await dialog(page).getByRole('button',{name:'Close',exact:true}).click();
  await expect(dialog(page)).toBeHidden();

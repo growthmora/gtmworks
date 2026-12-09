@@ -21,8 +21,10 @@ const keep = (event: MouseEvent) => { const link = (event.target as Element).clo
 beforeEach(() => document.addEventListener('click', keep));
 afterEach(() => { document.removeEventListener('click', keep); opened.length = 0; push.mockReset(); });
 
-const settings = (language: Language, role = 'owner') => render(<LanguageProvider language={language}>
- <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role={role} installOwner readOnly={role !== 'owner'} section="account">
+// The overlay's chrome as the server draws it: the install owner is an Administrator here (its row in this test), and a
+// Viewer is not one.
+const settings = (language: Language, role = 'owner', installOwner = role === 'owner') => render(<LanguageProvider language={language}>
+ <OverlayChrome t={i18n(language).t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section="account">
   <label>{language === 'ar' ? 'ملاحظة' : 'Note'}<input/></label>
  </OverlayChrome>
 </LanguageProvider>);

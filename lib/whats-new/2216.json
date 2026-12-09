@@ -1,0 +1,6 @@
+{
+ "issue": 2216,
+ "date": "2026-12-08",
+ "en": { "title": "A star you press shows in the Boards switcher at once", "body": "Star a board, then open the Boards switcher: it shows among your starred boards at once, with no reload." },
+ "ar": { "title": "النجمة اللي بتحطها بتظهر في البوردات على طول", "body": "حط نجمة على بورد وافتح البوردات: بيظهر مع البوردات اللي عليها نجمة على طول، من غير ما تستنى الصفحة تحمّل تاني." }
+}

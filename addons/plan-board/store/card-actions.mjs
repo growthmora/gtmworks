@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard } from './access.mjs';
+import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
@@ -8,7 +8,7 @@ import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
-import { aboutCard, cardRead, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { aboutCard, cardColumns, cardOf, cardRead, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
 // it, votes, and its JSON export.
@@ -17,6 +17,42 @@ import { aboutCard, cardRead, mirrored, nameOf, locationColumns } from './rows.m
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** The parts of a Plan card a copy keeps, as the Copy form offers them (#1379). */
 const copyParts=Object.freeze(['labels','members','dates','checklists']);
+
+/**
+ * A copy's request key (#1814), as its body names it: a uuid, none when the body has none (an older page), or null when
+ * it is not a uuid.
+ * @param {unknown} value
+ */
+export const requestOf=value=>value===undefined||value===null?'':typeof value==='string'&&uuid.test(value)?value.toLowerCase():null;
+/**
+ * The request key of a copy held in its transaction (#1814): a row in plan_board.copy_requests with this person's copies,
+ * inserted once, so a second send of the key waits for the first to commit and answers with what it made. Returns the
+ * copies an earlier send made, or null when this send is the first.
+ * @param {Connection} db @param {Asker} by @param {string} request
+ * @returns {Promise<string[]|null>}
+ */
+export async function claimCopyRequest(db,by,request) {
+ const [held]=await db.query(`insert into plan_board.copy_requests(company_id,person_id,request_key) values ($1,$2,$3)
+  on conflict (company_id,person_id,request_key) do update set cards=plan_board.copy_requests.cards returning cards`,[by.company,by.person,request]);
+ return held.cards.length?held.cards:null;
+}
+/**
+ * The copies an earlier send of a request key made, as the page reads them (#1814); one deleted since is named by its id.
+ * @param {Connection} db @param {Asker} by @param {string[]} cards
+ */
+export async function readCopyRequest(db,by,cards) {
+ const answers=[];
+ for(const id of cards) {
+  // Its contents are read only while the person reads the board it is on now (#1814): a card moved to a board they no
+  // longer read is named by its id alone, and the one statement checks the board and reads the card from one snapshot,
+  // so a move under way cannot slip between them.
+  const [copy]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1 and c.company_id=$2
+   and exists(select 1 from plan_board.people p where p.company_id=$2 and p.person_id=$3 and ${readsBoardOf('c.board_id')})`,
+   [id,by.company,by.person??null]);
+  answers.push(copy?cardOf(copy):{id});
+ }
+ return answers;
+}
 /**
  * Where a copy or a mirror of a Plan card is made (#1379): the card, of an open list, read by the person; the board it
  * goes on (its own unless the body names another of the Company), locked, of which the person is a Member or Admin; an
@@ -49,10 +85,21 @@ const placeFrom=async(db,by,cardId,body)=>{
  * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
  * another of the Company): with its description and its images (#1373), its Custom Fields' values on its own board (#1386), and the parts chosen of its labels, its members (those who read that board) and its dates.
  * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
- * made on, naming the card it came from and what it kept.
- * @param {Connection} db @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
+ * made on, naming the card it came from and what it kept. A copy sent with a request key is made once: an earlier send
+ * of the key answers with the copies it made, and nothing is copied or recorded again (#1814).
+ * @param {Connection} db @param {Asker} by @param {string} cardId
+ * @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown,request?:unknown}} body
  */
 export async function copyOne(db,by,cardId,body) {
+ const request=requestOf(body.request);
+ if(request===null) throw new Refused(400,'requestInvalid');
+ if(request) {
+  const before=await claimCopyRequest(db,by,request);
+  if(before) {
+   const [copy]=await readCopyRequest(db,by,before);
+   return {...copy,entries:0};
+  }
+ }
  const {source,board,list,position}=await placeFrom(db,by,cardId,body);
  if(source.mirror_of) throw new Refused(400,'mirrorCard');
  // An archived card is sent back to its board before it is copied, as before it is mirrored.
@@ -85,6 +132,7 @@ export async function copyOne(db,by,cardId,body) {
  await copyValues(db,source.id,made.id);
  const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
  const spreadOut=await spreadAfter(db,change,'cards',list);
+ if(request) await db.query('update plan_board.copy_requests set cards=$4 where company_id=$1 and person_id=$2 and request_key=$3',[by.company,by.person,request,[made.id]]);
  const copy=await cardRead(db,made.id);
  return spreadOut?{...copy,spreadOut}:copy;
 }
@@ -102,7 +150,21 @@ export async function voteOn(db,by,cardId,on) {
 }
 
 /** @param {StoreFrame} frame */
-export const cardActionsStore=({inCompany})=>({
+export const cardActionsStore=({inCompany,pool})=>({
+
+  /**
+   * The copy request keys older than a day, deleted by the Add-on's own pass (#1814), one Company at a time: a key is
+   * answered only for the day a retry may come.
+   */
+  async sweepCopyRequests() {
+   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
+   let swept=0;
+   for(const company of companies) {
+    try { swept+=(await inCompany({company},db=>db.query("delete from plan_board.copy_requests where made_at < now() - interval '1 day' returning 1"),{fenced:false})).length; }
+    catch(error) { console.error(`Deleting old copy requests failed for a Company: ${/** @type {Error} */(error).message}`); }
+   }
+   return swept;
+  },
 
   // ---------- the open card's actions (#1379) ----------
 
