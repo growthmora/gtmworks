@@ -370,4 +370,5 @@ Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/
 Every other board route takes `?board=<slug>` (absent: the Engine's current board), and so does the event WebSocket
 (`/events?board=`). gtmworks sends the slug a person chose on every call and never calls `/boards/{slug}/switch`; the
 person's choice stays in their browser. A board archive is put on the Engine through `POST /api/files/upload-stream`
-(`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`).
+(`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`); gtmworks's
+own 40 MiB cap stays under the install's gateway (51m) and middleware limits (`lib/board-archive-limit.mjs`).

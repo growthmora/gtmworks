@@ -94,7 +94,7 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  expect((logged[1].details as {old_name:string,name:string})).toMatchObject({old_name:'Product launch',name:'Launch plan'});
 });
 
-test('a Manager makes a board; a Contributor and a Viewer read the list and are refused by the server',async({page,context})=>{
+test('a Manager makes a board; a Contributor and a Viewer read the list and are refused by the server',async({page,browser})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
  await expect(boards(page).getByRole('button',{name:'New board'})).toBeVisible();
@@ -106,7 +106,8 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
  await page.keyboard.press('Escape');
  // The server refuses the act from every other Role, not only hides the control.
  for(const [email,account] of [['reviewer@example.com',contributor],['viewer@example.com',viewer]] as const) {
-  const other=await context.newPage();
+  const viewerContext=await browser.newContext();
+  const other=await viewerContext.newPage();
   try {
    await signIn(other,email,'/c/rs-learning/work/kanban');
    await other.getByRole('button',{name:'Boards'}).click();
@@ -116,7 +117,7 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
    expect((await refused.json()).error).toBe('boardNotAllowed');
    const exported=await other.request.post(`/api/board/boards/export?company=${rs}&board=default`,{data:{company:rs},headers:{'Content-Type':'application/json'}});
    expect(exported.status()).toBe(403);
-  } finally { await other.close(); }
+  } finally { await other.close(); await viewerContext.close(); }
  }
 });
 
@@ -128,6 +129,6 @@ test('the switcher reads in Egyptian Arabic, right to left',async({page})=>{
  const arabic=page.getByRole('dialog',{name:'اللوحات'});
  await expect(arabic).toBeVisible();
  await expect(arabic.getByRole('button',{name:'لوحة جديدة'})).toBeVisible();
- await expect(arabic.getByText('مهمة واحدة')).toBeVisible();
+ await expect(arabic.getByText('مهمة واحدة').first()).toBeVisible();
  await page.keyboard.press('Escape');
 });

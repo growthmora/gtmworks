@@ -198,7 +198,7 @@ test('a publishing date is kept in gtmworks\'s row beside the Card, made with it
   const id=fake.settings.kanban.task({title:'December ads',status:'todo'}).id;
   const db=reader();
   assert.deepEqual(await change(db,id,{publishOn:'2026-12-03'}),{state:'changed'});
-  assert.deepEqual(db.rows,[{company_id:company,task_id:id,publish_on:'2026-12-03'}]);
+  assert.deepEqual(db.rows,[{company_id:company,board:'default',task_id:id,publish_on:'2026-12-03'}]);
   assert.deepEqual(await change(db,id,{publishOn:''}),{state:'changed'});
   assert.equal(db.rows[0].publish_on,null);
   assert.deepEqual(await change(db,id,{publishOn:'2026-02-30'}),{state:'invalid'});
@@ -222,7 +222,7 @@ test('the list, the calendar and the Card window keep a publishing date the same
   const date=(card,publishOn)=>dateCompanyCard(db,{company,me:omar,card,publishOn});
   assert.deepEqual(await date(fromList,'2026-12-03'),{state:'dated'});
   assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-03'}),{state:'changed'});
-  assert.deepEqual(db.rows,[{company_id:company,task_id:fromList,publish_on:'2026-12-03'},{company_id:company,task_id:fromWindow,publish_on:'2026-12-03'}]);
+  assert.deepEqual(db.rows,[{company_id:company,board:'default',task_id:fromList,publish_on:'2026-12-03'},{company_id:company,board:'default',task_id:fromWindow,publish_on:'2026-12-03'}]);
   // Each changes the row it made, and clears it.
   assert.deepEqual(await date(fromList,'2026-12-10'),{state:'dated'});
   assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-10'}),{state:'changed'});

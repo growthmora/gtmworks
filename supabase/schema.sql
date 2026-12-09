@@ -5087,10 +5087,26 @@ CREATE FUNCTION public.forget_kanban_cards(c uuid, tasks text[]) RETURNS integer
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
- with gone as (delete from public.kanban_cards k where k.company_id=c and k.task_id=any(tasks) returning 1) select count(*)::integer from gone;
+ with gone as (delete from public.kanban_cards k where k.company_id=c and k.board='default' and k.task_id=any(tasks) returning 1)
+  select count(*)::integer from gone;
 $$;
 
 ALTER FUNCTION public.forget_kanban_cards(c uuid, tasks text[]) OWNER TO postgres;
+
+--
+-- Name: forget_kanban_cards(uuid, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) RETURNS integer
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ with gone as (delete from public.kanban_cards k
+  where k.company_id=c and k.board=forget_kanban_cards.board and k.task_id=any(tasks) returning 1)
+  select count(*)::integer from gone;
+$$;
+
+ALTER FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) OWNER TO postgres;
 
 --
 -- Name: forget_permission_revoked(uuid, uuid, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6020,6 +6036,20 @@ $$;
 ALTER FUNCTION public.is_profile_keeper(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: kanban_card_boards(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.kanban_card_boards() RETURNS TABLE(company_id uuid, board text, tasks text[])
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select k.company_id,k.board,array_agg(k.task_id order by k.task_id) from public.kanban_cards k
+  group by k.company_id,k.board order by k.company_id,k.board;
+$$;
+
+ALTER FUNCTION public.kanban_card_boards() OWNER TO postgres;
+
+--
 -- Name: kanban_card_tasks(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6027,7 +6057,8 @@ CREATE FUNCTION public.kanban_card_tasks() RETURNS TABLE(company_id uuid, tasks 
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select k.company_id,array_agg(k.task_id order by k.task_id) from public.kanban_cards k group by k.company_id order by k.company_id;
+ select k.company_id,array_agg(k.task_id order by k.task_id) from public.kanban_cards k
+  where k.board='default' group by k.company_id order by k.company_id;
 $$;
 
 ALTER FUNCTION public.kanban_card_tasks() OWNER TO postgres;
@@ -13814,6 +13845,8 @@ CREATE TABLE public.kanban_cards (
     publish_on date,
     made_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    board text DEFAULT 'default'::text NOT NULL,
+    CONSTRAINT kanban_cards_board_check CHECK ((board ~ '^[a-z0-9][a-z0-9_-]{0,63}$'::text)),
     CONSTRAINT kanban_cards_task_id_check CHECK ((task_id ~ '^[A-Za-z0-9_-]{1,64}$'::text))
 );
 
@@ -15126,7 +15159,7 @@ ALTER TABLE ONLY public.invitation_agent_access
 --
 
 ALTER TABLE ONLY public.kanban_cards
-    ADD CONSTRAINT kanban_cards_pkey PRIMARY KEY (company_id, task_id);
+    ADD CONSTRAINT kanban_cards_pkey PRIMARY KEY (company_id, board, task_id);
 
 --
 -- Name: lead_agent_requests lead_agent_requests_conversation_id_run_id_call_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -20086,6 +20119,13 @@ REVOKE ALL ON FUNCTION public.forget_kanban_cards(c uuid, tasks text[]) FROM PUB
 GRANT ALL ON FUNCTION public.forget_kanban_cards(c uuid, tasks text[]) TO service_role;
 
 --
+-- Name: FUNCTION forget_kanban_cards(c uuid, board text, tasks text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) TO service_role;
+
+--
 -- Name: FUNCTION forget_permission_revoked(c uuid, agent uuid, entry text, kept timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20483,6 +20523,13 @@ GRANT ALL ON FUNCTION public.is_member(target_company uuid) TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.is_profile_keeper(c uuid, agent uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION kanban_card_boards(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.kanban_card_boards() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.kanban_card_boards() TO service_role;
 
 --
 -- Name: FUNCTION kanban_card_tasks(); Type: ACL; Schema: public; Owner: postgres

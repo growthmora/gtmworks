@@ -48,7 +48,7 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
  },[boards,choice,company]);
  useLayoutEffect(()=>{ if(open&&mode!=='list') first.current?.focus(); },[open,mode]);
  const close=()=>{ setOpen(false); setMode('list'); setSaid(''); setName(''); setSlug(''); setTarget(null); setFile(null); setTouchedSlug(false); opener.current?.focus(); };
- const again=async()=>{ await readList(); onChanged?.(); };
+ const again=async()=>{ const found=await readList(); onChanged?.(); return found; };
  const reset=()=>{ setMode('list'); setSaid(''); setTarget(null); setFile(null); };
  async function call(method:'POST'|'PATCH'|'DELETE',path:string,body:object) {
   setBusy(true); setSaid('');
@@ -63,13 +63,16 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
   event.preventDefault();
   const made=await call('POST','',{slug,name});
   if(!made?.board) return;
-  await again(); reset(); chooseBoard(company,made.board.slug);
+  const listed=await again();
+  // A list read that failed still keeps the board just made, so the fallback below does not put the old board back.
+  if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==made.board!.slug),made.board!]);
+  reset(); chooseBoard(company,made.board.slug);
   toast(t('boardMade',made.board.name),{icon:'board'});
  }
  async function rename(event:FormEvent) {
   event.preventDefault();
   if(!target) return;
-  const renamed=await call('PATCH','',{board:target.slug,name});
+  const renamed=await call('PATCH','',{board:target.slug,name,was:target.name});
   if(!renamed?.board) return;
   await again(); reset();
   toast(t('boardRenamed',renamed.board.name),{icon:'pencil'});
@@ -104,7 +107,9 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
   const result=await answer?.json().catch(()=>null) as {board?:Board,error?:string}|null;
   setBusy(false);
   if(!answer?.ok||!result?.board) { setSaid(t(result?.error==='boardFileTooLarge'?'boardFileTooLarge':'boardActFailed')); return; }
-  await again(); reset(); chooseBoard(company,result.board.slug);
+  const listed=await again();
+  if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==result.board!.slug),result.board!]);
+  reset(); chooseBoard(company,result.board.slug);
   toast(t('boardImported',result.board.name),{icon:'up'});
  }
  const tasks=(board:Board)=>t(...counted('boardTasks',board.total));
@@ -120,7 +125,7 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
   </span>}
  </li>;
  return <>
-  <button ref={opener} type="button" className="chip chip--plain bsw__button" aria-label={t('boardSwitcher')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
+  <button ref={opener} type="button" className="chip chip--plain bsw__button" aria-label={t('boardSwitcher')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>{ setMode('list'); setSaid(''); setOpen(true); }}>
    <ShellIcon name="board"/><span className="bsw__label">{current?.name??t('boardSwitcher')}</span>{current&&<span className="bsw__n num">{current.total}</span>}<ShellIcon name="chevronDown"/>
   </button>
   {open&&<dialog ref={box} className="gw modal modal--sm cf-dlg bsw" aria-labelledby={titleId} onClose={close} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
@@ -128,6 +133,7 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
    {mode==='list'&&<>
     {boards===null&&<p role="status" className="bsw__note">{t('boardReadingList')}</p>}
     {failed&&<p role="alert" className="bsw__note">{t('boardListFailed')} <button type="button" className="link-btn" onClick={()=>void readList()}>{t('tryAgain')}</button></p>}
+    {said&&<p role="alert" className="bsw__note">{said}</p>}
     {boards&&<ul className="bsw__list" aria-label={t('boardSwitcher')}>{boards.map(row)}</ul>}
     {manage&&<div className="bsw__more">
      <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setName(''); setSlug(''); setTouchedSlug(false); setSaid(''); setMode('new'); }}><ShellIcon name="plus"/><span>{t('boardNew')}</span></button>

@@ -53,7 +53,7 @@ function selectionOf(company:string):Selection {
  return selection;
 }
 /** The board this browser chose for the Company, or `default`. */
-function boardChoice(company:string):string { return selectionOf(company).value; }
+export function boardChoice(company:string):string { return selectionOf(company).value; }
 /** Chooses the board this browser reads and writes, and reads it afresh. */
 export function chooseBoard(company:string,slug:string) {
  const chosen=boardSlugOf(slug); if(!chosen) return;

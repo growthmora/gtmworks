@@ -117,7 +117,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.ok(!task.body);
   assert.equal(task.assignee,null);
   assert.ok(!kanban.patches.some(patch=>patch.id===id),'the Engine\'s task is not edited');
-  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,task_id:id,assignee:null,publish_on:null,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,board:'default',task_id:id,assignee:null,publish_on:null,made_by:omar}]);
   // A line chosen on the retry is a change too, and the Card keeps Whole Company.
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
   fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
@@ -129,6 +129,6 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   const other=/** @type {{id:string}} */(await makeCompanyCard(db,lostRow)).id;
   db.kept.splice(db.kept.findIndex(row=>row.task_id===other),1);
   assert.deepEqual(await makeCompanyCard(db,{...lostRow,title:'Lost row, fixed',publishOn:'2026-12-15'}),{state:'alreadyMade',id:other});
-  assert.deepEqual(db.kept.filter(row=>row.task_id===other),[{company_id:company,task_id:other,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===other),[{company_id:company,board:'default',task_id:other,made_by:omar}]);
  } finally { await fake.close(); }
 });

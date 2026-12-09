@@ -3,7 +3,8 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { bodyLengthRefused } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { boardArchiveLimit, importCompanyBoard } from '@/lib/company-boards.mjs';
+import { importCompanyBoard } from '@/lib/company-boards.mjs';
+import { boardArchiveFormRoom, boardArchiveLimit } from '@/lib/board-archive-limit.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { notAllowed, reply } from '../../guard';
 
@@ -12,7 +13,7 @@ import { notAllowed, reply } from '../../guard';
 // a Contributor, a Viewer and a person of another Company are refused before anything reaches the Engine. No answer
 // names the Engine, its address, its key or where it keeps the file.
 const file='app/api/board/boards/import/route.ts';
-const formRoom=64*1024;
+const formRoom=boardArchiveFormRoom;
 const failures:Record<string,[string,number]>={invalid:['boardFileInvalid',400],refused:['boardUnreachable',503],
  noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardFailed',500]};
 

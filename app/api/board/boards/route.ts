@@ -32,7 +32,7 @@ export async function POST(request:NextRequest) {
 export async function PATCH(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
-  const renamed=await renameCompanyBoard(who.db,{company:who.company,board:who.sent.board,name:who.sent.name});
+  const renamed=await renameCompanyBoard(who.db,{company:who.company,board:who.sent.board,name:who.sent.name,was:who.sent.was});
   if(renamed.state==='renamed') return reply({board:renamed.board});
   const [error,status]=failures[renamed.state]??failures.failed; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

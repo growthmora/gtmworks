@@ -446,19 +446,21 @@ function kanbanState(slug='default') {
 function kanbanBoard() {
  const states=/** @type {Map<string,ReturnType<typeof kanbanState>>} */(new Map([['default',kanbanState('default')]]));
  const names=new Map([['default','Default']]);
+ const archivedBoards=new Set();
  const valid=slug=>typeof slug==='string'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug);
  const root=Object.assign({},states.get('default'));
  Object.assign(root,{
-  slug:'default',states,names,
+  slug:'default',states,names,archivedBoards,
   /** @param {string} slug the board's state, or null. The default is this wrapper itself, so a test's late setting on
    * `settings.kanban` (a lost answer, an after-reclaim tick) reaches the route that serves the default board. */
-  on(slug) { return slug==='default'?root:states.get(slug)??null; },
+  on(slug) { return slug==='default'?root:archivedBoards.has(slug)?null:states.get(slug)??null; },
   /** The Engine's GET /boards answer: every board, the default first. */
-  list() { return [...states.values()].map(state=>({slug:state.slug,name:names.get(state.slug)??state.slug,total:state.tasks.filter(task=>task.status!=='archived').length,archived:false,is_current:state.slug==='default'})); },
+  list(includeArchived=false) { return [...states.values()].filter(state=>includeArchived||!archivedBoards.has(state.slug)).map(state=>({slug:state.slug,name:names.get(state.slug)??state.slug,total:state.tasks.filter(task=>task.status!=='archived').length,archived:archivedBoards.has(state.slug),is_current:state.slug==='default'})); },
   /** POST /boards: idempotent under an existing slug, as create_board is. @param {{slug:string,name?:string}} made */
   makeBoard({slug,name}) {
    if(!valid(slug)) return {code:400,detail:'invalid board slug'};
    if(!states.has(slug)) { states.set(slug,kanbanState(slug)); }
+   archivedBoards.delete(slug);
    if(typeof name==='string'&&name.trim()) names.set(slug,name.trim());
    return {code:200,board:{slug,name:names.get(slug)??slug}};
   },
@@ -473,7 +475,7 @@ function kanbanBoard() {
   removeBoard(slug,hard=false) {
    if(slug==='default') return {code:400,detail:"the 'default' board cannot be removed"};
    if(!states.has(slug)) return {code:404,detail:`board ${slug} does not exist`};
-   if(hard) { states.delete(slug); names.delete(slug); }
+   if(hard) { states.delete(slug); names.delete(slug); archivedBoards.delete(slug); } else archivedBoards.add(slug);
    return {code:200,result:{slug,action:hard?'deleted':'archived',new_path:''}};
   },
   /** POST /boards/{slug}/export: the archive's bytes, as the Engine writes them to `output`. @param {string} slug */
@@ -3082,7 +3084,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // themselves (#2162) and, under ?board=, one board's workflow, Tasks, comments, files and dispatcher. The default
    // board when no board is named; an unknown or archived one is the Engine's 404. POST /boards/{slug}/switch is not
    // served: gtmworks never switches the Engine's current board, and a call here would fail the test that reads it.
-   if(url.pathname==='/api/plugins/kanban/boards'&&request.method==='GET') return send(response,200,{boards:settings.kanban.list(),current:'default'});
+   if(url.pathname==='/api/plugins/kanban/boards'&&request.method==='GET') return send(response,200,{boards:settings.kanban.list(url.searchParams.get('include_archived')==='true'),current:'default'});
    if(url.pathname==='/api/plugins/kanban/boards'&&request.method==='POST') {
     const made=settings.kanban.makeBoard(body??{});
     if(made.code!==200) return send(response,made.code,{detail:made.detail});
