@@ -190,8 +190,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const rows=new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[]));
   // A message another page sent whose Turn began but whose row the Engine had not written when its line was read: the
   // session's read now holds its words, so the drawn copy goes with it (#2215).
-  const words=new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'?[message.body]:[]));
-  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(run.begun.has(send.turn)&&words.has(send.text)))).map(send=>({
+  const newestWord=(drawnPage?.messages??[]).findLast(message=>message.author==='person')?.body;
+  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
@@ -369,7 +369,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // never re-renders them for nothing (#2215).
  const {follow}=run;
  const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,steer,busy,held]);
- useEffect(()=>{ store.set(live); },[live,store]);
+ useEffect(()=>{ const frame=requestAnimationFrame(()=>store.set(live)); return ()=>cancelAnimationFrame(frame); },[live,store]);
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);
