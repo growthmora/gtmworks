@@ -340,6 +340,8 @@ test('a Drawer panel open on a Drawer card\'s page follows the board beside it: 
   await title.press('Enter');
   await expect(shown()).toHaveText(['Zucchini','apple','Cherry']);
   await expect(inner.getByRole('dialog',{name:'Zucchini'})).toBeVisible();
+  // The open card covers the split with its backdrop: close it to reach the panel's move form.
+  await inner.getByRole('button',{name:en.closeCard}).click();
   // A change beside a move form open keeps it and what was chosen; the panel catches up once it closes.
   const moving=fill(en.drawerMoveNamed,'apple');
   await panel.getByRole('button',{name:moving}).click();
@@ -359,7 +361,6 @@ test('a Drawer panel open on a Drawer card\'s page follows the board beside it: 
   await page.clock.fastForward(500);
   await expect(shown()).toHaveText(['Zucchini','apricot','Cherry']);
   // Sorted from the list menu on the page: the panel follows the order.
-  await inner.getByRole('button',{name:en.closeCard}).click();
   await inner.locator('.list-menu-button').click();
   await inner.getByRole('menu').getByRole('menuitem',{name:en.sortBy}).click();
   await inner.getByRole('dialog',{name:en.sortBy.replace(/…$/,'')}).getByRole('button',{name:en.sortName}).click();
