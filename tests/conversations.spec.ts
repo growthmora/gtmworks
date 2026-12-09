@@ -79,7 +79,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   // Only finished requests: a still-open stream (the dev server's or a prefetch) has no complete body to read.
   const record=(request:Request)=>{responses.push(request.response().then(response=>response?response.text():'').catch(()=>''));};
   page.on('requestfinished',record);
-  await page.goto('/c/rs-learning/work/board');
+  await page.goto('/c/rs-learning/work/kanban');
   // Opening an Agent from the sidebar: its tile leads to its empty Conversation.
   await page.locator('.sidebar .agent-tile').filter({hasText:'Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
@@ -121,7 +121,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await page.reload();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   await page.unroute('**/_next/static/chunks/**',late);
-  await page.locator('.nav a[href$="/work/board"]').click();
+  await page.locator('.nav a[href$="/work/kanban"]').click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
@@ -320,7 +320,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  let agents={};
  try {
   await ownerSignIn(page); agents=attachAgents(fake);
-  await page.goto('/c/rs-learning/work/board');
+  await page.goto('/c/rs-learning/work/kanban');
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');
   // The chat a hovered tile leads to is prepared before the press, as navigation.spec.ts opens its pages. The hop carries
@@ -385,7 +385,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
  try {
   await page.emulateMedia({reducedMotion:'reduce'});
   await ownerSignIn(page); agents=attachAgents(fake);
-  await page.goto('/c/rs-learning/work/board');
+  await page.goto('/c/rs-learning/work/kanban');
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   await tile.click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);

@@ -36,7 +36,7 @@ test('a sidebar poll for another reader than the one signed in gets nothing', as
 test('a Company that cannot be read shows could not be read on every page, never not found', async ({ page }) => {
  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
  const companies = failing('companies'); companies.on();
- for (const path of ['/c/rs-learning/work/board', '/c/rs-learning/conversations', '/c/rs-learning/work/new', '/c/rs-learning/numbers', '/c/rs-learning/log']) {
+ for (const path of ['/c/rs-learning/work/kanban', '/c/rs-learning/conversations', '/c/rs-learning/work/new', '/c/rs-learning/numbers', '/c/rs-learning/log']) {
   const opened = await page.goto(path);
   expect(opened?.status(), path).toBe(500);
   await expect(page.getByRole('heading', { name: 'Could not load this page' }), path).toBeVisible();

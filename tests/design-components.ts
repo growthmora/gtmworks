@@ -104,7 +104,7 @@ export async function differences(page: Page, component: string, selector: strin
 // a component whose text is a child (a stat's figure), the element that draws its type. A -hover component is its
 // component's element under the pointer; open makes a dialog appear.
 export type Placement = { path: string, selector: string, text?: string, hover?: boolean, open?: (page: Page) => Promise<void> };
-const board = '/c/rs-learning/work/board';
+const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';

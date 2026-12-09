@@ -7,7 +7,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { roleDescription } from '@/lib/member-roles.mjs';
 import { ToastHost } from '@/app/toast';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
 
 // #187: the Team table's switches. The main Agent is shown to all, so one switch stands beside it for the other Agent.
 const agents = [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }, { id: 'a-2', connection_id: 'c-2', name: 'Meta Ads', is_default: false }];

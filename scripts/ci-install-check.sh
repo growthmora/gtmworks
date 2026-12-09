@@ -1575,7 +1575,7 @@ for attempt in $(seq 1 60); do docker exec install-proxy cat /data/caddy/pki/aut
 [[ -s ca.crt ]] || { docker logs install-proxy; fail 'HTTPS proxy certificate authority'; }
 docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) --env-file <(grep -E '^SETUP_CODE=' .env.install) \
-  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e CHECK_FRAMES=required \
+  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
   node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs || { docker logs install-proxy; fail 'first run and the Invite link through the HTTPS proxy'; }
 # First run here was the proxy check's own, so the main Agent's plugin is waited for as complete_setup waits for it, and
 # no check below meets the Engine mid-restart.
@@ -2932,7 +2932,7 @@ app_before=$(cat .install-release) || fail 'read the release v0.0.0 runs'
 sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v0.0.0 runs'
 # First run as complete_setup makes it, read from the checkout: this area stands in the install folder.
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
-  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
+  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
   node:22.14.0-alpine3.21 node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run makes the Owner who asks for the update'
 owner() {
   docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
@@ -3435,7 +3435,7 @@ cd "$dir"
 [[ $(cat .work-sandbox-image) == "$sandbox" ]] || fail 'the install records the work sandbox image its release pins'
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
-  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
+  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
   node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before the failed updates'
 second_company install.sh || fail 'company add makes the second Company'
 for attempt in $(seq 1 240); do
