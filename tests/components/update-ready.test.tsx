@@ -6,8 +6,8 @@ import { whatsNew } from './whats-new';
 
 // Update ready and What's new (#442), at the foot of the sidebar (app/shell.tsx).
 const person = '20000000-0000-0000-0000-000000000001';
-const entry = (issue: number) => ({ issue, date: '2026-11-21', en: { title: `Title ${issue}`, body: `Sentence ${issue}.` }, ar: { title: `عنوان ${issue}`, body: `جملة ${issue}.` } });
-const update = { version: 'v1.3.0', date: new Date(Date.now() - 3 * 86400000).toISOString(), entries: [1, 2, 3, 4, 5, 6, 7].map(entry) };
+const entry = (issue: number, date = '2026-11-21') => ({ issue, date, en: { title: `Title ${issue}`, body: `Sentence ${issue}.` }, ar: { title: `عنوان ${issue}`, body: `جملة ${issue}.` } });
+const update = { version: 'v1.3.0', date: new Date(Date.now() - 3 * 86400000).toISOString(), entries: [1, 2, 3, 4, 5, 6, 7].map(issue => entry(issue)) };
 const seenAll = () => localStorage.setItem(seenKey(person), JSON.stringify(whatsNew.map(item => item.issue)));
 let answer: () => Promise<Response>;
 const asked = vi.fn(), fetched = vi.fn();
@@ -106,12 +106,15 @@ test('after an update What\'s new shows what arrived, once', async () => {
 });
 
 test('a new install owner on a fresh install is shown no What\'s new', async () => {
- answering({ joined: new Date().toISOString(), update: null, shipped: whatsNew });
+ // #2235: entries are dated by their Cairo day, and this Owner joined at 23:30Z, already the next Cairo day, so the
+ // entry dated that day did not arrive after them. Pinned, so the test means the same at any hour.
+ const shipped = [entry(1), entry(2, '2026-12-09')];
+ answering({ joined: '2026-12-08T23:30:00Z', update: null, shipped });
  const screen = await shown(true);
  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
  await new Promise(resolve => setTimeout(resolve, 50));
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
- expect(JSON.parse(localStorage.getItem(seenKey(person)) || '[]')).toEqual(whatsNew.map(item => item.issue));
+ expect(JSON.parse(localStorage.getItem(seenKey(person)) || '[]')).toEqual([1, 2]);
 });
 
 test('one line past the five is counted as one', async () => {

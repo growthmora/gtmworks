@@ -235,9 +235,12 @@ const opened: RunStep[] = [
  { tool: 'web_extract', preview: null, state: 'failed' },
  { tool: 'clock', preview: null, state: 'done' },
 ];
+// A Step's own read, and none other: the Conversation's knowledge-pages part (#2064) answers empty here, so it is never
+// counted as an opened Step's read.
 const reading = () => {
  const asked: string[] = [];
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (!String(url).includes('/api/conversation-step')) return Response.json({ data: { state: 'none', pages: [] } });
   asked.push(url);
   const step = Number(new URL(url, 'http://x').searchParams.get('step'));
   return new Response(JSON.stringify({ state: 'found', detail: detail(step) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -310,17 +313,19 @@ test.each(['en', 'ar'] as const)('in the %s interface, a failed Step shows the e
 });
 
 test('the Team chat\'s Steps are not its reader\'s own Conversation: a Step with no label opens to nothing there', async () => {
- const fetched = vi.fn(); vi.stubGlobal('fetch', fetched);
+ const fetched = vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'none', pages: [] } }) : undefined);
+ vi.stubGlobal('fetch', fetched);
  const screen = await render(<LanguageProvider language="en"><div className="gw"><div className="chat">
   <ConversationTurns slug="rs-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></LanguageProvider>);
  await screen.getByRole('button', { expanded: false }).click();
  expect(document.querySelectorAll('.steps__list .step__open').length).toBe(1);
- expect(fetched).not.toHaveBeenCalled();
+ expect(fetched.mock.calls.filter(([url]) => String(url).includes('/api/conversation-step'))).toEqual([]);
 });
 
 test('a Step whose read did not answer is read again when it is opened again', async () => {
  let tries = 0;
- vi.stubGlobal('fetch', vi.fn(async () => ++tries === 1 ? new Response('{"state":"notNow"}', { status: 503 })
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'none', pages: [] } })
+  : ++tries === 1 ? new Response('{"state":"notNow"}', { status: 503 })
   : new Response(JSON.stringify({ state: 'found', detail: detail(1) }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
  const screen = await drawn('en', { list: opened, seconds: 41 });
  await screen.getByRole('button', { expanded: false }).click();

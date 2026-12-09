@@ -11,7 +11,8 @@ import '../addons/plan-board/public/markdown.js';
 // and read. tests/plan-board-agent-mentions.spec.ts walks the whole through the gate, with the store, the worker and the
 // Engine's plugin.
 const key=randomBytes(32).toString('hex');
-const port=19000+Math.floor(Math.random()*1000);
+// The port the OS hands the server (#2150), so files running at once never take each other's.
+let port;
 const person='20000000-0000-0000-0000-000000000003', company='10000000-0000-0000-0000-000000000001';
 const agent='30000000-0000-4000-8000-000000000001', mention='31000000-0000-4000-8000-000000000001';
 const board='70000000-0000-4000-8000-000000000001';
@@ -32,7 +33,7 @@ const store={
  make:async()=>{ throw new Error('an Agent makes no board'); },
 };
 let addon;
-before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve)); });
+before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const ask=(path,headers,init={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers,...init});
 

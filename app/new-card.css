@@ -43,7 +43,7 @@
 .gw.nc-dlg .sym--ok { color: var(--gw-accent); }
 .gw.nc-dlg #nc-bolt .gw-icon { width: 18px; height: 18px; }
 .gw.nc-dlg .cw-noone { width: var(--av, 20px); height: var(--av, 20px); border-radius: 50%; display: inline-block; flex: none; box-sizing: border-box; border: 1px solid var(--gw-border-1); }
-.gw.nc-dlg .menu.nc-menu { inset-inline: auto; inset-inline-start: 0; top: calc(100% + 4px); bottom: auto; min-width: 240px; max-width: 100%; max-height: min(320px, 50dvh); }
+.gw.nc-dlg .menu.nc-menu { inset-inline: auto; inset-inline-start: 0; top: calc(100% + 4px); min-width: 240px; max-width: 100%; max-height: min(320px, 50dvh); }
 .gw.nc-dlg .menu__item[aria-checked="true"] { font-weight: var(--gw-fw-medium); }
 .gw.nc-dlg .modal__foot--end { justify-content: flex-end; }
 .gw.nc-dlg .modal__foot--end .btn { min-width: 96px; }

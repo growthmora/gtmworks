@@ -39,7 +39,7 @@ if (/^npx supabase test db$/m.test(database)) {
 for (const config of readdirSync('.').filter(name => /^playwright(\.[a-z]+)?\.config\.[cm]?[jt]s$/.test(name)).sort()) {
  const browser = JSON.parse(execFileSync(process.execPath, [
   'node_modules/@playwright/test/cli.js', 'test', '-c', config, '--list', '--reporter=json', '--pass-with-no-tests',
- ], { encoding: 'utf8' }));
+ ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
  function browserFiles(suites) {
   for (const suite of suites) {
    if (suite.file) covered.add(resolve(browser.config.rootDir, suite.file));

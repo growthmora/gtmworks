@@ -172,9 +172,9 @@ export const attachmentsStore=({inCompany})=>({
 
   /**
    * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever reads its board; a person's uploaded sticker, that person,
-   * and whoever reads a board where it is placed on a card. Its name, type and size, and the file the gate sends: an
-   * attachment's own, or its source's while the copy is not written yet (#1655, as a description image is, #1719). The
-   * missing page for anyone else.
+   * and whoever reads a board where it is placed on a card. Its name, type and size, and `send`: the file the gate sends
+   * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774), as a description
+   * image's is (#1719). The missing page for anyone else.
    * @param {Asker} by @param {string} file the file's id in storage
    */
   fileOf:(by,file)=>inCompany(by,async db=>{
@@ -189,9 +189,14 @@ export const attachmentsStore=({inCompany})=>({
    // A file an Agent handed with its comment (#1384), read by whoever reads its board, as an attachment is.
    const [handed]=await db.query('select board_id as board,name,type,size from plan_board.comment_files where file=$1 and company_id=$2',[id,by.company]);
    if(handed) { await readBoard(db,by,handed.board); return {name:handed.name,type:handed.type,size:Number(handed.size)}; }
-   // A board's uploaded background (#1382): read by whoever reads the board.
+   // A board's uploaded background (#1382): read by whoever reads the board. A copy of it is not written yet (#1774): its
+   // source is sent meanwhile, as a copied description image reads from its own (#1719).
    const [ground]=await db.query('select id,name,background_type as type from plan_board.boards where background_file=$1 and company_id=$2',[id,by.company]);
-   if(ground) { await readBoard(db,by,ground.id); return {name:`background.${ground.type.slice(6)}`,type:ground.type,size:null}; }
+   if(ground) {
+    await readBoard(db,by,ground.id);
+    const [waiting]=await db.query('select coalesce(w.source,w.file) as send from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2',[by.company,id]);
+    return {name:`background.${ground.type.slice(6)}`,type:ground.type,size:null,send:waiting?.send??id};
+   }
    const [upload]=await db.query('select id,person_id as person,type from plan_board.sticker_uploads where file=$1 and company_id=$2',[id,by.company]);
    if(!upload) throw notFound();
    const named={name:`sticker.${upload.type.slice(6)}`,type:upload.type,size:null};

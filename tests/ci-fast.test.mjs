@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { choose, outputLine, run, stepLimit, steps } from '../scripts/ci-fast.mjs';
@@ -135,7 +136,7 @@ test('a step sees the ledger folder it writes its test records to', async t => {
 });
 
 test('the fast layer is the static checks, the node tests and the component tests', () => {
-  assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'openapi', 'lint', 'typecheck', 'knip', 'node', 'components']);
+  assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'probes', 'openapi', 'lint', 'typecheck', 'knip', 'node', 'components']);
   const command = name => steps.find(step => step.name === name).command;
   assert.match(command('node'), / 'tests\/\*\*\/\*\.test\.mjs'$/);
   // Offline, as `npm test` runs them (#266).
@@ -152,6 +153,23 @@ test('the fast layer is the static checks, the node tests and the component test
   // The one-thread checks keep their priority; the test runners, which use every core, take what is left.
   assert.deepEqual(steps.filter(step => step.yields).map(step => step.name), ['node', 'components']);
   assert.match(readFileSync('ci.sh', 'utf8'), /^ {2}node scripts\/ci-fast\.mjs "\$dir"/m);
+});
+
+test('the probes step fails on a probe that does not parse, and passes on ones that do', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-probes-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const probes = join(dir, 'docs/engine-probes');
+  mkdirSync(join(probes, 'nested'), { recursive: true });
+  writeFileSync(join(probes, 'nested/fine.mjs'), 'const fine = 1;\n');
+  writeFileSync(join(probes, 'nested/bad.mjs'), 'const again = 1;\nconst again = 2;\n');
+  // The step's own command, in a throwaway checkout: its relative folder holds the fixtures.
+  const { command } = steps.find(step => step.name === 'probes');
+  const checked = spawnSync('bash', ['-c', command], { cwd: dir, encoding: 'utf8' });
+  assert.notEqual(checked.status, 0);
+  assert.match(checked.stderr, /bad\.mjs/);
+  assert.match(checked.stderr, /already been declared/);
+  rmSync(join(probes, 'nested/bad.mjs'));
+  assert.equal(spawnSync('bash', ['-c', command], { cwd: dir, encoding: 'utf8' }).status, 0);
 });
 
 test('typecheck reads no file that the tests running beside it write and delete', async t => {
