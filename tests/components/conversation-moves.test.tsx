@@ -6,7 +6,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { newBelow, placeOf } from '@/lib/conversation-moves';
+import { newBelow, placeOf, theirScroll } from '@/lib/conversation-moves';
 import { TranscriptMoves } from '@/app/conversation-moves';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -109,6 +109,21 @@ test('only messages drawn below the first one the reader had count, never their 
  // A Run that fails stores no reply: its live turn goes, nothing takes its place, and the next reply is new.
  expect(newBelow(new Set([1, 2]), [m(1, true)], live), 'failed').toBe(0);
  expect(newBelow(new Set([1, 2]), [m(1, true), m(5, true), m(6)], live), 'failed, then a new prompt and its reply').toBe(1);
+});
+
+test('a scroll the page made, or a size change made, is not the person scrolling', () => {
+ const was = { scrollTop: 3106, scrollHeight: 3817, clientHeight: 711 };
+ // Up from the end: the place moved, the sizes held.
+ expect(theirScroll(was, { ...was, scrollTop: 2000 })).toBe(true);
+ // A long answer folds as it is measured, shortening the content and clamping the place, and its event comes once the
+ // composer has taken its height: both sizes changed under it, and the person never moved it (#2363).
+ expect(theirScroll(was, { scrollTop: 754, scrollHeight: 1465, clientHeight: 411 })).toBe(false);
+ // The content alone, the view alone, and nothing moved.
+ expect(theirScroll(was, { ...was, scrollTop: 754, scrollHeight: 1465 })).toBe(false);
+ expect(theirScroll(was, { ...was, scrollTop: 754, clientHeight: 411 })).toBe(false);
+ expect(theirScroll(was, was)).toBe(false);
+ // Nothing drawn yet to compare with: the person's own.
+ expect(theirScroll(null, was)).toBe(true);
 });
 
 for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
@@ -370,6 +385,27 @@ test('a Conversation at its end keeps it when the transcript changes size, and a
  // The reply landed below: Scroll to bottom counts it, as #1480 has it.
  await expect.element(screen.getByRole('button', { name: /^Scroll to bottom, 1 new message$/ })).toBeVisible();
  expect(fromEnd(), 'still away from the end they left').toBeGreaterThan(240);
+});
+
+// #2363: a long answer folds as it is measured, which shortens the content and makes the browser clamp the scroll
+// position; its scroll event comes with the next frame, after the composer has taken its height. The event finds a
+// transcript of another size than the page last drew, and no one scrolled: the end is still followed.
+test('a scroll event a size change made is not the person scrolling, and the end is kept', async () => {
+ await page.viewport(1440, 800);
+ session = talk(2);
+ const id = `cv-size-${++opens}`;
+ const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
+ const screen = await render(<div className="gw" style={{ height: '800px' }}><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider></div>);
+ const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
+ const fromEnd = () => { const each = view(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
+ await expect.poll(() => view().querySelectorAll('.turns > li').length).toBe(4);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
+ // The composer grows, and the fold's scroll event is looked at before the page has seen the new size: nothing moved.
+ screen.container.querySelector<HTMLElement>('.gw')!.style.height = '500px';
+ view().dispatchEvent(new Event('scroll'));
+ expect(fromEnd(), 'the size alone put it 300 from the end').toBeGreaterThan(240);
+ await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
 });
 
 // #1574 (CodeRabbit round 1): a jump to the latest prompt while the view is at the end clamps to that same end, so it

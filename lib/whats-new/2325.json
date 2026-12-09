@@ -1,0 +1,12 @@
+{
+ "issue": 2325,
+ "date": "2026-12-09",
+ "en": {
+  "title": "A conversation keeps its end when the composer grows or an answer folds",
+  "body": "A long answer folding as it is measured, or the composer taking its height as you type, no longer leaves the conversation a little above its end: it keeps following its last message, and the reply that lands next is still followed."
+ },
+ "ar": {
+  "title": "المحادثة بتفضل في آخرها لما مربع الكتابة يكبر أو الرد يتطبق",
+  "body": "لما رد طويل يتطبق وهو بيتقاس، أو مربع الكتابة ياخد ارتفاعه وإنت بتكتب، المحادثة مابقتش تفضل أعلى من آخرها شوية: بتفضل ماشية مع آخر رسالة، والرد اللي بيوصل بعدها بيتابع."
+ }
+}

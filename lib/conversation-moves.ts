@@ -38,6 +38,17 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
  return {current,kept,away:fromEnd>awayFrom};
 }
 
+// The place and size of a transcript's scroll: what a scroll event reports, and what the page last saw of it.
+type ScrollPlace={scrollTop:number,scrollHeight:number,clientHeight:number};
+
+// Whether a scroll event is the person's, never one the page made or a size change made. `was`: the place and size the
+// page last saw; `now`: the event's. A size change moves the place itself (a long answer folds as it is measured, and
+// the browser clamps the position), and its event comes once the page has drawn the new size, so a place that moved
+// with either size changed is not theirs (#2363).
+export function theirScroll(was:ScrollPlace|null,now:ScrollPlace) {
+ return was===null||(now.scrollTop!==was.scrollTop&&now.scrollHeight===was.scrollHeight&&now.clientHeight===was.clientHeight);
+}
+
 // The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a
 // running Turn included: those below the first one they had, so older pages read above never count, and a reply drawn
 // above the prompts still queued behind it does; none of the person's own (`mine`). `live`: the running Turn's reply they
