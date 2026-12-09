@@ -255,8 +255,8 @@ test('the image job runs when the full browser suite or the install proof is ask
 
 // #2364: the light check is one browser job, on the specs the change touches or imports, and no image, chat, cloud or
 // install job. A change that breaks everything keeps the full check on the pull request.
-test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job and check', () => {
-  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration']);
+test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job, the repeated specs stage and check', () => {
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration', 'specs']);
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['app/api/health/route.ts'] }), ['changes', 'check', 'fast', 'integration']);
   // The CI definition and scripts/ run every suite, so the full browser job and the image wait for no queue.
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['scripts/register.mjs'] }),
