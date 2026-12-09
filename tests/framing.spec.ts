@@ -32,7 +32,7 @@ async function framedElsewhere(page:Page,path:string) {
  elsewhere=createServer((_,response)=>response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
   .end(`<!doctype html><title>Elsewhere</title><iframe src="${own.origin}${path}" width="800" height="600"></iframe>`));
  await new Promise<void>(resolve=>elsewhere!.listen(0,own.hostname,resolve));
- const asked=page.waitForRequest(request=>new URL(request.url()).pathname===path);
+ const asked=page.waitForRequest(request=>{ const url=new URL(request.url()); return `${url.pathname}${url.search}`===path; });
  await page.goto(`${own.protocol}//${own.hostname}:${(elsewhere.address() as AddressInfo).port}/`);
  await asked;
  return page.frames().find(frame=>frame.parentFrame()===page.mainFrame());
@@ -47,3 +47,19 @@ for(const [what,path] of [['a gtmworks page',plan],['a Plan board page',addon]])
   await expect(page.frameLocator('iframe').locator('body')).not.toContainText(/Plan board|Sign in|Content plan/);
  });
 }
+
+// #1789: a Plan card's embed view is the one page another site may frame — a page of the Add-on through the gate, with
+// nothing of gtmworks's Shell — and every other page of the Plan board stays empty in a foreign frame.
+test('a page of another origin frames a Plan card\'s embed and sees the card, and frames nothing else of the Plan board (#1789)',async({page})=>{
+ await signIn(page,'reviewer@example.com',plan);
+ const made=async(path:string,body:unknown)=>await (await page.request.post(`${addon}/api/${path}`,{data:body})).json();
+ const board=(await made('boards',{name:'Framed embed',visibility:'public'})).id;
+ const list=(await made(`boards/${board}/lists`,{name:'Ideas'})).id;
+ const card=(await made(`lists/${list}/cards`,{name:'Framed card'})).id;
+ const origin=new URL(page.url()).origin;
+ const embed=await framedElsewhere(page,`${addon}/c/${card}?embed`);
+ expect(embed).toBeDefined();
+ await expect.poll(()=>embed!.url()).toBe(`${origin}${addon}/c/${card}?embed`);
+ await expect(page.frameLocator('iframe').locator('body')).toContainText('Framed card');
+ await expect(page.frameLocator('iframe').getByRole('navigation')).toHaveCount(0);
+});

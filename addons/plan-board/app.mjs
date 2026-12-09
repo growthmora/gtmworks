@@ -4,7 +4,7 @@ import { fileAt, keptHeaders } from './assets.mjs';
 import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
@@ -260,13 +260,20 @@ export function planBoardServer({key,store}) {
    if(board.reads) await viewed(by,board.id);
    return send(board.reads?boardPage(at,board,null,await settingsOf(at)):privatePage(at,board));
   }
-  // A Plan card's own address (#1372): its board, with the card open on it, for anyone who reads the board.
+  // A Plan card's own address (#1372): its board, with the card open on it, for anyone who reads the board. With `embed`
+  // it is the card's embed view (#1789): its front and its description alone, read-only, a page another site may frame,
+  // and the missing page to whoever may not read its board.
   const card=reading&&/^\/c\/([^/]+)$/.exec(path);
   if(card) {
    const board=await store.cardBoard?.(by,card[1]);
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
-   if(board.reads) await viewed(by,board.id);
-   return send(board.reads?boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)):privatePage(at,board));
+   const embed=new URL(request.url??'/','http://plan-board').searchParams.has('embed');
+   if(!board.reads) return embed?missing(response):send(privatePage(at,board));
+   await viewed(by,board.id);
+   if(!embed) return send(boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)));
+   if(!store.card) return missing(response);
+   try { return send(cardEmbedPage(at,await store.card(by,card[1]))); }
+   catch(error) { if(error instanceof Refused) return missing(response); throw error; }
   }
   // A Member of the Company asks to join a private board from its address.
   const asking=request.method==='POST'&&/^\/b\/([^/]+)\/ask$/.exec(path);
@@ -372,8 +379,8 @@ export function planBoardServer({key,store}) {
   missing(response);
  }
  const server=createServer((request,response)=>{
-  // No other site frames any of it (frame-ancestors.mjs, #1954).
-  refuseForeignFrames(response);
+  // No other site frames any of it but a Plan card's embed view (frame-ancestors.mjs, #1954, #1789).
+  refuseForeignFrames(response,request.url,true);
   answer(request,response).catch(error=>{
    // The store's missing page from anywhere a route does not answer it itself: a page or a read made while the Plan board
    // was being turned off for the Company is refused as the gate now refuses it (db.mjs inCompany, #1628).

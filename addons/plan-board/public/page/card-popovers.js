@@ -201,6 +201,12 @@ function drawCardShare(card, shell) {
   const number = card.number ?? shared.read?.number;
   const copy = (value, done) => navigator.clipboard?.writeText(value).then(() => say(t(done)), () => {});
   const linkInput = el('input', { type: 'text', readonly: true, value: link, dir: 'ltr', 'aria-label': t('cardLink'), 'data-focus': 'share-link', onfocus: event => event.target.select() });
+  // The card's embed (#1789): a frame of its read-only view, a page of the Add-on served through the gate like every
+  // other, at a fixed size, which a person pastes into another page.
+  const embedLink = new URL(`${frameAt}/addon/c/${card.id}?embed`, location.origin).href;
+  const embedCode = `<iframe src="${embedLink}" width="400" height="300" title="${String(card.name ?? '').replace(/[&<>"]/g, mark => `&#${mark.charCodeAt(0)};`)}"></iframe>`;
+  const embedBox = el('textarea', { rows: '3', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
+  embedBox.value = embedCode;
   const qr = qrCode(link);
   const email = shared.read?.email;
   return shell(t('shareCard'),
@@ -209,6 +215,8 @@ function drawCardShare(card, shell) {
       el('a', { class: 'button secondary', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') })),
     el('label', { class: 'field' }, t('cardLink'), linkInput),
     el('button', { type: 'button', 'data-focus': 'copy-link', text: t('copyLink'), onclick: () => copy(link, 'linkCopied') }),
+    el('label', { class: 'field' }, t('embedCode'), embedBox),
+    el('button', { type: 'button', 'data-focus': 'copy-embed', text: t('copyEmbed'), onclick: () => copy(embedCode, 'embedCopied') }),
     qr,
     number != null && el('p', { class: 'card-number', text: t('cardNumber', String(number)) }),
     email && el('label', { class: 'field' }, t('cardEmail'), el('input', { type: 'text', readonly: true, value: email, dir: 'ltr', 'data-focus': 'share-email', onfocus: event => event.target.select() })),
