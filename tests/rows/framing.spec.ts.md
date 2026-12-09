@@ -4,3 +4,4 @@
 | `framing.spec.ts` "every response gtmworks serves refuses frames from another site: a page, an API route, a file and the Plan board through its gate" | stays | Next writes each kind of response its own way, and the Add-on's answer is passed on by the gate: only the real web server shows every one carries the refusal. |
 | `framing.spec.ts` "a page of another origin cannot frame a gtmworks page: the frame stays empty" | stays | Refusing the frame is the browser's: only a real browser shows the frame stays empty. |
 | `framing.spec.ts` "a page of another origin cannot frame a Plan board page: the frame stays empty" | stays | As above, for the Add-on's page through the gate. |
+| `framing.spec.ts` "a page of another origin frames a Plan card's embed and sees the card, and frames nothing else of the Plan board (#1789)" | stays | Opening the one page to a foreign frame is the browser's reading of both programs' policies, and the page holds no Shell. |

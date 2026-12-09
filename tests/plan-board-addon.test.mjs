@@ -52,6 +52,14 @@ const store={
  },
  // A Plan card's board, for the card's own address (#1372): a card on the public board and one on the Company's.
  cardBoard:async(by,card)=>{ const on=cards[card.toLowerCase()]; return on?store.board(by,on):null; },
+ // A Plan card as the embed view reads it (#1789): its front, its description and who is on it.
+ card:async(by,id)=>{
+  const read=await store.cardBoard(by,id);
+  if(!read?.reads) throw new Refused(404,'notFound');
+  return {id:id.toLowerCase(),name:'A <b>card</b>',start:null,due:'2026-12-20T10:00:00.000Z',complete:false,
+   description:'A **bold** line\n\n- one\n- <script>alert(1)</script>',labels:[{name:'Video',colour:'sky_bold'},{name:'',colour:'green'}],
+   members:[{id:person,name:'Reviewer Two'}],board:{id:read.id,name:read.name}};
+ },
  contents:async(by,id)=>{ const read=await store.board(by,id); if(!read?.reads) throw new Refused(404,'notFound'); return {id,name:read.name,lists:[],archivedLists:[]}; },
  make:async(by,name)=>{ const made={company:by.company,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
 };
@@ -915,6 +923,57 @@ test('a visitor opens a public board\'s Plan card at its own address, and gets t
  assert.equal((await fetch(`http://127.0.0.1:${port}/c/${openCard}`,{method:'POST',headers:visitor})).status,404);
  // A Member of the Company opens either card at its address.
  for(const card of [openCard,planCard]) assert.equal((await ask(`/c/${card}`,gate())).status,200,card);
+});
+
+test('a Plan card\'s embed view is its front and its description alone, read-only, at its own address and frameable by another site (#1789)',async()=>{
+ const member=await ask(`/c/${planCard}?embed`,gate());
+ assert.equal(member.status,200);
+ const html=await member.text();
+ // Its front — its labels, its name, its dates, its description's mark and its members — and its description, drawn by
+ // the Add-On with no script, so nothing in it is pressed or changed.
+ assert.match(html,/<body class="card-embed">/);
+ assert.match(html,/class="front-labels named"[^]*class="chip label pattern-sky"[^]*Video[^]*class="chip label pattern-green"/);
+ assert.match(html,/class="card-title" dir="auto"><bdi>A &#60;b&#62;card&#60;\/b&#62;<\/bdi><\/h1>/);
+ assert.match(html,/class="badge dates-badge due"[^]*Due /);
+ assert.match(html,/data-initials="RT"/);
+ assert.match(html,/title="Reviewer Two"/);
+ assert.match(html,/<strong>bold<\/strong>/);
+ assert.match(html,/<li><p dir="auto">one<\/p><\/li>/);
+ assert.match(html,/&#60;script&#62;alert\(1\)&#60;\/script&#62;/, 'a description is never HTML');
+ assert.doesNotMatch(html,/<script/i,'the embed has no script at all');
+ assert.match(html,new RegExp(`<a class="button" id="embed-open" href="/c/rs-learning/plan/c/${planCard}" target="_blank" rel="noopener noreferrer">Open card</a>`));
+ assert.match(html,new RegExp(`data-board="${plan.id}" data-card="${planCard}"`));
+ assert.match(html,/<link rel="stylesheet" href="assets\/[0-9a-f]{16}\/card-embed\.css">/);
+ // The one address another site may frame (#1789, frame-ancestors.mjs): this answer alone, not the card's own page.
+ assert.equal(member.headers.get('content-security-policy'),'frame-ancestors *');
+ assert.equal(member.headers.get('x-frame-options'),null);
+ const open=await ask(`/c/${planCard}`,gate());
+ assert.equal(open.headers.get('content-security-policy'),"frame-ancestors 'self'");
+ assert.equal(open.headers.get('x-frame-options'),'SAMEORIGIN');
+ assert.match(await open.text(),new RegExp(`data-card="${planCard}"`),'the card\'s own page still opens the whole board');
+ // A visitor's way in is the public board alone, as the card's own page is: the private board's embed is the missing page
+ // and nothing of the card, and a card that is no card's is too.
+ const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
+ assert.equal((await ask(`/c/${openCard}?embed`,visitor)).status,200);
+ for(const path of [`/c/${planCard}?embed`,'/c/71000000-0000-4000-8000-000000000009?embed']) {
+  const closed=await ask(path,visitor);
+  assert.equal(closed.status,404,path);
+  assert.equal(await closed.text(),'Not found',path);
+ }
+});
+
+test('a mirror\'s embed shows the card it mirrors, and a hidden one says only that it is hidden (#1789)',async()=>{
+ const {cardEmbedPage}=await import('../addons/plan-board/pages.mjs');
+ const at={language:'en',theme:'device',prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
+ const own={id:planCard,name:null,start:null,due:null,complete:false,description:null,labels:[],members:[],board:{id:plan.id,name:plan.name}};
+ const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:'2026-12-20T10:00:00.000Z',complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
+ assert.match(mirrored,/A card elsewhere/);
+ assert.match(mirrored,/Video/);
+ assert.match(mirrored,/class="badge dates-badge due"/);
+ assert.match(mirrored,new RegExp(`href="/c/rs-learning/plan/c/${openCard}" target="_blank" rel="noopener noreferrer"`));
+ const hidden=cardEmbedPage(at,{...own,mirror:{hidden:true}});
+ assert.match(hidden,new RegExp(catalogues.en.mirrorHidden));
+ assert.doesNotMatch(hidden,/A card elsewhere|embed-open|Video/);
 });
 
 test('a Guest who reads a board makes no copy of it, and a Member\'s copy is made as before, its maker its Admin (#1768)',async()=>{

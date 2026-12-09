@@ -18,6 +18,9 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+// A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
+// and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
+const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
@@ -45,12 +48,12 @@ type Entry={kind:string,card:string|null,before:Record<string,unknown>|null,afte
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
 test('through the gate, each board setting changes what every role may do, and a refused change leaves no activity',async({browser})=>{
- const admin=await signedIn(browser,'reviewer@example.com');
- const member=await signedIn(browser,'manager@example.com');
- const observer=await signedIn(browser,'multi@example.com');
- const viewer=await signedIn(browser,'viewer@example.com');
- const owner=await signedIn(browser,'omar@example.com');
- const outsider=await signedIn(browser,'agent1@example.com');
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const member=await signedIn(browser,'manager@example.com',home);
+ const observer=await signedIn(browser,'multi@example.com',home);
+ const viewer=await signedIn(browser,'viewer@example.com',home);
+ const owner=await signedIn(browser,'omar@example.com',home);
+ const outsider=await signedIn(browser,'agent1@example.com',home);
  try {
   const board=(await call(admin.request,'POST','boards',{name:'Settings'})).body.id as string;
   for(const [person,role] of [[people.manager,'member'],[people.multi,'observer'],[people.viewer,'observer']]) {
@@ -269,6 +272,27 @@ test('through the gate, a board is starred, watched, copied with or without its 
  } finally { await Promise.all([admin,member,viewer].map(one=>one.context.close())); }
 });
 
+test('a copy whose Visibility was not chosen keeps the board private when its Admin makes it private while Copy is open (#1690)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Changing audience',visibility:'company'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  await member.page.goto(`${frame}/b/${board}`);
+  const inner=member.page.frameLocator('iframe');
+  // The Member opens Copy, which shows the audience the board has then.
+  await openPanel(inner,en,'copy');
+  await expect(inner.locator('#copy-board-visibility')).toHaveValue('company');
+  // Its Admin makes it private while the form is open, and the Member chooses no audience of their own.
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{visibility:'private'})).status).toBe(200);
+  await inner.locator('#copy-board-name').fill('Changed audience copy');
+  await inner.locator('#copy-board-button').click();
+  await expect(inner.getByRole('button',{name:fill(en.renameBoard,'Changed audience copy')})).toBeVisible();
+  // The copy is private, as the store reads the source when the copy is made, not the company the form still showed.
+  expect(laneRows("select visibility from plan_board.boards where name='Changed audience copy'")).toEqual([{visibility:'private'}]);
+ } finally { await Promise.all([admin.context.close(),member.context.close()]); }
+});
+
 test('through the gate, a board\'s archived items are searched, restored and deleted, one or many at once, each an activity entry',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
@@ -335,6 +359,74 @@ test('through the gate, a board\'s archived items are searched, restored and del
   expect(JSON.stringify(left)).not.toContain('Secret');
   expect(left.find(entry=>entry.card===goer)).toMatchObject({kind:'card.created',cardName:null,listName:null,after:{name:'Goer'}});
  } finally { await Promise.all([admin.context.close(),viewer.context.close()]); }
+});
+
+test('the archive shows, chooses and confirms only the current search\'s results (#1690)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Searched archive'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Drafts'})).body.id as string;
+  for(const name of ['Reel one','Reel two','Story']) expect((await call(admin.request,'POST',`lists/${list}/cards`,{name})).status).toBe(201);
+  await call(admin.request,'POST',`lists/${list}/archive-cards`,{which:'all'});
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inner=admin.page.frameLocator('iframe');
+  const items=inner.locator('.archive-items li');
+  const search=inner.getByRole('searchbox',{name:en.searchArchive});
+  await openPanel(inner,en,'archived');
+  await expect(items).toHaveCount(3);
+
+  // A search's results, its choices and its confirmation are its own: another search takes none of them.
+  await search.fill('reel');
+  await expect(items).toHaveCount(2);
+  await inner.locator('#archive-all').check();
+  await expect(inner.getByText(fill(en.chosenCount,2))).toBeVisible();
+  await inner.locator('#delete-chosen').click();
+  await expect(inner.getByText(fill(en.deleteCardsSure,2))).toBeVisible();
+  await search.fill('story');
+  await expect(inner.getByText(fill(en.deleteCardsSure,2))).toHaveCount(0);
+  await expect(inner.locator('#delete-chosen')).toHaveCount(0);
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText('Story');
+  await expect(items).not.toContainText('Reel');
+
+  // An answer to the search before this one, arriving after it, is dropped: the results stay this search's alone.
+  let release=()=>{}, reached=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; }), asked=new Promise<void>(resolve=>{ reached=resolve; });
+  let holding=true;
+  await admin.page.route(`**/api/boards/${board}/archived*`,async route=>{
+   if(!holding||!route.request().url().includes('q=reel')) { await route.continue(); return; }
+   holding=false; reached();
+   const stale=await route.fetch();
+   await held;
+   await route.fulfill({response:stale});
+  });
+  await search.fill('reel');
+  await asked;
+  // Nothing of the search before is offered while this one's own results are on the way: no items and no Select all.
+  await expect(items).toHaveCount(0);
+  await expect(inner.locator('#archive-all')).toHaveCount(0);
+  await search.fill('story');
+  await expect(items).toHaveCount(1);
+  const arrived=admin.page.waitForEvent('requestfinished',request=>request.url().includes('q=reel'));
+  release();
+  await arrived;
+  // Drawn again from what the page kept: the answer for the search before is not part of this one's results.
+  await inner.locator('#archive-lists').click();
+  await inner.locator('#archive-cards').click();
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText('Story');
+  await expect(items).not.toContainText('Reel');
+
+  // What is chosen now, and deleted, is the current search's one card: the other search's stay.
+  await inner.locator('#archive-all').check();
+  await expect(inner.getByText(fill(en.chosenCount,1))).toBeVisible();
+  await inner.locator('#delete-chosen').click();
+  await inner.locator('#confirm-delete').click();
+  await expect(inner.getByText(en.noArchivedMatch)).toBeVisible();
+  expect(laneRows(`select name from plan_board.cards where board_id='${board}' and archived_at is not null order by name`)).toEqual([{name:'Reel one'},{name:'Reel two'}]);
+ } finally {
+  await admin.context.close();
+ }
 });
 
 /** The board's menu opened at one of its panels. */

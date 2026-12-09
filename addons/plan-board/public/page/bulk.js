@@ -44,14 +44,17 @@ async function act(body, done) {
   // Marked complete naming each card's due date as shown, as a card marked alone does: sent again, it marks none twice.
   if (body.act === 'complete') body = { ...body, dues: selected.map(card => card.due ?? null) };
   // One act at a time: a second press while the first is on its way would act on the same cards again (a repeating
-  // card marked complete twice moves on twice); the bar's acts are off until the answer, and a failed one may be tried again.
+  // card marked complete twice moves on twice); the bar's acts are off until the answer, and a failed one may be tried
+  // again. A copy keeps its panel and its request key open until the answer comes (#1814), so a copy whose answer was
+  // lost is sent again with the same key and makes one copy.
   if (!cards.length || held.bulkBusy) return;
-  held.bulkPanel = null;
+  if (body.act !== 'copy') held.bulkPanel = null;
   held.bulkBusy = true;
   drawBar();
   let made;
   try { made = await write('POST', `boards/${boardId}/cards/bulk`, { cards, ...body }); } finally { held.bulkBusy = false; drawBar(); }
   if (!made) return;
+  held.bulkPanel = null;
   held.selected = [];
   refresh();
   say(t(done, String(made.cards.length)));
@@ -113,10 +116,13 @@ function drawPanel() {
   const mode = held.bulkPanel;
   const [first] = chosen();
   const place = drawPlace(first.card, first.list, mode, held.selected);
+  // One request key for this panel's copy (#1814): sent again after an answer that never came, it makes no second copy.
+  // The panel is kept while the copy is answered, and a new key comes with the panel drawn again after it closes.
+  const request = mode === 'copy' ? crypto.randomUUID() : null;
   const go = () => {
     const where = place.chosen();
     if (!where) return;
-    act({ act: mode, board: where.board, list: where.list.id, positions: positions(where.before?.position, where.after?.position, chosen().length) },
+    act({ act: mode, board: where.board, list: where.list.id, positions: positions(where.before?.position, where.after?.position, chosen().length), ...(request ? { request } : {}) },
       where.board === held.board.id ? (mode === 'move' ? 'bulkMoved' : 'bulkCopied') : (mode === 'move' ? 'bulkMovedAway' : 'bulkCopiedAway'));
   };
   return shell(t(mode === 'move' ? 'bulkMoveTitle' : 'bulkCopyTitle'), ...place.fields,
