@@ -283,12 +283,14 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    return due;
   },
   /**
-   * Of these notifications of a person, those still to be sent now: unread, of a board they still read (../mail-out.mjs
-   * reads them again just before it sends them). @param {string} company @param {string} person @param {number[]} ids
+   * Of these notifications of a person, those still to be sent now: unread, of a board they still read, while the Plan
+   * board is still on for the Company (#1798; ../mail-out.mjs reads them again just before each recipient's email). A
+   * Company turned off after the batch was read sends none of it and loses nothing: the notifications stay to be sent
+   * when it is on again. @param {string} company @param {string} person @param {number[]} ids
    * @returns {Promise<number[]>}
    */
   stillDue:(company,person,ids)=>inCompany({company},async db=>(await db.query(`select n.id from plan_board.notifications n where n.company_id=$1
-   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and ${stillReads}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
+   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and public.plan_board_on(n.company_id,null) and ${stillReads}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
   /** Notifications sent by email, or refused for good by the sending service: no longer to be sent. @param {string} company @param {number[]} ids */
   mailed:(company,ids)=>inCompany({company},async db=>{ await db.query('update plan_board.notifications set mail_pending=false where company_id=$1 and id=any($2::bigint[])',[company,ids]); },{fenced:false}),
   /**

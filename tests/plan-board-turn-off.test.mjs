@@ -13,19 +13,22 @@ import { pushKeys } from '../addons/plan-board/push.mjs';
 const on='10000000-0000-0000-0000-000000000001', off='10000000-0000-0000-0000-000000000003';
 
 test('the reminder poll visits only the Companies the Plan board is on for (#1798)',async()=>{
- const visited=[];
+ const visited=[],statements=[];
  const store=remindersStore({
   // The database the poll reads: only the Company it is on for has a row to visit.
   pool:{query:async sql=>{
    assert.match(sql,/from plan_board\.companies c where public\.plan_board_on\(c\.company_id,null\)/);
    return {rows:[{company_id:on}]};
   }},
-  inCompany:async({company},work)=>{ visited.push(company); return work({query:async()=>[]}); },
+  inCompany:async({company},work)=>{ visited.push(company); return work({query:async sql=>{ statements.push(sql); return []; }}); },
  });
  assert.equal(await store.remind(),0);
  // The cards' pass and the checklist items' pass, for the Company it is on for alone; the Company it is off for, with
  // data in the schema, is never visited.
  assert.deepEqual(visited,[on,on]);
+ // Each transaction asks again at its insert: a Company turned off after this read records nothing either.
+ assert.equal(statements.length,2);
+ for(const statement of statements) assert.match(statement,/public\.plan_board_on\(\$1::uuid,null\)/);
 });
 
 test('the email pass reads the due notifications of only the Companies the Plan board is on for (#1798)',async()=>{
@@ -40,6 +43,16 @@ test('the email pass reads the due notifications of only the Companies the Plan 
  });
  assert.deepEqual(await store.mailDue({period:3600000}),[]);
  assert.deepEqual(visited,[on]);
+});
+
+test('a captured email batch asks again for each recipient, and sends nothing while the Plan board is off (#1798)',async()=>{
+ const store=emailStore({
+  pool:{query:async()=>({rows:[]})},mailing:true,mail:null,
+  // As the database answers: the on predicate in the query is what leaves nothing for the off Company.
+  inCompany:async({company},work)=>work({query:async sql=>(/public\.plan_board_on\(n\.company_id,null\)/.test(sql)&&company===off?[]:[{id:1},{id:2}])}),
+ });
+ assert.deepEqual(await store.stillDue(off,'person',[1,2]),[]);
+ assert.deepEqual(await store.stillDue(on,'person',[1,2]),[1,2]);
 });
 
 test('the push sends nothing for a Company the Plan board is off for (#1798)',async()=>{
