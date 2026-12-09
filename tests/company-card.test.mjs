@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engineServing, withNoEngine } from './engine-records.mjs';
+import { engineServingWithTaskWindow as engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';

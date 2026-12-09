@@ -108,16 +108,9 @@ const defaultKanbanWorkflow=()=>({
  },
  archived:'archived',
 });
-// The Engine's own model choices for a Task's override (#2158; plugin_api.py model_options, inventory.build_models_payload):
-// providers with the models each offers. A test may change them, or empty them for the window's typed fallback.
-const defaultKanbanModels=()=>[
- {slug:'openrouter',label:'OpenRouter',models:['fake-model','fake-model-pro']},
- {slug:'anthropic',label:'Anthropic',models:['claude-sonnet-4']},
-];
 function kanbanBoard() {
  const workflow=defaultKanbanWorkflow();
  const tasks=/** @type {any[]} */([]);
- const logs=/** @type {Map<string,string>} */(new Map());
  const links=/** @type {{parent_id:string,child_id:string}[]} */([]);
  const comments=/** @type {{id:number,task_id:string,author:string,body:string,created_at:number}[]} */([]);
  const events=/** @type {{id:number,task_id:string,run_id:number|null,kind:string,payload:any,created_at:number}[]} */([]);
@@ -130,11 +123,9 @@ function kanbanBoard() {
  const event=(task,kind,payload=null,run=null)=>{ events.push({id:events.length+1,task_id:task,run_id:run,kind,payload,created_at:++clock}); };
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
  const subscriptions=/** @type {Map<string,string>} */(new Map());
- return {tasks,links,comments,events,event,runs,attachments,workflow,logs,modelOptions:defaultKanbanModels(),
+ return {tasks,links,comments,events,event,runs,attachments,workflow,
   // The Engine's one cap for a Card's file, the dashboard's, the tools' and the CLI's (KANBAN_ATTACHMENT_MAX_BYTES).
   attachmentLimit:25*1024*1024,
-  /** The worker log the Engine keeps for a Card (#2158; kanban_db.worker_log_path). @param {string} id @param {string} text */
-  setLog(id,text) { logs.set(id,text); },
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
   attach(task,{filename,body,content_type=null,uploaded_by='dashboard'}) {
    const bytes=typeof body==='string'?new TextEncoder().encode(body):body;
@@ -2996,18 +2987,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // board when no ?board= is named. Its workflow (#2154) is the one definition of the columns and the manual moves.
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,settings.kanban.workflow);
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,settings.kanban.board({archived:url.searchParams.get('include_archived')==='true'}));
-   // The Engine's own model choices for a Task's override (#2158; plugin_api.py model_options).
-   if(url.pathname==='/api/plugins/kanban/model-options'&&request.method==='GET') return send(response,200,{providers:settings.kanban.modelOptions});
-   // A Task's worker log (#2158; plugin_api.py get_task_log): the last `tail` bytes, or none before it spawned.
-   const kanbanLog=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/log$/);
-   if(kanbanLog&&request.method==='GET') {
-    const id=decodeURIComponent(kanbanLog[1]);
-    const task=settings.kanban.tasks.find(found=>found.id===id);
-    if(!task) return send(response,404,{detail:`task ${id} not found`});
-    const text=settings.kanban.logs.get(id)??''; const bytes=Buffer.from(text);
-    const tail=Number(url.searchParams.get('tail')??0); const shown=tail>0?bytes.subarray(-tail).toString('utf8'):text;
-    return send(response,200,{task_id:id,path:`/opt/data/kanban/logs/${id}.log`,exists:!!text,size_bytes:bytes.length,content:shown,truncated:!!tail&&bytes.length>tail});
-   }
    // A one-use ticket for a socket upgrade, 30 seconds (dashboard_auth/routes.py api_auth_ws_ticket), which the board's
    // event socket takes as `?ticket=` (#840).
    if(url.pathname==='/api/auth/ws-ticket'&&request.method==='POST') {
@@ -3035,16 +3014,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      task.assignee=body.assignee||null;
      settings.kanban.event(task.id,'assigned',{assignee:task.assignee});
     }
-    // The status (#838, #842), the overrides and priority (update_task's order, #2158), then the title and body (#837); a
-    // refused move is the Engine's 400 or 409.
+    // The status (#838, #842), then the title and body (#837; update_task's order); a refused move is the Engine's 400 or 409.
     if(typeof body?.status==='string') { const refused=settings.kanban.status(task.id,body.status,body); if(refused) return send(response,refused.code,{detail:refused.detail}); }
-    if(body?.clear_model_override===true||typeof body?.model_override==='string') {
-     const clear=body.clear_model_override===true;
-     task.model_override=clear?null:(String(body.model_override).trim()||null);
-     task.provider_override=clear?null:(typeof body.provider_override==='string'&&body.provider_override.trim()?body.provider_override.trim():null);
-     settings.kanban.event(task.id,'model_override_set',{model:task.model_override,provider:task.provider_override});
-    }
-    if(Number.isSafeInteger(body?.priority)) { task.priority=body.priority; settings.kanban.event(task.id,'reprioritized',{priority:task.priority}); }
     if(typeof body?.title==='string'||typeof body?.body==='string') {
      if(typeof body.title==='string'&&!body.title.trim()) return send(response,400,{detail:'title cannot be empty'});
      if(typeof body.title==='string') task.title=body.title.trim();
@@ -3071,15 +3042,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!settings.kanban.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
     settings.kanban.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
     return send(response,200,{ok:true});
-   }
-   // One of a Card's files removed (DELETE /attachments/{id}, plugin_api.py delete_attachment, #2158).
-   const kanbanFile=url.pathname.match(/^\/api\/plugins\/kanban\/attachments\/(\d+)$/);
-   if(kanbanFile&&request.method==='DELETE') {
-    const id=Number(kanbanFile[1]); const at=settings.kanban.attachments.findIndex(row=>row.id===id);
-    if(at<0) return send(response,404,{detail:'attachment not found'});
-    const [gone]=settings.kanban.attachments.splice(at,1);
-    settings.kanban.event(gone.task_id,'attachment_removed',{filename:gone.filename});
-    return send(response,200,{ok:true,id});
    }
    const kanbanReclaim=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/reclaim$/);
    if(kanbanReclaim&&request.method==='POST') {

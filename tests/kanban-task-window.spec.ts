@@ -2,7 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import { laneHermes } from './lane-hermes';
+import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
 import { chooseLanguageInSettings } from './choose-language';
 import { lockedSkills } from '../lib/shared-skills.mjs';
@@ -22,13 +22,13 @@ const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', contributor='20000000-0000-0000-0000-000000000003';
 const board='/c/rs-learning/work/kanban';
 const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}];
-let fake:Awaited<ReturnType<typeof laneHermes>>;
+let fake:Awaited<ReturnType<typeof laneTaskWindowHermes>>;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  await mkdir('test-results/screenshots',{recursive:true});
- fake=await laneHermes();
+ fake=await laneTaskWindowHermes();
  fake.settings.bundledPlugin=true;
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
