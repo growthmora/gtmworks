@@ -12,9 +12,18 @@ export const FLAKY = 'docs/testing/flaky';
 export const FLAKY_HEADER = '| Issue | Test | Root cause | Outcome |';
 export const FLAKY_RULE = '|---|---|---|---|';
 
-const ISSUE_ROW = /^\| (#\d+[^|]*) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/;
+const cells = line => line.split(/(?<!\\)\|/);
 
-const title = text => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
+/** The row's four cells, or null when the line is not a row with non-empty Issue, Test, Root cause and Outcome cells. */
+function rowCells(line) {
+  const parts = cells(line);
+  if (parts.length !== 6 || parts[0].trim() !== '' || parts[5].trim() !== '') return null;
+  const middle = parts.slice(1, 5).map(cell => cell.trim());
+  if (!/^#\d+/.test(middle[0])) return null;
+  return middle.every(Boolean) ? middle : null;
+}
+
+const rowTitle = text => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 
 /** Every file under docs/testing/flaky/, in issue order, each with its name, its path and the non-empty lines it holds. */
 export function readFlakyRows(root = '.') {
@@ -37,12 +46,12 @@ export function flakyProblems(rows) {
       continue;
     }
     const [line] = entry.lines;
-    const match = ISSUE_ROW.exec(line);
-    if (!match) {
-      problems.push(`${entry.file}: not a row with Issue, Test, Root cause and Outcome columns: ${title(line)}`);
+    const row = rowCells(line);
+    if (!row) {
+      problems.push(`${entry.file}: not a row with Issue, Test, Root cause and Outcome columns: ${rowTitle(line)}`);
       continue;
     }
-    const first = Number(/^#(\d+)/.exec(match[1])[1]);
+    const first = Number(/^#(\d+)/.exec(row[0])[1]);
     if (entry.name !== `${first}.md`) problems.push(`${entry.file}: named for ${entry.name}, but its first issue is #${first}`);
   }
   return problems;

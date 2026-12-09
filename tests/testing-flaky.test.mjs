@@ -20,7 +20,9 @@ test('every flaky-test row is one file named after its first issue, and the doc 
   assert.match(doc, /^\| Issue \| Test \| Root cause \| Outcome \|$/m, 'docs/testing.md keeps the flaky table header');
   assert.match(doc, /docs\/testing\/flaky\/<issue>\.md/, 'docs/testing.md names the folder the rows live in');
   assert.match(doc, /node scripts\/testing-flaky\.mjs --print/, 'docs/testing.md points at the command that prints the rows');
-  assert.doesNotMatch(doc, /^\| #\d/m, 'docs/testing.md carries none of the rows itself');
+  const start = doc.indexOf('## Flaky tests (#83)');
+  assert.ok(start >= 0, 'docs/testing.md keeps the flaky tests section');
+  assert.doesNotMatch(doc.slice(start, doc.indexOf('\n## ', start + 1)), /^\| #\d/m, 'docs/testing.md carries none of the rows itself');
 });
 
 test('a file that is not one row named after its first issue is named', () => {
@@ -30,6 +32,8 @@ test('a file that is not one row named after its first issue is named', () => {
     mkdirSync(join(dir, FLAKY), { recursive: true });
     writeFileSync(join(dir, FLAKY, '7.md'), `${row('7, 8')}\n`);
     assert.deepEqual(flakyProblems(readFlakyRows(dir)), []);
+    writeFileSync(join(dir, FLAKY, '7.md'), `${row('7, 8', 'a test \\| with a pipe')}\n`);
+    assert.deepEqual(flakyProblems(readFlakyRows(dir)), [], 'a column may hold an escaped pipe');
     writeFileSync(join(dir, FLAKY, '7.md'), `${row('7')}\n${row('8')}\n`);
     assert.deepEqual(flakyProblems(readFlakyRows(dir)), [`${FLAKY}/7.md: holds 2 lines, a file is one row`]);
     writeFileSync(join(dir, FLAKY, '7.md'), 'not a row\n');
