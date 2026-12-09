@@ -1,0 +1,6 @@
+{
+ "issue": 2066,
+ "date": "2026-12-09",
+ "en": { "title": "A skill an agent changed in the Activity log opens its page", "body": "The “learned the skill” and “improved the skill” rows of the Activity log, and the Latest activity feeds, open that skill’s page in Settings › Learning for everyone who can read it." },
+ "ar": { "title": "المهارة اللي الوكيل غيّرها في سجل النشاط بتفتح صفحتها", "body": "سطور «اتعلّم مهارة» و«حسّن مهارة» في سجل النشاط وفي «آخر نشاط» بتفتح صفحة المهارة في الإعدادات › التعلّم لكل اللي بيشوفها." }
+}
