@@ -4,12 +4,14 @@ import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
 import { initials, localDate, openCard, personOf, saveCard, zone } from './card.js';
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
+import { shown } from './filter.js';
 import { held } from './state.js';
 import { scrollNearEdges, whenHeld } from './touch-drag.js';
 
-// The Calendar view (#1387, spec #1365 story 70): the board's Plan cards on the days they are due and its checklist items
-// on theirs, by month or by week, with Previous, Next and Today. A Member drags a card to another day, or presses Alt and
-// an arrow on it, and its due date moves there at the same time of day, its start by as much; a card opens from its day,
+// The Calendar view (#1387, spec #1365 story 70): the board's Plan cards the filter shows (#1390) on the days they are
+// due and their checklist items on theirs, by month or by week, with Previous, Next and Today. A Member drags a card to
+// another day, or presses Alt and an arrow on it, and its due date moves there at the same time of day, its start by as
+// much; a card opens from its day,
 // and an item opens its card. A Member adds a card on a day: named, put at the end of the list chosen, due that day at
 // noon. Days are the person's own, in their time zone, and a week starts on Sunday, in Arabic as in English. A card on its
 // day shows its labels, name, a box marking it complete and its members' faces; an item its tick box, its text, its card's
@@ -49,11 +51,12 @@ function step(by) {
   draw();
 }
 
-/** What falls on each day shown: the cards due on it, by their time, then the checklist items due on it. */
+/** What falls on each day shown: the cards the filter shows that are due on it, by their time, then their checklist items. */
 function entriesByDay() {
   const byDay = new Map();
   const put = (iso, entry) => { const key = localDate(new Date(iso)); if (!byDay.has(key)) byDay.set(key, []); byDay.get(key).push(entry); };
-  const cards = held.board.lists.flatMap(list => list.cards.filter(card => !card.mirrorOf));
+  // A card the board's filter hides is not drawn here, and neither is a checklist item of one (#1390).
+  const cards = held.board.lists.flatMap(list => list.cards.filter(card => !card.mirrorOf && shown(card)));
   for (const card of [...cards].filter(card => card.due).sort((one, other) => Date.parse(one.due) - Date.parse(other.due))) put(card.due, { card });
   for (const card of cards) for (const checklist of card.checklists ?? []) for (const item of checklist.items) if (item.due) put(item.due, { card, item });
   return byDay;
