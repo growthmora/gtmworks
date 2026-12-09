@@ -252,6 +252,12 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
   {!editable&&card?.publishOn&&row(<ShellIcon name="calendar"/>,t('publishingDate'),<span className="num">{new Date(`${card.publishOn}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</span>)}
   {editable&&card?.line&&lines.length>0?<LineMenu company={company} card={card.id} line={card.line} lines={lines} c={c} label={t('businessLine')} onSaved={saved}/>
    :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
+  {/* What Hermes's own window reads of the Task's work (spec #2118, #2157): its priority, workspace, skills and goal
+      mode, each as the Engine holds it. */}
+  {card&&row(<ShellIcon name="chart"/>,c('cwPriority'),<span className="num">{card.priority}</span>)}
+  {card&&row(<ShellIcon name="folder"/>,c('cwWorkspace'),<span className="od-truncate">{card.workspace.kind==='worktree'?c('cwWorkspaceWorktree'):card.workspace.kind==='dir'?c('cwWorkspaceDir'):c('cwWorkspaceScratch')}{card.workspace.path&&<>: <bdi dir="ltr">{card.workspace.path}</bdi></>}</span>)}
+  {card&&card.skills.length>0&&row(<ShellIcon name="gear"/>,c('cwSkills'),<bdi className="od-truncate">{card.skills.join(', ')}</bdi>)}
+  {card?.goal.mode&&row(<ShellIcon name="repeat"/>,c('cwGoalMode'),<span>{card.goal.maxTurns!=null?c('cwGoalOnTurns',card.goal.maxTurns):c('cwGoalOn')}</span>)}
   {editable&&card&&<WaitsFor company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
   {!editable&&card&&card.waitsFor.length>0&&<div className="cwp cwp--chips">{icon('hourglass',c('cwWaitsFor'))}<span className="sr-only">{c('cwWaitsFor')}:</span><ul className="cw-chips">{card.waitsFor.map(chip)}</ul></div>}
   {card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwWaitedBy'))}<span className="sr-only">{c('cwWaitedBy')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}

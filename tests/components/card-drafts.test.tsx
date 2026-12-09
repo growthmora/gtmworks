@@ -21,7 +21,7 @@ const company = '10000000-0000-0000-0000-000000000001';
 const ads = { id: 'a1', name: 'Ads' };
 let made = 0;
 const cardOf = (id: string, change: Partial<CompanyCard> = {}): CompanyCard => ({
- id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
+ id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, priority: 0, skills: [], workspace: { kind: 'scratch', path: null }, goal: { mode: false, maxTurns: null }, madeBy: null, publishOn: null,
  createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
 });
 // The browser's kept drafts, as lib/unsent-draft writes them.

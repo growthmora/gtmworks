@@ -2,7 +2,7 @@
 
 ## Cases
 
-| `kanban-views.spec.ts` "a Card made on the board is in the list and, with its publishing date, on that day of the calendar" | stays | Added with #845. The ticket's first criterion end to end: New card on the board, then the List and the Calendar tabs, each drawing the same Card from the Engine with its date from gtmworks's row. |
+| `kanban-views.spec.ts` "a Card made on the board is in the list and, with its publishing date, on that day of the calendar" | stays | Added with #845. The ticket's first criterion end to end: New task on the board, its date given in the List (New task no longer asks one, #2157), then the List and the Calendar tabs, each drawing the same Card from the Engine with its date from gtmworks's row. |
 | `kanban-views.spec.ts` "changing a Card's publishing date moves it on the calendar with no reload of the page's frame" | stays | Added with #845. The date route as a person uses it from the calendar, read back from the database, with a mark on the window proving the page was never reloaded. |
 | `kanban-views.spec.ts` "the list's filters by Assignee, status and line keep the same Cards as the board's" | stays | Added with #845. Each filter compared with what the board draws (a column, an Agent's or a Member's face) and with the board's own answer for a line, which #1158 put in place of the Project #837 filtered by; #1034 added the calendar's filter, whose dated Cards are in the grid and undated ones beside it. |
 | `kanban-views.spec.ts` "an archived Card is in neither the list nor the calendar, its date kept" | stays | Added with #845. An archived Card's row and date stay in gtmworks, yet neither view shows it and the route does not reach it. |

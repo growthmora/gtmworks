@@ -15,11 +15,13 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 afterEach(async () => { vi.unstubAllGlobals(); await cdp().send('Emulation.setEmulatedMedia', { features: [] }); });
 
-// New task (spec #831, #836; design-reference-card: ncOpen): one small form over the board. Whom a Card may be given
-// to comes from the board's own route; a Card is made by one request, whatever is pressed twice.
+// New Task (spec #2118, #2157; Hermes's create form): one form over the board with a title, an Agent or none, a priority,
+// skills, a workspace and its path, a parent Task, goal mode with a turn limit and the Company's Business line. In Triage
+// the Agent is the specifier. The form is made by one request, whatever is pressed twice.
 const company = '10000000-0000-0000-0000-000000000001';
 const me = '20000000-0000-0000-0000-000000000003';
-const choices = { me, agents: [{ id: 'a1', name: 'Lead' }, { id: 'a2', name: 'Ads' }], people: [{ id: '20000000-0000-0000-0000-000000000002', name: 'Mona' }, { id: me, name: 'Sami' }] };
+const choices = { me, agents: [{ id: 'a1', name: 'Lead' }, { id: 'a2', name: 'Ads' }], people: [] };
+const tasks = [{ id: 't_1a2b3c4d', title: 'The Ramadan plan' }];
 const answer = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 function engine(made: (body: Record<string, unknown>) => Response = () => answer({ made: 't_0000abcd', cards: [], main: null }), team: object = choices) {
  const sent: Record<string, unknown>[] = [];
@@ -30,7 +32,7 @@ function engine(made: (body: Record<string, unknown>) => Response = () => answer
  return sent;
 }
 const open = (language: 'en' | 'ar' = 'en', handlers: Partial<ComponentProps<typeof NewCard>> = {}) => render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}>
- <NewCard company={company} onClose={() => {}} onMade={() => {}} {...handlers}/></LooksProvider></LanguageProvider>);
+ <NewCard company={company} tasks={tasks} onClose={() => {}} onMade={() => {}} {...handlers}/></LooksProvider></LanguageProvider>);
 
 for (const language of ['en', 'ar'] as const) for (const width of [1440, 390]) test(`in ${language} at ${width}px New task fits the window, starts on its title, and Close closes it making nothing`, async () => {
  await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -46,75 +48,133 @@ for (const language of ['en', 'ar'] as const) for (const width of [1440, 390]) t
  expect(sent).toEqual([]);
 });
 
-test('a Card needs a title: Add task without one says so and sends nothing; Escape closes it', async () => {
+test('a Task needs a title: Add task without one says so and sends nothing; Escape closes it', async () => {
  const sent = engine(); const onClose = vi.fn();
  const screen = await open('en', { onClose });
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByText('Write a title for the task, even two words.')).toBeVisible();
- await expect.element(screen.getByPlaceholder('Title')).toHaveAttribute('aria-invalid', 'true');
+ await expect.element(screen.getByPlaceholder('New task title…')).toHaveAttribute('aria-invalid', 'true');
  expect(sent).toEqual([]);
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => onClose.mock.calls.length).toBe(1);
 });
 
-test('the Assignee menu offers Assign to me, the Agents, the People and No one yet; an Agent shows it starts at once', async () => {
+test('the Agent menu offers the Agents and No one yet only, and an Agent shows it starts at once', async () => {
  engine();
  const screen = await open();
- const pick = screen.getByRole('button', { name: 'Assignee: No one yet' });
+ const pick = screen.getByRole('button', { name: 'Agent: No one yet' });
  await pick.click();
- const items = screen.getByRole('menuitemradio');
- await expect.poll(async () => (await items.all()).map(item => item.element().querySelector('.menu__t')?.textContent)).toEqual(['Assign to me', 'Lead', 'Ads', 'Mona', 'Sami (you)', 'No one yet']);
- await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveAttribute('aria-checked', 'true');
+ const items = await screen.getByRole('menuitemradio').all();
+ await expect.poll(async () => items.map(item => item.element().querySelector('.menu__t')?.textContent)).toEqual(['Lead', 'Ads', 'No one yet']);
  await screen.getByRole('menuitemradio', { name: 'Ads' }).click();
- await expect.element(screen.getByRole('button', { name: 'Assignee: Ads' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Agent: Ads' })).toBeVisible();
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
- await screen.getByRole('button', { name: 'Assignee: Ads' }).click();
- await screen.getByRole('menuitemradio', { name: 'Assign to me' }).click();
- await expect.element(screen.getByRole('button', { name: 'Assignee: Sami' })).toBeVisible();
- await expect.element(screen.getByRole('img', { name: /starts on it at once/ })).not.toBeInTheDocument();
 });
 
-test('Add task sends its title, description, Assignee and publishing date once, with one key, and hands the board on', async () => {
+test('in Triage the Agent field is the specifier, and the Task is sent as one', async () => {
  const sent = engine(); const onMade = vi.fn();
- const screen = await open('en', { onMade });
- await userEvent.fill(screen.getByPlaceholder('Title'), 'December ad copy');
- await userEvent.fill(screen.getByPlaceholder('Description'), '- [ ] Three headlines');
- await screen.getByRole('button', { name: 'Assignee: No one yet' }).click();
- await screen.getByRole('menuitemradio', { name: 'Mona' }).click();
- await userEvent.fill(screen.getByLabelText('Publishing date'), '2026-12-24');
+ const screen = await open('en', { column: 'triage', columnName: 'Triage', onMade });
+ expect(screen.getByRole('dialog').element().getAttribute('aria-labelledby')).toBe('nc-title');
+ await expect.element(screen.getByRole('heading', { name: 'New task — Triage' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Specifier: No one yet' })).toBeVisible();
+ await expect.element(screen.getByRole('img')).not.toBeInTheDocument();
+ await screen.getByRole('button', { name: 'Specifier: No one yet' }).click();
+ await screen.getByRole('menuitemradio', { name: 'Lead' }).click();
+ await userEvent.fill(screen.getByPlaceholder('Rough idea — the Agent will spec it…'), 'Reel for the open day');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[0]).toMatchObject({ title: 'Reel for the open day', assignee: 'agent:a1', triage: true });
+});
+
+test('Add task sends every field Hermes asks once, with one key, and hands the board on', async () => {
+ const sent = engine(); const onMade = vi.fn();
+ const screen = await open('en', { onMade, column: 'ready', columnName: 'Ready' });
+ await userEvent.fill(screen.getByLabelText('Title'), 'December ad copy');
+ await screen.getByRole('button', { name: 'Agent: No one yet' }).click();
+ await screen.getByRole('menuitemradio', { name: 'Ads' }).click();
+ await userEvent.fill(screen.getByLabelText('Priority'), '3');
+ await userEvent.fill(screen.getByLabelText(/^Skills/), 'translation, github-code-review');
+ await screen.getByLabelText('Workspace').selectOptions('worktree');
+ await userEvent.fill(screen.getByLabelText('Path'), '/srv/repo');
+ await screen.getByLabelText(/^Parent task/).selectOptions(tasks[0].id);
+ await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
+ await userEvent.fill(screen.getByLabelText('max turns (default 20)'), '12');
  await screen.getByRole('button', { name: 'Add task' }).dblClick();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent).toHaveLength(1);
- expect(sent[0]).toEqual({ company, key: expect.stringMatching(/^[0-9a-f-]{36}$/), title: 'December ad copy', description: '- [ ] Three headlines', assignee: 'member:20000000-0000-0000-0000-000000000002', publishOn: '2026-12-24' });
+ expect(sent[0]).toEqual({ company, key: expect.stringMatching(/^[0-9a-f-]{36}$/), title: 'December ad copy', assignee: 'agent:a2', priority: 3,
+  skills: ['translation', 'github-code-review'], workspace_kind: 'worktree', workspace_path: '/srv/repo', parents: ['t_1a2b3c4d'], triage: false, goal_mode: true, goal_max_turns: 12 });
  expect(onMade.mock.calls[0][0]).toMatchObject({ made: 't_0000abcd' });
 });
 
-test('a refused Card says so and keeps the form, and a retry sends the same key', async () => {
+test('a workspace with no path is refused before anything is sent, and a folder needs one', async () => {
+ const sent = engine();
+ const screen = await open();
+ await screen.getByLabelText('Title').fill('Platform reel');
+ expect(screen.container.querySelector('.nc-warn')?.textContent).toContain('deleted when the task completes');
+ await screen.getByLabelText('Workspace').selectOptions('dir');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Write the folder’s path.');
+ expect(sent).toEqual([]);
+ await screen.getByLabelText('Path').fill('/srv/course');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0]).toMatchObject({ workspace_kind: 'dir', workspace_path: '/srv/course' });
+});
+
+test('goal mode alone sends no turn limit', async () => {
+ const sent = engine();
+ const screen = await open();
+ await screen.getByLabelText('Title').fill('Write the launch plan');
+ await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0]).toMatchObject({ goal_mode: true });
+ expect('goal_max_turns' in sent[0]).toBe(false);
+});
+
+test('a priority or turn limit that is no whole number is refused before anything is sent', async () => {
+ const sent = engine();
+ const screen = await open();
+ await screen.getByLabelText('Title').fill('Another task');
+ await screen.getByLabelText('Priority').fill('1.5');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number here.');
+ expect(sent).toEqual([]);
+ await screen.getByLabelText('Priority').fill('0');
+ await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
+ await screen.getByLabelText('max turns (default 20)').fill('0');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number here.');
+ expect(sent).toEqual([]);
+});
+
+test('a refused Task says so and keeps the form, and a retry sends the same key', async () => {
  let tries = 0;
  const sent = engine(() => ++tries === 1 ? answer({ error: 'boardUnreachable' }, 503) : answer({ made: 't_0000abcd' }));
  const onMade = vi.fn();
  const screen = await open('en', { onMade });
- await userEvent.fill(screen.getByPlaceholder('Title'), 'Weekly report');
+ await userEvent.fill(screen.getByLabelText('Title'), 'Weekly report');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('The task wasn’t added. Try again.');
- await expect.element(screen.getByPlaceholder('Title')).toHaveValue('Weekly report');
+ await expect.element(screen.getByLabelText('Title')).toHaveValue('Weekly report');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
 });
 
-// #1777: on a phone a long Assignee or Business line menu lies wholly inside the screen (under its button when it fits,
-// else above it, else no taller than the room left), so its last choice can be pressed; at 1440 it opens under its button.
-const bigTeam = { me, agents: Array.from({ length: 15 }, (_, n) => ({ id: `a${n}`, name: `Agent ${n + 1}` })), people: [{ id: '20000000-0000-0000-0000-000000000002', name: 'Mona' }, { id: '20000000-0000-0000-0000-000000000004', name: 'Karim' }, { id: me, name: 'Sami' }] };
+// #1777: on a phone a long Agent or Business line menu lies wholly inside the screen (under its button when it fits, else
+// above it, else no taller than the room left), so its last choice can be pressed; at 1440 it opens under its button.
+const bigTeam = { me, agents: Array.from({ length: 15 }, (_, n) => ({ id: `a${n}`, name: `Agent ${n + 1}` })), people: [] };
 const inside = (element: Element) => { const box = element.getBoundingClientRect(); return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth; };
-for (const [width, height] of [[390, 844], [390, 700]]) for (const language of ['en', 'ar'] as const) test(`in ${language} at ${width}×${height} the Assignee menu of 15 Agents and 3 people lies inside the screen and its last choice can be pressed`, async () => {
+for (const [width, height] of [[390, 844], [390, 700]]) for (const language of ['en', 'ar'] as const) test(`in ${language} at ${width}×${height} the Agent menu of 15 Agents lies inside the screen and its last choice can be pressed`, async () => {
  await page.viewport(width, height);
  engine(undefined, bigTeam);
  const screen = await open(language);
- const pick = screen.getByRole('button', { name: /^(Assignee|المسؤول):/ });
+ const pick = screen.getByRole('button', { name: /^(Agent|الوكيل):/ });
  await pick.click();
  const menu = screen.getByRole('menu');
- await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(16);
  await expect.poll(() => inside(menu.element())).toBe(true);
  const last = menu.getByRole('menuitemradio').last();
  await expect.element(last).toHaveFocus();
@@ -127,20 +187,20 @@ for (const [width, height] of [[390, 844], [390, 700]]) for (const language of [
  await expect.element(pick).toHaveFocus();
 });
 
-test('at 1440 the Assignee menu still opens under its button; the keyboard moves through it and Escape gives focus back', async () => {
+test('at 1440 the Agent menu still opens under its button; the keyboard moves through it and Escape gives focus back', async () => {
  await page.viewport(1440, 900);
  engine(undefined, bigTeam);
  const screen = await open();
- const pick = screen.getByRole('button', { name: 'Assignee: No one yet' });
+ const pick = screen.getByRole('button', { name: 'Agent: No one yet' });
  await pick.click();
  const menu = screen.getByRole('menu');
- await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(16);
  await expect.poll(() => menu.element().getBoundingClientRect().top >= pick.element().getBoundingClientRect().bottom).toBe(true);
  expect(inside(menu.element())).toBe(true);
  await userEvent.keyboard('{Home}');
- await expect.element(screen.getByRole('menuitemradio', { name: 'Assign to me' })).toHaveFocus();
- await userEvent.keyboard('{ArrowDown}');
  await expect.element(screen.getByRole('menuitemradio', { name: 'Agent 1' })).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}');
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Agent 2' })).toHaveFocus();
  await userEvent.keyboard('{Escape}');
  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
  await expect.element(pick).toHaveFocus();
@@ -172,37 +232,37 @@ for (const width of [390, 1440]) test(`at ${width} a Business line menu of many 
  await expect.element(screen.getByRole('button', { name: 'Business line: Line 1' })).toHaveFocus();
 });
 
-test('at 390×700 a team that arrives after the Assignee menu opened is placed inside the screen, the chosen one still in sight', async () => {
+test('at 390×700 a team that arrives after the Agent menu opened is placed inside the screen, the chosen one still in sight', async () => {
  await page.viewport(390, 700);
  let arrive = () => {};
  const arrived = new Promise<void>(resolve => { arrive = resolve; });
  vi.stubGlobal('fetch', async () => { await arrived; return answer(bigTeam); });
  const screen = await open();
- const pick = screen.getByRole('button', { name: 'Assignee: No one yet' });
+ const pick = screen.getByRole('button', { name: 'Agent: No one yet' });
  await pick.click();
  const menu = screen.getByRole('menu');
  await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveFocus();
  arrive();
- await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(20);
+ await expect.poll(async () => (await menu.getByRole('menuitemradio').all()).length).toBe(16);
  await expect.poll(() => inside(menu.element())).toBe(true);
  await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toBeInViewport({ ratio: 1 });
  await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveFocus();
 });
 
-// #1744: an answer lost on the way back (the request threw, or no JSON came) is not "The task wasn’t added": the Card may
+// #1744: an answer lost on the way back (the request threw, or no JSON came) is not "The task wasn’t added": the Task may
 // be on the board already, and the next press sends the same key, so it is not made twice. A retry the server finds
-// changed after the Card was made (cardAlreadyMade) keeps the dialog, says the Card was added with what was sent first,
-// and opens that Card in the Card window, where the person changes it.
-test('a lost answer says so, not that the Card wasn’t added, keeps the form, and the next press sends the same key', async () => {
+// changed after the Task was made (cardAlreadyMade) keeps the dialog, says the Task was added with what was sent first,
+// and opens that Task in the Task window, where the person changes it.
+test('a lost answer says so, not that the Task wasn’t added, keeps the form, and the next press sends the same key', async () => {
  let tries = 0;
  const sent = engine(() => { if (++tries === 1) throw new TypeError('Failed to fetch'); return answer({ made: 't_0000abcd' }); });
  const onMade = vi.fn();
  const screen = await open('en', { onMade });
- await userEvent.fill(screen.getByPlaceholder('Title'), 'S3 run2 — typo titel');
+ await userEvent.fill(screen.getByLabelText('Title'), 'S3 run2 — typo titel');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('The answer didn’t reach you. The task may already be on the board; pressing Add task again won’t add it twice.');
  await expect.element(screen.getByRole('alert')).not.toHaveTextContent('wasn’t added');
- await expect.element(screen.getByPlaceholder('Title')).toHaveValue('S3 run2 — typo titel');
+ await expect.element(screen.getByLabelText('Title')).toHaveValue('S3 run2 — typo titel');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent.map(body => body.key)).toEqual([sent[0].key, sent[0].key]);
@@ -211,17 +271,17 @@ test('a lost answer says so, not that the Card wasn’t added, keeps the form, a
 test('an answer with no JSON is a lost answer too', async () => {
  engine(() => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }));
  const screen = await open('ar');
- await userEvent.fill(screen.getByPlaceholder('العنوان'), 'ريل');
+ await userEvent.fill(screen.getByLabelText('العنوان'), 'ريل');
  await screen.getByRole('button', { name: 'ضيف المهمة' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('الرد موصلكش. ممكن المهمة تكون اتضافت على اللوحة خلاص؛ لو دوست «ضيف المهمة» تاني مش هتتضاف مرتين.');
 });
 
-for (const language of ['en', 'ar'] as const) test(`in ${language} a changed retry of a Card already made says so, keeps the dialog, and opens that Card`, async () => {
+for (const language of ['en', 'ar'] as const) test(`in ${language} a changed retry of a Task already made says so, keeps the dialog, and opens that Task`, async () => {
  let tries = 0;
  engine(() => ++tries === 1 ? (() => { throw new TypeError('Failed to fetch'); })() : answer({ error: 'cardAlreadyMade', made: 't_e22658c0' }, 409));
  const onMade = vi.fn(); const onClose = vi.fn(); const onOpen = vi.fn();
  const screen = await open(language, { onMade, onClose, onOpen });
- const title = screen.getByPlaceholder(language === 'en' ? 'Title' : 'العنوان');
+ const title = screen.getByLabelText(language === 'en' ? 'Title' : 'العنوان');
  const add = screen.getByRole('button', { name: language === 'en' ? 'Add task' : 'ضيف المهمة' });
  await userEvent.fill(title, 'S3 run2 — typo titel');
  await add.click();
@@ -240,9 +300,9 @@ for (const language of ['en', 'ar'] as const) test(`in ${language} a changed ret
  expect(onOpen.mock.invocationCallOrder[0]).toBeGreaterThan(onClose.mock.invocationCallOrder[0]);
 });
 
-// #1161 (spec #1050): a Card's Business line is a choice, the Company's lines then Whole company, never a typed name. It
+// #1161 (spec #1050): a Task's Business line is a choice, the Company's lines then Whole company, never a typed name. It
 // starts on the line the board is filtered by and sends that line's slug; Whole company sends none. A Company with no
-// lines sees no choice. A line removed while the dialog is open is refused by the server, and the dialog says so.
+// lines sees no choice.
 const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', name: 'Offline courses' }];
 test('the Business line menu offers the lines and Whole company, starts on the filtered line, and sends its slug', async () => {
  const sent = engine(); const onMade = vi.fn();
@@ -258,7 +318,7 @@ test('the Business line menu offers the lines and Whole company, starts on the f
  await userEvent.keyboard('{Escape}');
  await expect.element(screen.getByRole('menu', { name: 'Business line' })).not.toBeInTheDocument();
  await expect.element(screen.getByRole('dialog')).toBeVisible();
- await userEvent.fill(screen.getByPlaceholder('Title'), 'Workshop poster');
+ await userEvent.fill(screen.getByLabelText('Title'), 'Workshop poster');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent[0]).toMatchObject({ title: 'Workshop poster', line: 'courses' });
@@ -272,7 +332,7 @@ test('Whole company sends no line, and a line gone meanwhile is said and kept fo
  await expect.element(screen.getByRole('button', { name: 'Business line: Whole company' })).toBeVisible();
  await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
  await screen.getByRole('menuitemradio', { name: 'RS Learning' }).click();
- await userEvent.fill(screen.getByPlaceholder('Title'), 'Platform reel');
+ await userEvent.fill(screen.getByLabelText('Title'), 'Platform reel');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('That business line isn’t there any more. Choose another.');
  await screen.getByRole('button', { name: 'Business line: RS Learning' }).click();
@@ -287,11 +347,11 @@ test('a line the board no longer reads while the dialog is open is Whole company
  const sent = engine(); const onMade = vi.fn();
  const screen = await open('en', { onMade, lines, line: 'courses' });
  await expect.element(screen.getByRole('button', { name: 'Business line: Offline courses' })).toBeVisible();
- await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} onClose={() => {}} onMade={onMade} lines={lines.slice(0, 1)} line="courses"/></LooksProvider></LanguageProvider>);
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} tasks={tasks} onClose={() => {}} onMade={onMade} lines={lines.slice(0, 1)} line="courses"/></LooksProvider></LanguageProvider>);
  await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
  await expect.element(screen.getByRole('menuitemradio', { name: 'Whole company' })).toHaveFocus();
  await userEvent.keyboard('{Escape}');
- await userEvent.fill(screen.getByPlaceholder('Title'), 'Poster');
+ await userEvent.fill(screen.getByLabelText('Title'), 'Poster');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect('line' in sent[0]).toBe(false);
@@ -302,7 +362,7 @@ test('the last line gone while the line menu is open closes it and leaves no cho
  const screen = await open('en', { lines });
  await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
  await expect.element(screen.getByRole('menu', { name: 'Business line' })).toBeVisible();
- await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} onClose={() => {}} onMade={() => {}} lines={[]}/></LooksProvider></LanguageProvider>);
+ await screen.rerender(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} tasks={tasks} onClose={() => {}} onMade={() => {}} lines={[]}/></LooksProvider></LanguageProvider>);
  await expect.element(screen.getByRole('menu', { name: 'Business line' })).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: /^Business line/ })).not.toBeInTheDocument();
  expect(document.activeElement?.id).toBe('nc-t');
@@ -311,7 +371,7 @@ test('the last line gone while the line menu is open closes it and leaves no cho
 test('a Company with no lines sees no line choice', async () => {
  engine();
  const screen = await open('en', { lines: [] });
- await expect.element(screen.getByRole('button', { name: 'Assignee: No one yet' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Agent: No one yet' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: /^Business line/ })).not.toBeInTheDocument();
  expect(screen.container.ownerDocument.querySelector('.nc-dlg')?.textContent).not.toMatch(/project|line/i);
 });
@@ -327,10 +387,9 @@ test('in Arabic the line choice reads «خط العمل» and «الشركة ك�
  expect(document.querySelector('.nc-dlg')?.textContent).not.toContain('مشروع');
 });
 
-// The list and the calendar read the board (#845); their socket to the board's live stream never opens here.
+// The List and the calendar read the board (#845); their socket to the board's live stream never opens here.
 for (const view of ['list', 'calendar'] as const) test(`on the ${view}, New task leads to New task on the board`, async () => {
  engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });
  const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
  await expect.element(screen.getByRole('link', { name: 'New task' })).toHaveAttribute('href', '/c/rs-learning/work/new');
 });
-

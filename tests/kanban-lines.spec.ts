@@ -79,7 +79,7 @@ test('the board offers every line, Whole company and a name that is not a line, 
  const dialog=page.getByRole('dialog',{name:'New task'});
  await expect(dialog.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
- await dialog.getByPlaceholder('Title').fill('Platform reel');
+ await dialog.getByLabel('Title').fill('Platform reel');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(dialog).toHaveCount(0);
  await expect(shownCards(page)).toHaveCount(2);
@@ -136,7 +136,7 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
  await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','Whole company']);
  await dialog.getByRole('menuitemradio',{name:'Offline courses'}).click();
- await dialog.getByPlaceholder('Title').fill('Workshop poster');
+ await dialog.getByLabel('Title').fill('Workshop poster');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(dialog).toHaveCount(0);
  expect(tenantOf('Workshop poster')).toBe('offline-courses');

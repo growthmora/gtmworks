@@ -21,7 +21,7 @@ const say = (language: Language) => {
 };
 const cardOf = (fields: Partial<CompanyCard> = {}): CompanyCard => ({
  id: 't_1', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: { id: 'a1', name: 'Ads' }, person: null,
- question: null, line: null, madeBy: null, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null,
+ question: null, line: null, priority: 0, skills: [], workspace: { kind: 'scratch', path: null }, goal: { mode: false, maxTurns: null }, madeBy: null, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null,
  waitsFor: [], waitedBy: [], comments: [], review: null, activity: [], runs: [], files: [], ...fields,
 });
 const drawn = async (language: Language, children: React.ReactNode) => render(

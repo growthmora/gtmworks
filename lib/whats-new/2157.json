@@ -1,0 +1,12 @@
+{
+ "issue": 2157,
+ "date": "2026-12-09",
+ "en": {
+  "title": "New task asks everything Hermes asks",
+  "body": "A Task made from a column’s “+” takes a title, an Agent or none, a priority, skills, a workspace and its path, a parent Task and goal mode with a turn limit; in Triage its Agent is the specifier, and the Task’s window shows them all."
+ },
+ "ar": {
+  "title": "المهمة الجديدة بتاخد كل اللي هيرميز بيسأل عليه",
+  "body": "المهمة اللي بتتعمل من «+» في العمود بقت بتاخد عنوان، ووكيل أو محدش، وأولوية، ومهارات، ومساحة شغل ومسارها، ومهمة أم، ووضع هدف بعدد جولات؛ وفي الفرز الوكيل بيبقى مُجهِّز المهمة، ونافذة المهمة بتعرضهم كلهم."
+ }
+}

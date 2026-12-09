@@ -62,14 +62,16 @@ test('a Card made on the board is in the list and, with its publishing date, on 
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await page.getByRole('button',{name:'New task'}).click();
  const dialog=page.getByRole('dialog',{name:'New task'});
- await dialog.getByPlaceholder('Title').fill('December ad copy');
- await dialog.getByLabel('Publishing date').fill(day(24));
+ await dialog.getByLabel('Title').fill('December ad copy');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(board(page).getByRole('article',{name:/^December ad copy/})).toBeVisible();
  await page.getByRole('navigation',{name:'Board views'}).getByRole('link',{name:'List'}).click();
  await expect(page).toHaveURL(/\/work\/list$/);
  const row=page.locator('.table tbody tr').filter({has:page.getByRole('link',{name:'December ad copy',exact:true})});
  await expect(row).toHaveCount(1);
+ // New task no longer asks a publishing date (it leaves with #2155): the list gives it one, and the calendar takes it.
+ await row.getByLabel('Publishing date of December ad copy').fill(day(24));
+ await row.getByLabel('Publishing date of December ad copy').press('Enter');
  await expect(row.getByLabel('Publishing date of December ad copy')).toHaveValue(day(24));
  await page.getByRole('navigation',{name:'Board views'}).getByRole('link',{name:'Calendar'}).click();
  await expect(page).toHaveURL(/\/work\/calendar$/);
