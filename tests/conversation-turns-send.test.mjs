@@ -123,6 +123,9 @@ test('two Conversations run at once on the Engine\'s one socket',async()=>{
  await ended(a); await ended(b);
  assert.deepEqual(read(a),['turn','for ','a','end done']);
  assert.deepEqual(read(b),['turn','for ','b','end done']);
+ // An earlier case's socket leaves the fake only once its close event arrives, which under load is after this case opens
+ // its own: wait for those, so the count is this case's one socket (#2107).
+ await until(()=>fake.settings.chat.sockets.size<=1,'the earlier cases\' sockets to close');
  assert.equal(fake.settings.chat.sockets.size,1);
 });
 
