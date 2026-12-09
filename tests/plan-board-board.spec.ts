@@ -668,9 +668,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect(await cardNames(board,'Doing')).toEqual(['Two']);
    await page.screenshot({path:test.info().outputPath(`plan-board-board-${language}.png`)});
    // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
-   // the way the pointer goes.
+   // the way the pointer goes. The point is the canvas's own top padding: empty of lists, and clear of the floating bar.
    const canvas=await middle(board.locator('#canvas'));
-   const empty={x:canvas.x,y:canvas.box.y+canvas.box.height-20};
+   const empty={x:canvas.x,y:canvas.box.y+5};
    await page.mouse.move(empty.x,empty.y);
    await page.keyboard.down('Shift');
    await page.mouse.wheel(0,300);
