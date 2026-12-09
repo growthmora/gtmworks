@@ -173,7 +173,9 @@ case "${1:-check}" in
   # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
   # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
   # --retries=0 makes every failed repeat count, and its own report names the spec, the line and how many repeats failed.
-  # The whole suite runs in `integration`; this stage repeats only what the pull request touched.
+  # The whole suite runs in `integration`; this stage repeats only what the pull request touched. `alone` and `measured`
+  # stay in: their projects run one worker, so a changed chat-steps, message-drawn, face-frames or navigation spec is
+  # repeated with the machine to itself, as `chat-open` and `budgets` give it.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
@@ -182,7 +184,7 @@ case "${1:-check}" in
   start_lanes
   wait_lanes
   LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test --only-changed="$base" --repeat-each=10 --retries=0
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test --only-changed="$base" --repeat-each=10 --retries=0
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's

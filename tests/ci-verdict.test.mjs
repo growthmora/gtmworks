@@ -134,7 +134,7 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.equal(step.run, './ci.sh specs "$BASE_SHA"');
   assert.equal(step.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}');
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.SPECS_RUN, '${{ needs.changes.outputs.specs }}');
+  assert.equal(env.SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}");
   assert.equal(env.SPECS_RESULT, '${{ needs.specs.result }}');
   assert.ok(jobs.check.needs.includes('specs'), 'the required check waits for the stage');
   // The arm runs the changed specs ten times with no retry, on the base commit the pull request names.
@@ -144,7 +144,9 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
   assert.match(arm, /npx playwright test --only-changed="\$base" --repeat-each=10 --retries=0/);
-  assert.match(arm, /GTMWORKS_HOSTED_ELSEWHERE=true/);
+  // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
+  // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
+  assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);
 });
 
 // #421: the chat's open time runs in a job of its own, on the pull request too, so the browser shards no longer share

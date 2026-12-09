@@ -1072,7 +1072,7 @@ jobs:
           DATABASE_RESULT: ${{ needs.database.result }}
           INTEGRATION_RUN: ${{ needs.changes.outputs.integration }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
-          SPECS_RUN: ${{ needs.changes.outputs.specs }}
+          SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}
           SPECS_RESULT: ${{ needs.specs.result }}
           CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}

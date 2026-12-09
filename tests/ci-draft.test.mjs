@@ -65,6 +65,20 @@ test('the image answer check reads agrees with the image job for every event, a 
   assert.equal(evaluate(env.IMAGE_RUN, manual), true, 'a manual run asks for the image the measurement loads');
 });
 
+// #2342: the repeated specs stage is a pull request's own, so a push or a merge group that falls back to `specs=true`
+// must not ask `check` for it; a pull request with an unknown change list still does.
+test('a push never asks check for the specs stage, even when classification falls back to true', () => {
+  const env = ci.jobs.check.steps.at(-1).env;
+  for (const event of ['push', 'merge_group', 'workflow_dispatch']) {
+    const context = { github: { event_name: event }, needs: { changes: { result: 'success', outputs: { specs: 'true' } } } };
+    assert.equal(evaluate(env.SPECS_RUN, context), false, event);
+  }
+  const pull = { github: { event_name: 'pull_request' }, needs: { changes: { result: 'success', outputs: { specs: 'true' } } } };
+  assert.equal(evaluate(env.SPECS_RUN, pull), true);
+  const none = { github: { event_name: 'pull_request' }, needs: { changes: { result: 'success', outputs: { specs: 'false' } } } };
+  assert.equal(evaluate(env.SPECS_RUN, none), false);
+});
+
 // next.config.mjs reads NEXT_SKIP_CHECKS when it loads, as Next does inside the image build (#403): each case loads it
 // in a process of its own, with the variable set as the build sets it.
 const configFor = value => JSON.parse(spawnSync(process.execPath, [
