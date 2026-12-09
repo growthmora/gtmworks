@@ -83,7 +83,7 @@ test('New task\'s Assignee menu offers the Agents the reader sees and No one yet
  const dialog=page.getByRole('dialog',{name:'New task'});
  await dialog.getByRole('button',{name:'Assignee: No one yet'}).click();
  const menu=dialog.getByRole('menu',{name:'Assignee'});
- await expect(menu.getByRole('menuitemradio')).toHaveText(['Lead','Ads','No one yet']);
+ await expect(menu.getByRole('menuitemradio')).toHaveText(['Ads','No one yet']);
  await expect(menu.getByRole('menuitemradio',{name:'Assign to me'})).toHaveCount(0);
  await dialog.getByRole('menuitemradio',{name:'No one yet'}).click();
  await dialog.getByPlaceholder('Title').fill('Shoot the reel at the office');
