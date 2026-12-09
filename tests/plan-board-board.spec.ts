@@ -1354,7 +1354,6 @@ test('the board menu drawer opened over the Visibility button takes every press 
  const board=inside(page);
  try {
   query(`update public.people set language='en' where id='${reviewer}'`);
-  // The name #1902 measured with: it keeps the head's tools on the first line, the Visibility button under the drawer's edge at 1280.
   const made=(await call(page.request,'POST','boards',{name:'Plan boards en'})).body.id as string;
   const list=(await call(page.request,'POST',`boards/${made}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Old'})).body.id as string;
@@ -1364,16 +1363,28 @@ test('the board menu drawer opened over the Visibility button takes every press 
   await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
   await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
-  // At 1280 by 720 the drawer's left edge lies over the Visibility button; a press there is the drawer's, not the button's.
-  const layout=await board.locator('#board-menu').evaluate(drawer=>{
-   const button=document.getElementById('visibility-button')!, shown=button.getBoundingClientRect(), box=drawer.getBoundingClientRect();
-   const at=document.elementFromPoint(box.left+1,shown.top+shown.height/2);
-   return {overlap:shown.right>box.left+1&&shown.top<box.bottom&&shown.bottom>box.top&&shown.left<box.right,
+  // The head's tools sit after its name at a width the font decides. Give the name the width, measured from this page,
+  // that keeps the tools on the head's first line and puts the Visibility button under the drawer's left edge; a real
+  // name of that width does the same, without this test depending on the font's text widths. At 1280 by 720 a press at
+  // that edge is then the drawer's, not the button's.
+  const layout=await board.locator('.board-head').evaluate(head=>{
+   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
+   const button=document.getElementById('visibility-button')!, drawer=document.getElementById('board-menu')!;
+   const width=(element:Element)=>element.getBoundingClientRect().width, gap=parseFloat(getComputedStyle(head).columnGap)||0;
+   const box=drawer.getBoundingClientRect(), shown=button.getBoundingClientRect();
+   const filter=shown.left-tools.getBoundingClientRect().left;
+   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(role)-width(tools)-3*gap-4,
+    box.left+1-head.getBoundingClientRect().left-3*gap-width(star)-width(role)-filter-shown.width/2));
+   h1.style.width=`${name}px`;
+   const placed=button.getBoundingClientRect();
+   const at=document.elementFromPoint(box.left+1,placed.top+placed.height/2);
+   return {overlap:placed.right>box.left+1&&placed.top<box.bottom&&placed.bottom>box.top&&placed.left<box.right,
     drawer:Boolean(at&&drawer.contains(at)),button:Boolean(at&&button.contains(at)),
-    rects:`button ${JSON.stringify(shown)} drawer ${JSON.stringify(box)}`};
+    rects:`button ${JSON.stringify(placed)} drawer ${JSON.stringify(box)} name ${name}`};
   });
   expect(layout.overlap,layout.rects).toBe(true);
   expect({drawer:layout.drawer,button:layout.button}).toEqual({drawer:true,button:false});
+  await board.locator('.board-head h1').evaluate(h1=>h1.style.removeProperty('width'));
   // On a phone the head stays under the Share dialog and the board menu, as #1397 made it.
   await board.getByRole('button',{name:en.close,exact:true}).click();
   await page.setViewportSize({width:390,height:844});
