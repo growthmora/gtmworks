@@ -33,7 +33,7 @@ const routineJob = (id: string, name: string, expr: string, extra: object = {}) 
   last_run_at: null, last_status: null, last_error: null, deliver: 'local', origin: null, ...extra });
 const standing = (n: number) => `69400000-0000-0000-0000-00000000000${n}`;
 const screenStates: Record<string, { set: string, unset: string, engine?: (fake: Awaited<ReturnType<typeof laneHermes>>) => void }> = {
-  // Routines (#31): Lead's morning brief and two of Meta Ads's Routines, one switched off, on their own profiles.
+  // Recurring tasks (#31): Lead's morning brief and two of Meta Ads's Routines, one switched off, on their own profiles.
   routines: {
     set: `      insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
        ('${routine(1)}','${rsLearning}','${routine(3)}','Lead','General',true,'${companyProfile}'),

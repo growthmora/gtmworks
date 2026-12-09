@@ -72,7 +72,7 @@ page and in the local database:
    board is the Company's Engine's own Kanban board (spec #831), read through gtmworks;
 6. opens RS Learning's Settings → Apps and finds the catalogue the Company's Engine offers, none connected (#925): the
    apps are read from the Company's own profile, which the worker made again for the seed put back.
-7. makes a Routine on the Company's profile in the fake Engine, runs it from Settings → Routines, and opens its
+7. makes a Routine on the Company's profile in the fake Engine, runs it from Settings → Recurring tasks, and opens its
    last result's "Open the run": the run's prompt, its step and its final text are read from the Engine's session
    (#1825).
 

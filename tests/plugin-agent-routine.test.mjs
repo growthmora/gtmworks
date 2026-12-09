@@ -196,14 +196,14 @@ out['writer_bot'] = engine['bots'].get(writer.name)
 calls_before = len(engine['calls'])
 out['to_chat_again'] = json.loads(module.add_routine({'agent': 'Writer', **reels, 'name': 'Reels ideas again'}, session_id='s'))
 out['to_chat_again_calls'] = [call[:2] for call in engine['calls'][calls_before:]]
-# The team chat cannot be opened: the Engine's management socket does not answer. The routine is made, kept with itself.
+# The team chat cannot be opened: the Engine's management socket does not answer. The task is made, kept with itself.
 engine['socket_down'] = True
 out['unopened'] = json.loads(module.add_routine({'agent': 'marketing weekly reporter', **reels}, session_id='s'))
 engine['socket_down'] = False
 out['made_chat'] = engine['chats'].get(made['profile'])
 out['chat_jobs'] = {'writer': jobs(writer), 'made': jobs(base / made['profile'])}
 out['chat_asked'] = [fields['deliver'] for _, fields in asked]
-# Last: the act cannot be kept (the plugin's own store refuses it). The routine is made on the Writer all the same.
+# Last: the act cannot be kept (the plugin's own store refuses it). The task is made on the Writer all the same.
 out['asked_before_unlogged'] = len(asked)
 def failing_add(*args, **values):
     raise RuntimeError('database is locked')
@@ -237,7 +237,7 @@ test('asked for recurring work, the Routine is on the new Agent\'s own profile a
  assert.deepEqual(made_jobs.map(job=>[job.name,job.prompt,job.schedule.expr,job.timezone,job.deliver]),
   [['Weekly marketing report','Read the board and write a short report of the week.','0 9 * * 4','Africa/Cairo','local']]);
  assert.deepEqual(main_jobs,[],'the main Agent keeps no Routine of the new Agent\'s');
- // Made as Settings › Routines makes one: the Engine's own create path for the Agent's profile, delivery local.
+ // Made as Settings › Recurring tasks makes one: the Engine's own create path for the Agent's profile, delivery local.
  assert.deepEqual(asked[0],[made.profile,{name:'Weekly marketing report',prompt:'Read the board and write a short report of the week.',schedule:'0 9 * * 4',deliver:'local',timezone:'Africa/Cairo'}]);
  assert.deepEqual(routine.routine,{id:made_jobs[0].id,name:'Weekly marketing report',schedule:'0 9 * * 4',timezone:'Africa/Cairo',next_run_at:'2026-12-10T09:00:00+02:00'});
  // The act gtmworks writes the Activity log from, naming the Administrator whose session asked.
@@ -249,7 +249,7 @@ test('asked for recurring work, the Routine is on the new Agent\'s own profile a
 test('the answer names where the result goes, and never a chat it does not reach', () => {
  const {routine}=run();
  assert.equal(routine.delivered_to,'local');
- assert.match(routine.note,/kept with the routine: anyone on the team sees its last result under Marketing Weekly Reporter in Settings › Routines/);
+ assert.match(routine.note,/kept with the task: anyone on the team sees its last result under Marketing Weekly Reporter in Settings › Recurring tasks/);
  assert.match(routine.note,/It reaches no chat by itself, this one included/);
  assert.match(routine.note,/"Send the result to the team chat"/);
  assert.match(routine.note,/never that the result reaches this chat or any other channel/);
@@ -259,7 +259,7 @@ test('outside an Administrator\'s marked session the routine tool refuses and th
  const {unmarked,sign_in_only,after_refusals,writer_jobs}=run();
  for(const answer of [unmarked,sign_in_only]) {
   assert.equal(answer.success,false);
-  assert.match(answer.error,/Only an Administrator of this Company can put a routine on an Agent/);
+  assert.match(answer.error,/Only an Administrator of this Company can put a recurring task on an Agent/);
  }
  assert.equal(after_refusals,0);
  assert.deepEqual(writer_jobs,[]);
@@ -268,15 +268,15 @@ test('outside an Administrator\'s marked session the routine tool refuses and th
 test('the main Agent, an Agent not on this Company\'s team, a bad schedule or zone and an Engine refusal are said, and nothing is made', () => {
  const {on_main,other_company,bad_schedule,engine_refused,bad_zone,main_jobs,writer_jobs,recorded}=run();
  assert.equal(on_main.success,false);
- assert.match(on_main.error,/puts a routine on another Agent of the team/);
+ assert.match(on_main.error,/puts a recurring task on another Agent of the team/);
  assert.equal(other_company.success,false);
  assert.match(other_company.error,/No Agent named Ads \(Other Company\) is on the team\./);
  assert.match(bad_schedule.error,/five numbers or stars/);
  assert.match(bad_zone.error,/IANA name/);
  assert.equal(engine_refused.success,false);
- assert.match(engine_refused.error,/^The Engine did not make the routine: Invalid cron expression/);
+ assert.match(engine_refused.error,/^The Engine did not make the task: Invalid cron expression/);
  assert.deepEqual([main_jobs,writer_jobs],[[],[]]);
- assert.deepEqual(recorded.map(act=>act[0]),['gtmworks_make_agent','gtmworks_add_routine'],'only the Agent and the routine made are recorded');
+ assert.deepEqual(recorded.map(act=>act[0]),['gtmworks_make_agent','gtmworks_add_routine'],'only the Agent and the task made are recorded');
 });
 
 test('a name the Activity log would refuse is refused before the Engine is asked, and a record not kept is said (#1352 review)', () => {
@@ -284,7 +284,7 @@ test('a name the Activity log would refuse is refused before the Engine is asked
  assert.equal(secret_name.success,false);
  assert.match(secret_name.error,/looks like a password or a key/);
  assert.ok(!asked.some(([,fields])=>fields.name.includes('sk-')),'the Engine is never asked for it');
- // The routine is made, but its act could not be kept: the answer says so, so the reply never hides it.
+ // The task is made, but its act could not be kept: the answer says so, so the reply never hides it.
  assert.equal(unlogged.success,true);
  assert.equal(asked.length,asked_before_unlogged+1);
  assert.match(unlogged.activity_log_error,/the Activity log could not record who asked for it/);
@@ -315,7 +315,7 @@ test('with to_team_chat, the job sends its result to the Agent\'s team chat, mad
  assert.deepEqual(to_chat_calls[0][2],{name:profile,ui_meta:{'hermes-bots':{title:'Writer'}}});
  assert.match(to_chat_calls[0][3],/^ws:\/\/127\.0\.0\.1:9119\/api\/ws\?token=manage-key$/);
  assert.deepEqual(to_chat_calls[2].slice(2),[{title:'Bot Chat'},'Bearer run-key']);
- // Logged as Settings logs a routine added and then sent to the team chat: two acts, the second the delivery moved.
+ // Logged as Settings logs a task added and then sent to the team chat: two acts, the second the delivery moved.
  assert.deepEqual(to_chat_acts,[['gtmworks_add_routine','s','owner-1',profile,'Writer','Reels ideas','0 10 * * 2'],
   ['gtmworks_add_routine','s','owner-1',profile,'Writer','Reels ideas','bot-chat','local']]);
  assert.match(to_chat.note,/arrives in Writer's team chat/);
@@ -329,15 +329,15 @@ test('a team chat the Agent has already is used as it is, and no second one is m
  assert.deepEqual(to_chat_again_calls,[['rpc','profiles.configure'],['rpc','profiles.list']]);
 });
 
-test('when the team chat cannot be opened, the job is made with local and the answer says the result stays with the routine', () => {
+test('when the team chat cannot be opened, the job is made with local and the answer says the result stays with the task', () => {
  const {unopened,made,made_chat,chat_jobs}=run();
  assert.equal(unopened.success,true,JSON.stringify(unopened));
  assert.equal(unopened.delivered_to,'local');
  assert.equal(made_chat,null);
  assert.equal(chat_jobs.made.find(one=>one.name==='Reels ideas').deliver,'local');
  assert.equal(unopened.profile,made.profile);
- assert.match(unopened.note,/Marketing Weekly Reporter's team chat could not be opened, so the routine sends its result to no chat/);
- assert.match(unopened.note,/the result of each run stays with the routine/);
+ assert.match(unopened.note,/Marketing Weekly Reporter's team chat could not be opened, so the task sends its result to no chat/);
+ assert.match(unopened.note,/the result of each run stays with the task/);
  assert.match(unopened.note,/never that the result reaches this chat or any other channel/);
 });
 
@@ -346,7 +346,7 @@ test('where the result goes is always said: without to_team_chat the tool asks f
  for(const answer of [no_place,place_not_boolean]) {
   assert.equal(answer.success,false);
   assert.match(answer.error,/Say where each run's result goes/);
-  assert.match(answer.error,/When the person did not say where the result goes, ask them before adding the routine/);
+  assert.match(answer.error,/When the person did not say where the result goes, ask them before adding the task/);
  }
  assert.deepEqual(chat_asked.filter(deliver=>deliver!=='local'),['bot-chat','bot-chat'],'only the two made with a team chat send there');
 });
@@ -354,6 +354,6 @@ test('where the result goes is always said: without to_team_chat the tool asks f
 test('the rule and the note send a result asked for in the chat to the team chat, and ask when no place was named', () => {
  const {team_rule,routine}=run();
  assert.match(team_rule,/a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the person did not say where, ask them first/);
- assert.match(routine.note,/A result asked for in the chat goes to the Agent's team chat: add the routine with to_team_chat set to true\. When the person did not say where the result goes, ask them before adding the routine\./);
- assert.match(routine.note,/For a routine added later: .* Never add this routine again: it is made\./,'never a second routine for the one made');
+ assert.match(routine.note,/A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true\. When the person did not say where the result goes, ask them before adding the task\./);
+ assert.match(routine.note,/For a task added later: .* Never add this task again: it is made\./,'never a second task for the one made');
 });

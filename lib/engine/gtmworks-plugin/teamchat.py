@@ -3,7 +3,7 @@ result there. The team chat is the Engine's Bot Chat of the Agent's profile (ADR
 result only into a Bot Chat the profile has (cron/scheduler_delivery.py ``_deliver_to_bot_chat``: "no canonical Bot
 Chat"). gtmworks keeps none of it.
 
-It makes the same two Engine calls lib/engine/bot-chat.mjs ``openBotChat`` makes when Settings › Routines turns on
+It makes the same two Engine calls lib/engine/bot-chat.mjs ``openBotChat`` makes when Settings › Recurring tasks turns on
 "Send the result to the team chat", on the Engine's own listeners inside its container, with the Engine's own key from
 the environment the install gives it (scripts/engine-template.yml, scripts/engine-listener-address.sh):
 

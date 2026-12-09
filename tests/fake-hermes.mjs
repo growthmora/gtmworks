@@ -22,6 +22,9 @@ export const creditExhaustedError='Billing or credits exhausted: HTTP 400: Your 
 export const apiKeyRefusedError='Anthropic rejected your API key, so the model can\'t be reached. Add a new key with `hermes auth add anthropic`, or sign in again.';
 export const signInRefusedError='Anthropic rejected your sign-in, so the model can\'t be reached. Sign in again with `hermes login`.';
 export const modelMissingError='Model \'claude-fable\' isn\'t available on Anthropic. Pick another model with `hermes model`.';
+// #2103, the issue's own Engine log: a ChatGPT account refusing a model its subscription cannot use, with the code the
+// Engine's error surface names (agent/error_classifier.py model_entitlement).
+export const modelEntitlementError='The \'anthropic/claude-opus-4.6\' model is not supported when using Codex with a ChatGPT account.';
 // #642, measured on the pinned release with a ChatGPT account answering HTTP 429 usage_limit_reached (resets_in_seconds
 // 435483): the first Run's exhausted copy (agent/turn_failure_copy.py exhausted_copy, with turn_recovery.py
 // _stamp_limit_reset's last line), and every later Run's, which the Engine answers without a model call once the account
@@ -956,7 +959,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // tool_name and timestamp; and (#347) the session's token use as its detail reports it (get_session_detail), with the
   // time it started in seconds, which the profile's usage analytics count from, and the model it ran on (#32), which
   // the analytics group into by_model.
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -1101,9 +1104,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const target=named.length===1?named[0]:null;
   const main=[...settings.profiles].some(([profile,one])=>!profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
   let answer;
-  if(!mark) answer={success:false,error:'Only an Administrator of this Company can put a routine on an Agent. An Administrator asks for this in a private Conversation with the main Agent, or adds it in Settings › Routines.'};
+  if(!mark) answer={success:false,error:'Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.'};
   else if(named.length>1) answer={success:false,error:`Several Agents are called ${asked.agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.`};
-  else if(!target) answer={success:false,error:main?'This tool puts a routine on another Agent of the team. Work that repeats belongs to the Agent that does it: name that Agent, or make one with gtmworks_make_agent first.':`No Agent named ${asked.agent} is on the team.`};
+  else if(!target) answer={success:false,error:main?'This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that does it: name that Agent, or make one with gtmworks_make_agent first.':`No Agent named ${asked.agent} is on the team.`};
   else {
    const [profile,one]=target;
    const job=cronJob({name:asked.name,prompt:asked.prompt,schedule:asked.schedule,timezone:asked.timezone??null});
@@ -1111,7 +1114,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_add_routine',session:run.sessionId,
     person:mark.person,agent_profile:profile,agent_name:one.display_name,setting:asked.name,old:null,new:asked.schedule,old_chars:null,new_chars:null,at});
    answer={success:true,agent:one.display_name,profile,routine:{id:job.id,name:job.name,schedule:job.schedule_display,timezone:job.timezone??null,next_run_at:job.next_run_at},
-    delivered_to:'local',note:`The result of each run is kept with the routine: anyone on the team sees its last result under ${one.display_name} in Settings › Routines. It reaches no chat by itself, this one included.`};
+    delivered_to:'local',note:`The result of each run is kept with the task: anyone on the team sees its last result under ${one.display_name} in Settings › Recurring tasks. It reaches no chat by itself, this one included.`};
   }
   run.told=[...(run.told??[]),answer];
   push(run.id,{event:'tool.completed',tool:'gtmworks_add_routine',tool_call_id:call,error:answer.success!==true});
@@ -2288,7 +2291,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const found=settings.sessions.get(id)??(ran&&{profile:asked,messages:[]});
     if(!found||found.profile!==asked) return send(response,404,{detail:'Session not found'});
     // A session the Engine's socket made reads `source: tui` with its model (#1462, line 7.1).
-    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,parent_session_id:found.parent_session_id??null,...(found.branched_from?{_branched_from:found.branched_from}:{}),...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
+    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.cache_read_tokens!==undefined?{cache_read_tokens:found.cache_read_tokens}:{}),...(found.cache_write_tokens!==undefined?{cache_write_tokens:found.cache_write_tokens}:{}),parent_session_id:found.parent_session_id??null,...(found.branched_from?{_branched_from:found.branched_from}:{}),...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});

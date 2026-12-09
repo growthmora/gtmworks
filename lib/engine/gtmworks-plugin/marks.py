@@ -20,7 +20,7 @@ import time
 
 NAME = "gtmworks"
 # The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting, putting a
-# putting a Routine on an Agent and removing an Agent, #885, #1134, #1352, #1136), `connections` Hermes's own sign-in tool
+# recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136), `connections` Hermes's own sign-in tool
 # (#1133).
 TOOLS = ("make", "connections")
 # How long a mark lasts when gtmworks names no life, and the longest it may name.

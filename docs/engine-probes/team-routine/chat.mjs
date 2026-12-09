@@ -11,7 +11,7 @@ const RECORDED={
  'T1 the tool\'s answer':'success, delivered_to bot-chat',
  'T2 the job on the Agent\'s profile':'deliver bot-chat',
  'T3 the Agent\'s team chat':'none before, its Bot Chat after',
- 'T4 Settings › Routines reads it':'toTeamChat true',
+ 'T4 Settings › Recurring tasks reads it':'toTeamChat true',
  'T5 a run of the Routine':'its result is a turn in the team chat',
 };
 const changed=[];
@@ -47,7 +47,7 @@ await main(async()=>{
  const after=await botChat(AGENT);
  answer('T3 the Agent\'s team chat',`${before?'one':'none'} before, ${after?'its Bot Chat':'none'} after`,String(after));
  const read=await readRoutines(conn(AGENT));
- answer('T4 Settings › Routines reads it',`toTeamChat ${read.routines?.[0]?.toTeamChat}`,read.state);
+ answer('T4 Settings › Recurring tasks reads it',`toTeamChat ${read.routines?.[0]?.toTeamChat}`,read.state);
  await must('run the Routine now',manage(`/api/cron/jobs/${jobs[0].id}/trigger?profile=${AGENT}`,{method:'POST',body:{}}));
  let turn=null;
  for(let tries=0;tries<36&&!turn&&after;tries++) {

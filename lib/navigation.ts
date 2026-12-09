@@ -1,12 +1,12 @@
 import { overlayHref, visibleSections } from './settings-overlay.mjs';
-// Settings › Routines' and Company knowledge's own addresses, which their sidebar entries open (#1826, #2062):
+// Settings › Recurring tasks' and Company knowledge's own addresses, which their sidebar entries open (#1826, #2062):
 // overlayHref(slug, key) without the Company's part, as every shellNav path is.
 export const routinesPath = 'settings?section=routines';
 export const knowledgePath = 'settings?section=knowledge';
 // Whether this Role sees the Settings section a sidebar entry opens, from the overlay's own rule (visibleSections).
 const opensSection = (role: string, key: string) => visibleSections(role).some(([name]) => name === key);
-// The sidebar's entries, as the approved reference lists them: Chats, Marketing board, Numbers, Activity log. Routines
-// (#1826) sits after the board and Company knowledge (#2062) last, each for every Role that may open its Settings
+// The sidebar's entries, as the approved reference lists them: Chats, Marketing board, Numbers, Activity log. Recurring
+// tasks (#1826) sits after the board and Company knowledge (#2062) last, each for every Role that may open its Settings
 // section, and opens that section: no second page. Numbers and Activity log open their own pages (#35, #11); the board
 // entry's count opens the Inbox.
 const shellNavAll = [['chat','chats','chat'], ['work/board','marketingBoard','board'], [routinesPath,'settingsRoutines','repeat'], ['numbers','numbers','chart'], ['log','activityLog','history'], [knowledgePath,'settingsKnowledge','book']] as const;

@@ -16,7 +16,7 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 // Under a reply in which the Agent made a Routine (#205; design-reference: routineFromChat's note): its name and when it
 // runs, and the way to it in the details beside the chat (design-reference: showRoutines).
 // The schedule is in words as the Routine's row has it (lib/routine-schedule.mjs), in the interface's language.
-// A Routine the main Agent put on another Agent (#1885) names that Agent, and its way is Settings › Routines, where
+// A Routine the main Agent put on another Agent (#1885) names that Agent, and its way is Settings › Recurring tasks, where
 // it is listed under that Agent; the details beside the chat list the speaker's own Routines only.
 export function RoutineLine({slug,routine,details,rise}:{slug:string,routine:RunStepRoutine,details:boolean,rise:string}) {
  const {t}=useI18n(); const {cb,c}=useConversationText();

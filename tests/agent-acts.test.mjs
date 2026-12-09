@@ -141,7 +141,7 @@ test('the make tool\'s act adds the Agent naming the Administrator, before the a
   agent_name:'SEO',setting:'made',old:null,new:null,old_chars:null,new_chars:null,at:1764590000};
  const given={seq:2,id:`02${'d'.repeat(30)}`,tool:giveAppsTool,session:'asked-1',person:owner,agent_profile:agentProfile,
   agent_name:'SEO',setting:'meta-ads',old:null,new:'sign_in',old_chars:null,new_chars:null,at:1764590000};
- const listed={profile:agentProfile,name:'SEO',speciality:'Writes the blog.'};
+ const listed={profile:agentProfile,name:'SEO'};
  let readable=false;
  const on={plugin:{agentActs:async({after})=>({state:'found',acts:[madeAct,given].filter(one=>one.seq>after)}),
   madeAgents:async()=>readable?{state:'found',agents:[listed]}:{state:'unreachable'}}};
@@ -167,7 +167,7 @@ test('an acts read the Engine does not answer says it cannot tell which make act
 
 // #1352: asked for an Agent for recurring work, one Run of the main Agent makes the Agent and puts the Routine on the new
 // Agent's own profile with the plugin's routine tool. The new Agent's profile holds the job, the main Agent's holds none,
-// the job is listed under the new Agent as Settings › Routines reads it, the tool's answer names where the result
+// the job is listed under the new Agent as Settings › Recurring tasks reads it, the tool's answer names where the result
 // goes, and the act is written to the Activity log as Settings' routine_created row, naming the Administrator.
 test('a Routine the main Agent put on an Agent is written as Settings\' routine_created row, and a malformed one is passed over (#1352)', async () => {
  const act=(seq,setting,schedule,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'d'.repeat(30)}`,tool:agentRoutineTool,session:'routine-1',person:owner,
