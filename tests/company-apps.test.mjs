@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { withDriver, engineServing } from './engine-records.mjs';
+import { withDriver, engineServing as servingEngine } from './engine-records.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, prepareServer } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
@@ -16,6 +16,14 @@ import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
+
+// The install's plugin arrives with every Engine (#1056): an app write asks it to reload the profile (#2253), and its
+// route answers on each profile. A test of an older Engine turns it off on its own fake.
+const engineServing=async(company,options={})=>{
+ const fake=await servingEngine(company,options);
+ fake.settings.bundledPlugin=true;
+ return fake;
+};
 
 // The service behind /api/company-apps and the vendor's way back (#30): only the Owner changes an app, checked for
 // every step, and only for an Agent whose profile is its own; a Member reads each Agent's state; the browser gets the
@@ -45,7 +53,16 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c)}],error:null};
    if(name==='company_app_agents') return {data:agents,error:null};
    if(!isOwner) return {data:null,error:{code:'42501'}};
-   if(name==='start_app_sign_in') { signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at)); signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:new Date(Date.now()+signIns.length*1000).toISOString(),companies:{slug:'rs-consultations'}}); return {data:null,error:null}; }
+   if(name==='start_app_sign_in') {
+    // #2193: with the observed sign-in passed, the database replaces only the newest open row the read saw (or none);
+    // anything else was started after the read, and the answer may not take it over.
+    const open=signIns.filter(row=>row.started_by===person&&row.app===args.app_key&&!row.finished_at)
+     .sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));
+    if('observed_flow' in args&&open[0]&&(open[0].flow_id!==args.observed_flow||open[0].started_at!==args.observed_at)) return {data:false,error:null};
+    signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at));
+    signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:new Date(Date.now()+signIns.length*1000).toISOString(),companies:{slug:'rs-consultations'}});
+    return {data:true,error:null};
+   }
    if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
    if(name==='record_app_disconnected') { logged.push(['app_disconnected',args.app_key,args.agent,...(args.env_names?[args.env_names]:[])]); return {data:null,error:null}; }
    if(name==='record_app_keys_replaced') { logged.push(['app_keys_replaced',args.app_key,args.agent,args.env_names]); return {data:null,error:null}; }
@@ -268,7 +285,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
 
   const off=fake.settings.managementRequests.length;
   assert.deepEqual(await change('disconnect',writer),{status:200,body:{status:'off'}});
-  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['DELETE',agentProfile(writer)]],'the entry and the profile\'s env are read, then the server is removed before its keys');
+  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['DELETE',agentProfile(writer)],['POST',agentProfile(writer)]],'the entry and the profile\'s env are read, the server is removed before its keys, then its profile reloaded');
   assert.equal(serversOf(fake,agentProfile(writer)).klaviyo,undefined,'Writer\'s next Run is offered none of its tools');
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',writer],['app_disconnected','klaviyo',writer]]);
 
@@ -485,6 +502,7 @@ test('a key is replaced for one Agent by name, and turning the server off for on
   assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys})).status,200);
   assert.deepEqual(await change({agent:writer,action:'connect',keys:[{name:'ODOO_API_KEY',value:'writer-secret'},{name:'ODOO_URL',value:'https://odoo.example'}]}),{status:200,body:{status:'connected'}});
   const oldName=entryKey(lead$(),'odoo','ODOO_API_KEY');
+  fake.settings.serverRestarts.clear();
   omar.logged.length=0; omar.calls.length=0;
   assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'rotated-secret'}]}),{status:200,body:{status:'connected'}});
   assert.equal(lead$().env[oldName],undefined,'the old value is gone from the profile');
@@ -709,6 +727,35 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   const firstFlow=signIns.at(-1).flow_id;
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1','state-second-2']),run:'run_twice'}),['my-oauth'],'the latest authorization of that turn replaces the first');
   assert.notEqual(signIns.at(-1).flow_id,firstFlow,'the kept flow is the newest one');
+ } finally { await fake.close(); }
+});
+
+// #2193: the open-sign-in check and the replace are one step in the database. A sign-in that starts between the read
+// and the replace is the open one: the older Turn's answer is refused, opens no row and is not reported as opened.
+test('a sign-in that starts between the read and the replace is never replaced by an older answer', async () => {
+ const fake=await engineServing(company);
+ try {
+  const profile=companyProfile(company);
+  const signIns=[];
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns,agents:[leadRow]});
+  const conversation='40000000-0000-0000-0000-000000000004';
+  const said=Date.now()/1000-60;
+  const target={name:'my-oauth',kind:'mcp',action:'authorize',state:'initiated',connect_url:`https://oauth.example/authorize?state=state-race-01&redirect_uri=${encodeURIComponent(callbackOf('my-oauth'))}`};
+  const answer={state:'found',messages:[
+   {role:'user',timestamp:said,display_metadata:{submission_id:'run_race'},content:'connect it'},
+   {role:'tool',timestamp:said+1,tool_name:'manage_connections',content:JSON.stringify({targets:[target]})}]};
+  const on={profile,sessions:{messages:async()=>answer}};
+  // The sign-in this read observes is older than the answer, so the Turn would replace it...
+  const older={company_id:company,agent_id:lead,app:'my-oauth',flow_id:'older-open-0001',started_by:owner,finished_at:null,started_at:new Date((said-5)*1000).toISOString(),companies:{slug:'rs-consultations'}};
+  signIns.push(older);
+  // ...but another sign-in starts before the replace reaches the database: it is the open one now.
+  const newer={...older,flow_id:'newer-open-0002',started_at:new Date().toISOString()};
+  const racing={...omar.db,rpc:async(name,args)=>{
+   if(name==='start_app_sign_in'&&signIns.some(row=>row.flow_id===older.flow_id)) signIns.splice(0,signIns.length,newer);
+   return omar.db.rpc(name,args);
+  }};
+  assert.deepEqual(await noteToolSignIns(racing,{company,conversation,profile,session:'s-race',person:owner,on,run:'run_race'}),[],'a refused replace is not reported as opened');
+  assert.deepEqual(signIns.map(row=>row.flow_id),['newer-open-0002'],'and the newer open sign-in is left untouched');
  } finally { await fake.close(); }
 });
 

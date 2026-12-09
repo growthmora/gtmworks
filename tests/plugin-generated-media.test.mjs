@@ -45,7 +45,7 @@ def stub(name, **values):
     return module
 
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
-stub('hermes_cli.config', read_user_config_raw=lambda path: {})
+stub('hermes_cli.config', read_user_config_raw=lambda path: {}, load_config_readonly=lambda: {'plugins': {'hook_callback_timeout': 10}})
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils')
 
@@ -54,6 +54,7 @@ module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 module.generated.WORK = str(work)
+said = {'deadline': module.generated._deadline()}
 
 async def sandbox(target):
     return ['sh', '-c']
@@ -71,7 +72,7 @@ def made(field, path):
                        'agent_visible_image': '/home/pn/.hermes/cache/generated/images/' + path.name,
                        'model': 'gpt-image-2'}, indent=2)
 
-said = {'image_engine': str(image), 'video_engine': str(video)}
+said.update({'image_engine': str(image), 'video_engine': str(video)})
 image_result = made('image', image)
 said['image'] = hooked('image_generate', image_result)
 said['image_again'] = hooked('image_generate', said['image'])
@@ -82,6 +83,15 @@ said['stopped'] = hooked('image_generate', said['stopped_before'])
 module.generated.library._dial = sandbox
 said['outside'] = hooked('image_generate', made('image', memory))
 said['failed'] = hooked('image_generate', json.dumps({'success': False, 'image': None, 'error': 'no key'}))
+
+async def slow(target):
+    await asyncio.sleep(2)
+    return ['sh', '-c']
+
+module.generated.library._dial = slow
+module.generated._deadline = lambda: 0.05
+said['slow_before'] = made('image', stopped_image)
+said['slow'] = hooked('image_generate', said['slow_before'])
 print(json.dumps(said))
 `;
 const profile=`ag-${'a'.repeat(32)}`;
@@ -103,6 +113,7 @@ test('an image the Agent generated is copied into its work folder and named ther
   assert.equal(result.host_image,result.image,'the host path is kept too');
   assert.equal(result.model,'gpt-image-2','every other field is kept');
   assert.equal(said.image_again,null,'a second transform writes nothing more');
+  assert.equal(said.deadline,5,'the copy stops below Hermes\'s own hook deadline');
   assert.deepEqual(readFileSync(copied),Buffer.from('\x89PNG\r\n\x1a\nimage','binary'),'the same bytes');
   // An Agent's terminal, and an App in the sandbox, open it as an ordinary file of /work.
   const listed=spawnSync('sh',['-c',`ls -la ${JSON.stringify(copied)}`],{encoding:'utf8'});
@@ -134,6 +145,8 @@ test('a copy that fails leaves the tool result as Hermes returned it, with one l
  try {
   assert.equal(said.stopped,said.stopped_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','Hermes\'s answer is kept whole, plus the one line');
   assert.equal(existsSync(`${work}/${profile}/generated/images/openai_codex_20261209_133900.png`),false,'nothing was written');
+  // A copy the sandbox does not finish inside Hermes's hook deadline comes back as the same line, not an abandoned callback.
+  assert.equal(said.slow,said.slow_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','the deadline keeps the failure line');
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });
 

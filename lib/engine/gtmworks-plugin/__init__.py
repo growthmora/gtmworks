@@ -54,17 +54,21 @@ A time zone written for an Agent reaches it with no Engine restart (#1245): the 
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
 start of each turn, so the clock a turn's tools read is the one the config holds.
 
-A command server saved again under its own name (a replaced key, #1108) restarts in the gateway once no Run of its
-profile is in progress, so the Agent's next Run uses it: gtmworks asks for it through the plugin's route once the new entry
-is installed, and the plugin's turn hooks make it (servers.py).
+An App added to, removed from or changed for an Agent reaches its open Conversations on their next turn once no other
+turn of the profile is in progress (#2253): the plugin reloads the profile's MCP servers then, an added one connected, a
+changed one restarted with its new definition and a removed one gone, and refreshes its cached sessions, so the
+Conversation's next turn has the App (servers.py). A turn that overlaps another keeps the definition it started with
+until the profile is idle again, as no server another Run is calling is stopped. gtmworks asks for it through the plugin's
+route after every app write, and a server saved again under its own name with a new key (#1108) is one of those changes.
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
 comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is
 written by the Engine's own ``_write_profile_model``, the call its dashboard's profile route makes, and its config and soul
 by ``read_user_config_raw`` and ``atomic_write_text``. The cleared time zone leans on ``hermes_time.reset_cache`` and
 on plugin sections being rendered before the time line, listed in docs/engine-probes/settings-schema.md (W4, W5).
-Restarting a server comes from others listed in docs/engine-probes/server-restart.md, and the connections tool's waiting flow from others listed in
-docs/engine-probes/connections-tool.md. Each probe is the check at each Engine pin bump.
+Reloading MCP servers comes from others listed in docs/engine-probes/app-reload.md and docs/engine-probes/server-restart.md,
+and the connections tool's waiting flow from others listed in docs/engine-probes/connections-tool.md. Each probe is the
+check at each Engine pin bump.
 """
 from __future__ import annotations
 
@@ -203,9 +207,14 @@ NOT_OWNER_GIVE = ("Only an Administrator of this Company can give an Agent an Ap
                   "private Conversation with the main Agent.")
 MAIN_GIVE = "The main Agent's own Apps are connected on the Apps screen, not given."
 # What the answer tells the main Agent to say: when the Apps reach the Agent, and who finishes a waiting sign-in.
-GIVEN_NOTE = ("An App that works reaches the Agent's next Runs within a few minutes. An App that waits for a sign-in "
+GIVEN_NOTE = ("An App that works reaches the Agent's next Runs, its open Conversations included, on its next turn. An App that waits for a sign-in "
               "works once the Administrator signs in to it for that Agent: the button under your reply, or the Apps "
               "screen.")
+# When the Engine did not take the reload request, the answer never promises the next turn (a second give retries it).
+RELOAD_FAILED_NOTE = ("Some Apps are given but the Engine did not take their reload request: its own housekeeping "
+                      "connects them within a few minutes, and giving the App again asks again. Tell the person which "
+                      "Apps. An App that waits for a sign-in works once the Administrator signs in to it for that Agent: "
+                      "the button under your reply, or the Apps screen.")
 
 
 def _seen(name: str) -> str:
@@ -494,12 +503,13 @@ def make_agent(args: dict, **kwargs) -> str:
         unread = True
     else:
         unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
+    reload_failed = bool(unlogged.get("reload_error"))
     if unnamed:
         unlogged = {"activity_log_error": " ".join([unnamed, *unlogged.values()])}
     return _answer(True, profile=profile, name=name, speciality=speciality, seen=_seen(name), apps=given,
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
                       if unread else {}),
-                   **unlogged, note=GIVEN_NOTE)
+                   **unlogged, note=RELOAD_FAILED_NOTE if reload_failed else GIVEN_NOTE)
 
 
 def _profile() -> str:
@@ -782,15 +792,19 @@ def _team(profiles) -> list:
 
 
 def _given(session: str, person: str, profile: str, name: str, given: list[dict], home=None) -> dict:
-    """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. An App that
-    works is asked to connect at the Agent's next turn (servers.py), so its next Run has it. Answers, for the tool's answer,
-    the Apps whose act could not be written (#1447), or nothing when every act was."""
-    working = [one["app"] for one in given if one["state"] == apps.WORKING]
-    if working and home is not None:
+    """The acts gtmworks writes the Activity log from: one per App given, never one left as the Agent had it. The Apps
+    the Agent has are asked into its next turn's reload (servers.py), the ones it already had too, so a second give
+    retries a request the Engine did not take. Answers the Apps whose act could not be written (#1447), and a reload
+    request the Engine did not take, or nothing when every one was."""
+    asked = [one["app"] for one in given if one["state"] in (apps.WORKING, apps.HAD)]
+    reload_error = None
+    if asked and home is not None:
         try:
-            servers.ask_in(home, working)
-        except Exception:  # noqa: BLE001 - the Engine's housekeeping connects it within a few minutes anyway
-            pass
+            servers.ask_in(home, asked)
+        except Exception:  # noqa: BLE001 - said in the answer, never hidden behind a promise of the next turn
+            reload_error = (f"The reload request for {', '.join(asked)} was not taken. The Engine's own housekeeping "
+                            "connects the Apps within a few minutes (docs/engine-probes/copied-app.md P2b, P8); giving "
+                            "the App again asks again.")
     missed = []
     for one in given:
         if one["state"] == apps.HAD:
@@ -799,7 +813,10 @@ def _given(session: str, person: str, profile: str, name: str, given: list[dict]
             acts.add(GIVE_TOOL, session, person, profile, name, one["app"], new=one["state"])
         except Exception:  # noqa: BLE001 - the App is already given; said in the answer, never dropped
             missed.append(one["app"])
-    return _unlogged(f"{', '.join(missed)} {'is' if len(missed) == 1 else 'are'} given to {name}") if missed else {}
+    answer = _unlogged(f"{', '.join(missed)} {'is' if len(missed) == 1 else 'are'} given to {name}") if missed else {}
+    if reload_error:
+        answer["reload_error"] = reload_error
+    return answer
 
 
 def give_apps(args: dict, **kwargs) -> str:
@@ -854,7 +871,8 @@ def give_apps(args: dict, **kwargs) -> str:
             answered.append({"agent": target.display_name, "profile": target.name, "apps": given, **unlogged})
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not give the App ({type(exc).__name__}).")
-    return _answer(True, given=answered, note=GIVEN_NOTE)
+    note = RELOAD_FAILED_NOTE if any(one.get("reload_error") for one in answered) else GIVEN_NOTE
+    return _answer(True, given=answered, note=note)
 
 
 # The routine tool (#1352): a Routine put on another Agent of the team, the one the main Agent has just made included, as
@@ -1185,7 +1203,7 @@ def register(ctx) -> None:
 
     # Every profile gets the rule; only the main Agent's profile is offered the tools (#1056, #884, #1134).
     section(RULE_SECTION, _rule, RULE)
-    # Every profile's turns are counted, so an asked server restart waits for none of them to be in progress (#1108).
+    # Every profile's turns are counted, so an asked MCP reload waits for none of them to be in progress (#2253, #1108).
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)
     # A time zone written since the last read is the one each turn reads (#1245).

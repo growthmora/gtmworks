@@ -36,6 +36,12 @@ WORK = library.WORK
 # 25 MB cap. A file over its cap is a failed copy, and the result says the file is not in the work folder.
 VIDEO_LIMIT = 200 * 1024 * 1024
 NOTE = "The generated file is not in your work folder, so your terminal and Apps cannot open it."
+# Hermes abandons a hook callback at plugins.hook_callback_timeout (30 s by default) and then suppresses that callback for
+# 60 s, so a copy that outlives it loses both the path and the failure line. Keep the copy under Hermes's own deadline,
+# with a margin, and under library._run's 120 s so its own timeout never fires first.
+HOOK_SECONDS = 30.0
+MARGIN_SECONDS = 5.0
+LONGEST_COPY_SECONDS = 115.0
 
 
 def _answer(result):
@@ -85,8 +91,29 @@ def _run(call):
     return box["value"]
 
 
+def _deadline() -> float:
+    """Seconds the copy may take: below the Engine's effective hook deadline, so its failure line comes back in time."""
+    seconds = HOOK_SECONDS
+    try:
+        from hermes_cli.config import load_config_readonly
+        plugins = (load_config_readonly() or {}).get("plugins")
+        if isinstance(plugins, dict) and plugins.get("hook_callback_timeout") is not None:
+            seconds = float(plugins["hook_callback_timeout"])
+    except Exception:  # noqa: BLE001 - an unread setting leaves Hermes's default in place
+        pass
+    if seconds <= 0:
+        return LONGEST_COPY_SECONDS
+    return max(0.1, min(seconds - MARGIN_SECONDS, seconds * 0.8, LONGEST_COPY_SECONDS))
+
+
 async def _copy(profile: str, kind: str, path: Path) -> dict:
     """One file into the profile's generated folder, its two folders made first when they are not there."""
+    # The timeout cancels this task; library._run kills the ssh client it is waiting on, so no copy outlives the result.
+    async with asyncio.timeout(_deadline()):
+        return await _write(profile, kind, path)
+
+
+async def _write(profile: str, kind: str, path: Path) -> dict:
     command = await library._dial(profile)
     folder = ""
     for part in ("generated", kind):
