@@ -11,7 +11,7 @@
 .gw.modal.orch-dlg :where(h2, h3, p) { margin: 0; letter-spacing: normal; text-transform: none; }
 .gw.modal.orch-dlg .modal__inner { display: flex; flex-direction: column; max-height: inherit; }
 .gw.modal.orch-dlg .modal__inner > * { flex: none; }
-.gw.modal.orch-dlg .modal__body { display: grid; gap: var(--s5); padding: var(--s2) var(--s6) var(--s4); overflow-y: auto; }
+.gw.modal.orch-dlg .modal__body { display: grid; gap: var(--s5); padding: var(--s2) var(--s6) var(--s4); overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 .gw.orch-dlg .orch-lead { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw.orch-dlg .orch-loading { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.orch-dlg .orch-section { display: grid; gap: var(--s3); }

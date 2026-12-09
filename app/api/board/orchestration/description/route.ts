@@ -17,7 +17,7 @@ export async function PATCH(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
   const written=await changeOrchestrationDescription(who.db,{company:who.company,agent:String(who.sent.agent??''),description:who.sent.description as string});
-  if(written.state==='written') return reply({saved:{description:written.description}});
+  if(written.state==='written') return reply({saved:{description:written.description},logged:written.logged});
   const [error,status]=descriptionRefusals[written.state]??['orchestrationFailed',500]; return reply({error},status);
  } catch { return reply({error:'orchestrationFailed'},500); }
 }
@@ -28,7 +28,7 @@ export async function POST(request:NextRequest) {
   const overwrite=who.sent.overwrite===undefined?false:who.sent.overwrite;
   if(typeof overwrite!=='boolean') return reply({error:'orchestrationInvalid'},400);
   const described=await describeOrchestrationAgent(who.db,{company:who.company,agent:String(who.sent.agent??''),overwrite});
-  if(described.state==='described') return reply({described:true,description:described.description});
+  if(described.state==='described') return reply({described:true,description:described.description,logged:described.logged});
   if(described.state==='notDescribed') return reply({described:false,reason:described.reason});
   const [error,status]=descriptionRefusals[described.state]??['orchestrationFailed',500]; return reply({error},status);
  } catch { return reply({error:'orchestrationFailed'},500); }

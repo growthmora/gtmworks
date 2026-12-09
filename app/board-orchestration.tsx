@@ -70,7 +70,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   if(result.ok) {
    const kept=result.body?.saved?.description;
    if(typeof kept==='string') setDrafts(now=>({...now,[agent.id]:kept}));
-   return saved(true);
+   return saved(result.body?.logged);
   }
   setBusy(''); setNotice({ok:false,text:t('orchestrationSaveFailed')});
  };
@@ -81,7 +81,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   const result=await answer(response);
   if(result.ok&&result.body?.described===true) {
    if(typeof result.body.description==='string') setDrafts(now=>({...now,[agent.id]:result.body?.description as string}));
-   return saved(true);
+   return saved(result.body?.logged);
   }
   setBusy('');
   const reason=typeof result.body?.reason==='string'&&result.body.reason?result.body.reason:t('tryAgain');
@@ -101,16 +101,16 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
      <section className="orch-section" aria-labelledby="orch-agents">
       <h3 className="orch-heading" id="orch-agents">{t('orchestrationAgents')}</h3>
       <AgentChoice name="orchestrator" label={t('orchestrationOrchestrator')} hint={t('orchestrationOrchestratorHint')} none={t('orchestrationNoOverride')}
-       value={data.settings.orchestrator} agents={data.agents} resolved={nameOf(data.settings.orchestratorUses)} disabled={busy==='settings'} onChange={value=>void save({orchestrator:value})}/>
+       value={data.settings.orchestrator} agents={data.agents} resolved={nameOf(data.settings.orchestratorUses)} disabled={!!busy} onChange={value=>void save({orchestrator:value})}/>
       <AgentChoice name="defaultAgent" label={t('orchestrationDefaultAgent')} hint={t('orchestrationDefaultAgentHint')} none={t('orchestrationNoOverride')}
-       value={data.settings.defaultAssignee} agents={data.agents} resolved={nameOf(data.settings.defaultAssigneeUses)} disabled={busy==='settings'} onChange={value=>void save({defaultAssignee:value})}/>
+       value={data.settings.defaultAssignee} agents={data.agents} resolved={nameOf(data.settings.defaultAssigneeUses)} disabled={!!busy} onChange={value=>void save({defaultAssignee:value})}/>
      </section>
      <section className="orch-section" aria-labelledby="orch-mode">
       <h3 className="orch-heading" id="orch-mode">{t('orchestrationMode')}</h3>
-      <label className="orch-check"><input type="checkbox" checked={data.settings.autoDecompose} disabled={busy==='settings'} onChange={event=>void save({autoDecompose:event.target.checked})}/>
+      <label className="orch-check"><input type="checkbox" checked={data.settings.autoDecompose} disabled={!!busy} onChange={event=>void save({autoDecompose:event.target.checked})}/>
        <span>{t('orchestrationAutoDecompose')}</span></label>
       <p className="orch-hint">{t(data.settings.autoDecompose?'orchestrationAutoDecomposeOn':'orchestrationAutoDecomposeOff')}</p>
-      <label className="orch-check"><input type="checkbox" checked={data.settings.autoPromoteChildren} disabled={busy==='settings'} onChange={event=>void save({autoPromoteChildren:event.target.checked})}/>
+      <label className="orch-check"><input type="checkbox" checked={data.settings.autoPromoteChildren} disabled={!!busy} onChange={event=>void save({autoPromoteChildren:event.target.checked})}/>
        <span>{t('orchestrationAutoPromote')}</span></label>
       <p className="orch-hint">{t(data.settings.autoPromoteChildren?'orchestrationAutoPromoteOn':'orchestrationAutoPromoteOff')}</p>
      </section>

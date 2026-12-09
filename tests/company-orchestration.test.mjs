@@ -27,7 +27,7 @@ function profilesOf(fake) {
 }
 
 /** The reader's own session: their Role, the Agents they see, the Engine's profiles and what the database logged. */
-function session({role='owner',seen=agents,logs=[]}={}) {
+function session({role='owner',seen=agents,logs=[],failLog=false}={}) {
  const person=role?people[role]:people.outsider;
  const auth={getUser:async()=>({data:{user:{id:person}}})};
  const rpc=async(name,args)=>{
@@ -35,6 +35,7 @@ function session({role='owner',seen=agents,logs=[]}={}) {
   if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
   if(name==='company_app_agents') return {data:seen,error:null};
   if(name==='check_agent_setting'||name==='check_agent_owner_setting') return role==='owner'||name==='check_agent_setting'&&role==='manager'?{data:null,error:null}:{data:null,error:{message:'agentSettingNotAllowed'}};
+  if(name==='log_agent_setting'&&failLog) { logs.push({name,args}); return {data:null,error:{message:'log down'}}; }
   if(name==='mark_agent_setting_row'||name==='log_agent_setting'||name==='log_board_orchestration') { logs.push({name,args}); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  };
@@ -76,25 +77,34 @@ test('each setting is written to the Engine with only its own field, from an Age
   assert.deepEqual(await change({orchestrator:''}),{state:'changed',logged:true});
   assert.deepEqual(fake.settings.kanban.orchestrationWrites,[{orchestrator_profile:profileOf(ads)},{default_assignee:profileOf(ads)},{auto_decompose:false},{auto_promote_children:false},{orchestrator_profile:''}]);
   const logged=db.logs.filter(entry=>entry.name==='log_board_orchestration').map(entry=>entry.args);
-  assert.deepEqual(logged,[
+  const changes=logged.map(entry=>entry.change);
+  assert.deepEqual(logged.map(entry=>Object.fromEntries(Object.entries(entry).filter(([key])=>key!=='change'))),[
    {c:company,act:'orchestration_changed',agent:ads,setting:'orchestrator_profile',value:'agent'},
    {c:company,act:'orchestration_changed',agent:ads,setting:'default_assignee',value:'agent'},
    {c:company,act:'orchestration_changed',agent:null,setting:'auto_decompose',value:'off'},
    {c:company,act:'orchestration_changed',agent:null,setting:'auto_promote_children',value:'off'},
    {c:company,act:'orchestration_changed',agent:null,setting:'orchestrator_profile',value:'none'}]);
+  // Each change has one id, and a change has its own: a retried write of one row is the same change.
+  assert.equal(new Set(changes).size,changes.length);
+  for(const change of changes) assert.match(change,/^[0-9a-f-]{36}$/);
   // The Engine resolved neither override: each is empty until a person chooses one.
   assert.equal(fake.settings.kanban.orchestration.orchestrator_profile,'');
   assert.equal(fake.settings.kanban.orchestration.default_assignee,profileOf(ads));
  } finally { await fake.close(); }
 });
 
-test('a change with an Agent that is not the Company\'s, or a malformed change, writes nothing and logs nothing', async () => {
+test('a change with an Agent that is not the Company\'s, owns no profile, or a malformed change, writes nothing and logs nothing', async () => {
  const fake=await engineServing(company);
  try {
   profilesOf(fake);
   const db=session();
   for(const bad of [{orchestrator:seo},{orchestrator:'not-a-uuid'},{autoDecompose:'yes'},{orchestrator:ads,autoDecompose:true},{nonsense:ads},null])
    assert.deepEqual(await changeCompanyOrchestration(db,{company,person:people.owner,change:bad}),{state:'invalid'},JSON.stringify(bad));
+  // An Agent sharing another's profile is no choice of its own, as the roster's read leaves it out.
+  const shared={agent:'3b000000-0000-0000-0000-000000000031',name:'Shared',profile:profileOf(seo),main:false,own:false};
+  const sharedDb=session({seen:[...agents,shared]});
+  assert.deepEqual(await changeCompanyOrchestration(sharedDb,{company,person:people.owner,change:{orchestrator:shared.agent}}),{state:'invalid'});
+  assert.equal((await readCompanyOrchestration(sharedDb,{company})).agents.some(agent=>agent.id===shared.agent),false);
   assert.deepEqual(fake.settings.kanban.orchestrationWrites,[]);
   assert.deepEqual(db.logs,[]);
   assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method!=='GET'),[]);
@@ -122,7 +132,7 @@ test('a description written by hand is the Agent\'s About on its own profile, wi
  try {
   profilesOf(fake);
   const db=session();
-  assert.deepEqual(await changeOrchestrationDescription(db,{company,person:people.owner,agent:ads,description:'  Runs the Meta and Google ads.  '}),{state:'written',description:'Runs the Meta and Google ads.'});
+  assert.deepEqual(await changeOrchestrationDescription(db,{company,person:people.owner,agent:ads,description:'  Runs the Meta and Google ads.  '}),{state:'written',description:'Runs the Meta and Google ads.',logged:true});
   assert.equal(fake.settings.profiles.get(profileOf(ads)).description,'Runs the Meta and Google ads.');
   assert.equal(fake.settings.profiles.get(profileOf(ads)).description_auto,false);
   // The pinned Engine's own Kanban settings route wrote it, not the Agent page's.
@@ -136,6 +146,19 @@ test('a description written by hand is the Agent\'s About on its own profile, wi
  } finally { await fake.close(); }
 });
 
+test('a description the Engine took is kept when only its Activity row failed, and answers logged:false', async () => {
+ const fake=await engineServing(company);
+ try {
+  profilesOf(fake);
+  const db=session({failLog:true});
+  assert.deepEqual(await changeOrchestrationDescription(db,{company,person:people.owner,agent:ads,description:'Runs the ads.'}),{state:'written',description:'Runs the ads.',logged:false});
+  assert.equal(fake.settings.profiles.get(profileOf(ads)).description,'Runs the ads.');
+  assert.deepEqual(await describeOrchestrationAgent(db,{company,person:people.owner,agent:ads,overwrite:true}),
+   {state:'described',description:`Auto-described ${profileOf(ads)}`,logged:false});
+  assert.equal(fake.settings.profiles.get(profileOf(ads)).description,`Auto-described ${profileOf(ads)}`);
+ } finally { await fake.close(); }
+});
+
 test('the Engine\'s own describer writes the description and is logged once, and its refusal is said without a row', async () => {
  const fake=await engineServing(company);
  try {
@@ -145,7 +168,7 @@ test('the Engine\'s own describer writes the description and is logged once, and
   assert.deepEqual(await describeOrchestrationAgent(db,{company,person:people.owner,agent:ads,overwrite:false}),
    {state:'notDescribed',reason:'profile already has a user-authored description (use --overwrite to replace)'});
   assert.equal(db.logs.filter(entry=>entry.name==='log_agent_setting').length,0);
-  assert.deepEqual(await describeOrchestrationAgent(db,{company,person:people.owner,agent:ads,overwrite:true}),{state:'described',description:`Auto-described ${profileOf(ads)}`});
+  assert.deepEqual(await describeOrchestrationAgent(db,{company,person:people.owner,agent:ads,overwrite:true}),{state:'described',description:`Auto-described ${profileOf(ads)}`,logged:true});
   assert.equal(fake.settings.profiles.get(profileOf(ads)).description_auto,true);
   assert.equal(db.logs.filter(entry=>entry.name==='log_agent_setting').length,1);
   // The call reached the Kanban plugin's describer route, not the Engine's own profile route.
@@ -219,9 +242,9 @@ test('the description route writes by hand and asks the describer for an Adminis
   profilesOf(fake);
   const description=loadRoute('app/api/board/orchestration/description/route.ts',session());
   const written=await call(description,'PATCH','/api/board/orchestration/description',{company,agent:ads,description:'Runs the Meta ads and the courses.'});
-  assert.deepEqual([written.status,await written.json()],[200,{saved:{description:'Runs the Meta ads and the courses.'}}]);
+  assert.deepEqual([written.status,await written.json()],[200,{saved:{description:'Runs the Meta ads and the courses.'},logged:true}]);
   const described=await call(description,'POST','/api/board/orchestration/description',{company,agent:ads,overwrite:true});
-  assert.deepEqual([described.status,await described.json()],[200,{described:true,description:`Auto-described ${profileOf(ads)}`}]);
+  assert.deepEqual([described.status,await described.json()],[200,{described:true,description:`Auto-described ${profileOf(ads)}`,logged:true}]);
   for(const role of ['manager','contributor','viewer']) {
    const refused=loadRoute('app/api/board/orchestration/description/route.ts',session({role}));
    const patch=await call(refused,'PATCH','/api/board/orchestration/description',{company,agent:ads,description:'Mine now.'});

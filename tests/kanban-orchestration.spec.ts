@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { hermesHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
 // Spec #2118 (#2163): the Kanban board's orchestration settings are an Administrator's. They show the Engine's own
@@ -28,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'Runs the Meta ads.',description_auto:false});
  fake.settings.kanban.orchestration.active_profile=rsProfile;
  query(`do $$ begin
-   update public.company_engines set address='http://127.0.0.${110}:8642'
+   update public.company_engines set address='http://${hermesHostOf()}:8642'
     where id=(select engine_id from public.companies where id='${rs}');
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
