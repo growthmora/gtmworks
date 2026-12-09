@@ -320,6 +320,20 @@ test('a server added, changed, turned off or removed asks the plugin to reload t
  } finally { await fake.close(); }
 });
 
+// #2253: a refused reload after turning an unchanged entry back on restores the off state, so a save reported failed
+// leaves nothing on that the caller skips its Activity line for.
+test('a refused reload when re-enabling an unchanged command server puts it back off', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  assert.equal(await prepareCommandServer(target,{key:'no-keys',command:'uvx',args:['quiet-mcp'],keys:[]}),null);
+  assert.deepEqual(await turnOffApp(target,'no-keys'),{state:'disconnected'});
+  assert.equal(servers()['no-keys'].enabled,false);
+  fake.settings.serverRestartFail.add(`${target.profile}:no-keys`);
+  assert.equal(await prepareCommandServer(target,{key:'no-keys',command:'uvx',args:['quiet-mcp'],keys:[]}),'failed');
+  assert.equal(servers()['no-keys'].enabled,false,'the entry the caller reports failed stays off');
+ } finally { await fake.close(); }
+});
+
 test('a server key that is an Object prototype name is added like any other', async () => {
  const {fake,target,servers}=await companyEngine();
  try {

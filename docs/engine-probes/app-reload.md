@@ -40,10 +40,12 @@ the argument it was started with, `argv`, and its process id.
   progress, it stops the asked live servers, reconciles every enabled entry from disk with the Engine's own
   `reconcile_mcp_servers_with_config`, reprobes tool availability, and calls the Engine's own
   `_mcp_reload_refresh_cached_agents` for the profile.
-- **The next turn.** The reload is made at a turn boundary of the profile, so the connection is there before the
+- **The next turn, while the profile is idle.** The reload is made at a turn boundary of the profile only when no other
+  turn of that profile is in progress (the rule the #1108 restart already follows), so the connection is there before the
   Conversation's next turn starts; the Engine's own between-turns tool refresh then has the server's tools
   (`agent/turn_context.py` `_refresh_mcp_tools_between_turns`). The recorded run is one turn after the App was added, not
-  two.
+  two. A turn that overlaps another turn of the profile keeps the definition it started with until the profile is idle
+  again: the reload never stops a server another Run is calling.
 - **A changed definition.** The reconcile connects a server that is still in `mcp_servers` from its current entry; the
   plugin stops it first if it is live, so Remove then Add under the same name is a new process with the new arguments.
 - **gtmworks asks after every app write.** `lib/engine/apps.mjs` asks the plugin after an App is added, turned on or

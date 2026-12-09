@@ -72,8 +72,7 @@ await main(async () => {
  // 5. Removed, the next turn of the same Conversation cannot call it any more.
  await remove();
  await ask();
- const lost = await startRun(profile, `CALL mcp__${server}__stamp {"marker":"gone"}\nREPLY done`, { session_id: conversation });
- await waitRun(profile, lost.run_id, { timeout: 180000 });
+ await turn(conversation, `CALL mcp__${server}__stamp {"marker":"gone"}\nREPLY done`);
  if (proofOf('gone')) throw new Error('the removed server was still called');
  console.log('ok  the removed server is no longer a tool of the open Conversation');
  console.log('PROBE PASSED');
