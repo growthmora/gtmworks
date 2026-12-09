@@ -10,6 +10,7 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
+import { takenSend } from '@/lib/conversation-start.mjs';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
 import { attachedCommandRefusal } from '@/lib/conversation-commands.mjs';
 import { reactToReply } from '@/lib/conversation-react';
@@ -85,14 +86,26 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  // request it goes in: refused here, with one line saying why, and nothing is stored or sent.
  const problem=turnFilesProblem(chosen,body.message);
  if(problem) return refuse(turnFileRefusal(problem),400);
+ const conversation=body.conversation as string;
+ const messageKey=body.sendKey as string;
+ // A send this process already took under its key is answered by its Turn, never classified as a new command: the live
+ // catalogue may know a name now that it did not when the send went (#1918). One whose Turn did not start is classified
+ // below, as a new send.
+ const taken=!rerun&&(chosen.length||links.length||chats.length)?takenSend(conversation,messageKey):null;
+ if(taken) {
+  const done=await taken;
+  if(done.state==='started') {
+   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
+   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+   return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true,...(done.queued?{queued:true}:{}),again:true});
+  }
+ }
  // A command with an attachment is not sent (#1509, A39): a command never goes with a file, a link or a linked
  // Conversation. The box says why before it sends; this is its check.
- const commandRefusal=!rerun&&(chosen.length||links.length||chats.length)?await attachedCommandRefusal(db,{company,conversation:body.conversation as string,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message,sendKey:body.sendKey as string}):null;
+ const commandRefusal=!rerun&&(chosen.length||links.length||chats.length)?await attachedCommandRefusal(db,{company,conversation,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message}):null;
  if(commandRefusal) return refuse(commandRefusal.error,commandRefusal.status);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
- const conversation=body.conversation as string;
- const messageKey=body.sendKey as string;
  const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(again?{again:true}:{})});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.

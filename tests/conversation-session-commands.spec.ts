@@ -205,7 +205,7 @@ test('a command with an attachment is not sent: the box says why, and the server
  const again=await page.request.post('/api/conversations',{data:retried});
  expect(again.status()).toBe(200);
  expect((await again.json()).again).toBe(true);
- expect((fake.settings.chat.submitted as {text:string}[]).filter(row=>row.text.startsWith('/launch-report for March')).length,'the Turn went once').toBe(1);
+ expect((fake.settings.chat.submitted as {text:string}[]).filter(row=>row.text==='@url:https://example.com/brief\n\n/launch-report for March').length,'the Turn went once').toBe(1);
  fake.settings.skills.get(profile)?.delete('launch-report');
  // Words that name no command go with the link as words.
  const sent=await page.request.post('/api/conversations',{data:{company,conversation,agent,sendKey:randomUUID(),message:'/brunch ideas REPLY noted',links:['https://example.com/brief']}});
