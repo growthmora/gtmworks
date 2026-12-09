@@ -200,7 +200,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
  end $$;`);
  // The Company's Engine, holding Ads's profile: removing Ads deletes it there first (#1099).
  const fake=await laneHermes();
- fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Ads',description:'Ads agent',description_auto:false});
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=agents');

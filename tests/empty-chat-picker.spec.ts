@@ -49,7 +49,7 @@ test.beforeAll(async({},testInfo)=>{
   ('${chat(2)}','${company}','${reviewer}','${copy}','Copy','2026-06-10T09:00:00Z'),
   ('${chat(3)}','${company}','${viewer}','${ads}','Meta Ads','2026-06-10T09:00:00Z')`);
  fake=await laneHermes();
- fake.settings.profiles.set(analystProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.profiles.set(analystProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'Reads the numbers.',description_auto:false});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 

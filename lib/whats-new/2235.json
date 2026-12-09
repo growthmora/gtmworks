@@ -1,0 +1,6 @@
+{
+ "issue": 2235,
+ "date": "2026-12-09",
+ "en": { "title": "A fresh install shows no What’s new from before it was installed", "body": "What’s new counts by the Cairo day, so an Owner who installs late in the evening is not shown an entry that shipped before they joined." },
+ "ar": { "title": "التركيب الجديد مش بيعرض «الجديد» اللي كان قبل ما يتركّب", "body": "«الجديد» بقى بيتحسب باليوم بتوقيت القاهرة، فأول مالك يركّب متأخر بالليل مش هيشوف إدخال اتشحن قبل ما ينضم." }
+}

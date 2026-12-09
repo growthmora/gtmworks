@@ -1,0 +1,6 @@
+{
+ "issue": 2103,
+ "date": "2026-12-09",
+ "en": { "title": "A conversation on a model no provider serves answers on the Agent’s model", "body": "After an Administrator changes the Default model, a conversation started on a model no connected provider serves moves to the Agent’s current model and answers on Try again, with no new conversation." },
+ "ar": { "title": "محادثة على موديل مفيش مزوّد متوصّل بيوفّره بتردّ بموديل الوكيل", "body": "لو الأدمن غيّر الموديل الافتراضي، المحادثة اللي بدأت على موديل مفيش مزوّد متوصّل بيوفّره بتتنقل لموديل الوكيل الحالي وبتردّ لما تدوس «جرّب تاني»، من غير ما تفتح محادثة جديدة." }
+}

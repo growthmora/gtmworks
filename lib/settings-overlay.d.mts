@@ -19,6 +19,7 @@ export type AgentTab = 'settings' | 'memory' | 'advanced';
 export function agentTab(value: unknown, owner?: boolean): AgentTab;
 export function agentTabs(owner?: boolean): AgentTab[];
 export function agentTabFocus(tab: AgentTab): `sov-tab-${AgentTab}`;
+export const agentToolsAnchor: string;
 export function agentsMainFirst<T extends { is_default: boolean }>(agents: T[]): T[];
 export function memoryAgent<T extends { is_default: boolean }>(agents: T[]): T | null;
 export type UsageModel={model:string,input:number,output:number,sessions:number};
