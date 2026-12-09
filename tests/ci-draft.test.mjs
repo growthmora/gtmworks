@@ -160,6 +160,11 @@ function classify(event, files) {
     git('init', '-q', '-b', 'main');
     mkdirSync(join(dir, 'scripts'));
     copyFileSync(resolve('scripts/ci-areas.mjs'), join(dir, 'scripts/ci-areas.mjs'));
+    // #2430: the step asks the browser shards whether the light check would run the whole suite. It reads the suite's
+    // names and measured times, and no spec is in this throwaway repository: a change no spec can place runs every spec.
+    copyFileSync(resolve('scripts/browser-shards.mjs'), join(dir, 'scripts/browser-shards.mjs'));
+    mkdirSync(join(dir, 'tests'));
+    copyFileSync(resolve('tests/browser-shard-times.json'), join(dir, 'tests/browser-shard-times.json'));
     git('add', '.');
     git('commit', '-q', '-m', 'base');
     const base = git('rev-parse', 'HEAD');
@@ -185,6 +190,14 @@ function classify(event, files) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// #2430: a pull request whose light browser check would run every spec takes the ten measured shards, as the queue does,
+// before one job on the whole suite can time out. The throwaway repository holds no spec, so the seed is a change no
+// spec can place there; the real tree's suite and times are what tests/browser-shards.test.mjs reads.
+test('a pull request whose change the light check cannot place runs the ten shards', () => {
+  const outputs = classify('pull_request', ['supabase/seed.sql']);
+  assert.equal(outputs.integration, 'true');
+});
 
 test('the workflow runs for a group of the merge queue', () => {
   assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');

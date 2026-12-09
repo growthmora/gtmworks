@@ -24,7 +24,9 @@ suite runs when its own files change, as the list below the table says.
 A pull request runs the light check (#2364): `fast`, `database` when the database changed, and one browser job on the
 spec files the change touches or that import a changed file; `check` is still the one required status. A change to the
 CI definition, `ci.sh`, `scripts/`, the `Dockerfile` or the install path, a pull request expected to break everything,
-runs the full check on the pull request too. The merge queue and a push to `main` always run the full check: every
+runs the full check on the pull request too; so does a light check that would run the whole suite, where no spec can
+place a changed file or the selected specs take over half the suite's measured seconds, because one job on every spec
+once ran past its hour (#2430). The merge queue and a push to `main` always run the full check: every
 shard, the chat's open time, the cloud walk and every install area, unchanged; a fault the light check misses is caught
 there and leaves the queue, the trade-off the ticket accepts.
 
@@ -35,7 +37,7 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the full browser suite | yes | yes | | |
 | `image` | the app image builds, once for the run | with the full browser suite or the install proof | yes | yes | | |
-| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed | yes | yes | | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed, or when the light check would run the whole suite (#2430) | yes | yes | | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec or a test helper changes | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the full browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the full browser suite | yes | yes | | |
@@ -57,7 +59,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   suite; a push to `main` runs every suite unless every changed file is a document, and so does a group of the merge
   queue over the group's own change (#1219). On a pull request the browser suite is `light` (#2364): one job, on the
   specs the change touches or that import a changed file, as `scripts/browser-shards.mjs` selects them; the install
-  suite is unchanged from #1544.
+  suite is unchanged from #1544. A light check that would run the whole suite — no spec can place a changed file, or
+  the selected specs take over half the suite's measured seconds — is `true` instead, and the ten shards run (#2430).
 - A draft pull request runs what a ready pull request runs (#405, replacing the draft rule of #333): the database,
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
@@ -111,7 +114,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   first run, on the image the `image` job built, loaded from its artifact (a shard builds nothing, #403). On a pull
   request it is one light job instead (#2364): it builds the app with `scripts/web.sh`, loads no image, runs no proxy
   suite, and runs the spec files `scripts/browser-shards.mjs` selects, the ones the change touches or that import a
-  changed file (a changed file of the journeys' area that no spec imports runs every spec, so nothing is left out).
+  changed file (a changed file of the journeys' area that no spec imports runs every spec, so nothing is left out). A
+  change whose light job would run the whole suite, or over half of it by measured time, is decided in `changes` and
+  runs the ten shards instead (#2430).
   The full check runs it as shards at the same time, as many as the workflow's matrix names (#335), each running the
   spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
