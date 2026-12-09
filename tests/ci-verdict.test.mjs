@@ -104,7 +104,8 @@ test('the integration job runs as 10 shards, each uploading its own artifacts, a
   // A shard's files would widen any filter given beside them, so a shard takes no other argument.
   assert.match(ci, /\[\[ -n \$shard && \$# -gt 0 \]\] && \{ echo "the browser suite runs a shard with no other arguments: \$\*" >&2; exit 2; \}/);
   assert.match(ci, /if \[\[ \$proxy == true \]\]; then npm run test:e2e:proxy; fi/);
-  assert.match(ci, /npm run test:e2e -- "\$\{files\[@\]\}" "\$@"\n/);
+  // TEMPORARY (#2050): the repeat run replaces the shard invocation; reverted before the last push.
+  assert.match(ci, /npm run test:e2e -- tests\/conversation-seven-tasks\.spec\.ts .*--repeat-each=20/);
 });
 
 // #421: the chat's open time runs in a job of its own, on the pull request too, so the browser shards no longer share
