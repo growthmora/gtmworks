@@ -230,8 +230,8 @@ export const listsStore=({inCompany})=>({
    for(const source of await db.query('select id,cover_attachment from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
     // With its dates, its members and its labels (#1372), and its description (#1373), whose images are copied as the new
     // card's own files and named so in it; a template stays one, and a mirror shows the same card (#1379); its location (#1389).
-    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,cover_colour,cover_size,${locationColumns},created_by)
-     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,cover_colour,cover_size,${locationColumns},$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
+    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},created_by)
+     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
     // Only the members the card shows (#1698, #2074, memberReads): one who no longer reads the board keeps their place on the
     // card copied from, not on its copy.
     await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
@@ -241,7 +241,8 @@ export const listsStore=({inCompany})=>({
      select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
     await copyFiles(db,source.id,made.id,by.person);
     // Its attachments (#1375), each file copied in the storage as the copy's own (#1719), and its cover made from the
-    // copy's attachment when it is one; its stickers (#1375) come with it where they stand.
+    // copy's attachment when it is one; a cover's colour, size or library photo (#1775) came with the row; its stickers
+    // (#1375) come with it where they stand.
     const attachments=await copyAttachments(db,by.company,source.id,made.id,by.person);
     if(source.cover_attachment&&attachments.has(source.cover_attachment)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(source.cover_attachment)]);
     await copyStickers(db,by.company,source.id,made.id);

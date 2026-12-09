@@ -106,6 +106,9 @@ test('a compacted session shows the person\'s older words as theirs and the Engi
  const engine=page.locator('[data-author=engine][data-kind=summary]');
  await expect(engine).toHaveCount(1);
  await expect(engine).toContainText('The Engine’s summary of earlier messages');
+ // The summary is written for the model, so its text shows only once its folded line is opened (#2142).
+ await expect(engine).not.toContainText('Earlier turns were compacted for this session.');
+ await engine.getByRole('button').click();
  await expect(engine).toContainText('Earlier turns were compacted for this session.');
  await expect(people.filter({hasText:'CONTEXT COMPACTION'})).toHaveCount(0);
 });

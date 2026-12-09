@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
@@ -112,6 +112,20 @@ const agentPage = () => render(agentFrame());
 test('an Agent\'s page opens with the focus on its Settings tab', async () => {
  const screen = await agentPage();
  await expect.element(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
+});
+
+// #2063: an address at a fragment of the page (the search box opens an Agent's Tools and skills group) keeps the
+// fragment's focus; the Settings tab is the page's fallback when the address has none.
+test('an address at a fragment keeps the fragment\'s focus over the page\'s Settings tab', async () => {
+ const start = location.href;
+ onTestFinished(() => history.replaceState(history.state, '', start));
+ history.replaceState(history.state, '', '#set-h-tools');
+ const screen = await render(<LanguageProvider language="en"><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
+  <CloseButton/>
+  <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
+  <h4 id="set-h-tools" tabIndex={-1}>Tools and skills</h4>
+ </OverlayFrame></LanguageProvider>);
+ await expect.element(screen.getByRole('heading', { name: 'Tools and skills' })).toHaveFocus();
 });
 
 test('a row of the Agents list opens that Agent\'s page with the focus on its Settings tab, in the overlay already open', async () => {

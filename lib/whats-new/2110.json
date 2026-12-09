@@ -1,0 +1,6 @@
+{
+ "issue": 2110,
+ "date": "2026-12-09",
+ "en": { "title": "An update clears out the Docker images it replaced", "body": "After an update comes up healthy, the gtmworks app and work sandbox images it replaced are removed, with the release before it kept so a go-back needs no download, so an install that follows main no longer fills its disk with old versions." },
+ "ar": { "title": "التحديث بيشيل صور دوكر القديمة اللي استبدلها", "body": "بعد ما التحديث يشتغل تمام، صور دوكر بتاعة تطبيق gtmworks وصندوق الشغل اللي استبدلها بتتشال، وصورة الإصدار اللي قبله بتفضل عشان الرجوع من غير تنزيل، فالتنصيبة اللي ماشية على main مابقتش تملّي الهارد بنسخ قديمة." }
+}
