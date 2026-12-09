@@ -38,7 +38,7 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the full browser suite | yes | yes | | |
 | `image` | the app image builds, once for the run | with the full browser suite or the install proof | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed, or when the light check would run the whole suite (#2430) | yes | yes | | |
-| `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec or a test helper changes | never | never | | |
+| `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the full browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the full browser suite | yes | yes | | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change (every area), or the code that starts an Agent's Turn (`agents` and `companies` only, #2368); the rest of the code it drives meets it in the merge queue (#1544) | yes | yes | | |
@@ -149,13 +149,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   of the next.
 - `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: the light
   `integration` job runs them once, so a test that fails one run in three would still pass that run often enough to
-  reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` starts the lanes the workflow
-  sets, builds the app, and runs `npx playwright test --only-changed=<base> --repeat-each=10 --retries=0`. Playwright
-  takes the spec files that changed and the specs that import a changed test helper; its own report names the spec, the
-  line and how many repeats failed. A change to a helper every spec imports (the shared browser fixture,
-  `tests/offline-browser.ts`) makes that selection the whole suite, which ten repeats cannot fit in the job's hour: then
-  only the spec files the pull request itself changed repeat, and the whole suite still runs once in `integration`
-  (#2432). It runs only on a pull request whose files include a browser spec or a test helper,
+  reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
+  request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
+  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
+  line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
+  selection is often the whole suite, whose ten repeats cannot fit the job's hour, and `integration` already runs those
+  specs once while the merge queue runs the whole suite. A pull request that changes only a helper has no spec to
+  repeat, so the stage is skipped. It runs only on a pull request whose files include a browser spec,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
