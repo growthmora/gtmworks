@@ -1,12 +1,16 @@
 import { overlayHref, visibleSections } from './settings-overlay.mjs';
-// Settings › Recurring tasks' own address, which its sidebar entry opens (#1826): overlayHref(slug, 'routines') without
-// the Company's part, as every shellNav path is.
+// Settings › Recurring tasks' and Company knowledge's own addresses, which their sidebar entries open (#1826, #2062):
+// overlayHref(slug, key) without the Company's part, as every shellNav path is.
 export const routinesPath = 'settings?section=routines';
+export const knowledgePath = 'settings?section=knowledge';
+// Whether this Role sees the Settings section a sidebar entry opens, from the overlay's own rule (visibleSections).
+const opensSection = (role: string, key: string) => visibleSections(role).some(([name]) => name === key);
 // The sidebar's entries, as the approved reference lists them: Chats, Kanban board, Numbers, Activity log. Recurring
-// tasks (#1826) sits after the board for every Role that may open its Settings section, and opens that section: no second
-// page. Numbers and Activity log open their own pages (#35, #11); the board entry's count opens the Inbox.
-const shellNavAll = [['chat','chats','chat'], ['work/kanban','kanbanBoard','board'], [routinesPath,'settingsRoutines','repeat'], ['numbers','numbers','chart'], ['log','activityLog','history']] as const;
-export const shellNav = (role: string) => shellNavAll.filter(([path]) => path !== routinesPath || visibleSections(role).some(([key]) => key === 'routines'));
+// tasks (#1826) sits after the board and Company knowledge (#2062) last, each for every Role that may open its Settings
+// section, and opens that section: no second page. Numbers and Activity log open their own pages (#35, #11); the board
+// entry's count opens the Inbox.
+const shellNavAll = [['chat','chats','chat'], ['work/kanban','kanbanBoard','board'], [routinesPath,'settingsRoutines','repeat'], ['numbers','numbers','chart'], ['log','activityLog','history'], [knowledgePath,'settingsKnowledge','book']] as const;
+export const shellNav = (role: string) => shellNavAll.filter(([path]) => path !== routinesPath || opensSection(role, 'routines')).filter(([path]) => path !== knowledgePath || opensSection(role, 'knowledge'));
 // Every company section the page at /c/<slug>/<section> draws, and its title. The old sections the reference has no
 // place for are gone (#1335): an address with a newer place is sent on to it there, and the rest are not found. The board
 // is the Kanban board at work/kanban (#2154), and Waiting on you is its own page at approvals (ADR 0050).
