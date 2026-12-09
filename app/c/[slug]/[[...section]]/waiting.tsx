@@ -47,7 +47,7 @@ export default function Waiting({company,slug,writer,reviewer,me,items,people,me
   {!cards&&read.state==='reading'&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {read.state==='failed'&&<p role="status" className="board-status">{t('waitingRefreshFailed')}</p>}
   {waiting&&<div className="waiting-list"><WaitingRows items={items} cards={cards??[]} columnName={columnName} people={people} cardHref={cardHref}/></div>}
-  {!waiting&&cards&&read.state!=='reading'&&<div className="board-bare" role="note"><p>{t('nothingWaitingOnYou')}</p></div>}
+  {!waiting&&read.state!=='reading'&&<div className="board-bare" role="note"><p>{t('nothingWaitingOnYou')}</p></div>}
   {archiving.left}
   {open&&<CardWindow key={company} company={company} id={open} me={me} seen={read.board?.cards.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer}
    board={read.board?.cards??[]} lines={read.board?.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}
