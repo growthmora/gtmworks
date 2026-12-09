@@ -100,9 +100,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // runs (#1699); and a Turn that began and ended between two polls is no longer named, so the Conversation's newer
  // activity (`at`) alone says it happened, and the page reads the session and draws what the Turn left.
  const chatElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id);
- console.info('#2316 sidebar effect',JSON.stringify(chatElsewhere??null),Date.now());
  const elsewhereSeen=useRef<{turn?:string,at?:string}|null>(null);
  useEffect(()=>{
+  console.info('#2316 sidebar effect',JSON.stringify(chatElsewhere??null),Date.now());
   const now=chatElsewhere?{turn:chatElsewhere.turn,at:chatElsewhere.at}:null;
   const before=elsewhereSeen.current; elsewhereSeen.current=now;
   if(!now) return;
