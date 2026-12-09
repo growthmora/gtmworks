@@ -155,6 +155,10 @@ test('a saved About shows on the Agent\'s chat page, its panel and the Agents li
  await page.getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.locator('.toast')).toContainText('Saved. Ads will use the new settings from the next message');
  expect(fake.settings.profiles.get(adsProfile)?.description).toBe('Runs the Meta ads.');
+ // "All agents" changes only the query string: the list reads the new About without a full load.
+ await page.locator('#sov-back').click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
+ await expect(page.locator(`#sov-ag-${ads}`)).toContainText('Runs the Meta ads.');
 
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await expect(page.locator('.empty-chat__role')).toContainText('Runs the Meta ads.');

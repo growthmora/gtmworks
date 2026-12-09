@@ -79,9 +79,10 @@ test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks add
   assert.equal(fake.settings.agentsMade.length,1);
   const [profile]=fake.settings.agentsMade;
   assert.match(profile,/^ag-[0-9a-f]{32}$/);
-  // The profile holds the given instructions as its soul, and the Engine lists it with its name; its About stays the
-  // Engine's own.
+  // The profile holds the given instructions as its soul and its About as its description; the Engine lists it with its
+  // name, and gtmworks's own list no longer copies the description.
   assert.equal(fake.settings.profiles.get(profile)?.soul,asked.instructions);
+  assert.equal(fake.settings.profiles.get(profile)?.description,asked.speciality);
   assert.deepEqual(await on?.plugin.madeAgents(),{state:'found',agents:[{profile,name:'SEO'}]});
   assert.ok(on);
   // Another profile the Engine holds that this session did not make (another Owner's ask, not yet added) is not this

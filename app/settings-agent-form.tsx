@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { toast } from './toast';
+import { invalidateAgentAbouts } from './agent-abouts';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
@@ -193,6 +194,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    }
    commitDraft(patch,sent,stamp);
    toast(t('settingsSaved',typeof kept.name==='string'?kept.name:name));
+   // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
+   if('about' in changes) invalidateAgentAbouts();
    // A new name is drawn wherever gtmworks shows the Agent: the page's heading, the sidebar, the chat's title.
    if('name' in changes) router.refresh();
   } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }

@@ -41,7 +41,7 @@ test.beforeAll(async({browser},testInfo)=>{
    ('${copy}','${company}','${copyConnection}','Copy','Writes the copy.',false,now(),null,'${profileOf(copy)}'),
    ('${lead}','${company}','${leadConnection}','Lead','General',true,now(),null,'${rsProfile}'),
    ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
-   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,now(),null,'details-seo');
+   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,now(),null,'${profileOf(seo)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${rsProfile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${id(9)}','${company}','${omar}','${lead}','Lead');
