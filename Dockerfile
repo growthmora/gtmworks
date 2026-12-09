@@ -34,7 +34,9 @@ COPY --from=build --chown=node:node /app/lib ./lib
 # gate reads a message's files and subject with the Add-on's own reader (#1834).
 COPY --from=build --chown=node:node /app/addons/plan-board/contract.mjs /app/addons/plan-board/mail-in.mjs ./addons/plan-board/
 # The installer registers the install's Engine record through this script (#380); a release image needs it too.
-COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs /app/scripts/engines-busy.mjs ./scripts/
+COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs ./scripts/
+# The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.
+COPY --from=build --chown=node:node /app/scripts/engines-busy.mjs ./scripts/
 # gtmworks's own web server (ADR 0029): Next's standalone build, and the Screen's live stream on the same address.
 COPY --from=build --chown=node:node /app/scripts/web-server.mjs ./scripts/
 COPY --from=build --chown=node:node /app/package.json ./package.json

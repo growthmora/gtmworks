@@ -1835,6 +1835,34 @@ test('after the wait, an Engine still working: the automatic update goes ahead, 
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
 });
 
+// #2119: an update a held install lock stops deploys nothing, so it does not restart the 60 minutes.
+test('an update stopped at the install lock keeps the automatic wait, so the next free run goes ahead', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
+ const wait={...busy,GTMWORKS_UPDATE_BUSY_WAIT:'60'};
+ m.setRow('button=t auto=t state=idle due=t');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:busy}));
+ const start=Math.floor(Date.now()/1000)-120;
+ writeFileSync(join(m.dir,'.gtmworks-auto-wait'),`${start}\n`);
+ // A person's install holds the installer's lock: the update changed nothing, and the wait it reached stays.
+ const install=await holdLock(t,join(m.dir,'.install.lock'));
+ m.clear(); m.clearUpdates();
+ const refused=m.gtmworks(['updater'],{extra:{...wait,INSTALL_LOCK_WAIT:'1'}});
+ ok(refused);
+ assert.deepEqual(m.updates(),['read ','checked ','due ']);
+ assert.equal(Number(m.file('.gtmworks-auto-wait').trim()),start,'the wait start is kept');
+ assert.deepEqual(m.installer(),[],'the installer stopped at its lock');
+ // The lock is free and the Engine still works: the same wait goes ahead, not a fresh 60 minutes.
+ await install.release();
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:wait}));
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+ assert.match(m.file('.gtmworks-updater.log'),/goes ahead over a busy Engine after waiting/);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
+});
+
 test('an Engine that does not answer does not hold an automatic update, and Update now never waits', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));

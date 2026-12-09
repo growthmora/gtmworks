@@ -3079,7 +3079,10 @@ db -c "update public.install_updates set auto_checked_at=now() - interval '2 hou
 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater with an Engine stopped'; }
 grep -F 'The automatic update waits' .gtmworks-updater.log && fail 'an Engine that does not answer must not hold the update back'
 [[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the update runs with an Engine stopped'
-engine_healthy gtmworks-engine-first 300 || fail 'the update starts the Engine that was stopped'
+# The update found nothing newer, so it ran no installer: the Engine stays as this check stopped it, and the area starts
+# it again itself for the checks after, never claiming the update did.
+docker start gtmworks-engine-first > /dev/null || fail 'start the Engine the check stopped'
+engine_healthy gtmworks-engine-first 300 || fail 'the Engine the check stopped comes back'
 probe 'after an update with the Engine stopped'
 # Checked a moment ago: the next run does nothing.
 gtmworks updater || fail 'the updater right after a check'

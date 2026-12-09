@@ -1095,7 +1095,9 @@ ROW
       waited=$((now - since))
     fi
   fi
-  rm -f "$wait_file"
+  # No Agent working has nothing to wait for. A wait that reached its deadline keeps its start until the update is known
+  # to have run, so a child stopped at the install lock does not start the 60 minutes again.
+  [ -n "$busy" ] || rm -f "$wait_file"
   before=$(cat .install-release 2> /dev/null || true)
   back=$(running_version)
   if [ "$why" = request ]; then updates updating > /dev/null; else updates checked > /dev/null; fi
@@ -1105,6 +1107,9 @@ ROW
   say "The updater runs gtmworks update ($why), from gtmworks ${back:-(unrecorded)}; its output is in $log."
   status=0
   sh "$dir/gtmworks.sh" --command --dir "$dir" update >> "$log" 2>&1 || status=$?
+  # An update that had to run ends the wait, whether it worked or failed. One stopped at the install lock deployed
+  # nothing, so its wait stays and the next free run goes ahead without a fresh 60 minutes.
+  [ "$status" -eq 75 ] || rm -f "$wait_file"
   # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596).
   if [ "$status" -eq 75 ]; then
     if [ "$why" = request ]; then step=requested; else step=due; fi
