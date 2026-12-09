@@ -8,7 +8,8 @@ import { planBoardServer } from '../addons/plan-board/app.mjs';
 // behind. A frame is sent to a socket with nothing queued whatever its size, so one change over the 1 MiB limit (a large
 // checklist copied, say) reaches every page; a page that stopped reading is still closed once 1 MiB waits for it.
 const key=randomBytes(32).toString('hex');
-const port=20000+Math.floor(Math.random()*1000);
+// The port the OS hands the server (#2150), so files running at once never take each other's.
+let port;
 const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const board={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 // Who watches the board's changes (db.mjs `watch`), which the tests hand changes to as the store does after a commit.
@@ -23,7 +24,7 @@ let addon;
 // Every page's socket, ended after the tests even when one fails before its own end: closeAllConnections() does not
 // reach an upgraded socket, and the server's heartbeat would keep the process alive.
 const sockets=new Set();
-before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve)); });
+before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ for(const socket of sockets) socket.destroy(); addon?.closeAllConnections(); addon?.close(); });
 const gate={'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'};
