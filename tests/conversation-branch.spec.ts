@@ -64,8 +64,9 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  // Conversation's id, and its row names the Engine's session.
  const branch=randomUUID();
  const first=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
- expect(first.ok()).toBe(true);
- expect((await first.json()).conversation).toBe(branch);
+ const firstBody=await first.text();
+ expect(first.ok(),`${first.status()} ${firstBody}`).toBe(true);
+ expect(JSON.parse(firstBody).conversation).toBe(branch);
  // The row is lost, as when the server stopped between the Engine's branch and the row's write; the worker adopts the
  // branch's Engine session under another id (#1694). The original row still holds the parent's session.
  const [branchRow]=await list(`select hermes_session_id from public.conversations where id='${branch}'`);
@@ -77,8 +78,9 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  // The same press with the original branch id answers the adopted Conversation, not a refusal; the Engine answers the
  // same session, and the database answers the one row.
  const retried=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
- expect(retried.ok()).toBe(true);
- expect((await retried.json()).conversation).toBe(adopted);
+ const retriedBody=await retried.text();
+ expect(retried.ok(),`${retried.status()} ${retriedBody}`).toBe(true);
+ expect(JSON.parse(retriedBody).conversation).toBe(adopted);
  const [kept]=await list(`select person_id,agent_id,hermes_session_id from public.conversations where id='${adopted}'`);
  expect(kept).toMatchObject({person_id:omar,agent_id:designer,hermes_session_id:branchSession});
  expect((await list(`select count(*)::int as n from public.conversations where hermes_session_id='${branchSession}'`))[0].n).toBe(1);
