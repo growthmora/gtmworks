@@ -68,7 +68,12 @@ async function signIn(page,email,password) {
   const outcome=async()=>!new URL(page.url()).pathname.startsWith('/sign-in')?'signed in':await page.getByText('Wrong email or password.').isVisible()?'wrong':await page.getByText('Too many sign-in attempts. Try again later.').isVisible()?'limited':'waiting';
   await expect.poll(outcome,{timeout:30000}).not.toBe('waiting');
   const result=await outcome();
-  if(result==='signed in') return;
+  if(result==='signed in') {
+   // The build's What's new opens over the first page an Owner sees after an update; the journey's next page is under it.
+   const whatsNew=page.getByRole('dialog',{name:'What’s new'});
+   if(await whatsNew.waitFor({state:'visible',timeout:5000}).then(()=>true,()=>false)) await whatsNew.getByRole('button',{name:'Got it'}).click();
+   return;
+  }
   if(result==='wrong') throw new Error(`Sign-in refused for ${email}: wrong email or password`);
   if(attempt>=10) throw new Error(`Sign-in for ${email} still rate limited after ${attempt} attempts`);
   await page.waitForTimeout(3000); await page.reload();

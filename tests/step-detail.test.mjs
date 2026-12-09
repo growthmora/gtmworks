@@ -86,12 +86,24 @@ test('a secret whose value is on the line after its name is left out with its na
 });
 
 test('a long answer is read once along it: 64,000 letters in one line take well under a second',()=>{
- for(const long of ['x'.repeat(200000),'ab1-'.repeat(50000),`https://${'a'.repeat(100000)}`]) {
+ for(const long of ['x'.repeat(200000),'ab1-'.repeat(50000),`https://${'a'.repeat(100000)}`,('://u:'+'a'.repeat(64)).repeat(900)]) {
   const started=performance.now();
   stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:long},ended:true,failed:false});
   assert.ok(performance.now()-started<1000,`read in ${Math.round(performance.now()-started)} ms`);
  }
  assert.equal(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'see postgresql://user:pa55word@db:5432/app'},ended:true,failed:false}).fields.length,1,'a sign-in in an address is still left out');
+});
+
+// #2019 review: the write detector's address parts are bounded (a user and a password of 128), so a Step reads an address
+// from its `://` itself, with no bound, as it did: a credential longer than those parts is still left out of the output
+// and the raw answer it opens to, and so is one with no scheme before it.
+test('a credential longer than the write detector\'s parts is left out of a Step',()=>{
+ for(const secret of [`https://alice:${'a'.repeat(129)}@example.test/db`,`://${'u'.repeat(129)}:pa55word@example.test/db`]) {
+  const detail=stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:`before\n${secret}\nafter`},ended:true,failed:false});
+  const all=JSON.stringify(detail);
+  assert.ok(!all.includes('a'.repeat(129))&&!all.includes('u'.repeat(129))&&!all.includes('pa55word'),`${secret.slice(0,32)}… is left out`);
+  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'before\nafter'});
+ }
 });
 
 test('a secret the cut splits is left out, not kept as its harmless-looking start',()=>{
