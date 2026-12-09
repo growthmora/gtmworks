@@ -71,6 +71,12 @@ export function OverlayFrame({slug,initialFocus,children}:{slug:string,initialFo
   // Once only: the next page the overlay draws focuses as it always does.
   const kept=keepFocus.current&&lastFocus?document.getElementById(lastFocus):null;
   keepFocus.current=false;
+  // A fragment the address opens at (the search box opens an Agent's Tools and skills group this way) keeps the focus:
+  // Next focuses it while it scrolls, and the page's own focus target is the fallback when there is no such fragment.
+  const hash=window.location.hash;
+  let fragment:HTMLElement|null=null;
+  try { const id=hash.length>1?decodeURIComponent(hash.slice(1)):''; fragment=id&&box.current?box.current.querySelector<HTMLElement>(`#${CSS.escape(id)}`):null; } catch { /* a fragment that does not decode is no target */ }
+  if(fragment) { fragment.focus({preventScroll:true}); if(document.activeElement===fragment) return; }
   if(kept&&box.current?.contains(kept)) { kept.focus({preventScroll:true}); return; }
   const named=initialFocus&&document.getElementById(initialFocus);
   if(named) { named.focus({preventScroll:true}); return; }

@@ -43,13 +43,14 @@ sha256 of the value the server started with and its process id.
   progress (started there and not waited for, so the reply is not held up; a turn that starts meanwhile waits for it
   before calling any tool), it stops only the asked servers that are live in that process
   (`tools/mcp_tool_lifecycle.py`, `shutdown_mcp_servers(scope, names)`, which also clears their connect cooldown) and
-  connects them again with the Engine's own reconcile, from a thread of its own inside the profile's runtime scope
-  (`gateway/run.py`, `_profile_runtime_scope`), as the Engine's housekeeping does. An MCP tool finds its server by name
-  at each call (`tools/mcp_tool_handlers.py`), so the turn that started calls the new one.
-- **Which process acts.** A process that started after the request (a board worker) started its servers from the new
-  entry and does nothing; one that holds no live server of that name (the dashboard's) does nothing, so it never starts
-  one. A session runs one turn at a time, so a new turn of a session ends an earlier one of it still counted, and a turn
-  whose end was never told stops counting after two hours.
+  connects every enabled entry again with the Engine's own reconcile, from a thread of its own inside the profile's
+  runtime scope (`gateway/run.py`, `_profile_runtime_scope`), as the Engine's housekeeping does; it then refreshes the
+  profile's cached agents and gives this turn's agent the names reloaded (#2253, `app-reload.md`). An MCP tool finds its
+  server by name at each call (`tools/mcp_tool_handlers.py`), so the turn that started calls the new one.
+- **Which process acts.** A process that ran a turn reloads what was asked; one that holds no live server of the name
+  connects it from its entry, and one that started after the request already did. The dashboard's process never runs a
+  turn, so it never starts one. A session runs one turn at a time, so a new turn of a session ends an earlier one of it
+  still counted, and a turn whose end was never told stops counting after two hours.
 - **What it leans on.** The hooks are the documented plugin contract (`hermes_cli/plugins.py`, `VALID_HOOKS`); the
-  restart uses Engine internals (`tools.mcp_tool_common._core`, `tools.mcp_tool_lifecycle`, `gateway.run`), so each bump
-  of the Engine pin runs this probe again.
+  reload uses Engine internals (`tools.mcp_tool_common._core`, `tools.mcp_tool_lifecycle`, `gateway.run`,
+  `gateway.session_authorities`), so each bump of the Engine pin runs this probe and `app-reload/` again.

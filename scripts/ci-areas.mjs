@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
 // entry here. Prints components=, database=, integration= and install= lines for $GITHUB_OUTPUT. Each suite prints the
-// first of its levels whose files changed, or false. The navigation budgets are not here: they run on main only, never on
+// first of its levels whose files changed, or false; the install line may name the areas a pull request runs, not only
+// true or false (#2368). The navigation budgets are not here: they run on main only, never on
 // a pull request (#257, #805). With --main (a push to main, or a group of the merge queue, #1219) every suite runs unless every file is a document.
 // Accepts path arguments or git diff --name-only -z on stdin; an empty, malformed or unreadable list runs every suite.
 const everything = [/^\.github\/workflows\/ci\.yml$/, /^ci\.sh$/, /^scripts\/ci-(areas|verdict|runner|fast)\.mjs$/, /^package(-lock)?\.json$/];
@@ -58,6 +59,11 @@ const suites = {
   // it applies; the browser suite only has fake engines) is not listed: it meets every install area in a group of the
   // merge queue and on main (--main), so no commit reaches main without them, and a pull request does not pay for
   // them a second time.
+  // The code that starts an Agent's Turn is the one exception (#2368): the Engine driver and the socket holder
+  // (lib/engine/**), the state an open Turn is kept in (lib/open-turns.mjs), and the send that opens it
+  // (lib/conversation-start.mjs). Those files run only the two areas that start a Turn on a real install, agents and
+  // companies: a Turn they break otherwise meets them first in a group of the merge queue, where one entry holds the
+  // whole queue (#2318, 2026-12-09). The level names its areas, so the workflow's matrix runs exactly them.
   install: {
     true: [
       /^Dockerfile$/, /^\.dockerignore$/, /^docker-compose[^/]*\.ya?ml$/, /^\.env[^/]*\.example$/,
@@ -72,6 +78,9 @@ const suites = {
       /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,
       // The isolated Docker machine and the image every install area starts from (#406, #411).
       /^\.github\/actions\/install-machine\//,
+    ],
+    'agents,companies': [
+      /^lib\/engine\//, /^lib\/open-turns\.mjs$/, /^lib\/conversation-start\.mjs$/,
     ],
   },
 };

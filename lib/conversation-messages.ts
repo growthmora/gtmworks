@@ -487,9 +487,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
 // Agent hidden from the reader, or gone, has no card. It is new to the person who asked for it until they open it.
 async function madeAgents(db:Database,company:string,profiles:string[],person:string|null):Promise<Map<string,Omit<MadeAgent,'apps'>>> {
  if(!profiles.length) return new Map();
- const {data,error}=await db.from('hermes_agents').select('id,connection_id,name,speciality,created_at,profile,requested_by,requester_opened_at').eq('company_id',company).in('profile',profiles);
+ const {data,error}=await db.from('hermes_agents').select('id,connection_id,name,created_at,profile,requested_by,requester_opened_at').eq('company_id',company).in('profile',profiles);
  if(error||!data) return new Map();
- return new Map(data.map(row=>[row.profile as string,{id:row.id,connection_id:row.connection_id,name:row.name,job:row.speciality??'',fresh:!!person&&row.requested_by===person&&!row.requester_opened_at,created_at:row.created_at}]));
+ // The About is the Engine's (#2104): the made card fills it from the screen's one read, never from a row.
+ return new Map(data.map(row=>[row.profile as string,{id:row.id,connection_id:row.connection_id,name:row.name,job:'',fresh:!!person&&row.requested_by===person&&!row.requester_opened_at,created_at:row.created_at}]));
 }
 
 // The Conversations a page's messages link (#1505), each turned from the session it names into the reader's own

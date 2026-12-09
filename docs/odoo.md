@@ -6,8 +6,9 @@ sheet. Its card is the "A command in the work sandbox" card, already filled in, 
 in the server's read-only YOLO mode, which needs no module in Odoo.
 
 This guide is written for **mcp-server-odoo 0.9.0**, and the card runs exactly that version (`mcp-server-odoo==0.9.0`).
-The by-hand check named on the pull request, on the install after the release, is what confirms it against a live Odoo;
-it has not been run against one here.
+The by-hand check named on the pull request was run on 2026-12-09 against a live Odoo 19 server: the card's own command,
+in a work sandbox built from the sandbox image, read one `res.partner` record over HTTPS through an HTTP CONNECT proxy at
+the sandbox's `exit:3128`. The company's own server is the same check once the release is on the install.
 
 ## 1. Open a shell in the Company's work sandbox
 
@@ -76,3 +77,7 @@ In gtmworks, open Apps, pick **Odoo**. The card is filled in:
 Paste the API key beside `ODOO_API_KEY`. Pick the Agents who get it and press **Test**: it lists the server's tools. Press
 **Add**. Keys stay in the Engine (ADR 0038, spec #1019). If Test lists nothing, `uvx` is not where the card says (step 2),
 `ODOO_URL` is not the company's address, or Odoo refused the key.
+
+The server builds its own HTTPS connection to Odoo, and the sandbox image makes that connection go through the Company's
+exit: it tunnels Python's own `http.client` HTTPS connections through `HTTPS_PROXY` (the `sitecustomize` the image ships),
+so the card names no proxy anywhere.

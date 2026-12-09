@@ -175,16 +175,19 @@ export const fileHeaders=Object.freeze({
  send:'x-plan-board-send-file',
 });
 
-// The install's photo library (#1382, spec #1365 story 19): photos a board's background is chosen from, found with the
-// install owner's key, which gtmworks's gate alone holds (lib/plan-board-photos.mjs). The gate answers the search itself
-// at `photoSearchPath`, and the Add-on is never asked. A page chooses a photo by a PUT of a board's background naming the
-// photo's id in `photoHeaders.chosen`: the gate reads that photo from the library, tells the library it was used, as its
-// terms ask, and passes the request on with the photo as the library describes it in `photoHeaders.photo` (its JSON,
-// base64url), so the Add-on keeps only a photo the library gave, with whom it is by.
+// The install's photo library (#1382, spec #1365 stories 19 and 46): photos a board's background or a Plan card's cover
+// is chosen from, found with the install owner's key, which gtmworks's gate alone holds (lib/plan-board-photos.mjs). The
+// gate answers the search itself at `photoSearchPath`, and the Add-on is never asked. A page chooses a photo by a PUT of
+// a board's background or a card's cover naming the photo's id in `photoHeaders.chosen`: the gate reads that photo from
+// the library, tells the library it was used, as its terms ask, and passes the request on with the photo as the library
+// describes it in `photoHeaders.photo` (its JSON, base64url), so the Add-on keeps only a photo the library gave, with
+// whom it is by.
 /** The path the gate answers a search of the photo library at, for a person let in (no visitor). */
 export const photoSearchPath='/api/photos';
 /** The path a photo is chosen at: a board's background. */
 export const backgroundPath=new RegExp(`^/api/boards/(${uuid.source.slice(1,-1)})/background$`,'i');
+/** The path a photo is chosen at: a Plan card's cover. */
+export const coverPath=new RegExp(`^/api/cards/(${uuid.source.slice(1,-1)})/cover$`,'i');
 /** The gate's headers about a photo: on a page's request (`chosen`, the photo's id) and on the one it passes on (`photo`). */
 export const photoHeaders=Object.freeze({chosen:'x-plan-board-photo',photo:'x-gtmworks-photo'});
 /** A photo's id in the library: letters, digits, `_` and `-`. */

@@ -1,0 +1,6 @@
+{
+ "issue": 2063,
+ "date": "2026-12-09",
+ "en": { "title": "The search box finds an Agent’s Tools and skills", "body": "Typing “skills” or “tools” in the search box now offers each Agent’s Tools and skills settings, and opens that Agent’s page at the group." },
+ "ar": { "title": "البحث بقى بيلاقي الأدوات والمهارات بتاعة الوكيل", "body": "لو كتبت «مهارات» أو «أدوات» في البحث، هتلاقي إعدادات الأدوات والمهارات لكل وكيل، وهتفتح صفحة الوكيل على الجزء ده." }
+}
