@@ -37,10 +37,10 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
-const profile=()=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:{},credentials:{}});
-// The fake Engine's profiles and pools as the seed has them: the same before every repeat of the listed test (#2215's
-// temporary repeat; reverted before the last push).
-const seedFake=()=>{
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ const profile=()=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.profiles.set(space,profile());
  fake.settings.profiles.set(co,profile());
  // The Critic's own profile holds the fixed tools every Agent gets; the Writer's is made later, by the worker.
@@ -58,12 +58,6 @@ const seedFake=()=>{
  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'team@example.com',auth_type:'oauth',source:'claude_code',priority:0,access_token:'claude-token-playwright-fallback-0123'}];
  // Both ChatGPT accounts have no quota left; Claude has.
  fake.settings.outOfQuota=new Set(['c0dex1','c0dex2']);
- fake.settings.agentsMade.length=0;
- fake.settings.modelCalls.length=0; fake.settings.fallbacks.length=0; fake.settings.switches.length=0;
- for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live);
- writer=''; writerProfile='';
-};
-const seedDb=()=>{
  // The Administrator named the second ChatGPT account (#618), in its one row beside its place and switch (#940); the first reads
  // under its kind's name.
  query(`insert into public.provider_order(company_id,provider,account,ordered,name) values ('${company}','openai-codex','c0dex2',false,'Omar’s ChatGPT') on conflict do nothing`);
@@ -76,22 +70,6 @@ const seedDb=()=>{
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
  end $$;`);
-};
-test.beforeAll(async({},testInfo)=>{
- freshSeed(testInfo);
- fake=await laneHermes();
- seedFake();
- seedDb();
-});
-// TEMPORARY (#2215): each repeat after the first starts from the seed as the first one did: the file's own seed is put
-// back by fresh-seed.ts before its first test, which wipes the rows beforeAll added. Reverted before the last push.
-let prepared=0;
-test.beforeEach(async({},testInfo)=>{
- if(testInfo.repeatEachIndex===prepared) return;
- prepared=testInfo.repeatEachIndex;
- freshSeed(testInfo,true);
- seedFake();
- seedDb();
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
