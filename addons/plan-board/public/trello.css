@@ -116,7 +116,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .add-card { display: flex; align-items: center; gap: 6px; width: auto; height: 32px; margin: 4px 8px; padding: 6px 12px 6px 8px; border: 0; border-radius: var(--pb-r-8);
   background: none; color: var(--pb-list-fg-subtle); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; }
 .board .add-card:hover { background: var(--pb-hover); color: var(--pb-list-fg); }
-[dir="rtl"] .board .add-card { padding: 6px 8px 6px 12px; }
 .board .add-list { flex: 0 0 var(--pb-list-w); width: var(--pb-list-w); max-width: 85vw; margin: 0 6px; border-radius: var(--pb-r-12); background: transparent; }
 .board .add-list-button { width: 100%; height: 44px; padding: 12px; border: 0; border-radius: var(--pb-r-12); display: flex; align-items: center; gap: 6px;
   background: var(--pb-addlist-bg); color: var(--pb-addlist-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; }
