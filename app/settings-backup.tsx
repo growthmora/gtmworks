@@ -4,7 +4,7 @@ import { SettingsIcon } from './settings-icons';
 import { CopyCommand } from './settings-backup-copy';
 import { Head } from './settings-overlay-parts';
 
-// Settings › Backup, for the Owner alone (#33). The reference's "What a backup holds" section (design-reference/app.js,
+// Settings › Backup, for the install owner alone (#33, #917). The reference's "What a backup holds" section (design-reference/app.js,
 // sovBackupHTML), without its Back up now button, automatic-backup switch, backups list and restore buttons: this screen
 // only says what the archive holds and leaves out, and shows the host commands, each copyable with one press. Restore
 // stays on the host and accepts an empty install only; no route backs up or restores.

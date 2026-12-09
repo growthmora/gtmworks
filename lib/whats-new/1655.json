@@ -1,0 +1,6 @@
+{
+ "issue": 1655,
+ "date": "2026-12-09",
+ "en": { "title": "A copied list keeps its cards' attachments, covers and stickers", "body": "Copy a Plan list and each card comes with its attachments, links, cover and stickers in place; every attached file is the copy's own, so deleting the card it came from leaves the copy's file alone." },
+ "ar": { "title": "القايمة اللي بتتنسخ بتحتفظ بمرفقات وأغلفة وستيكرز شغلاناتها", "body": "انسخ قايمة على بورد الخطة، وكل شغلانة فيها هتيجي بمرفقاتها ولينكاتها وغلافها والستيكرز بتاعتها زي ما هي؛ وكل ملف مربوط بيتنسخ لوحده، فلو مسحت الشغلانة الأصلية ملف النسخة بيفضل موجود." }
+}

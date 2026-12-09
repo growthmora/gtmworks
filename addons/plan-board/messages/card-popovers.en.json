@@ -33,5 +33,8 @@
   "cardLink": "Link to this card",
   "cardNumber": "Card number: #{0}",
   "cardEmail": "Email for this card",
-  "cardEmailSaid": "Emails sent to this address will appear as a comment by you on the card."
+  "cardEmailSaid": "Emails sent to this address will appear as a comment by you on the card.",
+  "embedCode": "Embed code",
+  "copyEmbed": "Copy embed code",
+  "embedCopied": "Embed code copied."
 }
