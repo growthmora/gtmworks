@@ -10,7 +10,8 @@ import { isAsked } from '@/lib/conversations';
 // reads the 50 before. The last good read stays in this browser while a new read runs, and a read that fails after one
 // says it could not refresh. A Conversation with no Engine session yet holds no message; a first read that fails says it
 // could not be read, with Try again, or, while the page follows a Turn, is read again (useReadAgain, #1921).
-type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMore:boolean};
+// `knowledge` (#2064): the Company knowledge's pages that hold text, which the page's replies were given.
+type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMore:boolean,knowledge?:string[]};
 export type Refreshed='read'|'again'|'stop';
 type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
 const engineReads=new Map<string,EnginePage>();
@@ -246,7 +247,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // A question the Agent asked (#1328) is no reply of a turn already drawn: it is carried by its own id.
     const carried=readNow.messages.filter(message=>!seen.has(message.id)&&(!oldest||message.created_at<=oldest)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&turns.has(message.turn))));
     if(carried.length) {
-     current={messages:[...carried,...pageRef.current.messages],nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+     current={...pageRef.current,messages:[...carried,...pageRef.current.messages],nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
      pageRef.current=current; setPage(current); return true;
     }
     current={...pageRef.current,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};

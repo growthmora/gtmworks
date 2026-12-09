@@ -2,6 +2,8 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
+import { localeFor } from '@/lib/i18n.mjs';
+import { knowledgeParts } from '@/lib/company-knowledge.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
@@ -108,9 +110,13 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 // another was branched from.
 // `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
-export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
+// `knowledge` (#2064): the Company knowledge's pages that hold text, which the Agent's Run is given by the Engine's
+// auto-load; each reply says them under its words, as the Engine reports no use of one.
+export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun,knowledge}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun,knowledge?:readonly string[]}) {
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
+ // The Company knowledge's pages a reply was given (#2064), in the pages' order and the interface's language.
+ const knowledgeLine=knowledge&&knowledge.length?new Intl.ListFormat(localeFor(language),{type:'conjunction'}).format(knowledgeParts.flatMap(([part,title])=>knowledge.includes(part)?[t(title)]:[])):'';
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);
  const relay=useSubagentRelay(company,conversation.id,subagents,()=>subagentsEnded?.());
@@ -300,6 +306,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
+   {/* The Company knowledge the reply's Run was given (#2064): one quiet line under its words, the pages that hold text. */}
+   {knowledgeLine&&!isAsked(message)&&(!!message.body.trim()||!!message.files?.length||!!message.steps?.list.length)&&
+    <p className="bnote" data-kind="knowledge"><ShellIcon name="book"/><span>{c('conversationKnowledge',knowledgeLine)}</span></p>}
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
     {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={withRelay(sub,relay)} agent={message.author_name} face={message.face||conversation.face} c={c} cb={cb}/>)}
