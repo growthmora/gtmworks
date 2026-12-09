@@ -473,6 +473,34 @@ test('a refresh the Engine cannot record leaves the line\'s change standing and 
  } finally { await fake.close(); }
 });
 
+// A write that lands but whose audit log refuses is asked for the refresh all the same: the retry answers Taken,
+// Unchanged or Gone and asks nothing more, so without it open Conversations would silently keep the old lines.
+test('a change whose audit log is refused still asks the refresh, so the retry leaves no open Conversation behind', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session(); const rpc=db.rpc;
+  db.rpc=async(name,args)=>name.startsWith('log_business_line')?{data:null,error:{message:'refused'}}:rpc(name,args);
+  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+  await assert.rejects(makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),/log_business_line refused/);
+  assert.equal(fake.settings.promptRefreshes.length,1);
+  assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([line]));
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTaken'});
+  assert.equal(fake.settings.promptRefreshes.length,1,'the retry asks nothing more: the first ask refreshed it');
+
+  await assert.rejects(editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),/log_business_line_edit refused/);
+  assert.equal(fake.settings.promptRefreshes.length,2);
+  assert.deepEqual((await readBusinessLines(db,rs)).lines,[{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'}]);
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Courses on demand.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
+  assert.equal(fake.settings.promptRefreshes.length,2);
+
+  await assert.rejects(removeBusinessLine(db,{company:rs,slug:'rs-learning'}),/log_business_line_removal refused/);
+  assert.equal(fake.settings.promptRefreshes.length,3);
+  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]});
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineGone'});
+  assert.equal(fake.settings.promptRefreshes.length,3);
+ } finally { await fake.close(); }
+});
+
 test('an archived Card of a removed line shows its old name, marked as not a line', async () => {
  const fake=await withSpace();
  try {
