@@ -803,10 +803,13 @@ archive_migrations() {
     chmod 700 var/lib/postgresql/data
     : > empty.conf
     single() { postgres --single -D /tmp/check/var/lib/postgresql/data -c config_file=/tmp/check/empty.conf -c shared_preload_libraries= postgres; }
-    printf "%s\n" "$1" | single
-    if printf "%s\n" "$3" | single | grep -q "has_addon = \"t\""; then printf "%s\n" "$2" | single; fi
-  ' sh "select coalesce(string_agg(name, ' ' order by name), '') as migrations, to_regclass('plan_board.migrations') is not null as has_addon from gtmworks_install.schema_migrations;" "select 'plan-board/'||name as addon from plan_board.migrations order by name;" "select to_regclass('plan_board.migrations') is not null as has_addon;" < "$archive") \
+    core=$(printf "%s\n" "$1" | single) || exit 1
+    printf "%s\n" "$core"
+    printf "%s\n" "$core" | grep -Eq "has_addon = \"[tf]\"" || exit 1
+    if printf "%s\n" "$core" | grep -q "has_addon = \"t\""; then printf "%s\n" "$2" | single || exit 1; fi
+  ' sh "select coalesce(string_agg(name, ' ' order by name), '') as migrations, to_regclass('plan_board.migrations') is not null as has_addon from gtmworks_install.schema_migrations;" "select 'plan-board/'||name as addon from plan_board.migrations order by name;" < "$archive") \
     || fail "Could not read the migrations in $archive. Nothing was changed."
+  printf '%s\n' "$read_out" | grep -Eq ': has_addon = "[tf]"' || fail "Could not read the migrations in $archive. Nothing was changed."
   printf '%s\n' "$read_out" | grep -q '1: migrations = "' || fail "Could not read the migrations in $archive. Nothing was changed."
   printf '%s\n' "$read_out" | sed -n 's/.*1: migrations = "\([^"]*\)".*/\1/p' | head -n 1 | tr ' ' '\n' | grep . || true
   printf '%s\n' "$read_out" | sed -n 's/.*: addon = "\([^"]*\)".*/\1/p' || true

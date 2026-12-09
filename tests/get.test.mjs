@@ -111,11 +111,14 @@ case "$*" in
  *'postgres --single'*)
   [ "$8" = supabase/postgres:17@sha256:${'f'.repeat(64)} ] || exit 8
   cat > /dev/null; [ -z "\${ARCHIVE_UNREADABLE:-}" ] || { echo 'ERROR:  relation "gtmworks_install.schema_migrations" does not exist'; exit 0; }
+  [ -z "\${ARCHIVE_ADDON_UNREADABLE:-}" ] || { printf '\\t 1: migrations = "%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "\${ARCHIVE_MIGRATIONS-001.sql}"; exit 0; }
   printf '\\t 1: migrations = "%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "\${ARCHIVE_MIGRATIONS-001.sql}"
   if [ -n "\${ARCHIVE_ADDON_MIGRATIONS:-}" ]; then
    printf '\\t 2: has_addon = "t"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
    i=0
    for name in $ARCHIVE_ADDON_MIGRATIONS; do i=$((i+1)); printf '\\t %s: addon = "plan-board/%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "$i" "$name"; done
+  else
+   printf '\\t 2: has_addon = "f"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
   fi; exit 0;;
  pull\\ *) echo "Digest: \${2##*@}"; exit 0;;
  'image inspect --format {{.Created}} '*)
@@ -1266,6 +1269,8 @@ test('gtmworks restore --version checks the archive and asks before it replaces 
   // The Plan board Add-on's migrations count as the archive's own (#1790): a release whose Add-on image does not carry
   // one of them cannot restore it, and says so before anything stops.
   [{ARCHIVE_ADDON_MIGRATIONS:'0001_boards.sql 0014_files.sql'},['--yes'],/old\.tgz holds migrations that gtmworks v1\.2\.3 does not carry \(plan-board\/0014_files\.sql\): a later release made it\./],
+  // A presence read that failed is not taken for "no Add-on": the archive is unreadable rather than restored unchecked.
+  [{ARCHIVE_ADDON_UNREADABLE:'1'},['--yes'],/Could not read the migrations in .*old\.tgz\./],
   // Every Company's Engine is in the archive as one data folder per Engine under engines/ (#386), named as its folder
   // under .engines/ (its key): an Engine without its data, data without its key, or both layouts at once cannot be
   // restored.
