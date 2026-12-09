@@ -4,7 +4,7 @@ import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, readsBoard, role
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
-import { boardCopied, copyLabels, listDropped } from './copies.mjs';
+import { boardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
 import { spread } from './positions.mjs';
@@ -108,11 +108,11 @@ export const boardMenuStore=({inCompany})=>({
 
   /**
    * A copy of a board the person reads (#1381), by the name and visibility given, its maker its first Admin: its
-   * description and settings, its labels (#1683), its open lists in order with what is set on each, and, unless `cards`
-   * is false, each one's open Plan cards with their dates, members and labels (#1683). Archived items stay behind. Each
-   * label, list and card made is an activity entry of the copy, a list or card naming what it was copied from. Only a
-   * person who makes boards copies one (#1768): a Guest or a Company Viewer is refused before the board is read, as a
-   * board made from a template is.
+   * description, settings and background, its labels (#1683), its open lists in order with what is set on each, and,
+   * unless `cards` is false, each one's open Plan cards with their dates, members and labels (#1683). An uploaded
+   * background is a file of the copy's own (#1774). Archived items stay behind. Each label, list and card made is an
+   * activity entry of the copy, a list or card naming what it was copied from. Only a person who makes boards copies one
+   * (#1768): a Guest or a Company Viewer is refused before the board is read, as a board made from a template is.
    * @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body
    * @returns {Promise<Board>}
    */
@@ -126,8 +126,10 @@ export const boardMenuStore=({inCompany})=>({
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
-   // Its background's colour or library photo comes too (#1382); an uploaded image stays its board's own file (#1774). Its
-   // features and Custom Fields come too, and each card copied keeps its values (#1386).
+   // Its uploaded background, read under the board's lock, is copied below as a file of the copy's own (#1774).
+   const [ground]=await db.query('select background_file as file,background_type as type from plan_board.boards where id=$1',[source.id]);
+   // Its background's colour, library photo or uploaded image comes too (#1382, #1774). Its features and Custom Fields
+   // come too, and each card copied keeps its values (#1386).
    /** @type {(was:string,made:string)=>Promise<void>} */
    let valuesCopied=async()=>{};
    /** @type {Map<string,string>} */
@@ -135,6 +137,12 @@ export const boardMenuStore=({inCompany})=>({
    const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),...featureColumns,'background_colour','background_photo'],
     after:{name,visibility,copiedFrom:source.id,cards:keepCards},made:async board=>{
      valuesCopied=await copyFields(db,by,source.id,board);
+     // An uploaded background is the copy's own file in the Company's folder, written by gtmworks's worker
+     // (public.plan_board_file_writes), so deleting either board deletes only its own file.
+     if(ground.file) {
+      const [{file}]=await db.query('update plan_board.boards set background_file=gen_random_uuid(),background_type=$2 where id=$1 returning background_file as file',[board,ground.type]);
+      await copyStored(db,by.company,ground.file,file);
+     }
      // Its labels, each recorded on the copy, so a card copied with it keeps its labels mapped to the copy's (#1683).
      labels=await copyLabels(db,by,source.id,board);
     },eachList:async(from,copy,board)=>{

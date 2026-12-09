@@ -56,12 +56,8 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `numbers` | Sidebar, Numbers (the dashboard) | `/c/rs-learning/numbers` |
 | `log` | Sidebar, Activity log | `/c/rs-learning/log` |
 | `card-log` | Board, the first card, its sheet's Log tab: the card's log with the note field (#22, #116) | `/c/rs-learning/work/board?card=1` |
-| `card-chat` | Board, the card of Omar's chat with Ads (`c-meta`): its sheet on Chat, with that chat and its composer (#145) | `/c/rs-learning/work/board?card=640006` (needs the fixture: the card of Omar's chat with Ads) |
-| `card-chat-empty` | Board, an idea with Ads and no chat (`c-idea2`): its sheet on Chat, "No chat on this card yet" (#145) | `/c/rs-learning/work/board?card=640001` (needs the fixture: its idea with Ads) |
-| `card-chat-locked` | Viewing as Youssef, a new chat to @Ads puts its card on the board; back as Omar, that card's sheet, Chat: the lock (#145) | `/c/rs-learning/work/board?card=640007`, Chat picked (needs the fixture: the card of the first Contributor's chat with Ads) |
 | `numbers-loading` | Sidebar, Numbers, while it loads: the header and the period switch over four grey tiles and two rows of panels (renderDashboard's loading branch, held on screen) (#172) | `/c/rs-learning/home`, then Numbers opened while its log reads are slow (the workflow slows its read first: below) |
 | `agent-chat` | The Ads Agent's tile in the sidebar: a Conversation with an Agent other than Lead, with the private line of a team at its top (#25) | none |
-| `agent-files` | That chat's details, Files tab: the files Ads works from (#21) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002?tab=files` (the fixture's Ads; its Files tab lists a Conversation's files only when opened from that Conversation, which needs an Engine) |
 | `agent-screen` | The SEO Agent's chat, details on Activity: its screen card, asleep (#21). The product always shows the empty frame: the pinned Engine shows no Agent's screen | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
 | `agent-tools` | The Ads Agent's details, Activity: "Connected tools", Meta Ads and Google Ads connected and GA4 not (#204) | none (needs an Agent with apps in its own Engine profile; pass `--built-path /c/rs-learning/chat/<its id>`) |
 | `agent-tools-manage` | The same, with Manage pressed: each connected row ends in Disconnect and the heading reads Done (#204) | none (as `agent-tools`) |
@@ -91,7 +87,9 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 
 The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-agent` and `ready-roles` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
 
-Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens and by `card-chat-locked`. The request, access and change screens left with the request queues (#930), and `ask-agent` with the Member's tile (#1012). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
+Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens. The request, access and change screens left with the request queues (#930), and `ask-agent` with the Member's tile (#1012). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
+
+The card-chat screens (`card-chat`, `card-chat-empty`, `card-chat-locked`) left with #2218 for the same reason as the chat screens below: they opened the old board's Cards (`640006`, `640001`, `640007`), which no fixture makes — the board is now the Engine's own Kanban, for Agents only, drawn exactly (ADR 0050), and a Card's id is the Engine's (`t_…`). `agent-files` left too: since #1331 the Files tab lists a Conversation's files only when the details are opened from that Conversation, and the compare tool runs no Engine to hold one, so its built side always showed no files.
 
 #### Built steps for a page still loading
 
