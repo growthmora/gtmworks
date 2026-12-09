@@ -323,6 +323,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await oneRow.press('ArrowDown');
    await expect(names).toHaveText(['Webinar','Carousel','Reel','Three','One']);
    await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Story','Two','Three','One']);
+   // Dragged while it is on, a row is placed by the rows drawn beside it where it was let go.
+   await drag(page,table.getByRole('button',{name:fill(t.moveRow,'Three')}),rowOf('One').locator('td').nth(2),0.9);
+   await expect(names).toHaveText(['Webinar','Carousel','Reel','One','Three']);
+   await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Story','Two','One','Three']);
    // A board with no dates says so in the Calendar.
    const empty=(await call(request,'POST','boards',{name:`Empty ${language}`})).body.id as string;
    await page.goto(`${frame}/b/${empty}`);

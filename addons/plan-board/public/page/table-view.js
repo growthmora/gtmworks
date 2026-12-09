@@ -53,19 +53,16 @@ function sortBy(column) {
 }
 
 /**
- * A card moved to the place `to` among the rows in the board's order: into the list of the row before that place (or,
- * at the very top, of the row after it), at the place among that list's cards the rows say.
+ * A card let go between the rows `beforeId` and `afterId` of the board's order, as they were drawn: into the list of the
+ * row before it (or, above them all, of the row after it).
  */
-function moveRow(card, to) {
-  const order = rowsOf().map(row => row.card).filter(one => one !== card);
-  to = Math.max(0, Math.min(order.length, to));
-  const before = order[to - 1], after = order[to];
-  if (!before && !after) return;
-  const target = held.board.lists.find(list => list.cards.includes(before ?? after));
+function moveRow(card, beforeId, afterId) {
+  const target = held.board.lists.find(list => list.cards.some(one => one.id === (beforeId ?? afterId)));
+  if (!target) return;
   const others = target.cards.filter(one => one !== card);
   // With the board's filter on (#1390) the rows are some of the list's cards: as a card dropped on the board (drag.js),
   // it lands right after the row drawn before it, or right before the one drawn after it, at the list's end if neither.
-  const drawnBefore = others.includes(before) ? before : null, drawnAfter = others.includes(after) ? after : null;
+  const drawnBefore = others.find(one => one.id === beforeId), drawnAfter = others.find(one => one.id === afterId);
   const index = drawnBefore ? others.indexOf(drawnBefore) + 1 : drawnAfter ? others.indexOf(drawnAfter) : others.length;
   if (moveCardTo(card, target, index)) say(t('rowMoved', nameOf(card), target.name, String(index + 1)));
 }
@@ -121,7 +118,9 @@ function dragRow(event, card, row) {
     // Let go where it was taken from, it stays in its list.
     const to = [...body.children].indexOf(row);
     if (ended.type === 'pointercancel' || to === from) { draw(); return; }
-    moveRow(card, to);
+    // The rows drawn beside it where it was let go: the place is theirs, not an index of rows the filter may have
+    // narrowed while it was carried (#1889).
+    moveRow(card, row.previousElementSibling?.dataset.row, row.nextElementSibling?.dataset.row);
   };
   window.addEventListener('pointermove', follow);
   window.addEventListener('pointerup', end);
