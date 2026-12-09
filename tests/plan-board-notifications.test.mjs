@@ -306,7 +306,8 @@ test('a push for a person who is not signed in to the browser shows only the neu
 
 // ---------- the bell's socket, through the gate ----------
 const key=randomBytes(32).toString('hex');
-const port=19000+Math.floor(Math.random()*1000);
+// The port the OS hands the server (#2150), so files running at once never take each other's.
+let port;
 const person='20000000-0000-0000-0000-000000000002', company='10000000-0000-0000-0000-000000000001';
 const noticed=new Map();
 const store={
@@ -314,7 +315,7 @@ const store={
  noticed:(by,told)=>{ noticed.set(`${by.company} ${by.person}`,told); return ()=>noticed.delete(`${by.company} ${by.person}`); },
 };
 let addon;
-before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve)); });
+before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});

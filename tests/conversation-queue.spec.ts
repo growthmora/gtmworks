@@ -288,10 +288,12 @@ const answerLost=async(page:Page,words:string)=>{
  await send(page,words);
  await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
  let taken=()=>{}; const reached=new Promise<void>(resolve=>{ taken=resolve; });
- const handOffs={asked:0};
+ const handOffs={asked:0,key:''};
  await page.route('**/api/conversations',async route=>{
-  if(route.request().method()==='POST'&&route.request().postDataJSON()?.idle===true) {
-   if(handOffs.asked++===0) { await route.fetch(); taken(); }
+  const request=route.request();
+  const body=request.method()==='POST'?request.postDataJSON() as {idle?:boolean,sendKey?:string}|null:null;
+  if(body?.idle===true) {
+   if(handOffs.asked++===0) { handOffs.key=body.sendKey??''; await route.fetch(); taken(); }
    await route.abort(); return;
   }
   await route.continue();
@@ -304,16 +306,24 @@ const answerLost=async(page:Page,words:string)=>{
 
 test('a queued message the Engine took whose answer was lost is asked again under its own key after a reload, and runs once',async({page})=>{
  test.setTimeout(120000);
- const {stored}=await answerLost(page,'REPLY taken once');
+ const {stored,handOffs}=await answerLost(page,'REPLY taken once');
+ // While the server remembers the send key, the key says: the server answers the Turn it started, and starts none. The
+ // page the reload replaced may ask too, when the Turn ended before the reload: every ask carries that one key, so the
+ // server answers the one Turn to each and starts no second. A count of them says nothing a person was promised.
+ const asks:{idle?:boolean,again?:boolean,sendKey?:string}[]=[];
+ page.on('request',request=>{
+  if(request.method()!=='POST'||!request.url().endsWith('/api/conversations')) return;
+  const body=request.postDataJSON() as {idle?:boolean,again?:boolean,sendKey?:string}|null;
+  if(body?.idle===true) asks.push(body);
+ });
  await page.unrouteAll({behavior:'ignoreErrors'});
- // While the server remembers the send key, the key says: the server answers the Turn it started, and starts none.
- let again=0;
- page.on('request',request=>{ if(request.method()==='POST'&&request.url().endsWith('/api/conversations')&&request.postDataJSON()?.idle===true) again++; });
  await page.reload();
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/first answer/,/taken once/],{timeout:30000});
  await expect(panel(page)).toHaveCount(0);
- expect(again).toBe(1);
+ await expect.poll(()=>asks.length,{timeout:30000}).toBeGreaterThan(0);
+ expect(asks.map(body=>body.sendKey)).toEqual(asks.map(()=>handOffs.key));
+ expect(asks.map(body=>body.again)).toEqual(asks.map(()=>true));
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);
 });
 

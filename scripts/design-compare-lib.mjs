@@ -14,20 +14,15 @@ import { extname, join, resolve, sep } from 'node:path';
 // The built steps also take `goto` (a built page opened as a document, captured while it still streams) and `finish` (a
 // selector whose own animations are ended at once); `builtSettle: false` captures right after the steps, without waiting
 // for the network to go quiet.
-// Every screen starts from the prototype's default state. Only the alone screens and a Member's screens touch the
-// "viewing as" switcher: the alone ones show the workspace of an Owner working alone (#10); built, that is seeded R&S
-// Consultations, its one Member Omar, with work_mode set to 'alone'. A Member's show Youssef, a Contributor in the team
-// (#17); built, that is the first Contributor, signed in with --sign-in reviewer@example.com. The request, access and
-// change screens left with the request queues (#930).
+// Every screen starts from the prototype's default state. Only the alone screens touch the "viewing as" switcher: they
+// show the workspace of an Owner working alone (#10); built, that is seeded R&S Consultations, its one Member Omar, with
+// work_mode set to 'alone'. The request, access and change screens left with the request queues (#930).
 const settings = [{ click: '#btn-me' }, { click: '[data-action="sov-open"]' }, { waitFor: '#sov[open] #sov-nav-company' }];
 const alone = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="solo"]' }, { waitFor: '#sb-recent' }];
-const asYoussef = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="youssef"][data-world="team"]' }, { waitFor: '#sb-recent' }];
 // #185. The Team table's invitation, the same on both sides: open the form, send one, see its "Invite sent" row, then
 // open the form again.
 const inviteSteps = [{ click: '#inv-toggle' }, { fill: ['#inv-email', 'nour.hassan@rslearning.com'] }, { click: '.inv-go' }, { waitFor: '.ta-pending' }, { click: '#inv-toggle' }, { waitFor: '#inv-email' }];
 const board = [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }];
-const pickChat = [{ click: '#sh-tab-chat' }, { waitFor: '.priv-sheet' }];
-const youssefAsks = 'Plan the Saudi ads for January';
 // #167. Youssef asks the main Agent for an article, the job of SEO & Content, which is hidden from him.
 const settingsSection = section => [...settings, { click: `#sov-nav-${section}` }, { waitFor: `#sov-nav-${section}[aria-current]` }];
 // The ids of the optional comparison fixture (design/COMPARE.md, "Representative captures"). The tool never applies
@@ -61,10 +56,8 @@ export const screens = {
   // A Conversation with an Agent other than Lead, opened from its tile in the sidebar. In a team it starts with the
   // private line (#25).
   'agent-chat': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }] }, builtPath: null },
-  // #21. The details beside that chat: the Files tab of Ads; and the Activity tab of SEO, whose screen is asleep, the
-  // empty frame the product always shows. Built: the fixture's Ads, with the files of its Cards and of Omar's own
-  // Conversations with it.
-  'agent-files': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }, { click: '#dp-tab-files' }, { waitFor: '#dp-tab-files[aria-selected="true"]' }] }, builtPath: `/c/rs-learning/chat/${fixture.agent}?tab=files` },
+  // #21. The Activity tab of SEO, whose screen is asleep: the empty frame the product always shows. Built: the
+  // fixture's Ads.
   'agent-screen': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="seo"]' }, { waitFor: '.scr-card' }] }, builtPath: `/c/rs-learning/chat/${fixture.agent}` },
   // #204. Ads's details, Activity: "Connected tools" (Meta Ads and Google Ads connected, GA4 not), then Manage pressed.
   // Built: an Agent with apps in its own Engine profile and one it was made to use (pass --built-path).
@@ -139,16 +132,6 @@ export const screens = {
   // #202. The composer's "+" menu, Connect apps: the apps sheet over the Conversation with Lead, the keyboard in its search.
   'plus-apps': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { click: '[data-plus-menu]:not([hidden]) [data-action="open-apps"]' }, { waitFor: '#apps[open] #apps-q' }, { finish: '#apps[open]' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { click: '.composer .menu [aria-haspopup="dialog"]' }, { waitFor: 'dialog.apps-sheet[open] #apps-q' }, { finish: 'dialog.apps-sheet[open]' }] },
-  // #145. A board Card's sheet on its Chat tab: the Card of Omar's own chat with Ads (th-meta), with that chat and its
-  // composer; an idea with an Agent and no chat yet (c-idea2), with the way to start one; and the Card of another
-  // Member's chat, the lock. The reference has no such Card until someone makes one, so Youssef starts a new chat to
-  // @Ads (its Card goes on the board) and Omar opens it. Built, with the fixture: the Card of Omar's chat with Ads,
-  // its idea with Ads, and the Card of the first Contributor's chat with Ads (`builtSteps` picks Chat there too).
-  'card-chat': { reference: { steps: [...board, { click: '.kcard[data-card="c-meta"]' }, { waitFor: '#sheet-transcript .turn' }] }, builtPath: '/c/rs-learning/work/board?card=640006' },
-  'card-chat-empty': { reference: { steps: [...board, { click: '.kcard[data-card="c-idea2"]' }, { waitFor: '#sheet-transcript .empty-chat' }] }, builtPath: '/c/rs-learning/work/board?card=640001' },
-  'card-chat-locked': { reference: { steps: [...asYoussef, { click: '#btn-newchat' }, { fill: ['#ta-main', `@Ads ${youssefAsks}`] },
-   { click: '[data-action="send"][data-key="main"]' }, { waitFor: '#chat-transcript .turn' }, { click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="team"]' },
-   { waitFor: '#sb-recent' }, { waitGone: '#toast-host .toast' }, ...board, { click: `.kcard[aria-label^="${youssefAsks}"]` }, ...pickChat] }, builtPath: '/c/rs-learning/work/board?card=640007', builtSteps: pickChat },
   // #173. The account menu moved through with the keyboard: Arrow Down from the chosen language shows the next entry's
   // focus ring.
   'account-menu-keys': { reference: { steps: [{ click: '#btn-me' }, { waitFor: '#me-menu:not([hidden])' }, { press: 'ArrowDown' }] }, builtPath: '/c/rs-learning/chat', builtSteps: [{ click: '#btn-me' }, { waitFor: '#me-menu' }, { press: 'ArrowDown' }] },

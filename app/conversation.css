@@ -266,7 +266,7 @@
 /* Branch into a new Conversation (#1491), ported from the approved design (design-reference-conversation/
    6-acting-on-a-message.html: .more-menu under a reply, the sheet it opens as on a phone, the branch note and .bnote). */
 .gw .mact-more { position: relative; display: inline-flex; }
-.gw .mact-more .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); bottom: auto; width: 304px; max-width: calc(100vw - 32px); }
+.gw .mact-more .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); width: 304px; max-width: calc(100vw - 32px); }
 .gw .turn--note { align-items: center; }
 .gw .turn-note { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border-radius: var(--gw-r-full); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .turn-note > .gw-icon { flex: none; width: 14px; height: 14px; }

@@ -4,7 +4,7 @@ export function groupRecents<T extends { at: string, pinned?: boolean }>(convers
 export function conversationUnread(conversation: { at: string, readAt: string | null, archived: boolean }): boolean;
 export function conversationAt(input: { session: string | null, heardAt: number | null, last: string }): string;
 export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean }>(chats: T[], newest?: number): T[];
-export type CompanyAgent = { id: string, connection_id: string, name: string, speciality: string, is_default: boolean, requested_by: string | null, requester_opened_at: string | null, template: string | null };
+export type CompanyAgent = { id: string, connection_id: string, name: string, is_default: boolean, requested_by: string | null, requester_opened_at: string | null, template: string | null };
 export function isNewFor(agent: { is_default: boolean, requested_by?: string | null, requester_opened_at?: string | null }, person: string): boolean;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function companyAgents(db: any, company: string): Promise<CompanyAgent[]>;

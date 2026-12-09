@@ -152,15 +152,10 @@ const openTurn=(messages:ConversationMessage[])=>{
  return !Number.isFinite(at)||Date.now()-at<openSeconds;
 };
 
-/** The Agent's speciality as its row holds it: the places a Person sees it, never a Bot's description of its own. */
-async function agentSpeciality(db:Database,agent:string) {
- const {data}=await db.from('hermes_agents').select('speciality').eq('id',agent).maybeSingle<{speciality:string|null}>();
- return typeof data?.speciality==='string'?data.speciality.trim():'';
-}
-/** The chat on the Agent's profile, marked with its name and speciality, found or made, through the one way a team chat
- * comes to be (lib/team-chat-open.mjs). */
-async function openChat(db:Database,engine:AgentEngine,{company,agent,name}:{company:string,agent:string,name:string}) {
- return openAgentTeamChat(engine,{company,name,speciality:await agentSpeciality(db,agent)});
+/** The chat on the Agent's profile, marked with its name, found or made, through the one way a team chat comes to be
+ * (lib/team-chat-open.mjs). */
+async function openChat(engine:AgentEngine,{company,name}:{company:string,name:string}) {
+ return openAgentTeamChat(engine,{company,name});
 }
 
 /** The team chat of an Agent the reader may see, made when it is first needed: a Member opening it. An Agent that is not
@@ -176,7 +171,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const writable=await db.rpc('conversation_can_write',{c:company});
  if(target.state==='noEngine') return {state:'unread',agent:row};
  // A page opened makes the chat the first time; a read while it is being written finds the one it has.
- const opened=make?await openChat(db,target.engine,{company,agent,name:row.name}):await target.engine.botChat.find();
+ const opened=make?await openChat(target.engine,{company,name:row.name}):await target.engine.botChat.find();
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  const readAt=new Date().toISOString();
  const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
@@ -204,7 +199,7 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  const target=await agentEngine(db,{company,agent});
  if(target.state==='noEngine') return 'unreachable';
  if(target.state!=='found') return target.state==='failed'?'failed':'missing';
- const {state}=await openChat(db,target.engine,{company,agent,name:target.agent.name});
+ const {state}=await openChat(target.engine,{company,name:target.agent.name});
  return state==='found'||state==='missing'||state==='refused'||state==='unreachable'?state:'failed';
 }
 
@@ -225,7 +220,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  // The head is the Engine's shape for another Agent's message: a name with a colon, a line break or a 🤖 could break it
  // or pose as an Agent's, so the head carries a clean one.
  const name=typeof me?.name==='string'?me.name.replace(/[\r\n:]/g,' ').replace(/^\s*🤖\s*/u,'').trim().slice(0,100)||'A Member':'A Member';
- const opened=await openChat(db,target.engine,{company,agent,name:target.agent.name});
+ const opened=await openChat(target.engine,{company,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
  const run=await target.engine.botChat.send({session:opened.session,input:`Message from ${name}: ${message}`,idempotencyKey:`team-chat:${sendKey}`});
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
