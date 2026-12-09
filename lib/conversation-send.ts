@@ -15,11 +15,14 @@ export type EngineSend=ConversationStart|{state:'nothing'};
 // `rerun`: Try again on the Conversation's unanswered last message (#980), or the one a stopped turn (#1330) or a cut one (#1408) follows. The words the page sends must be that message
 // (checked here, on the Engine's own session, past any page of tool calls); the Turn is started as any send with the
 // same send key, and the page hides the Turn's own copy of the words by the id the Engine stamps on its row.
-export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],links=[],chats=[],rerun=false,messageId,project,idle=false,again=false,via}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],links?:string[],chats?:string[],rerun?:boolean,messageId?:number,project?:string,idle?:boolean,again?:boolean,via?:string}):Promise<EngineSend> {
+export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],links=[],chats=[],rerun=false,messageId,project,idle=false,again=false,via,mark}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],links?:string[],chats?:string[],rerun?:boolean,messageId?:number,project?:string,idle?:boolean,again?:boolean,via?:string,mark?:string}):Promise<EngineSend> {
  // The last message the Conversation draws must be the person's, with these words: another message, a reply or a fresh
  // read that moved on means this press no longer answers the unanswered message. The newest page may be tool calls and
  // results alone (a Turn that failed after more than a page of them), so read older pages until one message is drawn.
  let refs:string[]=[];
+ // A message the assistant sent keeps its mark when the browser sends its words again (Try again): the same words, not a
+ // new attribution, and no new Activity row (#2135).
+ let provenance:string|undefined;
  if(rerun) {
   const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
   if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
@@ -39,6 +42,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    offset=page.nextOffset;
   }
   if(said?.author!=='person'||said.id!==messageId||said.body!==message) return {state:'nothing'};
+  provenance=said.via;
   // Its files and links (#1494) are the Engine's already: their references go again as they were, read from its row.
   refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
   if(!message.trim()&&!images.length&&!refs.length) return {state:'nothing'};
@@ -54,5 +58,6 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // The Conversations it links (#1505) head it as Hermes Desktop's `@session:` lines, each checked as the sender's own.
  const linked=await linkedChatLines(db,{company,person,conversation,chats});
  if(linked.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
- return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs:[...refs,...linked.lines],project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(via?{via}:{})});
+ const keep=mark??provenance;
+ return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs:[...refs,...linked.lines],project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{})});
 }

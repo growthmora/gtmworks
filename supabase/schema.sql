@@ -7016,21 +7016,27 @@ end $$;
 ALTER FUNCTION public.log_memory_reset(c uuid, agent uuid) OWNER TO postgres;
 
 --
--- Name: log_outside_assistant_message(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_outside_assistant_message(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid, assistant text) RETURNS void
+CREATE FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare talk public.conversations; named text:=btrim(coalesce(assistant,''),E' \t\r\n');
+declare talk public.conversations; client uuid; named text;
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
  if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
   then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- if named='' or char_length(named)>100 or named ~ '[[:cntrl:]]'
-  then raise exception 'outsideAssistantInvalid' using errcode='22023'; end if;
+ client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
+ if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
+  into named
+  from auth.oauth_clients o
+  where o.id=client::uuid and o.deleted_at is null
+   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
+ if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
    'agent',talk.agent_id,'conversation_message',
@@ -7038,13 +7044,13 @@ begin
    'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
 end $$;
 
-ALTER FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid, assistant text) OWNER TO postgres;
+ALTER FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) OWNER TO postgres;
 
 --
--- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid, assistant text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid, assistant text) IS 'A message an Outside assistant sent in a private Conversation: its person, Agent and assistant in the Activity log, never its words (#2135).';
+COMMENT ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) IS 'A message an Outside assistant sent in a private Conversation: its person, Agent and registered assistant in the Activity log, never its words (#2135).';
 
 --
 -- Name: log_permission_revoked(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20820,11 +20826,11 @@ REVOKE ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) TO authenticated;
 
 --
--- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid, assistant text); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid, assistant text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid, assistant text) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_permission_revoked(c uuid, agent uuid, permission text, entry text); Type: ACL; Schema: public; Owner: postgres

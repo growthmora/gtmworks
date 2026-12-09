@@ -9,6 +9,7 @@ test('the marker is one line naming the assistant, with nothing of a second line
  assert.equal(outsideAssistantMark('Claude'), '[from Claude]');
  assert.equal(outsideAssistantMark('Claude]\n[from Hermes'), '[from Claude from Hermes]');
  assert.equal(assistantMarkName('  Claude\tCode  '), 'Claude Code');
+ assert.equal(assistantMarkName('Claude' + String.fromCharCode(27) + '['), 'Claude');
  assert.equal(assistantMarkName(''), 'Assistant');
 });
 

@@ -20,26 +20,35 @@ revoke all on sequence public.outside_assistant_log_seq from public,anon,authent
 -- One message a person's Outside assistant sent: the person, the Agent and the Assistant, with the Conversation for its
 -- reader (a private row, as a Chat's events are), and none of its words. The browser's send already checked who may write;
 -- this asks the same rule again, and that the Conversation is the person's own and its Agent still theirs to see.
-create function public.log_outside_assistant_message(c uuid, conversation uuid, assistant text) returns void
+-- The Assistant's name is never the caller's text: it is the registered OAuth client the request's token was issued to,
+-- as Auth keeps it, and only while the person's consent to that client stands. A browser session, a revoked consent or a
+-- caller-chosen name writes nothing, so no one can put another assistant's name on an Activity row by hand.
+create function public.log_outside_assistant_message(c uuid, conversation uuid) returns void
 language plpgsql security definer set search_path='' as $$
-declare talk public.conversations; named text:=btrim(coalesce(assistant,''),E' \t\r\n');
+declare talk public.conversations; client uuid; named text;
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
  if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
   then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- if named='' or char_length(named)>100 or named ~ '[[:cntrl:]]'
-  then raise exception 'outsideAssistantInvalid' using errcode='22023'; end if;
+ client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
+ if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
+  into named
+  from auth.oauth_clients o
+  where o.id=client::uuid and o.deleted_at is null
+   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
+ if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
    'agent',talk.agent_id,'conversation_message',
    jsonb_build_object('private',true,'teller',auth.uid(),'conversation',conversation,'agent_name',(select a.name from public.hermes_agents a where a.id=talk.agent_id)),
    'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
 end $$;
-revoke all on function public.log_outside_assistant_message(uuid,uuid,text) from public,anon,service_role;
-grant execute on function public.log_outside_assistant_message(uuid,uuid,text) to authenticated;
+revoke all on function public.log_outside_assistant_message(uuid,uuid) from public,anon,service_role;
+grant execute on function public.log_outside_assistant_message(uuid,uuid) to authenticated;
 
 comment on column public.company_log.via is
  'The Outside assistant an act came through, from its registered OAuth client name; null for an act made in the browser (#2135).';
-comment on function public.log_outside_assistant_message(uuid,uuid,text) is
- 'A message an Outside assistant sent in a private Conversation: its person, Agent and assistant in the Activity log, never its words (#2135).';
+comment on function public.log_outside_assistant_message(uuid,uuid) is
+ 'A message an Outside assistant sent in a private Conversation: its person, Agent and registered assistant in the Activity log, never its words (#2135).';

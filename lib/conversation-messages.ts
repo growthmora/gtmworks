@@ -114,7 +114,7 @@ export function messageParts(message:SessionMessage|undefined,profile:string,ima
  const text=textOf(message?.content);
  if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,''),[profile]); return {body,paths,images:[],refs:[]}; }
  const sent=socketParts(text,images);
- if(sent) return {body:sent.body,paths:[],images:sent.images,refs:sent.refs};
+ if(sent) return {body:sent.body,paths:[],images:sent.images,refs:sent.refs,...(sent.via?{via:sent.via}:{})};
  // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
  if(images) return {body:text,paths:[],images:[],refs:[]};
  const lines=text.split('\n'); let markers=0; const found:string[]=[];
