@@ -55,6 +55,36 @@ test('an edit refused as changed keeps the words, shows the line as it is now, a
  await expect.poll(() => toast.mock.calls).toEqual([['“RS Courses” is saved. Its cards still carry rs-learning, so none of them moves.']]);
 });
 
+// #2182: the whole list, or a line's own Skill, over the Engine's 100,000 characters can never be saved as it is. The
+// form says which is too long, keeps the person's words, and takes the save as not landed (no toast); any other failure
+// keeps "Couldn’t save the line. Try again.".
+test('a save the Engine refuses for size says which is too long and keeps the words, and any other failure says try again', async () => {
+ engine();
+ const screen = await page();
+ const row = screen.getByRole('listitem');
+ await row.getByRole('button', { name: 'Edit RS Learning' }).click();
+ const name = row.getByLabelText('Name'); const description = row.getByLabelText('Short description');
+ await name.fill('RS Courses'); await description.fill('Live rounds.');
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineTooLongTogether' });
+ await row.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('All the lines together are too long for the agents to read. Remove a line you no longer use, then save again.');
+ await expect.element(name).toHaveValue('RS Courses');
+ await expect.element(description).toHaveValue('Live rounds.');
+ expect(toast).not.toHaveBeenCalled();
+
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineDetailsTooLong' });
+ await row.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This line’s details are too long for the agents to read. Ask Lead to shorten them, then save again.');
+ await expect.element(name).toHaveValue('RS Courses');
+ await expect.element(description).toHaveValue('Live rounds.');
+ expect(toast).not.toHaveBeenCalled();
+
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineFailed' });
+ await row.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the line. Try again.');
+ await expect.element(name).toHaveValue('RS Courses');
+});
+
 // #1960: a change whose prompt refresh could not be recorded is made all the same; the screen draws it as success and
 // its words say open conversations keep the old lines until a new chat.
 test('an edit whose prompt refresh could not be recorded is drawn as success and says open conversations keep the old lines', async () => {
