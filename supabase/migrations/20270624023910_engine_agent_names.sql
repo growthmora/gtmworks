@@ -6,8 +6,7 @@ create function public.engine_agent_names() returns table(company_id uuid, profi
 language sql stable security definer set search_path='' as $$
  select a.company_id,a.profile,min(a.name) as name
  from public.hermes_agents a where a.profile ~ '^ag-[0-9a-f]{32}$'
- group by a.company_id,a.profile
- order by a.company_id,a.profile limit 500;
+ group by a.company_id,a.profile;
 $$;
 alter function public.engine_agent_names() owner to postgres;
 revoke all on function public.engine_agent_names() from public;

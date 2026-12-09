@@ -4860,8 +4860,7 @@ CREATE FUNCTION public.engine_agent_names() RETURNS TABLE(company_id uuid, profi
     AS $_$
  select a.company_id,a.profile,min(a.name) as name
  from public.hermes_agents a where a.profile ~ '^ag-[0-9a-f]{32}$'
- group by a.company_id,a.profile
- order by a.company_id,a.profile limit 500;
+ group by a.company_id,a.profile;
 $_$;
 
 ALTER FUNCTION public.engine_agent_names() OWNER TO postgres;
