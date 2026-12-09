@@ -84,6 +84,9 @@ export const eraseStore=({pool})=>({
      // So do the searches people saved (#1865), by the same cutoff.
      await client.query(`delete from plan_board.saved_searches s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.made_at<=e.requested_at`,[id]);
+     // So do the copy request keys (#1814), by the same cutoff.
+     await client.query(`delete from plan_board.copy_requests r using public.addon_erasures e
+      where e.id=$1 and r.company_id=e.company_id and r.made_at<=e.requested_at`,[id]);
      // So do its board collections (#1383), by the same cutoff; a board's place in one went with the board, and a
      // person's calendar link to it too.
      await client.query(`delete from plan_board.collections c using public.addon_erasures e

@@ -37,19 +37,19 @@ function ago(date:string,locale:string) {
  return new Intl.RelativeTimeFormat(locale,{numeric:'auto'}).format(Math.min(0,days),'day');
 }
 
-// Update ready (#442; T3 Code's update notice): for a Company's Owner, a small item at the foot of the sidebar when a
+// Update ready (#442; T3 Code's update notice): for the install owner (#917), a small item at the foot of the sidebar when a
 // newer gtmworks exists on the install's channel. It opens the version, how long ago it came out, the lines it brings
 // and the one command that installs it; the web app never updates the server itself (#442, Decided). After an update,
-// What's new shows once what arrived. Anyone but an Owner sees neither; a failed check shows nothing.
-export default function UpdateReady({company,person,owner}:{company:string,person:string,owner:boolean}) {
+// What's new shows once what arrived. Anyone but the install owner sees neither; a failed check shows nothing.
+export default function UpdateReady({person,installOwner}:{person:string,installOwner:boolean}) {
  const {t,locale}=useI18n();
  const [update,setUpdate]=useState<Update|null>(null);
  const [open,setOpen]=useState(false);
  const [arrived,setArrived]=useState<Entry[]>([]);
  useEffect(()=>{
-  if(!owner) return;
+  if(!installOwner) return;
   let live=true;
-  fetch(`/api/update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
+  fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
    if(body.update&&read(hiddenKey(person))!==keyOf(body.update)) setUpdate(body.update);
    // What's new as this build ships it, read by the server from its files (#1231).
@@ -60,8 +60,8 @@ export default function UpdateReady({company,person,owner}:{company:string,perso
    if(write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)))&&fresh.length) setArrived(fresh);
   }).catch(()=>{});
   return ()=>{live=false;};
- },[company,person,owner]);
- if(!owner) return null;
+ },[person,installOwner]);
+ if(!installOwner) return null;
  const hide=()=>{ if(update) write(hiddenKey(person),keyOf(update)); setOpen(false); setUpdate(null); };
  return <>
   {update&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={()=>setOpen(true)}>

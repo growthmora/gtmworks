@@ -15,15 +15,17 @@ import './shell.css';
 // One file of an Agent's Library, read-only (#195; design-reference: openPreview, previewBodyHTML, the #preview close
 // handler, closeDlg, toast): its name over the Agent's name, when it was saved and its size, and a body that is a raster
 // picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table in its own direction
-// (#1605), or its icon and a Download. The Engine reads the text and says whether more follows; the picture is drawn
-// through the download route, which serves inline only the raster types. A vector image or a page is never drawn. The
-// foot says it is read-only and carries Download, which is where the keyboard starts. A CSV read whole but longer than
-// its first rows says how many of how many rows it shows (#1604); one the Engine cut by size says how big the whole file
-// is instead, its count unknown. It opens in the one preview dialog (app/preview-dialog), and closing it hands the
-// keyboard back to the file's row. A generated image or video is read by its own Library root (#353, #1141), and the
-// work folder by none.
+// (#1605), an Excel workbook's first sheet the same way (#1641), or its icon and a Download. The Engine reads the text
+// and says whether more follows; the picture is drawn through the download route, which serves inline only the raster
+// types. A vector image or a page is never drawn. The foot says it is read-only and carries Download, which is where the
+// keyboard starts. A CSV read whole but longer than its first rows says how many of how many rows it shows (#1604); a
+// workbook says the same of its first sheet, and of how many sheets when it holds more than one. One the Engine cut by
+// size says how big the whole file is instead, its count unknown. It opens in the one preview dialog
+// (app/preview-dialog), and closing it hands the keyboard back to the file's row. A generated image or video is read by
+// its own Library root (#353, #1141), and the work folder by none.
 export type PreviewFile={name:string,folder:string,size:number|null,time:string|null,root?:'work'|'images'|'videos'};
-type Body={kind:'image'|'text'|'table'|'none',type:string,byteSize:number,truncated:boolean,text:string|null};
+type Sheet={head:string[]|null,rows:string[][],total:number,sheets:number};
+type Body={kind:'image'|'text'|'table'|'sheet'|'none',type:string,byteSize:number,truncated:boolean,text:string|null,sheet?:Sheet};
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
 export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
@@ -43,14 +45,18 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
 
  const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
  const body=read.state==='found'?read.body:null;
- const table=useMemo(()=>body?.kind==='table'&&body.text!==null?csvTable(body.text):null,[body]);
+ const table=useMemo(()=>body?.kind==='table'&&body.text!==null?csvTable(body.text):body?.kind==='sheet'?body.sheet??null:null,[body]);
  let content=null; let more:string|null=null;
  if(read.state==='failed') content=<p className="pv-note">{t(read.stopped?'workSandboxNotRunning':'agentFilePreviewUnreadable')}</p>;
  else if(body?.kind==='image') content=<figure className="pv-fig"><img className="pv-img" src={download} alt={file.name}/></figure>;
  else if(table) {
-  // Read whole, a CSV longer than its first rows counts them; cut by size, its count is unknown and the size is said below.
+  // Read whole, a table longer than its first rows counts them; cut by size, its count is unknown and the size is said below.
   const number=(value:number)=>new Intl.NumberFormat(locale).format(value);
-  if(!body?.truncated&&table.total>table.rows.length) more=t(...counted('attachSheetRows',table.total,number(table.total),number(table.rows.length)));
+  const sheets=body?.kind==='sheet'?body.sheet?.sheets??1:1;
+  const notes=[];
+  if(!body?.truncated&&table.total>table.rows.length) notes.push(t(...counted('attachSheetRows',table.total,number(table.total),number(table.rows.length))));
+  if(!body?.truncated&&sheets>1) notes.push(t(...counted('attachSheetFrom',sheets,number(sheets))));
+  more=notes.length?notes.join(' '):null;
   // The table runs in its content's own direction, whatever the interface's (#1605): the first strong letter of its
   // header row, or of its first row where there is no header, so the first column sits at the start side and the
   // sideways scroll starts there. A table with no letter at all keeps the interface's direction.

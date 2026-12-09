@@ -8,6 +8,13 @@ const skipChecks = process.env.NEXT_SKIP_CHECKS === 'true';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // A page is written as it renders: its first content comes from the database before the Engine-backed parts own requests
+  // draw (ADR 0030). The install's gateway (nginx) holds such an answer until its end unless the answer says not to, and
+  // Next never says it (the install's `location /` keeps nginx's buffering on). Every page and RSC answer carries the
+  // refusal here, once; an API route keeps its own headers (the live stream sets its own, app/api/conversation-live).
+  async headers() {
+    return [{ source: '/((?!api/|_next/).*)', headers: [{ key: 'X-Accel-Buffering', value: 'no' }] }];
+  },
   // The development "N" badge is never part of a screen: it would show in design captures (dev only).
   devIndicators: false,
   // `next dev` keeps every page it compiled while it runs (dev only). By default it throws away a page nobody opened for

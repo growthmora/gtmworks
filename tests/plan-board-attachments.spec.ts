@@ -225,6 +225,68 @@ test('through the gate, stickers of gtmworks\'s own set and a person\'s uploads 
  } finally { await Promise.all([context.close(),manager.context.close(),viewer.context.close()]); }
 });
 
+test('a copied list keeps its cards\' attachments, covers and stickers, each file copied as the copy\'s own (#1655)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Copied files'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch'})).body.id as string;
+  const coloured=(await call(request,'POST',`lists/${list}/cards`,{name:'Coloured'})).body.id as string;
+  await call(request,'PUT',`cards/${coloured}/cover`,{colour:'teal'});
+  // A cover that is a library photo (#1775), kept as the row holds it: no file of the install's to copy.
+  const photographed=(await call(request,'POST',`lists/${list}/cards`,{name:'Photographed'})).body.id as string;
+  query(`update plan_board.cards set cover_photo='{"id":"sea1","image":"https://images.example/sea1.png","thumb":"https://images.example/sea1-small.png","link":"https://library.example/photos/sea1","by":"Mona Ali","byLink":"https://library.example/@mona"}' where id='${photographed}'`);
+  // A photo, a PDF and a link, the photo the card's cover at full size; a sticker of gtmworks's and one person's upload.
+  const photo=await send(request,`cards/${card}/attachments`,'Launch photo.png','image/png',png);
+  const photoFile=(photo.body.attachments as Array<{id:string,file:string}>).find(one=>one.id===photo.body.attachment)!.file;
+  const brief=await send(request,`cards/${card}/attachments`,'Brief.pdf','application/pdf',pdf);
+  const briefFile=(brief.body.attachments as Array<{id:string,file:string}>).find(one=>one.id===brief.body.attachment)!.file;
+  await call(request,'POST',`cards/${card}/attachments`,{url:'https://example.com/brief',name:'The brief'});
+  await call(request,'PUT',`cards/${card}/cover`,{attachment:photo.body.attachment,size:'full'});
+  const star=await call(request,'POST',`cards/${card}/stickers`,{sticker:'star',x:40,y:50,rotate:10});
+  const mine=await send(request,'me/stickers','sticker.png','image/png',png);
+  const placed=await call(request,'POST',`cards/${card}/stickers`,{upload:mine.body.id,x:60,y:30});
+
+  // Copied: the card with its attachments, its cover and its stickers.
+  expect((await call(request,'POST',`lists/${list}/copy`,{name:'Ideas again'})).status).toBe(201);
+  const read=(await call(request,'GET',`boards/${board}`)).body;
+  const copiedList=read.lists.find((one:{id:string,name:string})=>one.id!==list&&one.name==='Ideas again');
+  const copy=copiedList.cards.find((one:{name:string})=>one.name==='Launch') as
+   {id:string,attachments:Array<{id:string,name:string,file:string|null,url:string|null}>,cover:{attachment:string,colour:string|null,size:string},
+    stickers:Array<{id:string,sticker:string|null,file:string|null,x:number,y:number,rotate:number}>};
+  expect(copiedList.cards.find((one:{name:string})=>one.name==='Coloured').cover).toEqual({attachment:null,colour:'teal',size:'half'});
+  // A library photo cover comes with the copy too, with its credit (#1775), and needs no file of its own.
+  expect(copiedList.cards.find((one:{name:string})=>one.name==='Photographed').cover).toMatchObject({attachment:null,colour:null,size:'half',photo:{id:'sea1',by:'Mona Ali'}});
+  const copiedPhoto=copy.attachments.find(one=>one.name==='Launch photo.png')!;
+  const copiedBrief=copy.attachments.find(one=>one.name==='Brief.pdf')!;
+  // Each file is the copy's own in the storage, and reads at once: from its source until the worker has written it.
+  expect(copiedPhoto.file).not.toBe(photoFile);
+  expect(copiedBrief.file).not.toBe(briefFile);
+  expect(copy.attachments.find(one=>one.name==='The brief')).toMatchObject({file:null,url:'https://example.com/brief'});
+  for(const [file,bytes] of [[copiedPhoto.file,png],[copiedBrief.file,pdf]] as const) {
+   const answer=await request.get(`${addon}/api/files/${file}`);
+   expect([answer.status(),Buffer.from(await answer.body()).equals(bytes)]).toEqual([200,true]);
+  }
+  // Its cover is the copy's own attachment, at the size it was; its stickers stand and turn as they did, in new rows.
+  expect(copy.cover).toEqual({attachment:copiedPhoto.id,colour:null,size:'full'});
+  expect(copy.stickers.map(one=>[one.sticker,one.file,one.x,one.y,one.rotate])).toEqual([
+   ['star',null,40,50,10],[null,mine.body.file,60,30,0]]);
+  expect(copy.stickers.map(one=>one.id)).not.toEqual([star.body.sticker,placed.body.sticker]);
+  // The worker writes each copy's file, and nothing waits.
+  await expect.poll(()=>[copiedPhoto.file,copiedBrief.file].every(file=>file!==null&&stored().includes(file)),{timeout:20000}).toBe(true);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_writes where company_id='${company}'`),{timeout:20000}).toEqual([{n:0}]);
+
+  // The source card deleted from its archive takes its attachments' files, and none of the copy's: it has its own.
+  await call(request,'PATCH',`cards/${card}`,{archived:true});
+  expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[card]})).body.cards).toEqual([card]);
+  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(photoFile);
+  expect(stored()).toEqual(expect.arrayContaining([copiedPhoto.file,copiedBrief.file]));
+  const kept=await request.get(`${addon}/api/files/${copiedPhoto.file}`);
+  expect([kept.status(),Buffer.from(await kept.body()).equals(png)]).toEqual([200,true]);
+ } finally { await context.close(); }
+});
+
 test('a Company\'s Plan board data deleted takes the files of its rows with it, and keeps the files of a board made after the request',async({browser})=>{
  const aleem='10000000-0000-0000-0000-000000000003', at='/c/aleem/plan/addon';
  query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
