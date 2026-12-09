@@ -329,6 +329,56 @@ test('an edit whose business-lines write fails puts the line\'s own Skill back, 
  } finally { await fake.close(); }
 });
 
+// #2182: the Engine refuses a SKILL.md over 100,000 characters (v0.23.0 tools/skill_manager_tool.py, through
+// lib/engine/skills.mjs's tooLong). The whole list refused for its size says all the lines together are too long; a
+// line's own Skill refused for its size says that line's details are, and asks Lead to shorten them. Neither is written
+// or logged, and any other failed write still says only that the save failed.
+test('a Skill the Engine refuses for its size says which is too long, and nothing is written or logged', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning'); db.logged.length=0;
+  const size='SKILL.md content is 100123 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.';
+
+  // The whole list refused for its size on a line made: the list is what is too long, and it keeps its lines.
+  fake.settings.skillTextRefusals.set('business-lines',size);
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'business-lines'),all);
+  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[line]});
+  assert.deepEqual(db.logged,[]);
+  // The same on an edit: the list keeps its line, the line's own Skill goes back as it was, and nothing is logged.
+  const opened={name:line.name,description:line.description};
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'business-lines'),all);
+  assert.equal(skillOf(fake,'line-rs-learning'),own);
+  assert.deepEqual(db.logged,[]);
+  // A line's own Skill refused for its size on an edit: its details are what is too long, and the list is not written.
+  fake.settings.skillTextRefusals.delete('business-lines');
+  fake.settings.skillTextRefusals.set('line-rs-learning',size);
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineDetailsTooLong'});
+  assert.equal(skillOf(fake,'line-rs-learning'),own);
+  assert.equal(skillOf(fake,'business-lines'),all);
+  assert.deepEqual(db.logged,[]);
+  // Any other failed write is still the plain failure.
+  fake.settings.skillTextRefusals.delete('line-rs-learning');
+  fake.settings.skillWriteFail.add('business-lines');
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  fake.settings.skillWriteFail.delete('business-lines');
+  // A removal whose shorter list the Engine still refuses for its size says the list is too long too, and logs nothing.
+  fake.settings.skillTextRefusals.set('business-lines',size);
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'business-lines'),all);
+  assert.deepEqual(db.logged,[]);
+  // Both sentences are in both languages, and neither is the plain failure's.
+  for(const language of ['en','ar']) for(const key of ['businessLineTooLongTogether','businessLineDetailsTooLong']) {
+   assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
+   assert.notEqual(i18n(language).t(key),i18n(language).t('businessLineFailed'),`${language} ${key}`);
+  }
+ } finally { await fake.close(); }
+});
+
 test('a line\'s own Skill starts with a heading for every part of its detail, each not written yet, and a measure that is provisional', () => {
  const content=lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'});
  const headings=[...content.matchAll(/^## (.+)$/gm)].map(([,heading])=>heading);

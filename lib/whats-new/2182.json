@@ -1,0 +1,6 @@
+{
+ "issue": 2182,
+ "date": "2026-12-09",
+ "en": { "title": "Business lines too long for the agents to read: saving says which is too long", "body": "When all the lines together, or one line's details, are too long for the agents to read, saving now says what is too long and what to do, instead of failing with no reason." },
+ "ar": { "title": "خطوط العمل الأطول من اللازم على الوكلاء: الحفظ بيقول الطويل فين", "body": "لما كل الخطوط مع بعضها، أو تفاصيل خط واحد، تبقى أطول من اللازم على الوكلاء، الحفظ بقى بيقول إيه اللي طويل وإيه اللي تعمله، بدل ما يفشل من غير سبب." }
+}

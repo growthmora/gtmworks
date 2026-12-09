@@ -2237,6 +2237,8 @@
   "businessLineNotAllowed": "Only an Administrator adds, edits or removes a business line.",
   "businessLineEmpty": "Give the line a name and a short description.",
   "businessLineTooLong": "Keep the name within 40 characters and the description within 160.",
+  "businessLineTooLongTogether": "All the lines together are too long for the agents to read. Remove a line you no longer use, then save again.",
+  "businessLineDetailsTooLong": "This line’s details are too long for the agents to read. Ask Lead to shorten them, then save again.",
   "businessLineInvalid": "Write the name and the description on one line each.",
   "businessLineSecret": "This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.",
   "businessLineNoSpace": "The company’s engine isn’t ready for lines yet. Try again in a minute.",
