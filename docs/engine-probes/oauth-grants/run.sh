@@ -19,7 +19,7 @@ trap cleanup EXIT INT TERM
 docker network create "$NAME" >/dev/null
 docker run -d --name "$PG" --network "$NAME" -p 127.0.0.1::5432 \
   -e POSTGRES_PASSWORD=probe -e POSTGRES_DB=postgres \
-  supabase/postgres:17.6.1.136 >/dev/null
+  supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00 >/dev/null
 # The image's entrypoint starts a temporary server for its init scripts, then restarts it: wait until three checks in a
 # row, two seconds apart, reach the same server.
 ready=0
@@ -37,7 +37,7 @@ fi
 docker exec "$PG" psql -U supabase_admin -d postgres -c "alter role supabase_auth_admin password 'probe'" >/dev/null
 GOTRUE_ENV="-e GOTRUE_DB_DRIVER=postgres -e GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:probe@$PG:5432/postgres -e API_EXTERNAL_URL=http://127.0.0.1:9999/auth/v1 -e GOTRUE_SITE_URL=http://127.0.0.1:3000 -e GOTRUE_JWT_SECRET=$SECRET"
 # The image carries the auth schema migrations; migrate once, then serve.
-docker run --rm --network "$NAME" $GOTRUE_ENV public.ecr.aws/supabase/gotrue:v2.197.0 auth migrate >/dev/null
+docker run --rm --network "$NAME" $GOTRUE_ENV supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b auth migrate >/dev/null
 docker run -d --name "$AUTH" --network "$NAME" -p 127.0.0.1::9999 $GOTRUE_ENV \
   -e GOTRUE_API_HOST=0.0.0.0 -e GOTRUE_API_PORT=9999 \
   -e API_EXTERNAL_URL=http://127.0.0.1:9999/auth/v1 \
@@ -47,7 +47,7 @@ docker run -d --name "$AUTH" --network "$NAME" -p 127.0.0.1::9999 $GOTRUE_ENV \
   -e GOTRUE_OAUTH_SERVER_ENABLED=true \
   -e GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH=/oauth/consent \
   -e GOTRUE_OAUTH_SERVER_ALLOW_DYNAMIC_REGISTRATION=true \
-  public.ecr.aws/supabase/gotrue:v2.197.0 auth serve >/dev/null
+  supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b auth serve >/dev/null
 PORT=$(docker port "$AUTH" 9999/tcp | head -1 | sed 's/.*://')
 for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break; sleep 1; done
 DBPORT=$(docker port "$PG" 5432/tcp | head -1 | sed 's/.*://')

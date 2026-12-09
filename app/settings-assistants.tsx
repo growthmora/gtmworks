@@ -66,7 +66,7 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
       <span className="panel-row__d">{t('settingsCompanyAssistantFor', assistant.person_name)} · {t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" disabled={pending} aria-label={t('settingsCompanyAssistantRevokeNamed', assistant.assistant_name, assistant.person_name)}
-      onClick={() => startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id); if (failure) setError(failure); else router.refresh(); })}>
+      onClick={() => startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at); if (failure) setError(failure); else router.refresh(); })}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}
