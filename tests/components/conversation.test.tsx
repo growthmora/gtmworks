@@ -475,18 +475,18 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
 });
 
 // #1885: a Routine the main Agent put on another Agent names that Agent, the Routine and when it runs, and its link opens
-// Settings › Recurring tasks, where the Routine is listed; one made on the speaker itself keeps "See it in details".
-test('a Routine put on another Agent names that Agent and opens Settings › Recurring tasks', async () => {
+// Settings › Routines, where the Routine is listed; one made on the speaker itself keeps "See it in details".
+test('a Routine put on another Agent names that Agent and opens Settings › Routines', async () => {
  const put = { id: 2, author: 'agent' as const, author_name: 'Lead', body: 'Done.', created_at: at,
   steps: { list: [{ tool: 'gtmworks_add_routine', preview: null, state: 'done' as const, routine: { name: 'Weekly hooks', schedule: '0 9 * * 4', agent: { id: 'a-hooks', name: 'Thursday Hooks' } } }], seconds: 4 } };
  const screen = await render(transcript(talk([sent, put])));
  const line = screen.container.querySelector('[data-kind=routine]');
  expect(line?.querySelector('span')?.textContent).toBe('Routine created for Thursday Hooks: Weekly hooks · Every Thursday · 9:00 AM');
- await expect.element(screen.getByRole('link', { name: 'See it in Recurring tasks' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(screen.getByRole('link', { name: 'See it in Routines' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(screen.container.querySelector('[data-kind=routine] button')).toBeNull();
  const ar = await render(transcript(talk([sent, put]), 'ar'));
  expect(ar.container.querySelector('[data-kind=routine] span')?.textContent).toBe('اتعمل روتين لـ Thursday Hooks: Weekly hooks · كل خميس 9:00 الصبح');
- await expect.element(ar.getByRole('link', { name: 'شوفه في المهام المتكررة' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(ar.getByRole('link', { name: 'شوفه في الروتينات' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(ar.container.querySelector('[data-kind=routine] button')).toBeNull();
 });
 

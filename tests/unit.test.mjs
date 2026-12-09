@@ -70,6 +70,14 @@ test('the glossary says what a Routine does, under one word', () => {
  assert.doesNotMatch(entry('Routine'),/ordinary card|untouched|alert/i);
  assert.doesNotMatch(glossary.replace(entry('Routine'),''),/Recurring tasks?|مهمة متكررة/,'every other entry says Routine');
 });
+// #2164: every screen says Routine, so no current message catalogue says Recurring task or «مهمة متكررة»; «مهمة» is only
+// a Task. A released What's new entry keeps the name its release used, as the record.
+test('no message catalogue says Recurring task or «مهمة متكررة»', () => {
+ for (const file of readdirSync('lib/messages').filter(file => file.endsWith('.json'))) {
+  const catalogue = JSON.parse(readFileSync(`lib/messages/${file}`, 'utf8'));
+  for (const [key, value] of Object.entries(catalogue)) assert.doesNotMatch(String(value), /recurring|متكرر/i, `${file}: ${key}`);
+ }
+});
 // #2007: a Plan card is «كارت» (GLOSSARY.md) and a Company board Card is «بطاقة», so a What's new entry may name the
 // former while every other scanned file refuses it; «كروت» stays refused everywhere. The word alone cannot tell the two
 // apart, so a wrong «كارت» inside an entry is caught by review only.

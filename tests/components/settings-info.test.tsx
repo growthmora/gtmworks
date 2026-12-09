@@ -136,10 +136,10 @@ test('Escape that hides the help never reaches a field\'s own Escape (the knowle
 });
 
 test('a page head keeps only its title; its help is beside it and a count stays as one short muted fact', async () => {
- const screen = await inSettings(<Head title="Recurring tasks" info="A new task is made with one sentence." meta="2 on out of 2 · across 2 agents."/>);
+ const screen = await inSettings(<Head title="Routines" info="A new routine is made with one sentence." meta="2 on out of 2 · across 2 agents."/>);
  const heading = screen.getByRole('heading', { level: 3 });
- expect(heading.element().textContent).toBe('Recurring tasks');
- await expect.element(screen.getByRole('button', { name: 'More about Recurring tasks' })).toBeVisible();
+ expect(heading.element().textContent).toBe('Routines');
+ await expect.element(screen.getByRole('button', { name: 'More about Routines' })).toBeVisible();
  await expect.element(screen.getByText('2 on out of 2 · across 2 agents.')).toBeVisible();
  expect(document.querySelector('.sov-sub')).toBeNull();
 });
