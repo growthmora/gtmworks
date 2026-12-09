@@ -302,7 +302,7 @@ test('the board\'s Assignee filter offers a Member the Agents they see only, and
 
 // #1776: the menu took the account menu's `bottom` with its own `top` and was squeezed to a 9-pixel strip, its choices
 // clipped inside it. At a wide and a phone width it shows every choice, each filters the board, and the account menu
-// still opens upwards.
+// still opens upwards. The shared rule no longer carries that place (#1995), so the menu keeps only its own `top`.
 test('the board\'s Assignee filter opens a menu that shows every choice, at 1440 and 390 wide, and each one filters the board',async({page})=>{
  const owner='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
  const adsCard=put({title:'Ads plans the spring sale',status:'todo',assignee:adsProfile});

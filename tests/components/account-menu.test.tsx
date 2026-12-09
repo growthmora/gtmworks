@@ -248,6 +248,22 @@ test('a menu drawn again for the page it was kept open for does not rise a secon
  await expect.element(again.getByRole('menu')).not.toBeInTheDocument();
 });
 
+// #1995: the shared .menu rule holds only how a menu looks. The account menu's place is its own, so a menu that opens
+// downward (a top and no bottom) is not squeezed between both edges of its anchor by inheriting it.
+test('the account menu keeps its place above its button, and the shared menu rule carries no place of its own', async () => {
+ const screen = await inShell('en');
+ await screen.getByRole('button', { name: 'Account menu' }).click();
+ await expect.element(screen.getByRole('menu')).toBeVisible();
+ const account = getComputedStyle(document.getElementById('me-menu')!);
+ expect(account.bottom).not.toBe('auto');
+ expect(account.left).toBe('12px');
+ const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]) as CSSStyleRule[];
+ const rule = (selector: string) => rules.find(each => each.selectorText === selector)!.style;
+ expect([rule('.gw .menu').bottom, rule('.gw .menu').insetInline].filter(Boolean)).toEqual([]);
+ expect([rule('.gw .me-menu').insetInline, rule('.gw .me-menu').bottom]).toEqual(['12px', 'calc(100% - 4px)']);
+ await userEvent.keyboard('{Escape}');
+});
+
 // #1481: Your voice sits under Settings for everyone with a box, in English and Arabic; with no address (a Viewer) it is
 // not drawn.
 for (const [language, button, name, description, settings] of [['en', 'Account menu', 'Your voice', 'Dictation and live voice', 'Settings'], ['ar', 'قائمة الحساب', 'صوتك', 'الإملاء والكلام المباشر', 'الإعدادات']] as const) test(`in ${language} the menu opens Your voice right under Settings`, async () => {
