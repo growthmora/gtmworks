@@ -188,11 +188,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const elsewhere=useMemo<ConversationMessage[]>(()=>{
   const mine=new Set(record.messages.flatMap(message=>message.kind==='sending'&&message.run?[message.run]:[]));
   const rows=new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[]));
-  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row===null||!rows.has(send.row))).map(send=>({
+  // A message another page sent whose Turn began but whose row the Engine had not written when its line was read: the
+  // session's read now holds its words, so the drawn copy goes with it (#2215).
+  const words=new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'?[message.body]:[]));
+  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(run.begun.has(send.turn)&&words.has(send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
- },[record.messages,drawnPage,run.sends,run.view]);
+ },[record.messages,drawnPage,run.sends,run.view,run.begun]);
  // The Engine's rows of the person's messages the session's read holds: a message another page sent is the session's from
  // then on, and the drawn copy is retired for good, so a cut that later takes its row back does not draw it again (#1589).
  const heldRows=useMemo(()=>new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[])),[drawnPage]);
@@ -318,6 +321,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   },
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
  }:undefined,[writer,lastAsked,rerunning.retry,rerunning.rerunning,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+ const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
@@ -333,6 +337,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
     const steered=(answer as {steered?:unknown}|null)?.steered;
     const back=run.steerSent(typeof steered==='string'?steered:null);
+    // eslint-disable-next-line react-hooks/refs -- inside the press's async answer, not during render
     if(back!==null&&writer&&!steersMoved.current.has(steered as string)) { steersMoved.current.add(steered as string); suggest(back,true); }
     return failure;
    }}:{}),
@@ -347,7 +352,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     } catch { return 'conversationFailed'; }
    }}:{}),
   };
- },[writer,followed,run.working,run.view,run.retry,waiting,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[writer,followed,run.working,viewShown,viewBackground,retryWaiting,waiting?.id,waitingParts,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.
@@ -364,7 +369,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // never re-renders them for nothing (#2215).
  const {follow}=run;
  const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,steer,busy,held]);
- useLayoutEffect(()=>{ store.set(live); },[live,store]);
+ useEffect(()=>{ store.set(live); },[live,store]);
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);
