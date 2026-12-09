@@ -56,9 +56,6 @@ export async function POST(request:NextRequest) {
  const effort=typeof changes.effort==='string'?changes.effort:undefined;
  const voice=changes.voice;
  const archive=changes.archive;
- // A key pasted into About or How it works is refused here, as the note and Skill writes refuse it, before any write.
- if((about!==undefined&&secretLike(about))||(instructions!==undefined&&secretLike(instructions))) return reply({error:'agentPageInvalid'},400);
- if(agentName!==undefined) { const clean=cleanAgentName(agentName); if(clean.state!=='ok') return refusedName(clean.state); }
  const skills:Record<string,boolean>={};
  for(const [key,value] of Object.entries(changes)) {
   if(key==='about'||key==='name'||key==='instructions'||key==='effort') { if(typeof value!=='string') return reply({error:'agentPageInvalid'},400); continue; }
@@ -69,6 +66,10 @@ export async function POST(request:NextRequest) {
   skills[name]=value==='on';
  }
  if(!await routeAllowed(db,'app/api/agent-page/route.ts','POST',body.company,user.id)) return reply({error:'agentPageNotAllowed'},403);
+ // A key pasted into About or How it works is refused here, as the note and Skill writes refuse it, before any write and
+ // after the permission check, so a person with no Role cannot make the server read their text (#2019).
+ if((about!==undefined&&secretLike(about))||(instructions!==undefined&&secretLike(instructions))) return reply({error:'agentPageInvalid'},400);
+ if(agentName!==undefined) { const clean=cleanAgentName(agentName); if(clean.state!=='ok') return refusedName(clean.state); }
  const saved:Record<string,unknown>={}; let sectionChars:number|undefined;
  // A field refused after the name was written says the name was saved, so the page draws it everywhere at once.
  const written=()=>typeof saved.name==='string'?{saved:{name:saved.name}}:{};
