@@ -448,6 +448,13 @@ system-design thread, 2026-12-03): a test recorded once or twice is labelled `ne
 repeats on its issue; at three repeats within 7 days it moves to `ready-for-agent` with a brief, and its build session
 fixes the test at its cause. Triage may also set it aside for 7 days by the rule below.
 
+The job also closes a flaky issue that stopped repeating (#2398). After recording this run's tests, it closes each open
+`flaky` issue that is labelled `needs-info`, that no `ready-for-agent`, `ready-for-human` or `priority:*` label holds,
+and that has not been updated for 7 days: an issue with no repeat in 7 days holds nothing the 7-day rule can use, and a
+later failure opens a fresh issue with a clean count. Each one gets a comment saying so, then closes as completed; the
+list is the one the job already read, so the sweep adds only that comment and close per issue. A close that fails leaves
+the others closed and does not change the run's verdict.
+
 ## Setting a test aside (#336)
 
 A browser test that fails now and then may be set aside for 7 days at most, so one bad test does not block every pull

@@ -581,6 +581,8 @@ jobs:
   # (#1220): each run on main reads every shard's own Playwright JSON report and opens the test's issue, or comments on
   # the open one that already names it, and so does a run for a group of the merge queue (`merge_group`, #1219). A pull request's own run records nothing, so a fault
   # it introduced is not filed as the test's. `check` does not wait for this job, and no step of it fails the run. The retry stays, and nothing is set aside by itself: triage decides (docs/testing.md).
+  # After recording, it closes every open flaky issue in needs-info that no ready label holds and that no run has
+  # updated for 7 days (#2398): one comment and one close each, from the list it already read.
   flaky-record:
     needs: [integration]
     # No step of this job, the download included, turns a run red.
@@ -609,7 +611,7 @@ jobs:
         run: |
           node scripts/flaky-record.mjs "$RUNNER_TEMP/browser-times" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/flaky.jsonl"
           if [[ ! -s $RUNNER_TEMP/flaky.jsonl ]]; then echo 'No browser test passed only on its retry.'; exit 0; fi
-          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=flaky&state=open&per_page=100" --paginate --jq '.[] | select(.pull_request == null) | {number, title}')
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=flaky&state=open&per_page=100" --paginate --jq '.[] | select(.pull_request == null) | {number, title, updated_at, labels: [.labels[].name]}')
           while IFS= read -r line; do
             title=$(jq -r .title <<< "$line")
             issue=$(jq -r --arg title "$title" 'select(.title == $title) | .number' <<< "$open" | head -n 1)
@@ -619,6 +621,18 @@ jobs:
             fi
             gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url || echo "::warning::could not comment on #$issue for $title"
           done < "$RUNNER_TEMP/flaky.jsonl"
+          # The issues that stopped repeating (#2398), from the list read above: a comment and a close each, no read of
+          # its own. One that cannot be closed leaves the others closing, and the step may not turn the run red.
+          printf '%s\n' "$open" > "$RUNNER_TEMP/open.json"
+          toclose=$(node scripts/flaky-record.mjs --stale "$RUNNER_TEMP/open.json" "$RUNNER_TEMP/flaky.jsonl")
+          if [[ -z $toclose ]]; then echo 'Nothing to close.'; exit 0; fi
+          while IFS= read -r line; do
+            number=$(jq -r .number <<< "$line")
+            title=$(jq -r .title <<< "$line")
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url > /dev/null || { echo "::warning::could not comment on #$number ($title)"; continue; }
+            url=$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f state=closed -f state_reason=completed --jq .html_url) || { echo "::warning::could not close #$number ($title)"; continue; }
+            echo "Closed #$number ($title): $url"
+          done <<< "$toclose"
 
   # The chat's open time (project `alone`, #346) with a machine to itself (#421), on a pull request too: one browser
   # lane, one build of the app, and the one measured test, in a job no shard shares. The budget is one second
