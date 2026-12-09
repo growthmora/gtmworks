@@ -1,10 +1,10 @@
 import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
+import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, readsBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
-import { boardCopied, listDropped } from './copies.mjs';
+import { boardCopied, copyLabels, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
 import { spread } from './positions.mjs';
@@ -108,10 +108,11 @@ export const boardMenuStore=({inCompany})=>({
 
   /**
    * A copy of a board the person reads (#1381), by the name and visibility given, its maker its first Admin: its
-   * description and settings, its open lists in order with what is set on each, and, unless `cards` is false, each one's
-   * open Plan cards. Archived items stay behind. Each list and card made is an activity entry of the copy, naming what it
-   * was copied from. Only a person who makes boards copies one (#1768): a Guest or a Company Viewer is refused before the
-   * board is read, as a board made from a template is.
+   * description and settings, its labels (#1683), its open lists in order with what is set on each, and, unless `cards`
+   * is false, each one's open Plan cards with their dates, members and labels (#1683). Archived items stay behind. Each
+   * label, list and card made is an activity entry of the copy, a list or card naming what it was copied from. Only a
+   * person who makes boards copies one (#1768): a Guest or a Company Viewer is refused before the board is read, as a
+   * board made from a template is.
    * @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body
    * @returns {Promise<Board>}
    */
@@ -129,12 +130,25 @@ export const boardMenuStore=({inCompany})=>({
    // features and Custom Fields come too, and each card copied keeps its values (#1386).
    /** @type {(was:string,made:string)=>Promise<void>} */
    let valuesCopied=async()=>{};
+   /** @type {Map<string,string>} */
+   let labels=new Map();
    const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),...featureColumns,'background_colour','background_photo'],
-    after:{name,visibility,copiedFrom:source.id,cards:keepCards},made:async board=>{ valuesCopied=await copyFields(db,by,source.id,board); },eachList:async(from,copy,board)=>{
+    after:{name,visibility,copiedFrom:source.id,cards:keepCards},made:async board=>{
+     valuesCopied=await copyFields(db,by,source.id,board);
+     // Its labels, each recorded on the copy, so a card copied with it keeps its labels mapped to the copy's (#1683).
+     labels=await copyLabels(db,by,source.id,board);
+    },eachList:async(from,copy,board)=>{
      if(!keepCards) return;
      for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[from])) {
-      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,${locationColumns},created_by)
-       select company_id,$2,$3,name,position,due_at,complete,${locationColumns},$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},created_by)
+       select company_id,$2,$3,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      // Its members, those who read the copy (#1683), and its labels, the copy's own (#1683), as a list's copy keeps them.
+      await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
+       select m.company_id,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m
+       where m.card_id=$1 and exists(select 1 from plan_board.people p where p.company_id=m.company_id and p.person_id=m.person_id and ${readsBoard})`,[original.id,board,card.id,by.person]);
+      await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
+       select $1,$2,$3,t.made from plan_board.card_labels x join unnest($5::uuid[],$6::uuid[]) as t(was,made) on t.was=x.label_id where x.card_id=$4`,
+       [by.company,board,card.id,original.id,[...labels.keys()],[...labels.values()]]);
       await valuesCopied(original.id,card.id);
       await recordActivity(db,by,{board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
      }
