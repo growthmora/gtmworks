@@ -1,0 +1,6 @@
+{
+ "issue": 2062,
+ "date": "2026-12-09",
+ "en": { "title": "Company knowledge is in the main menu", "body": "The sidebar now has a Company knowledge entry after Activity log, which opens the same page Settings had, for everyone who could already open it." },
+ "ar": { "title": "معرفة الشركة بقت في القايمة الرئيسية", "body": "القايمة الجانبية بقى فيها مدخل لمعرفة الشركة بعد سجل النشاط، بيفتح نفس الصفحة اللي كانت في الإعدادات، لكل حد كان بيفتحها أصلًا." }
+}
