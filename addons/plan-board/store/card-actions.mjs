@@ -8,7 +8,7 @@ import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
-import { aboutCard, cardRead, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { aboutCard, cardRead, cardRow, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
 // it, votes, and its JSON export.
@@ -120,9 +120,9 @@ export const cardActionsStore=({inCompany})=>({
    if(source.archived_at) throw notFound();
    const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,mirror_of,created_by) values ($1,$2,$3,null,$4,$5,$6) returning id`,
     [by.company,board,list,position,source.id,by.person]);
-   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{list,position,mirrorOf:source.id}});
+   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{list,position,mirrorOf:true}});
    const spreadOut=await spreadAfter(db,change,'cards',list);
-   const [mirror]=await mirrored(db,by,[await cardRead(db,made.id)]);
+   const [mirror]=await mirrored(db,by,[await cardRow(db,made.id)]);
    return spreadOut?{...mirror,spreadOut}:mirror;
   }),
 
@@ -185,7 +185,7 @@ export const cardActionsStore=({inCompany})=>({
     where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
    if(!found) throw notFound();
    const board=await readBoard(db,by,found.board);
-   const [card]=await mirrored(db,by,[await cardRead(db,idOf(cardId))]);
+   const [card]=await mirrored(db,by,[await cardRow(db,idOf(cardId))]);
    const [list]=await db.query('select id,name from plan_board.lists where id=$1',[card.list]);
    const labels=await db.query(`select l.id,l.name,l.colour from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=$1 order by l.created_at,l.id`,[card.id]);
    // Its members who read its board now (#1698).

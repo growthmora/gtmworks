@@ -5,7 +5,7 @@ import { idOf, lockedBoard, lockedList, memberReads, notFound } from './access.m
 import { recordActivity } from './activity.mjs';
 import { copyChecklists, copyFiles, labelsThere, notErasing } from './copies.mjs';
 import { origin, positionOf, spread, spreadAfter, step } from './positions.mjs';
-import { cardRead, listColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { cardRow, listColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // A board's lists and their menu (#1368, #1380, #1701): adding, renaming, moving, archiving and restoring a list, and
 // copying it, moving it to another board, moving, sorting and archiving its cards.
@@ -241,7 +241,7 @@ export const listsStore=({inCompany})=>({
     await copyFiles(db,source.id,made.id,by.person);
     // And its checklists, each item ticked or not with its own member and due date (#1374).
     await copyChecklists(db,by,source.id,made.id);
-    const card=await cardRead(db,made.id);
+    const card=await cardRow(db,made.id);
     await recordActivity(db,by,{board:list.board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:source.id}});
     cards.push(card);
    }

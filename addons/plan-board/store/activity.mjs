@@ -22,6 +22,22 @@ export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,
   'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent,
  case when a.rule_id is null then null else json_build_object('id',a.rule_id,'name',(select r.name from plan_board.rules r where r.id=a.rule_id)) end as rule`;
 /**
+ * The boards with a mirror of the card, told once this commits (#1379): the mirror shows the card as it is now.
+ * @param {Connection} db @param {string} card
+ */
+export async function mirrorsOfCard(db,card) {
+ for(const {board} of await db.query('select distinct board_id as board from plan_board.cards where mirror_of=$1',[card])) db.mirrors.add(board);
+}
+/**
+ * The boards with a mirror of a card of this board, told once this commits (#1688): who reads the board changes what its
+ * mirrors show, so their pages read again.
+ * @param {Connection} db @param {string} board
+ */
+export async function mirrorsOfBoard(db,board) {
+ for(const {board:there} of await db.query(`select distinct m.board_id as board from plan_board.cards c
+  join plan_board.cards m on m.mirror_of=c.id where c.board_id=$1`,[board])) db.mirrors.add(there);
+}
+/**
  * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has
  * committed, with the notifications it makes (notifications.mjs, #1377). A change an Agent made for a person (#1384) names
  * the Agent beside them; one a rule made as its maker (#1392), the rule. @returns {Promise<Change>}
@@ -35,7 +51,7 @@ export async function recordActivity(db,by,{board,kind,list=null,card=null,befor
  const change={entry:{...entry,at:new Date(entry.at).toISOString()},page:by.page??null};
  db.changes.push(change);
  // The boards with a mirror of the card (#1379) are told once this commits, so the mirror shows the card as it is now.
- if(card) for(const {board:there} of await db.query('select distinct board_id as board from plan_board.cards where mirror_of=$1',[card])) db.mirrors.add(there);
+ if(card) await mirrorsOfCard(db,card);
  await notifyOf(db,by,change.entry);
  return change;
 }
