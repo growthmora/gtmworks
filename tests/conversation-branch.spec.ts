@@ -172,3 +172,9 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
  await made.getByRole('link',{name:'Open the branch'}).click();
  await expect(page).toHaveURL(new RegExp(branch),{timeout:20000});
 });
+
+// Temporary proof for #2342: the repeated specs stage is red when a changed spec fails about one run in three. Removed
+// before this pull request merges.
+test('a temporary proof for #2342 fails about one run in three',async()=>{
+ expect(Math.random()).toBeLessThan(2/3);
+});

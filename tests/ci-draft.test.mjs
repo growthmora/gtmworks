@@ -119,6 +119,17 @@ test('a draft and a ready pull request start the same jobs for the same files', 
   }
 });
 
+// #2342: a pull request that adds or changes a browser spec starts the repeated specs stage; the merge queue and main
+// never do, where the whole suite already runs.
+test('a pull request that changes a browser spec starts the repeated specs stage, and the merge queue and main never do', () => {
+  const pull = started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] });
+  assert.ok(pull.includes('specs'), 'the pull request starts the repeated specs stage');
+  assert.equal(started({ event: 'merge_group', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
+  assert.equal(started({ event: 'push', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
+  // A pull request with no browser spec or helper does not start it.
+  assert.equal(started({ event: 'pull_request', draft: false, files: heavyFiles }).includes('specs'), false);
+});
+
 test('a push to main runs every suite for a code change, and none of the heavy ones for documents only', () => {
   const code = started({ event: 'push', files: ['scripts/ci-fast.mjs'] });
   for (const job of ['changes', 'fast', 'check', 'budgets', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
@@ -165,13 +176,13 @@ test('the workflow runs for a group of the merge queue', () => {
   assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');
 });
 
-test('a group of the merge queue runs every suite for a code change, as a push to main does, and none for documents only', () => {
-  const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
+test('a group of the merge queue runs every long suite for a code change, as a push to main does, and none for documents only', () => {
+  const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
   const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas'));
   const group = classify('merge_group', ['app/page.tsx']);
   assert.deepEqual(suites(group), all, 'a screen alone runs every suite in the queue');
   assert.equal(JSON.parse(group['install-areas']).length, 20, 'and every install area');
-  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false', 'install-areas': '[]' });
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', 'install-areas': '[]' });
   const code = started({ event: 'merge_group', files: ['app/page.tsx'] });
   for (const job of ['changes', 'fast', 'check', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
   // Only main measures: the budgets and the profile size stay on a push and a manual run.

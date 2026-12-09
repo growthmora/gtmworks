@@ -43,6 +43,7 @@ jobs:
       components: ${{ steps.classify.outputs.components }}
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
+      specs: ${{ steps.classify.outputs.specs }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
     steps:
@@ -62,13 +63,13 @@ jobs:
           E2E: ${{ inputs.e2e }}
           INSTALL: ${{ inputs.install }}
         run: |
-          areas=$'components=true\ndatabase=true\nintegration=true\ninstall=true'
+          areas=$'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true'
           main=
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
-            areas=$(printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL")
+            areas=$(printf '%s\n' components=true database=true "integration=$E2E" specs=false "install=$INSTALL")
           fi
           # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
           # document. A push compares with main's last green push.
@@ -594,6 +595,104 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
+  # in three passes a pull request's one run too often, then fails the merge queue and every pull request behind it.
+  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
+  # --repeat-each=10 and --retries=0 make one failed repeat the pull request's. It runs only on a pull request whose files
+  # include a browser spec or a test helper, and never in the merge queue or on main, where the whole suite already runs.
+  # It starts no image: the main suite builds the app from the checkout, as `chat-open` does.
+  specs:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # --only-changed reads the pull request's base commit, which a shallow checkout does not hold.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404): a miss
+      # installs the browser alone, on the runner image's own system packages and fonts.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: specs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: ./ci.sh specs "$BASE_SHA"
+      - name: upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-specs
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+      # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
+      # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-specs
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # A browser test that failed and then passed on its one retry is recorded in an issue labelled flaky and needs-triage
   # (#1220): each run on main reads every shard's own Playwright JSON report and opens the test's issue, or comments on
   # the open one that already names it, and so does a run for a group of the merge queue (`merge_group`, #1219). A pull request's own run records nothing, so a fault
@@ -946,7 +1045,7 @@ jobs:
         run: bash scripts/ci-install-machine.sh stop
 
   check:
-    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, install]
+    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -973,6 +1072,8 @@ jobs:
           DATABASE_RESULT: ${{ needs.database.result }}
           INTEGRATION_RUN: ${{ needs.changes.outputs.integration }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
+          SPECS_RUN: ${{ needs.changes.outputs.specs }}
+          SPECS_RESULT: ${{ needs.specs.result }}
           CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
           CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
