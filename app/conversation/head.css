@@ -20,7 +20,7 @@
 /* The chat's own menu, in the bar's start corner (#674; design-reference-card: .chat__start, #chat-more). */
 .gw .chat__start { position: absolute; inset-inline-start: 12px; top: 14px; z-index: 6; }
 .gw .chat__start .more-menu { position: relative; }
-.gw .chat__start .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); bottom: auto; min-width: 200px; }
+.gw .chat__start .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); min-width: 200px; }
 @media (max-width: 767px) { .gw .chat__start .circle-btn { min-width: 44px; min-height: 44px; } }
 /* The head's end slot (HeadPill's corner; design-reference: .chat__end): a Project's folder and idea, the wake word's ear. */
 .gw .chat__end { position: absolute; inset-inline-end: 12px; top: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; }
