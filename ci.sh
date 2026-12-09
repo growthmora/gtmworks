@@ -121,8 +121,6 @@ case "${1:-check}" in
     mapfile -t files <<< "$list"
     echo "browser shard $shard: ${files[*]}"
   fi
-  # TEMPORARY (#2070): one lane serves the 20 repeats below, for the flaky proof; reverted before the pull request.
-  lanes=1
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
   # a miss: the runner image has its system packages and fonts, so nothing here reaches a package mirror (#404). A local
   # run uses the checkout's own node_modules and browser.
@@ -141,9 +139,8 @@ case "${1:-check}" in
   if [[ $proxy == true ]]; then npm run test:e2e:proxy; fi
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
-  # TEMPORARY (#2070): every shard repeats the listed test 20 times with no retry, for the flaky proof; reverted
-  # before the pull request.
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/projects.spec.ts --project=functional --repeat-each=20 --retries=0 --grep "a project another Member makes, renames, colours, hides or deletes"
+  # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
