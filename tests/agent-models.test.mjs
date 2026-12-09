@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
+import { settingLog } from './setting-log.mjs';
 import { readProfileModels, writeProfileModel, readModels } from '../lib/engine/models.mjs';
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { readSettings, writeSetting, readCompanyModels, changeCompanySetting, changeCompanySettings } from '../lib/engine-settings.mjs';
@@ -41,9 +42,11 @@ const rows=()=>[
  {agent:critic,name:'Critic',profile:own(critic),own:true,choosable:true,model_choice:'openrouter/openai/gpt-5.5'},
 ];
 function database({owner=true,rowsFor=rows(),refuse={}}={}) {
+ const log=settingLog();
  const calls=[];
  const db={rpc:async(name,args)=>{
   calls.push({name,args});
+  const logged=log.answer(name,args); if(logged) return logged;
   if(refuse[name]) return {data:null,error:{code:refuse[name],message:name}};
   if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_engine_target') return {data:[{profile:companyProfileName,profiles:[]}],error:null};
@@ -53,12 +56,11 @@ function database({owner=true,rowsFor=rows(),refuse={}}={}) {
    ...rowsFor.filter(row=>row.choosable).map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
   if(name==='settle_provider_key_holds') return {data:null,error:null};
   if(name==='company_key_unfinished_profiles') return {data:[],error:null};
-  if(name==='log_engine_setting') return {data:null,error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
  // No Provider is switched off (#619, provider_order).
  db.from=table=>({select:()=>({eq:async()=>table==='provider_order'?{data:[],error:null}:{data:null,error:{message:`unexpected ${table}`}}})});
- return {db,calls,logged:()=>calls.filter(call=>call.name==='log_engine_setting').map(call=>call.args)};
+ return {db,calls,log,logged:()=>log.args('log_engine_setting')};
 }
 const schema=(fake)=>{
  fake.settings.configDefaults={delegation:{model:'',provider:'',max_concurrent_children:10,reasoning_effort:'',max_spawn_depth:1}};
@@ -182,7 +184,7 @@ test('one Agent\'s model is written to its own profile alone and logged, and not
   const chosen=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6',timing}));
   assert.equal(chosen.state,'written',JSON.stringify(chosen));
   assert.deepEqual(requestsTo(fake,'/model').map(request=>request.path),['/api/profiles/'+own(writer)+'/model']);
-  assert.deepEqual(calls.filter(call=>!['is_company_owner','company_engine_target','company_agent_models','company_key_profiles','company_key_unfinished_profiles','log_engine_setting'].includes(call.name)).map(call=>call.name),[],'no choice is remembered');
+  assert.deepEqual(calls.filter(call=>!['is_company_owner','company_engine_target','company_agent_models','company_key_profiles','company_key_unfinished_profiles','log_engine_setting','agent_setting_logged','mark_agent_setting_row'].includes(call.name)).map(call=>call.name),[],'no choice is remembered');
   assert.deepEqual(logged().map(row=>[row.agent,row.old_value,row.new_value]),[[writer,'openrouter/openai/gpt-5.5','openrouter/anthropic/claude-opus-4.6']]);
   // The answer names the model the profile now runs on, so the page shows it with no read of itself (#661).
   assert.equal(chosen.running,'openrouter/anthropic/claude-opus-4.6');
@@ -202,6 +204,29 @@ test('one Agent\'s model is written to its own profile alone and logged, and not
   const moving=rows(); moving[1]={...moving[1],own:false};
   const mid=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({rowsFor:moving}).db,{company,agent:writer,setting:'model',value:'openrouter/openai/gpt-5.5'}));
   assert.equal(mid.state,'shared');
+ } finally { await fake.close(); }
+});
+
+// #1545: the Engine holds the model but its row failed; the same save again completes the row, once.
+test('a model save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
+ const fake=await engineServing(company);
+ try {
+  seed(fake); schema(fake);
+  const {db,log,logged}=database();
+  log.failWrite();
+  const first=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
+  assert.equal(first.state,'written');
+  assert.equal(first.logged,false,'the page is told its row is missing');
+  assert.equal(fake.settings.profiles.get(own(writer)).model,'anthropic/claude-opus-4.6','the Engine still holds the change');
+  assert.deepEqual(logged(),[]);
+  const second=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
+  assert.equal(second.state,'written');
+  assert.notEqual(second.logged,false);
+  assert.deepEqual(logged().map(row=>[row.old_value,row.new_value]),[[null,'openrouter/anthropic/claude-opus-4.6']],
+   'the same save again completes the one row, naming no value before it (none was logged)');
+  const third=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'model',value:'openrouter/anthropic/claude-opus-4.6'}));
+  assert.equal(third.state,'written');
+  assert.equal(logged().length,1,'a third save writes none');
  } finally { await fake.close(); }
 });
 

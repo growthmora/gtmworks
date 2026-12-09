@@ -5,7 +5,7 @@ import type { AdvancedCategory, AdvancedSetting } from '@/lib/agent-advanced-set
 import { matchesSetting } from '@/lib/setting-search.mjs';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsPart, firstReading, PartReading } from './settings-part-read';
-import { holdSaved, savedAt, send, useSave } from './settings-saved';
+import { holdSaved, savedAt, savedToast, send, useSave } from './settings-saved';
 import { toast } from './toast';
 
 // An Agent's Advanced settings tab (#1211, spec #1126): every setting the Engine publishes for the Agent's profile,
@@ -61,7 +61,7 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
   if(!answer.newest) return;
   setProblem(answer.ok?null:answer.data?.problem??null);
   setMissed([]); setApplyError('');
-  if(answer.ok) { toast(t('advancedSaved',setting.key,shown(answer.data?.value))); setKept({value:answer.data?.value}); }
+  if(answer.ok) { savedToast(t,answer,t('advancedSaved',setting.key,shown(answer.data?.value))); setKept({value:answer.data?.value}); }
   else setKept(null);
  };
  const applyEvery=async()=>{

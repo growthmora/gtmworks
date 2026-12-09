@@ -90,6 +90,7 @@
   "cwPost": "Post the comment",
   "cwPostTip": "Post",
   "cwCommentFailed": "The comment wasn’t posted. Try again.",
+  "cwTooLong": "The text is longer than 20,000 characters. Shorten it.",
   "cwQuestion": "Has a question",
   "cwWaitingOnYou": "Waiting on you",
   "cwYourAnswer": "Your answer",

@@ -267,6 +267,44 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
  } finally { await Promise.all([context.close(),managerPage.context.close()]); }
 });
 
+test('a copy whose answer was lost and is sent again from the same form with its key makes one card (#1814)',async({browser})=>{
+ const t=en;
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Lost answer'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:t.copyAction}).click();
+  const copying=open.getByRole('dialog',{name:t.copyCard});
+  await copying.getByRole('textbox',{name:t.cardTitle}).fill('Brief again');
+  // The first copy reaches the store and commits, and its answer is lost on the way back to the page.
+  let first=true;
+  const keys:string[]=[];
+  await page.route('**/api/cards/*/copy',async route=>{
+   keys.push((route.request().postDataJSON() as {request:string}).request);
+   if(!first) return route.continue();
+   first=false;
+   await route.fetch();
+   await route.abort('connectionreset');
+  });
+  await copying.getByRole('button',{name:t.copyCardButton}).click();
+  await expect(inner.locator('#status')).toHaveText(t.saveFailed);
+  // The form is still open with the key it made: sent again, it names the first copy and makes no second.
+  await expect(copying).toBeVisible();
+  await copying.getByRole('button',{name:t.copyCardButton}).click();
+  await expect(inner.locator('#status')).toHaveText(t.cardCopied);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  const read=await contents(request,board);
+  expect(read.lists[0].cards.filter(one=>one.name==='Brief again')).toHaveLength(1);
+  expect((await activity(request,board)).filter(entry=>entry.kind==='card.created'&&entry.after?.copiedFrom===card)).toHaveLength(1);
+ } finally { await context.close(); }
+});
+
 test('through the gate, a mirror shows its card live to whoever reads the card\'s board and to nobody else, and changes nothing of it (#1379)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;

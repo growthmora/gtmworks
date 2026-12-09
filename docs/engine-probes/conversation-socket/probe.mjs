@@ -324,7 +324,7 @@ await main(async()=>{
  say('--- 4. an approval');
  const asked=[];
  let reply=null;
- const approving=openSocket({onRequest:(frame,respond)=>{ asked.push(frame); if(frame.method==='approval'&&reply) reply(frame,respond); }});
+ const approving=openSocket({onRequest:(frame,respond)=>{ asked.push(frame); if((frame.method==='approval'||frame.method==='clarify')&&reply) reply(frame,respond); }});
  await approving.ready;
  const guarded=await create(approving);
  const guardedCall=`CALL tool_call ${JSON.stringify({name:'probe_guarded',arguments:{note:'socket'}})}`;
@@ -377,6 +377,34 @@ await main(async()=>{
  answer('4.9','the same in a Run of the same profile',JSON.stringify(runHeadings)===JSON.stringify(socketHeadings)?'the same headings':runHeadings.join(' | '));
  answer('4.10','manage_connections authorize, unmarked, on the socket',socketTool);
  answer('4.11','the same in a Run',runTool===socketTool?'the same refusal':runTool);
+ // A question of three parts (#1484): asked as one request, each part locked on its own, one skipped with null.
+ const clarifyCall=`CALL clarify ${JSON.stringify({questions:[{question:'Which channel?',choices:['Email','LinkedIn']},{question:'Which tone?',choices:['Warm','Plain']},{question:'Anything to add?'}]})}`;
+ const locks=[];
+ reply=async frame=>{
+  if(frame.method!=='clarify') return;
+  for(const [at,part] of frame.params.questions.entries()) locks.push(await approving.must('clarify.lock',{request_id:frame.id,question_id:part.qid,answer:at===1?null:at===0?part.choices[1]:'Keep it short'}));
+ };
+ const clarifyBefore=asked.length;
+ await turn(approving,guarded.session_id,`${mark()}\n${clarifyCall}\nREPLY ok`);
+ const clarifyRequest=asked.slice(clarifyBefore).find(frame=>frame.method==='clarify');
+ answer('4.12','a question of three parts is asked as',clarifyRequest?`one request "clarify", params ${Object.keys(clarifyRequest.params).sort().join(', ')}; parts ${clarifyRequest.params.questions.map(part=>`${part.qid} {${Object.keys(part).sort().join(', ')}}`).join(', ')}`:'no clarify request');
+ answer('4.13','clarify.lock per part, the second with null, answers',locks.map(lock=>JSON.stringify(lock)).join(', '));
+ const clarifyTool=JSON.parse((await storedMessages(guarded.stored_session_id)).findLast(row=>row.role==='tool')?.content||'{}');
+ answer('4.14','the stored tool result',JSON.stringify({outcome:clarifyTool.outcome,responses:clarifyTool.responses?.map(one=>({status:one.status,user_response:one.user_response}))}));
+ const lateLock=await approving.must('clarify.lock',{request_id:clarifyRequest?.id??'none',question_id:'q0',answer:'Email'});
+ answer('4.15','clarify.lock after the question settled answers',JSON.stringify(lateLock));
+ // An approval left unanswered while its Turn is stopped: the Engine's request.cancel and its reason.
+ reply=null;
+ const cancelBefore=approving.events.filter(event=>event.type==='request.cancel').length;
+ const heldBefore=approving.events.filter(event=>event.session_id===guarded.session_id&&event.type==='message.complete').length;
+ const approvalsBefore=asked.filter(frame=>frame.method==='approval').length;
+ await approving.must('prompt.submit',{session_id:guarded.session_id,text:`${mark()}\n${guardedCall}\nREPLY ok`});
+ for(let i=0;i<100&&asked.filter(frame=>frame.method==='approval').length===approvalsBefore;i++) await sleep(100);
+ if(asked.filter(frame=>frame.method==='approval').length===approvalsBefore) fail('an approval asked before its Turn is stopped','no approval request in 10 s');
+ await approving.must('session.interrupt',{session_id:guarded.session_id});
+ await waitTurn(approving,guarded.session_id,heldBefore,{timeout:30000});
+ const cancelled=approving.events.filter(event=>event.type==='request.cancel').slice(cancelBefore);
+ answer('4.16','an approval waiting when its Turn is stopped ends with',cancelled.length?cancelled.map(event=>`request.cancel {${Object.keys(event.payload??{}).sort().join(', ')}} reason ${event.payload?.reason}`).join('; '):'no request.cancel');
 
  // --- 5. The commands list ----------------------------------------------------------------------------------------------
  say('--- 5. the commands list');
@@ -767,15 +795,15 @@ await main(async()=>{
   if(got.error) return {error:got.error};
   return {result:got.result,complete:await waitTurn(limited,session.session_id,before)};
  };
- const again=await resend(later,afterEnd.submitted);
+ const retried=await resend(later,afterEnd.submitted);
  const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
  answer('15.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
-  again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
+  retried.error?`error ${retried.error.code} ${short(retried.error.message)}`:`${Object.keys(retried.result).sort().join(', ')}, status ${retried.result.status}; the turn ends "${retried.complete.text}"; the session holds ${againRows.join(', ')}`);
  const bare=await resend(alone,aloneEnd.submitted);
  answer('15.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
- const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
+ const emptied=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
  const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('15.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ answer('15.5','with confirm_empty_truncate: true as well',emptied.error?`error ${emptied.error.code} ${short(emptied.error.message)}`:`status ${emptied.result.status}; the turn ends "${emptied.complete.text}"; the session holds ${emptyRows.join(', ')}`);
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
  answer('15.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();

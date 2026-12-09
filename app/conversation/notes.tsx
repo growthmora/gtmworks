@@ -48,6 +48,13 @@ export function CutNote({agent,restarted=false,again}:{agent:string,restarted?:b
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
 }
 
+// A /bg's task whose end this process can no longer hear (#1757): it may still run, so its Conversation says its end is
+// not known, not that it is done; its reply shows once the Engine has stored it and the session is read.
+export function BackgroundEndNote() {
+ const {c}=useConversationText();
+ return <p className="note note--icon convo-status" role="status" data-outcome="background-lost"><ShellIcon name="alert" className="note__icon"/><span>{c('conversationBackgroundEndNotKnown')}</span></p>;
+}
+
 // The page cannot reach gtmworks's server while a Turn works (#1588): the line in the working line's place says so, with
 // the alert icon and a warning's colour, until the first live read comes back, rather than going on as if it were thinking.
 export function NoConnectionLine() {
