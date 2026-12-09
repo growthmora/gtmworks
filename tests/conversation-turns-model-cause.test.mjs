@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurns, scheduledRetry, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, rows, onTheFakeEngine, PROFILE } from './conversation-turns-helpers.mjs';
-import { noProviderError, creditExhaustedError, apiKeyRefusedError, modelMissingError } from './fake-hermes.mjs';
+import { noProviderError, creditExhaustedError, apiKeyRefusedError, modelMissingError, modelEntitlementError } from './fake-hermes.mjs';
 
 // The socket holder (lib/engine/turns.mjs) on the Hermes wire fake: a Turn whose model call no retry can fix ends failed
 // with that cause, read from the Engine's words as a Run's end was (#422, #457, #642), since every Company's
@@ -37,6 +37,17 @@ test('a Turn the provider refuses for its credit, key or model names that cause,
   assert.deepEqual([end.outcome,end.cause],['failed',cause],cause);
   assert.equal(scheduledRetry(conversation),null);
  }
+});
+
+test('a Turn a ChatGPT account refuses as an entitlement names cause model, and is not retried',async()=>{
+ const {conversation,end}=await failedOn(`ERROR model_entitlement ${modelEntitlementError}`);
+ assert.deepEqual([end.outcome,end.cause],['failed','model']);
+ assert.equal(scheduledRetry(conversation),null);
+});
+
+test('the Engine\'s model_entitlement code alone names cause model, without matching any error sentence',async()=>{
+ const {end}=await failedOn('ERROR model_entitlement The model call failed.');
+ assert.deepEqual([end.outcome,end.cause],['failed','model']);
 });
 
 test('a usage-limit end that is not a rate limit names access and the reset its words name',async()=>{
