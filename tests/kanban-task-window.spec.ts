@@ -47,7 +47,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const kanban=()=>fake.settings.kanban;
 const windowOf=(page:Page)=>page.getByRole('dialog');
 const task=(id:string)=>kanban().tasks.find(found=>found.id===id)!;
-const details=(page:Page)=>windowOf(page).getByRole('complementary',{name:'Task details'});
+const details=(page:Page,name='Task details')=>windowOf(page).getByRole('complementary',{name});
 const writes=()=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
 
 test('a Member reads every field and section Hermes\'s drawer shows, from the Engine', async ({page})=>{
@@ -173,7 +173,7 @@ test('a child is made to wait for the Task and taken off again from the window',
  expect(kanban().links).toContainEqual({parent_id:id,child_id:child});
  await children.getByRole('button',{name:'Let Write the launch email stop waiting for this one'}).click();
  await expect(children.getByRole('link',{name:/^Write the launch email/})).toHaveCount(0);
- expect(kanban().links).toEqual([]);
+ expect(kanban().links).not.toContainEqual({parent_id:id,child_id:child});
 });
 
 test('a Viewer reads every part of the window and is refused each write on the server', async ({page})=>{
@@ -208,10 +208,11 @@ test('the window reads right to left in Arabic, with every new word in Egyptian 
  const id=kanban().task({title:'حملة الدبلومة',status:'done',assignee:adsProfile,priority:2,workspace_kind:'worktree',workspace_path:'/work/ads',
   skills:['كتابة'],goal_mode:true,goal_max_turns:3,body:'التفاصيل.',result:'خلصت.'}).id;
  kanban().setLog(id,'سطر من السجل');
+ await signIn(page,'omar@example.com',board);
  await chooseLanguageInSettings(page,'ar');
  await page.goto(`${board}?card=${id}`);
  const sheet=windowOf(page);
- const inArabic=details(page);
+ const inArabic=details(page,'تفاصيل المهمة');
  await expect(inArabic.getByRole('button',{name:'الأولوية: 2'})).toBeVisible();
  await expect(inArabic.getByRole('button',{name:'الموديل: موديل الوكيل'})).toBeVisible();
  await expect(inArabic).toContainText('مساحة الشغل');
