@@ -81,8 +81,8 @@ test('through the gate, every write of a board, a list and a Plan card is made a
   // Every change, newest first, by the Contributor, now, with its values before and after.
   const entries=await activity(request,board);
   expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
-   ['card.moved',{list:ideas.id,position:one.position},{list:doing.id,position:65536}],
-   ['card.moved',{list:ideas.id,position:two.position},{list:ideas.id,position:(zero.position+half.position)/2}],
+   ['card.moved',{list:ideas.id,position:one.position,previous:half.id,next:null},{list:doing.id,position:65536}],
+   ['card.moved',{list:ideas.id,position:two.position,previous:one.id,next:null},{list:ideas.id,position:(zero.position+half.position)/2}],
    ['card.created',null,{name:'Half',list:ideas.id,position:half.position}],
    ['card.created',null,{name:'Zero',list:ideas.id,position:zero.position}],
    ['card.created',null,{name:'Two',list:ideas.id,position:two.position}],
