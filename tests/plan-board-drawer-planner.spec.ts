@@ -330,9 +330,13 @@ test('a Drawer card\'s page shows its name and no Share, Join board, role or vis
    // Its owner is already in it and nobody else is invited: no role, Share, Join board, ask to join or visibility.
    for(const now of ['#your-role','#share-button','#join-button','#ask-button','#visibility-button','#visibility-text'])
     await expect(inner.locator(now)).toHaveCount(0);
-   // The board's own controls, which act on its cards, are drawn.
+   // The board's own controls, which act on its cards, are drawn; its menu offers no visibility either.
    await expect(inner.locator('#board-menu-button')).toBeVisible();
    await expect(inner.locator('.list-menu-button')).toBeVisible();
+   await inner.locator('#board-menu-button').click();
+   await expect(inner.locator('.board-menu')).toBeVisible();
+   await expect(inner.locator('#menu-visibility')).toHaveCount(0);
+   await page.keyboard.press('Escape');
   }
   // A board that is not a Drawer keeps them.
   query(`update public.people set language='en' where id='${reviewer}'`);
@@ -343,6 +347,8 @@ test('a Drawer card\'s page shows its name and no Share, Join board, role or vis
   await expect(shared.locator('#your-role')).toHaveText(fill(en.yourRole,en.roleAdmin));
   await expect(shared.locator('#share-button')).toBeVisible();
   await expect(shared.locator('#visibility-button')).toBeVisible();
+  await shared.locator('#board-menu-button').click();
+  await expect(shared.locator('#menu-visibility')).toBeVisible();
  } finally {
   query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();

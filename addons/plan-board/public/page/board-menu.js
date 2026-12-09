@@ -181,7 +181,8 @@ function drawMenuItems(body) {
   const check = (id, text, on, onclick) => el('button', { type: 'button', id, class: 'check', role: 'switch', 'aria-checked': String(on), text, onclick });
   body.append(el('div', { class: 'board-menu-items' },
     item('menu-about', t('aboutBoard'), () => showPanel('about')),
-    item('menu-visibility', t('visibilityIs', visibilityWord(held.visibility)), () => showPanel('visibility')),
+    // A Drawer (#1810) is its owner's alone and always private: it offers no visibility.
+    !drawerBoard ? item('menu-visibility', t('visibilityIs', visibilityWord(held.visibility)), () => showPanel('visibility')) : null,
     item('menu-settings', t('boardSettings'), () => showPanel('settings')),
     item('menu-labels', t('labels'), () => showPanel('labels')),
     item('menu-activity', t('activityTitle'), () => showPanel('activity')),
