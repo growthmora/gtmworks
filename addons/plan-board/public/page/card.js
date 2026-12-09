@@ -209,8 +209,9 @@ export function drawCard() {
   const hadFocus = cardWindow.contains(document.activeElement);
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
   const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
+  // A search box keeps its focus and caret only when it had them: a redraw must not take the focus from the control in hand.
   const kept = cardWindow.querySelector('.popover input[type="search"]');
-  const keptAt = kept ? [kept.selectionStart, kept.selectionEnd] : null;
+  const keptAt = kept === document.activeElement ? [kept.selectionStart, kept.selectionEnd] : null;
   // The description being written keeps its place and its caret (#1373).
   const writing = held.describing && document.activeElement === held.describing.area ? [held.describing.area.selectionStart, held.describing.area.selectionEnd, held.describing.area.scrollTop] : null;
   // Text being typed in the card (an item, a checklist's title) keeps its caret where it was.
