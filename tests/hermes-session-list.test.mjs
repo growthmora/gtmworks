@@ -19,15 +19,15 @@ test('a profile\'s sessions are listed newest activity first, archived ones besi
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   fake.settings.sessions.set('older',{profile,messages:[user(1000,'Plan the spring ads\nwith a long second line'),replied(1001,'Done.')],input_tokens:'many',output_tokens:3});
-  fake.settings.sessions.set('newer',{profile,messages:[user(2000,'Write the newsletter'),replied(2002,'Here it is.')],input_tokens:48000,output_tokens:210,parent_session_id:'older'});
+  fake.settings.sessions.set('newer',{profile,messages:[user(2000,'Write the newsletter'),replied(2002,'Here it is.')],input_tokens:48000,output_tokens:210,parent_session_id:'older',branched_from:'older'});
   fake.settings.sessions.set('elsewhere',{profile:'co-other',messages:[user(3000,'Not this profile')]});
   fake.settings.sessionTitles.set(`${profile}:newer`,'Newsletter');
   fake.settings.archivedSessions.add(`${profile}:older`);
   const read=await readSessionList(connection(fake));
   assert.equal(read.state,'found');
   assert.deepEqual(read.state==='found'&&read.sessions,[
-   {id:'newer',title:'Newsletter',preview:'Write the newsletter',at:new Date(2002000).toISOString(),archived:false,messages:2,tokens:48210,parent:'older',started:new Date(2000000).toISOString()},
-   {id:'older',title:null,preview:'Plan the spring ads with a long second line',at:new Date(1001000).toISOString(),archived:true,messages:2,tokens:null,parent:null,started:new Date(1000000).toISOString()}]);
+   {id:'newer',title:'Newsletter',preview:'Write the newsletter',at:new Date(2002000).toISOString(),archived:false,messages:2,tokens:48210,parent:'older',branchedFrom:'older',started:new Date(2000000).toISOString()},
+   {id:'older',title:null,preview:'Plan the spring ads with a long second line',at:new Date(1001000).toISOString(),archived:true,messages:2,tokens:null,parent:null,branchedFrom:null,started:new Date(1000000).toISOString()}]);
   assert.equal(read.state==='found'&&read.total,2);
   assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/sessions?profile=${profile}&order=recent&archived=include&limit=100&offset=0`),'one read of the profile, archived ones included');
  } finally { await fake.close(); }

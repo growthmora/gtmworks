@@ -157,12 +157,13 @@ test('an Agent’s Memory tab has its own address and opens with the focus on it
   assert.equal(agentTabFocus('advanced'), 'sov-tab-advanced');
 });
 
-// #193: Company knowledge links to the memory of the first Agent the reader sees that is not the main one, or to the main
-// Agent when there is no other; a reader who sees no Agent is offered no link.
-test('Company knowledge opens the memory of the first Agent that is not main, else the main one', () => {
+// #193, #2067: Company knowledge links to the memory of the main Agent the reader sees, or to the first Agent they see
+// when the main one is not in their list; a reader who sees no Agent is offered no link.
+test('Company knowledge opens the memory of the main Agent, else the first one', () => {
   const main = { id: 'main', is_default: true }, ads = { id: 'ads', is_default: false }, seo = { id: 'seo', is_default: false };
-  assert.equal(memoryAgent([main, ads, seo]).id, 'ads');
-  assert.equal(memoryAgent([seo, main]).id, 'seo');
+  assert.equal(memoryAgent([main, ads, seo]).id, 'main');
+  assert.equal(memoryAgent([seo, main]).id, 'main');
+  assert.equal(memoryAgent([ads, seo]).id, 'ads');
   assert.equal(memoryAgent([main]).id, 'main');
   assert.equal(memoryAgent([]), null);
 });

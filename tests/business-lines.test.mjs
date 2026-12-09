@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, renamedLineSkill, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
+import { businessLinesSkill, businessLinesSkillUpdated, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, renamedLineSkill, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
 import { countBusinessLineCards, editBusinessLine, makeBusinessLine, readBusinessLines, removeBusinessLine } from '../lib/business-lines.mjs';
 import { i18n, counted } from '../lib/i18n.mjs';
 
@@ -59,6 +59,23 @@ test('the business-lines Skill holds every line and the picking rule, and reads 
   assert.ok(content.includes(said),said);
  assert.deepEqual(linesOf(businessLinesSkill([])),[]);
  assert.ok([...indexOf(content)].length<=indexLimit);
+});
+
+test('the business-lines Skill says where an Administrator changes the lines, and names no command or Desktop switch', () => {
+ for(const content of [businessLinesSkill([]),businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}])]) {
+  assert.match(content,/An Administrator changes the company's business lines in Settings › Business lines/);
+  assert.match(content,/hand them the exact text to paste in Settings › Business lines/);
+  assert.doesNotMatch(content,/hermes|desktop|curator/i);
+ }
+});
+
+test('a business-lines Skill made before the new head takes it once, everything below it as it was', () => {
+ const old=`---\nname: business-lines\ndescription: The company's business lines and how to pick one\n---\nKept lines.\n`;
+ const updated=businessLinesSkillUpdated(old);
+ assert.ok(updated.includes('Settings › Business lines'));
+ assert.ok(updated.endsWith('\nKept lines.\n'),'everything below the head stays byte for byte');
+ assert.equal(businessLinesSkillUpdated(updated),updated,'a second start writes nothing');
+ assert.equal(businessLinesSkillUpdated(businessLinesSkill([])),businessLinesSkill([]),'this release\'s text is left as it is');
 });
 
 test('a line\'s own Skill names the line, and its description in the Skills index stays within the Engine\'s 60 characters', () => {
@@ -417,6 +434,87 @@ test('a removal cut short is finished when sent again, and a refusal or an unrea
   assert.deepEqual(await removeBusinessLine(refused,{company:rs,slug:'courses'}),{outcome:'businessLineNotAllowed'});
   assert.ok(skillOf(fake,'line-courses'));
   assert.deepEqual(refused.logged,[]);
+ } finally { await fake.close(); }
+});
+
+// #1960: the Engine replays an open Conversation's prompt, the auto-loaded lines in it, on every turn. A line made,
+// edited or removed asks the plugin to refresh every Agent profile's open sessions once the Skill holds the change and
+// it is logged; an unchanged edit, a refused write or a failed write asks nothing.
+test('a line made, edited or removed asks every Agent profile to rebuild its open Conversations\' prompt, once, after the Skill and the log', async () => {
+ const fake=await withSpace();
+ try {
+  const main=`co-${rs.replaceAll('-','')}`, agent=`ag-${'b'.repeat(32)}`;
+  for(const profile of [main,agent]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
+  const db=session();
+  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  assert.equal(fake.settings.promptRefreshes.length,1);
+  assert.deepEqual(fake.settings.promptRefreshes[0].sort(),[main,agent].sort(),'the main Agent and the other Agent, never the shared space');
+  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  assert.equal(fake.settings.promptRefreshes.length,2);
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Learning ',description:'The online platform.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
+  assert.equal(fake.settings.promptRefreshes.length,2,'nothing written, nothing refreshed');
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
+  assert.equal(fake.settings.promptRefreshes.length,3);
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:0});
+  assert.equal(fake.settings.promptRefreshes.length,4);
+  // A refused write is not refreshed.
+  const refused=session([],()=>({data:null,error:{message:'businessLineSecret'}}));
+  assert.deepEqual(await makeBusinessLine(refused,{company:rs,name:'Other',description:'x'}),{outcome:'businessLineSecret'});
+  assert.equal(fake.settings.promptRefreshes.length,4);
+  // A write the Engine refuses is not refreshed either.
+  fake.settings.skillWriteFail.add('business-lines');
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Learning',description:'Courses.'}),{outcome:'businessLineFailed'});
+  assert.equal(fake.settings.promptRefreshes.length,4);
+ } finally { await fake.close(); }
+});
+
+test('a refresh the Engine cannot record leaves the line\'s change standing and says open Conversations keep the old lines', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  fake.settings.promptRefreshFail=true;
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineMadeOpenKept',slug:'rs-learning'});
+  assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
+  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'}]);
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS-Learning!',description:'Again.'}),{outcome:'businessLineNumberedOpenKept',slug:'rs-learning-2'});
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineEditedOpenKept',slug:'rs-learning'});
+  assert.deepEqual((await readBusinessLines(db,rs)).lines,[{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'},{slug:'rs-learning-2',name:'RS-Learning!',description:'Again.'}]);
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineRemovedOpenKept',slug:'rs-learning',archived:0});
+  assert.deepEqual((await readBusinessLines(db,rs)).lines.map(line=>line.slug),['rs-learning-2']);
+  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'},{c:rs,slug:'rs-learning-2',name:'RS-Learning!'},{c:rs,slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'},{c:rs,slug:'rs-learning',name:'RS Platform'}]);
+  // An Engine whose plugin does not answer the route (an older plugin) is told the same way.
+  fake.settings.promptRefreshFail=false; fake.settings.bundledPlugin=false;
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMadeOpenKept',slug:'courses'});
+  assert.deepEqual(fake.settings.promptRefreshes,[]);
+  for(const language of ['en','ar']) for(const key of ['businessLineMadeOpenKept','businessLineNumberedOpenKept','businessLineEditedOpenKept','businessLineRemovedOpenKept']) assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
+ } finally { await fake.close(); }
+});
+
+// A write that lands but whose audit log refuses is asked for the refresh all the same: the retry answers Taken,
+// Unchanged or Gone and asks nothing more, so without it open Conversations would silently keep the old lines.
+test('a change whose audit log is refused still asks the refresh, so the retry leaves no open Conversation behind', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session(); const rpc=db.rpc;
+  db.rpc=async(name,args)=>name.startsWith('log_business_line')?{data:null,error:{message:'refused'}}:rpc(name,args);
+  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+  await assert.rejects(makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),/log_business_line refused/);
+  assert.equal(fake.settings.promptRefreshes.length,1);
+  assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([line]));
+  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTaken'});
+  assert.equal(fake.settings.promptRefreshes.length,1,'the retry asks nothing more: the first ask refreshed it');
+
+  await assert.rejects(editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),/log_business_line_edit refused/);
+  assert.equal(fake.settings.promptRefreshes.length,2);
+  assert.deepEqual((await readBusinessLines(db,rs)).lines,[{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'}]);
+  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Courses on demand.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
+  assert.equal(fake.settings.promptRefreshes.length,2);
+
+  await assert.rejects(removeBusinessLine(db,{company:rs,slug:'rs-learning'}),/log_business_line_removal refused/);
+  assert.equal(fake.settings.promptRefreshes.length,3);
+  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]});
+  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineGone'});
+  assert.equal(fake.settings.promptRefreshes.length,3);
  } finally { await fake.close(); }
 });
 

@@ -1,7 +1,7 @@
 import { canChange, canvas, colourOf, el, locale, rtl, say, t } from './shared.js';
 import { idle, write } from './board.js';
 import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
-import { initials, localDate, openCard, personOf, saveCard, zone } from './card.js';
+import { initials, localDate, openCard, personOf, saveCard, saveDates, zone } from './card.js';
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
 import { shown } from './filter.js';
@@ -64,31 +64,37 @@ function entriesByDay() {
 
 /**
  * A card's due date moved to another day at the same time of day, its start by as much; a due date moved is no longer
- * done, as the dates popover's is (store/cards.mjs).
+ * done, as the dates popover's is (store/cards.mjs). `seen` is the card's dates when the move began, so one made for an
+ * occurrence a completion has moved on from — during a drag, or before it — changes nothing (#1881).
  */
-function moveDue(card, key) {
-  const due = new Date(card.due), [year, month, date] = key.split('-').map(Number);
+function moveDue(card, key, seen) {
+  const due = new Date(seen.due), [year, month, date] = key.split('-').map(Number);
   const moved = new Date(due);
   moved.setFullYear(year, month - 1, date);
   const by = moved.getTime() - due.getTime();
   if (!by || card.id.startsWith('pending-')) return;
+  const start = seen.start ? new Date(Date.parse(seen.start) + by).toISOString() : null;
+  card.start = start;
   card.due = moved.toISOString();
   // The Calendar follows the card to its new day, so the keyboard stays on it there.
   if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = moved;
   if (held.calendar.mode === 'month') held.calendar.expanded = key;
-  if (card.start) card.start = new Date(Date.parse(card.start) + by).toISOString();
   card.complete = false;
   draw();
-  saveCard(card, '', 'PATCH', { dates: { start: card.start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone } });
-  say(t('dueMovedTo', card.name, day(card.due)));
+  // Said only when the store kept the move: a stale one answers the card's next occurrence instead (#1881).
+  saveDates(card, { start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone }, seen.due)
+    .then(made => { if (made?.due === moved.toISOString()) say(t('dueMovedTo', card.name, day(moved))); });
 }
 /** A card carried by the pointer to another day, and its due date moved to the day it is let go on. */
 // A finger picks it up when held still on it a moment (touch-drag.js, #1397).
 function dragCard(event, card, chip) {
   if (event.button !== 0) return;
-  whenHeld(event, touch => carryToDay(event, card, chip, touch));
+  // The dates the card showed when the person picked it up: an answer that moves the card on before or during the drag
+  // is not what they carry, and the store refuses a move made for the occurrence they saw (#1881).
+  const seen = { start: card.start, due: card.due };
+  whenHeld(event, touch => carryToDay(event, card, chip, touch, seen));
 }
-function carryToDay(event, card, chip, touch) {
+function carryToDay(event, card, chip, touch, seen) {
   const startX = event.clientX, startY = event.clientY;
   let ghost = null, over = null, at = { x: startX, y: startY }, stopScrolling = () => {};
   // The day under the pointer is the one it would be let go on, shown so.
@@ -134,7 +140,7 @@ function carryToDay(event, card, chip, touch) {
     held.dragged = true;
     setTimeout(() => { held.dragged = false; });
     if (ended.type === 'pointercancel' || !over) { draw(); return; }
-    if (over.dataset.day === localDate(new Date(card.due))) draw(); else moveDue(card, over.dataset.day);
+    if (over.dataset.day === localDate(new Date(seen.due))) draw(); else moveDue(card, over.dataset.day, seen);
   };
   window.addEventListener('pointermove', follow);
   window.addEventListener('pointerup', end);
@@ -210,7 +216,8 @@ function drawEntry({ card, item }) {
           if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
           event.preventDefault();
           const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
-          moveDue(card, localDate(addDays(new Date(card.due), days)));
+          const seen = { start: card.start, due: card.due };
+          moveDue(card, localDate(addDays(new Date(seen.due), days)), seen);
         } })),
     card.members?.length ? el('ul', { class: 'faces cal-faces', 'aria-label': t('members') }, card.members.map(face)) : null);
   if (canChange) entry.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragCard(event, card, entry); });

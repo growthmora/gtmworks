@@ -393,3 +393,33 @@ test('a cut whose read failed is drawn by the next read, even when /undo leaves 
  await expect(replies(page).filter({hasText:'Answered Only.'})).toHaveCount(0,{timeout:20000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
 });
+
+// #1914: the page's last good read holds the rows before the cut, and a reload draws it until a read that lands holds
+// the session. A cut asked before the reload forgets it, so a read that has not landed draws none of what the cut took.
+test('after /undo whose read failed, a reload draws none of the rows it took',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await answered(page,conversation,'Only.');
+ // The page's kept read holds the message the cut takes; every read fails from the cut on, the reload's own included.
+ const kept=()=>page.evaluate((key:string)=>sessionStorage.getItem(key)??'',`gw-conversation:${company}:${conversation}`);
+ await expect.poll(async()=>(await kept()).includes('Answered Only.'),{timeout:20000}).toBe(true);
+ await page.route(reads,async route=>{ await route.abort(); });
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
+ await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ await page.reload();
+ // The browser's kept page, if any, is drawn under the placeholder: once the placeholder is gone, what is drawn is
+ // what the page turned it into.
+ await expect(page.locator('.transcript.sk-hold')).toHaveCount(0,{timeout:20000});
+ await drawn(page);
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+ await expect(replies(page)).toHaveCount(0);
+ // A read that lands holds the session as the cut left it: still nothing.
+ await page.unroute(reads);
+ let again=false; page.on('request',request=>{ if(reads(new URL(request.url()))) again=true; });
+ await comeBack(page,()=>again);
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+});
