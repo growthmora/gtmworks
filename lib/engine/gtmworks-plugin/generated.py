@@ -22,6 +22,7 @@ import asyncio
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 from . import library
@@ -106,15 +107,23 @@ def _deadline() -> float:
     return max(0.1, min(seconds - MARGIN_SECONDS, seconds * 0.8, LONGEST_COPY_SECONDS))
 
 
+def _left(end: float) -> float:
+    """What is left of a copy's deadline, never negative."""
+    return max(0.0, end - time.monotonic())
+
+
 async def _copy(profile: str, kind: str, path: Path) -> dict:
     """One file into the profile's generated folder, its two folders made first when they are not there."""
-    # The timeout cancels this task; library._run kills the ssh client it is waiting on, so no copy outlives the result.
-    async with asyncio.timeout(_deadline()):
-        return await _write(profile, kind, path)
+    end = time.monotonic() + _deadline()
+    # The dial runs on a daemon thread joined for what is left, so a workspace that never answers cannot outlast the
+    # deadline (library._dial with a timeout). The rest is cancelled on expiry; library._run kills its ssh client, so no
+    # copy outlives the result.
+    command = await library._dial(profile, timeout=_left(end))
+    async with asyncio.timeout(_left(end)):
+        return await _write(profile, kind, path, command)
 
 
-async def _write(profile: str, kind: str, path: Path) -> dict:
-    command = await library._dial(profile)
+async def _write(profile: str, kind: str, path: Path, command: list[str]) -> dict:
     folder = ""
     for part in ("generated", kind):
         try:

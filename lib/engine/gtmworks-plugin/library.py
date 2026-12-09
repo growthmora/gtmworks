@@ -26,9 +26,12 @@ does not move it. A name that is itself a link is never written through, nor del
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import secrets
 import shlex
+import signal
+import threading
 
 # A Company's main Agent or an Agent, by its profile (lib/agent-toolsets.mjs).
 TARGET = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
@@ -104,9 +107,28 @@ def _command(backend) -> list[str]:
     return list(backend._env._build_ssh_command())
 
 
-async def _dial(target: str) -> list[str]:
-    """The ssh command line for the profile, off the event loop: an uncached workspace dials the sandbox first."""
-    return await asyncio.to_thread(lambda: _command(_engine(target)))
+async def _dial(target: str, timeout: float | None = None) -> list[str]:
+    """The ssh command line for the profile, off the event loop: an uncached workspace dials the sandbox first. With
+    `timeout`, the dial runs on a daemon thread joined for that long: a workspace that never answers cannot outlast the
+    caller's deadline, and `asyncio.run` never waits for that thread on its way out."""
+    if timeout is None:
+        return await asyncio.to_thread(lambda: _command(_engine(target)))
+    box = {}
+
+    def runner():
+        try:
+            box["value"] = _command(_engine(target))
+        except BaseException as error:  # noqa: BLE001 - given back to the caller, as a thread's exception is
+            box["error"] = error
+
+    thread = threading.Thread(target=runner, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive():
+        raise Unavailable("the sandbox did not answer in time")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
 
 
 def _enter(work: str, target: str, folder: str, make_root: bool = False) -> str:
@@ -202,7 +224,7 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
     """Runs one script in the sandbox, its standard input the chunks given (none: nothing), and answers what it said. A
     sandbox that stops reading early (a name already there) still says why."""
     process = await asyncio.create_subprocess_exec(
-        *command, f"bash -c {shlex.quote(script)}",
+        *command, f"bash -c {shlex.quote(script)}", start_new_session=True,
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
 
     # The chunks are read in this task and nowhere else: a request's body, read from another task under the dashboard's
@@ -224,8 +246,19 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
     except BaseException as error:
         answer.cancel()
         if process.returncode is None:
-            process.kill()
-            await process.wait()
+            # The script is its own session, so its whole tree dies: a bash child left behind would hold the pipe and
+            # keep the callback waiting after Hermes stopped reading it.
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+            try:
+                await asyncio.wait_for(process.wait(), timeout=1)
+            except (asyncio.TimeoutError, TimeoutError):
+                pass
         if isinstance(error, asyncio.TimeoutError):
             raise Unavailable("the sandbox did not answer in time") from error
         raise
