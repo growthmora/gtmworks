@@ -15,9 +15,21 @@ test('each kind of file is named by its kind on its tile', () => {
 test('a spreadsheet shows its first rows, of how many, from the first of how many sheets', async () => {
  const rows=[['Shop','Cans'],...Array.from({length:27},(_,at)=>[`Shop ${at+1}`,at*3])];
  const book=await attachmentPreview('week1.xlsx','',bytes(xlsx(rows)));
- assert.deepEqual(book,{kind:'sheet',rows:rows.slice(0,5).map(row=>row.map(String)),total:28,sheets:1});
+ assert.deepEqual(book,{kind:'sheet',rows:rows.slice(0,5).map(row=>row.map(String)),total:27,sheets:1});
  const csv=await attachmentPreview('week1.csv','text/csv',bytes('Shop,Cans\n"Harbour, Deli",41\nNorth Pier,12\n'));
- assert.deepEqual(csv,{kind:'sheet',rows:[['Shop','Cans'],['Harbour, Deli','41'],['North Pier','12']],total:3,sheets:1});
+ assert.deepEqual(csv,{kind:'sheet',rows:[['Shop','Cans'],['Harbour, Deli','41'],['North Pier','12']],total:2,sheets:1});
+});
+
+// #1973: a spreadsheet's line counts data rows only, as the Library's table does, and a blank line is no row.
+test('a CSV counts its data rows, not its head, and draws no blank line', async () => {
+ const plan=await attachmentPreview('week1.csv','text/csv',bytes(`Shop,Cans\n${Array.from({length:14},(_,at)=>`Shop ${at+1},${at*3}`).join('\n')}\n\n`));
+ assert.equal(plan.kind,'sheet');
+ assert.equal(plan.total,14);
+ assert.equal(plan.rows.length,5);
+ assert.deepEqual(plan.rows[4],['Shop 4','9']);
+ const spaced=await attachmentPreview('week1.csv','text/csv',bytes('Shop,Cans\n\nShop 1,3\n\nShop 2,6\n\n'));
+ assert.deepEqual(spaced,{kind:'sheet',rows:[['Shop','Cans'],['Shop 1','3'],['Shop 2','6']],total:2,sheets:1});
+ assert.deepEqual(await attachmentPreview('week1.csv','text/csv',bytes('Shop,Cans\n\n')),{kind:'sheet',rows:[['Shop','Cans']],total:0,sheets:1});
 });
 
 test('a Word document and a text file show their first lines', async () => {
@@ -53,7 +65,7 @@ test('a workbook\'s relationship ids are read as text, so one written as a patte
   'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Shop</t></is></c></row></sheetData></worksheet>',
  });
  const began=performance.now();
- assert.deepEqual(await attachmentPreview('trap.xlsx','',bytes(book)),{kind:'sheet',rows:[['Shop']],total:1,sheets:1});
+ assert.deepEqual(await attachmentPreview('trap.xlsx','',bytes(book)),{kind:'sheet',rows:[['Shop']],total:0,sheets:1});
  assert.ok(performance.now()-began<1000,'read at once');
 });
 
@@ -70,5 +82,5 @@ test('a text file or CSV past the part read for its preview counts all its lines
  assert.equal(text.kind,'text'); assert.equal(text.total,500_000); assert.equal(text.lines[0],'line 1 é');
  const rows=['Shop,Note',...Array.from({length:400_000},(_,at)=>`Shop ${at+1},"two\nlines"`)];
  const sheet=await attachmentPreview('week1.csv','text/csv',bytes(`${rows.join('\n')}\n`));
- assert.equal(sheet.kind,'sheet'); assert.equal(sheet.total,400_001); assert.deepEqual(sheet.rows[1],['Shop 1','two\nlines']);
+ assert.equal(sheet.kind,'sheet'); assert.equal(sheet.total,400_000); assert.deepEqual(sheet.rows[1],['Shop 1','two\nlines']);
 });
