@@ -566,6 +566,18 @@ test('with no row shown the log says nothing matches while the Company has rows,
   assert.equal(logEmptyNote({ companyRows: null }), 'empty');
 });
 
+// #2066: a learned or improved Skill's row knows which Skill of which Agent it names, so a reader may open that Skill's
+// page; a removed Skill has no page left, a memory save names none, and a row with no Agent names no page either.
+test('a learned or improved Skill is marked as that Agent\'s Skill, and a removed one is not (#2066)', () => {
+ const row = (action, details = {}) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Lead', ...details } });
+ assert.deepEqual(row('agent_skill_learned', { skill: 'faq-tuesday' }).skill, { agent: lead, name: 'faq-tuesday' });
+ assert.deepEqual(row('agent_skill_improved', { skill: 'weekly-recap' }).skill, { agent: lead, name: 'weekly-recap' });
+ assert.equal(row('agent_skill_removed', { skill: 'old-hashtags' }).skill, undefined);
+ assert.equal(row('agent_memory_saved', { store: 'memory' }).skill, undefined);
+ assert.equal(row('agent_added').skill, undefined);
+ assert.equal(describeEntry({ subject: 'agent', action: 'agent_skill_learned', details: { skill: 'faq-tuesday' } }).skill, undefined);
+});
+
 // #370: a memory or skill change whose Engine answer never confirmed it is logged by the worker's pass, and its row reads
 // as asked for, not done, and says it is not confirmed, in both languages; a confirmed one reads as done.
 test('a memory or skill change nobody confirmed reads as asked for and not confirmed, and a confirmed one as done', () => {
