@@ -175,13 +175,19 @@ test('through the gate, a mirror shows its card live to whoever reads the card\'
   // Its card.created entry names no card (#1688): the entry is read by everyone on the shared board.
   expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',card:mirror.body.id,after:{list:wall,position:1,mirrorOf:true}});
   expect(JSON.stringify(await activity(request,shared))).not.toContain(card);
+  // An entry an earlier install wrote with the card's id is read without it.
+  query(`update plan_board.activity set after=jsonb_set(after,'{mirrorOf}',to_jsonb('${card}'::text)) where board_id='${shared}' and kind='card.created'`);
+  expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',after:{mirrorOf:true}});
+  expect(JSON.stringify(await activity(request,shared))).not.toContain(card);
   // The manager reads the shared board, not ours: the mirror tells them nothing of the card, not even its id.
   const theirs=await call(other.page.request,'GET',`boards/${shared}`);
   expect(cardIn(theirs.body,mirror.body.id)?.mirror).toEqual({hidden:true});
   expect(cardIn(theirs.body,mirror.body.id)?.mirrorOf).toBe(true);
   expect(JSON.stringify(theirs.body)).not.toContain('Secret plan');
   expect(JSON.stringify(theirs.body)).not.toContain(card);
-  expect((await call(other.page.request,'GET',`cards/${mirror.body.id}`)).body).toMatchObject({mirrorOf:true,mirror:{hidden:true}});
+  const hiddenRead=(await call(other.page.request,'GET',`cards/${mirror.body.id}`)).body;
+  expect(hiddenRead.mirrorOf).toBe(true);
+  expect(hiddenRead.mirror).toEqual({hidden:true});
   // Live: the card renamed is the name its mirror shows.
   await call(request,'PATCH',`cards/${card}`,{name:'Open plan'});
   expect(cardIn(await contents(request,shared),mirror.body.id)?.mirror?.name).toBe('Open plan');

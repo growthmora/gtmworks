@@ -158,9 +158,9 @@ export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This stor
    // A change is sent once its transaction has committed, never before; one that rolled back sends nothing, and its
    // turn lets the next go.
    if(committed) for(const change of changes) { const turn=turns.get(change.entry.board); if(turn) turn.changes.push(change); else broadcast(change); }
-   // A commit whose answer was lost may have been saved all the same: whoever watches its boards may have missed a
-   // change, and is told so (their page reads the board again).
-   else if(committing) for(const board of new Set(changes.map(change=>change.entry.board))) for(const watcher of watchers.get(board)??[]) watcher.lost();
+   // A commit whose answer was lost may have been saved all the same: whoever watches its boards, or a board holding a
+   // mirror of a card it changed, may have missed a change, and is told so (their page reads the board again).
+   else if(committing) for(const board of new Set([...changes.map(change=>change.entry.board),...mirrors])) for(const watcher of watchers.get(board)??[]) watcher.lost();
    for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
    // A notification reaches its person once its transaction has committed, never before (#1377).
    if(committed) for(const note of notes) notice(note);

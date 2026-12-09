@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard } from './access.mjs';
+import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
@@ -115,6 +115,14 @@ export const cardActionsStore=({inCompany})=>({
    * @param {Asker} by @param {string} cardId @param {{board?:unknown,list?:unknown,position?:unknown}} body
    */
   mirrorCard:(by,cardId,body)=>inCompany(by,async db=>{
+   // Both boards are locked before the mirror is read and made, in their ids' order as a card's move takes them (#1688):
+   // a member taken off the card's board, or a change of its visibility, either comes first and wakes this new mirror,
+   // or comes after and is read by it. The two never wait on each other in turn.
+   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(cardId),by.company]);
+   if(!found) throw notFound();
+   const to=body.board===undefined||body.board===null?found.board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
+   if(!to) throw new Refused(400,'boardInvalid');
+   for(const one of [...new Set([found.board,to])].sort()) await accessOf(db,by,one,{lock:true});
    const {source,board,list,position}=await placeFrom(db,by,cardId,body);
    if(source.mirror_of) throw new Refused(400,'mirrorCard');
    if(source.archived_at) throw notFound();

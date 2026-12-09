@@ -2,5 +2,5 @@
  "issue": 1688,
  "date": "2026-12-09",
  "en": { "title": "A mirror you can’t see no longer names the card it shows", "body": "A mirror of a card you may not read shows only that it is a mirror, and a mirror reads again as soon as who may see the card it shows changes, so it is right without a reload." },
- "ar": { "title": "المراية اللي مش من حقك تشوفها مابقتش تقول الكارت اللي بتعرضه", "body": "مراية الكارت اللي مش من حقك تقراه بقت بتقول بس إنها مراية، والمراية بتقرأ نفسها تاني أول ما اللي يشوف الكارت اللي بتعرضه يتغيّر، فتبقى صح من غير ما تعيد تحميل الصفحة." }
+ "ar": { "title": "المراية اللي مش من حقك تشوفها مابقتش تقول بتعرض إيه", "body": "المراية اللي بتعرض شغلانة مش من حقك تشوفها بقت تقول بس إنها مراية، والمراية بتتحدّث أول ما اللي يشوف الشغلانة اللي بتعرضها يتغيّر، فتبقى صح من غير ما تعيد تحميل الصفحة." }
 }
