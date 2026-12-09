@@ -233,3 +233,26 @@ test('a socket asked for while the Add-on is off for the Company is refused',asy
   expect(status).toBe(404);
  } finally { await context.close(); }
 });
+
+// The Add-on's own work too is for a Company it is on for alone (#1798): with it off there, a card whose reminder is
+// already due is never recorded, and turned on again the same card is. Only a real database and the Add-on's own clock
+// show that.
+test('while the Plan board is off for a Company, its reminder poll records no reminder; turned on again, it does',async()=>{
+ query(`update public.company_addons set turned_on=false where company_id='${rsLearning}'`);
+ // A pass that read the Companies before the turn-off is done well before the card exists.
+ await new Promise(resolve=>setTimeout(resolve,3000));
+ const board=query(`insert into plan_board.boards(company_id,name,made_by) values('${rsLearning}','Quiet plan','${omar}') returning id`);
+ const list=query(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values('${rsLearning}','${board}','Ideas',1,'${omar}') returning id`);
+ const card=query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,created_by,due_at,reminder)
+  values('${rsLearning}','${board}','${list}','Due soon',1,'${omar}',now()+interval '10 minutes',1440) returning id`);
+ try {
+  // A day's reminder on a card due in ten minutes is due now; the local Add-on looks every two seconds (#1372).
+  await new Promise(resolve=>setTimeout(resolve,5000));
+  expect(query(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('0');
+  query(`update public.company_addons set turned_on=true where company_id='${rsLearning}'`);
+  await expect.poll(()=>query(`select count(*) from plan_board.reminders where card_id='${card}'`),{timeout:15000}).toBe('1');
+ } finally {
+  query(`update public.company_addons set turned_on=true where company_id='${rsLearning}'`);
+  query(`delete from plan_board.boards where id='${board}'`);
+ }
+});

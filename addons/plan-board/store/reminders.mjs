@@ -12,8 +12,8 @@ const itemReminder=1440;
 export const remindersStore=({inCompany,pool})=>({
 
   /**
-   * The reminders that came due (#1372), for each Company with boards, in transactions that name it: a card with
-   * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members who read its board, and then those who watch it (#1376). It reaches
+   * The reminders that came due (#1372), for each Company the Plan board is on for (#1798), in transactions that name
+   * it: a card with a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members who read its board, and then those who watch it (#1376). It reaches
    * them as a notification (#1377), made in the transaction that records it. A due date more than a day gone
    * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
    * to be done soon, and a day late it is noise. A checklist item's reminders are recorded in a transaction of their own
@@ -22,7 +22,8 @@ export const remindersStore=({inCompany,pool})=>({
    * already there say, and a card erased takes its reminders with it. @returns {Promise<number>} reminders recorded
    */
   async remind() {
-   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
+   // A Company the Plan board is off for makes nothing: its reminder would reach nobody who may open the board (#1798).
+   const companies=(await pool.query('select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)')).rows.map(row=>row.company_id);
    let recorded=0;
    for(const company of companies) {
     // A card's members who read its board (#1663, memberReads): one taken off a private board, or a board made private,

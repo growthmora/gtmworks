@@ -243,7 +243,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   // ---------- email out ----------
 
   /**
-   * The emails due now (../mail-out.mjs), for each Company: each person's notifications still to be sent, unread, of a
+   * The emails due now (../mail-out.mjs), for each Company the Plan board is on for (#1798): each person's notifications still to be sent, unread, of a
    * board they still read, that are due — instantly, or periodically once the first of them is `period` old — with the
    * person's address and language and the Company's address. A notification read, of a board no longer theirs to read,
    * of a person with no address, or a day old is not sent, and is no longer to be.
@@ -252,7 +252,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    */
   async mailDue({period}) {
    if(!mailing) return [];
-   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>/** @type {string} */(row.company_id));
+   const companies=(await pool.query('select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)')).rows.map(row=>/** @type {string} */(row.company_id));
    /** @type {Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>} */
    const due=[];
    for(const company of companies) {
