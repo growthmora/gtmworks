@@ -459,8 +459,7 @@ jobs:
     runs-on: ubuntu-latest
     # A shard runs its files in about ten minutes; the light leg runs the whole suite in one job when no spec can be
     # placed, which is the sum of every file's measured time on its four lanes plus the build, so it gets clear room.
-    # 120 minutes: 1,078 tests on four workers took longer than the old 60 on #2428 (#2435).
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
