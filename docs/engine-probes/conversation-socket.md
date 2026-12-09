@@ -294,8 +294,7 @@ one person of a Company listens at a time.
 **The pinned Engine gives a web client nothing for them, so gtmworks builds nothing.** Read on 2026-12-06 in the source
 of the pinned release (tag `v0.23.0` of `NousResearch/hermes-agent`, commit `2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19`),
 not run: Docker Hub refused the image pull twice (`429 Too Many Requests`). The probe asks the questions that settle
-it as lines 13.1 to 13.3 (`conversation-socket/probe.mjs`); they are not yet in section 4 and are added there at the
-next run.
+it as lines 13.1 to 13.3 (`conversation-socket/probe.mjs`), in section 4's run of 2026-12-09.
 
 What Hermes Desktop shows around the box for a plugin (A21 of the inventory, `docs/measurements/conversation-itself.md`) is not data the Engine sends. It is the plugin's desktop
 half, `<plugin>/desktop/plugin.js`, plain ES module code that the Desktop's renderer loads and runs with the app's full
@@ -615,7 +614,6 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
 10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
 10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
-
 --- 11. a branch
 11.1 the parent's rows, as the messages route gives them: user, assistant(no words), tool(no words), assistant, user, assistant, user, assistant
 11.2 session.branch {session_id, count, name, idempotency_key} answers: session_id, stored_session_id, title, parent, message_count, info, messages; parent is the parent's stored id: true; title "Probe · branch"; message_count 4 (count 4)
@@ -637,8 +635,10 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
 12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
 12.9 the launch profile's wake_word.enabled after the gesture: true
-
-
+--- 13. what a plugin adds around the box
+13.1 plugins.list answers: plugins; each row enabled, name, version
+13.2 plugins.manage {action: list} answers: bundled_count, plugins, user_count; each row description, has_desktop_half, install_dir, key, name, portable, servers, settings_schema, source, status, tools, version
+13.3 GET /api/desktop-plugins/root on the management listener: 404
 --- 14. a session from another app
 14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
 14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
@@ -686,6 +686,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 18.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 18.20 image.detach {session_id, path} of a path not staged, with one image staged: detached, count; detached false, count 1
 ```
+
+A run on a rootless Docker host (`STACK_PUBLISH=1 STACK_INTERNAL=0`, #2010, 2026-12-09) printed the same lines but 12.7,
+12.8 and 12.10 to 12.12: there the stack's network is not internal, so the Engine has a route out and installs its wake
+detector at first use. 12.7's hint is "…PortAudio library not found"; 12.8 starts it
+(`{"started":true,"phrase":"hey hermes","provider":"openwakeword","owner_surface":"gui","enabled_persisted":true,"capture":"client","sample_rate":16000,"frame_length":1280}`)
+rather than error 5026; then 12.10 `{"started":false,"reason":"owned","owner_surface":"gui"}`, 12.11
+`{"fed":true,"reason":null}` and 12.12 `{"stopped":true,"reason":null,"disabled_persisted":false}`. Every line of sections
+1 to 11, 14 to 18 and the 13.x lines matched.
 
 # 5. The load (#1473)
 

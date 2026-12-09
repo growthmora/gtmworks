@@ -70,12 +70,22 @@ test('the glossary says what a Routine does, under one word', () => {
  assert.doesNotMatch(entry('Routine'),/ordinary card|untouched|alert/i);
  assert.doesNotMatch(glossary.replace(entry('Routine'),''),/Recurring tasks?|مهمة متكررة/,'every other entry says Routine');
 });
+// #2007: a Plan card is «كارت» (GLOSSARY.md) and a Company board Card is «بطاقة», so a What's new entry may name the
+// former while every other scanned file refuses it; «كروت» stays refused everywhere. The word alone cannot tell the two
+// apart, so a wrong «كارت» inside an entry is caught by review only.
+const refusesCardWord=(path,text)=>/كروت/.test(text)||(/كارت/.test(text)&&!path.startsWith('lib/whats-new/'));
 test('UI source uses the glossary term for cards', () => {
  for(const directory of ['app','lib','components','src','worker','supabase/migrations'].filter(existsSync)) {
   for(const file of readdirSync(directory,{recursive:true}).filter(file=>/\.(?:[cm]?[jt]sx?|css|html|json|sql)$/.test(file))) {
-   assert.doesNotMatch(readFileSync(`${directory}/${file}`,'utf8'),/كارت|كروت/,`${directory}/${file}`);
+   const path=`${directory}/${file}`;
+   assert.ok(!refusesCardWord(path,readFileSync(path,'utf8')),path);
   }
  }
+});
+test('only a What\'s new entry may say «كارت» for a Plan card', () => {
+ assert.equal(refusesCardWord('lib/whats-new/2007.json','{"ar":{"title":"كارت الخطة"}}'),false);
+ for(const path of ['app/page.tsx','components/board.tsx','src/plan-board.ts','worker/board.mjs','supabase/migrations/20261209000000_board.sql','lib/plan-board/board.ts','lib/whats-new.json']) assert.equal(refusesCardWord(path,'كارت'),true,path);
+ for(const path of ['lib/whats-new/2007.json','lib/whats-new/README.md','app/page.tsx','components/board.tsx','src/plan-board.ts','worker/board.mjs','supabase/migrations/20261209000000_board.sql','lib/plan-board/board.ts','lib/whats-new.json']) assert.equal(refusesCardWord(path,'كروت'),true,path);
 });
 
 test('card creation allows editing roles only', async () => {

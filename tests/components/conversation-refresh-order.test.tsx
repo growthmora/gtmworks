@@ -14,6 +14,7 @@ function Harness() {
  const engine = useEnginePage('co-1', 'cv-refresh-order');
  return <div>
   <button type="button" onClick={() => { asked.push(engine.refresh()); }}>Refresh</button>
+  <button type="button" onClick={() => { asked.push(engine.cut()); }}>Cut</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
  </div>;
 }
@@ -153,4 +154,56 @@ for (const state of ['unread', 'unreachable'] as const) test(`a discarded read t
  // The older read failed: it says nothing of the session, so the wait asks again rather than taking it as read.
  first(Response.json({ state }));
  await expect(asked[0]).resolves.toBe('again');
+});
+
+// #1914: a cut forgets what this browser kept at once, so a reload before its own read lands draws none of the rows it
+// took; a read that lands is remembered as before.
+test('a cut forgets the kept page at once, before its own read lands', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ const kept = 'gw-conversation:co-1:cv-refresh-order';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([person, reply])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ expect(sessionStorage.getItem(kept)).toContain('Hi, Omar.');
+ await screen.getByRole('button', { name: 'Cut' }).click();
+ expect(sessionStorage.getItem(kept)).toBeNull();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ answers.splice(0).forEach(answer => answer(found([person])));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello');
+ expect(sessionStorage.getItem(kept)).toContain('Hello');
+});
+
+// #1914 (CodeRabbit): a read left pending by an earlier mount must not write the kept page back after a later mount's
+// cut forgot it, or a reload would draw the rows the cut took.
+test('a read left pending by an earlier mount cannot restore what a cut forgot', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const kept = 'gw-conversation:co-1:cv-refresh-order';
+ const visit = await render(<Harness/>);
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ await visit.unmount();
+ // A later visit keeps a page, then cuts it; its own read is still out.
+ const later = await render(<Harness/>);
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(1);
+ const [earlier, current] = answers.splice(0);
+ current(found([person, reply]));
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ await later.getByRole('button', { name: 'Cut' }).click();
+ expect(sessionStorage.getItem(kept)).toBeNull();
+ // The earlier visit's answer lands after the cut: it must not write back the rows the cut took.
+ earlier(found([person, reply]));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(sessionStorage.getItem(kept)).toBeNull();
 });

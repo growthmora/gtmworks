@@ -1,11 +1,12 @@
-import { boardPage, el, say, t, visitor } from './shared.js';
+import { boardPage, el, locale, say, t, visitor } from './shared.js';
 import { held } from './state.js';
-import { draw } from './lists.js';
+import { draw, forgetFilterOpened } from './lists.js';
 import { tools } from './sharing.js';
 import { heads } from './board-menu.js';
 import { initials, myself, personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
+import { folded } from '../folded.mjs';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
 
 /** When this area starts: its button goes first among the board's tools and its banner under the board's head, above the closed board's (../../areas.mjs pageAreas). */
@@ -20,6 +21,11 @@ export const starts = { when: 'after-menu' };
 /** The filter on now, from the board's address. */
 Object.assign(held, { filter: filterOf(new URLSearchParams(location.search).get('filter')) });
 let panelOpen = false;
+/** Which of the panel's dropdowns is open, and what each one's search box holds (#1866). */
+let openSelect = null;
+const selectSearch = { members: '', labels: '' };
+/** How many members and labels the panel shows as checkboxes; the rest go in its dropdown (#1866). */
+const shownMembers = 3, shownLabels = 4;
 /** The cards shown under the filter when the board was last drawn, to see when time has changed them. */
 let drawn = '';
 const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.cards).filter(card => shown(card)).map(card => card.id).join();
@@ -40,6 +46,8 @@ const nothing = el('p', { class: 'filter-nothing', id: 'filter-nothing', hidden:
 
 /** The filter changed: kept in the address in place of the one before, the board drawn again, and said. */
 function apply(next, said = '') {
+  // A list the filter collapsed was opened on this page: a changed filter draws it as it is again (#1866).
+  forgetFilterOpened();
   held.filter = next;
   const address = new URL(location.href);
   const value = filterValue(next);
@@ -77,17 +85,79 @@ export const listMatches = list => {
   const count = list.cards.filter(shown).length;
   return el('p', { class: 'filter-list-count', text: t(count === 1 ? 'filterListMatch' : 'filterListMatches', String(count)) });
 };
+/** Whether the filter draws a list collapsed on this page: it is on, Collapse lists is chosen, and no card of it matched (#1866). */
+export const collapsedByFilter = list => filterOn(held.filter) && held.filter.collapse && !list.cards.some(shown);
 
 /** One option of the panel: a checkbox and its words, checked while it is chosen. */
 const option = (part, value, ...words) => el('li', {}, el('label', { class: 'filter-option' },
   el('input', { type: 'checkbox', 'data-part': part, 'data-value': value, checked: held.filter[part].includes(value),
     onchange: event => toggle(part, value, event.target.checked) }), ...words));
+/** An option of a dropdown: as a checkbox, and counted by the dropdown's button alone (#1866). */
+const optionIn = (part, value, ...words) => {
+  const item = option(part, value, ...words);
+  item.querySelector('input').dataset.select = part;
+  return item;
+};
+/** The words of a dropdown's button: what it holds, or how many of its own options are chosen (#1866). */
+const selectWords = (part, count) => count
+  ? t(part === 'members' ? (count === 1 ? 'filterMemberSelected' : 'filterMembersSelected') : (count === 1 ? 'filterLabelSelected' : 'filterLabelsSelected'), String(count))
+  : t(part === 'members' ? 'filterSelectMembers' : 'filterSelectLabels');
+/** One of the panel's dropdowns: the rest of its options, with a search box (#1866). */
+function selectOf(part, options) {
+  const open = openSelect === part;
+  const count = options.filter(one => held.filter[part].includes(one.value)).length;
+  const list = el('ul', { id: `filter-select-${part}-list` });
+  const empty = el('p', { class: 'filter-select-empty', hidden: true, text: t(part === 'members' ? 'filterNoMembersFound' : 'filterNoLabelsFound') });
+  const drawOptions = () => {
+    const keyword = folded(selectSearch[part].trim());
+    const found = options.filter(one => !keyword || folded(one.name).includes(keyword));
+    list.replaceChildren(...found.map(one => optionIn(part, one.value, ...one.words)));
+    empty.hidden = found.length > 0;
+  };
+  const search = el('input', { type: 'search', id: `filter-select-${part}-search`, dir: 'auto', maxlength: '200', autocomplete: 'off',
+    value: selectSearch[part], placeholder: t(part === 'members' ? 'searchMembers' : 'searchLabels'),
+    'aria-label': t(part === 'members' ? 'searchMembers' : 'searchLabels'),
+    oninput: event => { selectSearch[part] = event.target.value; drawOptions(); } });
+  drawOptions();
+  return el('li', { class: 'filter-select' },
+    el('button', { type: 'button', class: 'filter-select-button', id: `filter-select-${part}`, 'aria-expanded': String(open), 'aria-controls': `filter-select-${part}-menu`,
+      'aria-label': selectWords(part, count), text: selectWords(part, count),
+      onclick: () => { if (openSelect === part) closeSelect(true, true); else openSelectOf(part); } }),
+    el('div', { class: 'filter-select-menu', id: `filter-select-${part}-menu`, hidden: !open }, search, list, empty));
+}
+/** Opens one of the panel's dropdowns, its search box with the focus. */
+function openSelectOf(part) {
+  openSelect = part;
+  selectSearch[part] = '';
+  drawPanel();
+  panel.querySelector(`#filter-select-${part}-search`)?.focus();
+}
+/** Closes a dropdown; `redraw` puts the panel back as the filter is, `focus` gives its button the focus (#1866). */
+function closeSelect(redraw = true, focus = false) {
+  const was = openSelect;
+  openSelect = null;
+  if (!redraw) {
+    for (const part of ['members', 'labels']) {
+      panel.querySelector(`#filter-select-${part}`)?.setAttribute('aria-expanded', 'false');
+      const menu = panel.querySelector(`#filter-select-${part}-menu`);
+      if (menu) menu.hidden = true;
+    }
+    return;
+  }
+  drawPanel();
+  if (focus && was) panel.querySelector(`#filter-select-${was}`)?.focus();
+}
 const group = (title, ...options) => el('fieldset', { class: 'filter-group' }, el('legend', { text: title }), el('ul', {}, options.flat(Infinity)));
+const memberOption = person => [el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: person.name })];
 
-/** The panel drawn for the board as it is: its members and labels are the board's. */
+/** The panel drawn for the board as it is: its members and labels are the board's, by name, the first few as checkboxes and the rest in a dropdown (#1866). */
 function drawPanel() {
   const board = held.board;
-  const people = board ? (board.members.length ? board.members : board.people.map(person => person.id)).map(personOf) : [];
+  const people = board ? [...(board.members.length ? board.members : board.people.map(person => person.id)).map(personOf)]
+    .sort((one, other) => one.name.localeCompare(other.name, locale)) : [];
+  const memberFirst = people.slice(0, shownMembers), memberRest = people.slice(shownMembers);
+  const labels = [...(board?.labels ?? [])].sort((one, other) => labelText(one).localeCompare(labelText(other), locale));
+  const labelFirst = labels.slice(0, shownLabels), labelRest = labels.slice(shownLabels);
   const keyword = el('input', { type: 'search', id: 'filter-keyword', dir: 'auto', maxlength: '200', autocomplete: 'off', value: held.filter.keyword,
     placeholder: t('keywordPlaceholder'), 'aria-describedby': 'filter-keyword-said', oninput: event => apply({ ...copy(), keyword: event.target.value.replace(/\s+/g, ' ').trim() }) });
   // The match mode, about labels and members: its words say what the chosen one does.
@@ -102,17 +172,30 @@ function drawPanel() {
       el('p', { class: 'note', id: 'filter-keyword-said', text: t('filterKeywordSaid') }), nothing),
     group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
       visitor ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
-      people.map(person => option('members', person.id, el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: person.name })))),
+      memberFirst.map(person => option('members', person.id, memberOption(person))),
+      memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: person.name, words: memberOption(person) }))) : null),
     group(t('filterStatus'), option('complete', 'yes', el('span', { text: t('statusComplete') })), option('complete', 'no', el('span', { text: t('statusOpen') }))),
     group(t('filterDue'), filterChoices.due.map(value => option('due', value, el('span', { class: value === 'overdue' ? 'due-mark overdue' : value === 'none' ? '' : 'due-mark soon', text: t({ none: 'datesNone', overdue: 'overdue', day: 'dueNextDay', week: 'filterDueWeek', month: 'dueNextMonth' }[value]) })))),
     group(t('labels'), option('labels', 'none', el('span', { text: t('filterNoLabels') })),
-      (board?.labels ?? []).map(label => option('labels', label.id, chip(label)))),
+      labelFirst.map(label => option('labels', label.id, chip(label))),
+      labelRest.length ? selectOf('labels', labelRest.map(label => ({ value: label.id, name: labelText(label), words: [chip(label)] }))) : null),
     group(t('filterActive'), filterChoices.active.map(value => option('active', value, el('span', { text: t({ week: 'activeWeek', twoWeeks: 'filterActiveTwoWeeks', fourWeeks: 'filterActiveFourWeeks', stale: 'filterStale' }[value]) })))),
-    el('div', { class: 'filter-group filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match, matchSaid));
+    el('div', { class: 'filter-group filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match, matchSaid),
+    el('label', { class: 'filter-option filter-collapse' }, el('input', { type: 'checkbox', id: 'filter-collapse', checked: held.filter.collapse,
+      onchange: event => apply({ ...copy(), collapse: event.target.checked }) }), el('span', { text: t('filterCollapseLists') })));
 }
 /** The panel's boxes as the filter is now, the keyword's too unless it is being typed. */
 function syncPanel() {
   for (const box of panel.querySelectorAll('input[data-part]')) box.checked = held.filter[box.dataset.part].includes(box.dataset.value);
+  for (const part of ['members', 'labels']) {
+    const select = panel.querySelector(`#filter-select-${part}`);
+    if (!select) continue;
+    const words = selectWords(part, panel.querySelectorAll(`input[data-select="${part}"]:checked`).length);
+    select.textContent = words;
+    select.setAttribute('aria-label', words);
+  }
+  const collapse = panel.querySelector('#filter-collapse');
+  if (collapse) collapse.checked = held.filter.collapse;
   const match = panel.querySelector('#filter-match');
   if (match) { match.value = held.filter.exact ? 'exact' : 'any'; panel.querySelector('#filter-match-said').textContent = t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid'); }
   const keyword = panel.querySelector('#filter-keyword');
@@ -130,6 +213,7 @@ export function openFilter() {
 export function closeFilter(focus = true) {
   if (!panelOpen) return;
   panelOpen = false;
+  openSelect = null;
   panel.hidden = true;
   button.setAttribute('aria-expanded', 'false');
   if (focus) button.focus();
@@ -141,10 +225,12 @@ export function filterMine() {
   toggle('members', 'me', on);
   say(on ? t('filterMine') : filterOn(held.filter) ? '' : t('filterCleared'));
 }
-/** Every option of the filter cleared (X). */
+/** Every option of the filter cleared (X), the Collapse lists choice too (#1866). */
 export function clearFilter() {
-  if (!filterOn(held.filter)) return;
+  if (!filterOn(held.filter) && !held.filter.collapse) return;
+  openSelect = null;
   apply({ ...noFilter(), exact: held.filter.exact }, t('filterCleared'));
+  if (panelOpen) drawPanel();
 }
 
 /** What this area sets going once every area of the page is read: its button, its panel and its banner. */
@@ -166,8 +252,15 @@ export function start() {
   // Back and forward reach an address with its own filter.
   addEventListener('popstate', () => {
     const was = filterValue(held.filter), now = filterOf(new URLSearchParams(location.search).get('filter'));
-    if (filterValue(now) !== was) { held.filter = now; if (held.board) draw(); else drawState(); if (panelOpen) syncPanel(); }
+    if (filterValue(now) !== was) { forgetFilterOpened(); openSelect = null; held.filter = now; if (held.board) draw(); else drawState(); if (panelOpen) drawPanel(); }
   });
-  document.addEventListener('pointerdown', event => { if (panelOpen && !event.target.closest('.filter-panel, .filter-button')) closeFilter(false); });
-  panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeFilter(); } });
+  document.addEventListener('pointerdown', event => {
+    if (openSelect && !event.target.closest('.filter-select')) closeSelect(false);
+    if (panelOpen && !event.target.closest('.filter-panel, .filter-button')) closeFilter(false);
+  });
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    if (openSelect) closeSelect(true, true); else closeFilter();
+  });
 }

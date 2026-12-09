@@ -347,9 +347,10 @@ export function planBoardServer({key,store}) {
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
   if(reading&&path==='/api/push'&&at.person) return json(response,200,{key:pushKey});
   if(reading&&path==='/api/boards') {
-   const closed=new URL(request.url??'/','http://plan-board').searchParams.get('closed')==='1';
+   const asked=new URL(request.url??'/','http://plan-board').searchParams;
+   // The boards the person opened lately, latest first, for the search page's board picker (#1866): five of them.
    // Read before the answer starts, so a refusal is still the missing page.
-   const boards=await store.boards(by,{closed});
+   const boards=asked.get('recent')==='1'&&store.recent?await store.recent(by,{limit:5}):await store.boards(by,{closed:asked.get('closed')==='1'});
    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(boards));
   }
   // A file (#1375): read by whoever may read it (db.mjs fileOf), and sent by the gate from storage in this answer's

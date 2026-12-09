@@ -29,5 +29,14 @@
   "filterTryAnother": "جرّب بحث تاني.",
   "filterListMatch": "{0} كارت مطابق للفلتر",
   "filterListMatches": "{0} كروت مطابقة للفلتر",
-  "filterClose": "اقفل الفلتر"
+  "filterClose": "اقفل الفلتر",
+  "filterSelectMembers": "اختار أعضاء",
+  "filterSelectLabels": "اختار ليبلز",
+  "filterMemberSelected": "{0} عضو متختار",
+  "filterMembersSelected": "{0} أعضاء متختارين",
+  "filterLabelSelected": "{0} ليبل متختار",
+  "filterLabelsSelected": "{0} ليبلز متختارين",
+  "filterNoMembersFound": "ملقيناش أعضاء",
+  "filterNoLabelsFound": "ملقيناش ليبلز",
+  "filterCollapseLists": "اقفل الليستات اللي مفيش كروت مطابقة"
 }

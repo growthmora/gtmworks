@@ -67,8 +67,10 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
    setRerunning({row:asked.row,body:references?`${references} ${words.trim()}`:words});
   }
   // The Turn the Engine started is followed by its name (#1511), so one that fails at once is told by its own end.
+  // The cut starts a new generation of reads (#1914), as /undo's does: a read asked before it is dropped, and the cut's
+  // own read draws the page. A refusal above keeps the plain refresh: nothing was cut.
   const turn=(answer as {run?:unknown}|null)?.run;
-  cut(); follow(typeof turn==='string'?turn:undefined); refresh();
+  cut(); follow(typeof turn==='string'?turn:undefined);
   return true;
  };
  // The same functions for the page's life: the transcript keeps them in the live store it feeds the frame, and a new

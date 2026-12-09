@@ -6,7 +6,7 @@ import { assignedBack, changeDates, changeOne, memberOff, memberOn } from './car
 import { recordActivity } from './activity.mjs';
 import { watchOne } from './comments.mjs';
 import { labelOff, labelOn } from './labels.mjs';
-import { step } from './positions.mjs';
+import { stoodAt, step } from './positions.mjs';
 import { aboutCard, iso } from './rows.mjs';
 import { dateKinds, repeatable, undoable } from '../public/page/undo-kinds.js';
 
@@ -53,10 +53,12 @@ const datesWith=(card,given)=>({start:iso(card.start_at),due:iso(card.due_at),re
 
 /**
  * One act's entries written the other way, its newest first: each change made back to its value before. The dates of
- * one card are put back at once, as the popover saved them.
- * @param {Connection} db @param {Asker} by @param {Row[]} entries
+ * one card are put back at once, as the popover saved them. An undo finds a moved card's old place between its
+ * neighbours, which the move may have spread out (stoodAt, #1838); a redo puts it at the position the undo recorded,
+ * which its card left again and no one else has taken.
+ * @param {Connection} db @param {Asker} by @param {Row[]} entries @param {'undo'|'redo'} how
  */
-async function reverse(db,by,entries) {
+async function reverse(db,by,entries,how) {
  /** @type {Map<string,Record<string,unknown>>} */
  const dates=new Map();
  for(const entry of [...entries].reverse()) {
@@ -73,7 +75,7 @@ async function reverse(db,by,entries) {
    case 'card.renamed': await unlessChanged(db,card,'name',after.name); await changeOne(db,by,card,{name:before.name}); break;
    case 'card.described': await unlessChanged(db,card,'description',after.description); await changeOne(db,by,card,{description:before.description}); break;
    case 'card.moved':
-    await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:before.position});
+    await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:how==='redo'?before.position:await stoodAt(db,before)});
     if(before.board) await assignedBack(db,by,card,before);
     break;
    // Only an undo's own entry (assignedBack): a redo takes the item's member off again.
@@ -227,7 +229,7 @@ export const undoStore=({inCompany})=>({
     // undone with it; a person's own change to an item is not.
     if(act.undo==='undo'||reversed.has(act.key)||!act.entries.every(entry=>undoable.includes(entry.kind)||(act.undo==='redo'&&entry.kind==='item.member_changed'))) continue;
     if(++tries>largestTries) break;
-    const made=await tried(db,()=>reverse(db,by,act.entries));
+    const made=await tried(db,()=>reverse(db,by,act.entries,'undo'));
     if(made) { await mark(db,made,'undo',act.key); return {act:'undo',entries:made.filter(change=>change.entry.board===board).length}; }
    }
    throw new Refused(409,'nothingToUndo');
@@ -247,7 +249,7 @@ export const undoStore=({inCompany})=>({
     if(act.undo===null) break;
     if(act.undo==='redo'||reversed.has(act.key)) continue;
     if(++tries>largestTries) break;
-    const made=await tried(db,()=>reverse(db,by,act.entries));
+    const made=await tried(db,()=>reverse(db,by,act.entries,'redo'));
     if(made) { await mark(db,made,'redo',act.key); return {act:'redo',entries:made.filter(change=>change.entry.board===board).length}; }
    }
    throw new Refused(409,'nothingToRedo');

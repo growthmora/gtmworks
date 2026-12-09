@@ -1,0 +1,6 @@
+{
+ "issue": 1838,
+ "date": "2026-12-09",
+ "en": { "title": "Undo puts a Plan card back in its own place in the list", "body": "When a card's move renumbers the cards of its list, pressing Z now puts the card back in the place it left, between the two cards it stood between, instead of beside them." },
+ "ar": { "title": "التراجع بيرجّع الشغلانة لمكانها في القايمة", "body": "لما نقل الشغلانة يغيّر ترتيب القايمة كلها، رجّع (Z) بقى بيرجّعها لمكانها اللي كانت فيه، بين الشغلانتين اللي كانت بينهم، مش جنبهم." }
+}
