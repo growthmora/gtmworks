@@ -117,15 +117,15 @@ test('a message from the queue above the box (`idle`) is refused while a Turn ru
 
 test('two Conversations run at once on the Engine\'s one socket',async()=>{
  const a=randomUUID(); const b=randomUUID();
+ // An earlier case's socket leaves the fake only once its close event arrives, which under load is after this case
+ // starts: wait for those before opening this case's Conversations, so the count below is this case's own (#2107).
+ await until(()=>fake.settings.chat.sockets.size===0,'the earlier cases\' sockets to close');
  await openTurns(connection,{conversation:a,session:null});
  await openTurns(connection,{conversation:b,session:null});
  await Promise.all([sendTurn({conversation:a,text:'REPLY for a'}),sendTurn({conversation:b,text:'REPLY for b'})]);
  await ended(a); await ended(b);
  assert.deepEqual(read(a),['turn','for ','a','end done']);
  assert.deepEqual(read(b),['turn','for ','b','end done']);
- // An earlier case's socket leaves the fake only once its close event arrives, which under load is after this case opens
- // its own: wait for those, so the count is this case's one socket (#2107).
- await until(()=>fake.settings.chat.sockets.size<=1,'the earlier cases\' sockets to close');
  assert.equal(fake.settings.chat.sockets.size,1);
 });
 
