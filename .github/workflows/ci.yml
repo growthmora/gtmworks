@@ -967,6 +967,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      # The edit-alone step reads this commit's check runs (#2407).
+      checks: read
     steps:
       - uses: actions/checkout@v4
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
@@ -983,6 +985,16 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: node scripts/pr-title-conventional.mjs
+      # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
+      # suites' newest result that is not skipped must be green, and a failed, cancelled or running one fails here.
+      - name: an edit alone passes on the commit's green suites
+        if: ${{ needs.changes.outputs.edit-only == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" --paginate --jq '.check_runs[] | {id, name, status, conclusion, details_url}' | node scripts/pr-edit-code-result.mjs
       - name: all required stages green
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}

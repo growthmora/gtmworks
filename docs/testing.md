@@ -63,8 +63,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
 - A title or body edited alone starts `changes` and `check` and no suite (#2407): the first job asks for none, the fast
   job and every long suite skip, and `check` reads the title and the body again, so one fixed in place turns `check`
-  green without a push. It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's
-  body edit included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
+  green without a push. It passes only on the commit's green code result: `check` reads the commit's check runs and
+  fails when the newest result of a judged job that is not skipped is failed, cancelled or still running
+  (`scripts/pr-edit-code-result.mjs`), so an edit can never turn a code failure green. It runs in a concurrency group of
+  its own, so its quick re-run cancels no suite run, a bot's body edit included. An edit that retargets the pull request
+  moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
