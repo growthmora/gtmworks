@@ -61,18 +61,18 @@ const comeBack=async(page:Page,asked:()=>boolean)=>{
 };
 // The page has handled an answer it was given once its next frames are drawn.
 const drawn=(page:Page)=>page.evaluate(()=>new Promise<void>(resolve=>{ let frames=3; const next=()=>--frames?requestAnimationFrame(next):resolve(); requestAnimationFrame(next); }));
-// The page follows each Turn it sends, and reads the session once when the last of them ends: a test that takes the
-// reads over waits for that read, so the page's own is in and none of its own is out (#2316).
+// The page follows each Turn it sends and reads the session once the last of them ends. A test that takes the reads over
+// starts once that read is in: Regenerate is offered under the last reply only on the session's own row of the person's
+// last message, which a copy this page drew as it sent lacks (#2316).
 async function threeTurns(page:Page,conversation:string) {
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  for(const [at,words] of ['First answer.','Second answer.','Third answer.'].entries()) {
   await send(page,`REPLY ${words}`);
-  const ended=at===2?page.waitForEvent('requestfinished',request=>reads(new URL(request.url()))):null;
   await expect(replies(page)).toHaveCount(at+1,{timeout:20000});
   await expect(replies(page).nth(at)).toContainText(words);
-  if(ended) await ended;
  }
+ await expect(replies(page).nth(2).getByRole('button',{name:'Regenerate'})).toHaveCount(1,{timeout:20000});
 }
 
 test('Regenerate under the latest reply asks again: one reply to the message, after a reload as before it',async({page})=>{
@@ -323,19 +323,19 @@ test('a refused Regenerate still reads the session once and starts no new genera
  test.setTimeout(150000);
  const conversation=fresh();
  await threeTurns(page,conversation);
- // A read of the session asked and answered before the refusal, held on its way to the page; the refusal's own read fails.
- let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
- let held:'waiting'|'asked'|'read'='waiting'; let failed=false; let refusing=false;
+ // Every read of the session the page asks before the refusal is answered before it and held on its way to the page; the
+ // refusal's own read fails.
+ let release:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ release=resolve; });
+ let held=0; let heldRead=0; let failed=false; let refusing=false;
  await page.route(reads,async route=>{
-  if(held==='waiting') { held='asked'; const response=await route.fetch(); held='read'; await gate; return route.fulfill({response}); }
-  // Only the refusal's own read fails: one the page asks before it (a Turn's end, or the sidebar's catch-up) lands, and a
-  // read the page asks again after one fails is no second read of the refusal (#2316).
-  if(!refusing) return route.continue();
+  if(!refusing) { held+=1; const response=await route.fetch(); heldRead+=1; await gate; return route.fulfill({response}); }
+  // Only the refusal's own read fails: a read the page asks again after one fails is no second read of the refusal, and
+  // one it asked before the refusal has landed by here (#2316).
   if(!failed) { failed=true; return route.abort(); }
   return route.continue();
  });
- await comeBack(page,()=>held!=='waiting');
- await expect.poll(()=>held,{timeout:20000}).toBe('read');
+ await comeBack(page,()=>held>0);
+ await expect.poll(()=>heldRead,{timeout:20000}).toBeGreaterThan(0);
  // The Engine refuses the cut: nothing is cut or sent, and the page reads the session once.
  fake.settings.chat.refuseCut=-32603;
  await replies(page).nth(2).hover();
@@ -349,7 +349,7 @@ test('a refused Regenerate still reads the session once and starts no new genera
  expect(asked,'a refused rerun reads the session once').toBe(1);
  // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
- open(); await late; await drawn(page);
+ release(); await late; await drawn(page);
  await expect(page.locator('[data-outcome=refresh]')).toHaveCount(0,{timeout:20000});
  await expect(replies(page)).toHaveCount(3);
  await page.unroute(reads);
