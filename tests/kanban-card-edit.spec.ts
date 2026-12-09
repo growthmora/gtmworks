@@ -316,6 +316,8 @@ test('the board\'s Assignee filter opens a menu that shows every choice, at 1440
  const seoCard=put({title:'Seo writes the guide',status:'todo',assignee:seoProfile});
  const nobodys=put({title:'Nobody has the newsletter yet',status:'todo'});
  await signIn(page,'omar@example.com',board);
+ // The menu's choices are made from the Tasks the board read draws: open it only once a Task is there.
+ await expect(cardOn(page,adsCard)).toBeVisible();
  const ours=[adsCard,seoCard,nobodys];
  const picks:[string,string[]][]=[['No one',[nobodys]],['Ads',[adsCard]],['Seo',[seoCard]],['Everyone',ours]];
  // On a phone the Assignee choices are the first group of the board's one Filter menu (#1780), which shares the
@@ -323,6 +325,7 @@ test('the board\'s Assignee filter opens a menu that shows every choice, at 1440
  for(const [width,button,name] of [[1440,'#bf-who','Assignee'],[390,'#bf-all','Filter']] as const) {
   await page.setViewportSize({width,height:900});
   await page.goto(board);
+  await expect(cardOn(page,adsCard)).toBeVisible();
   for(const [choice,shownCards] of picks) {
    await page.locator(button).click();
    const menu=page.getByRole('menu',{name});
