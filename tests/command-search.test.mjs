@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
-import { messages } from '../lib/i18n.mjs';
+import { i18n, messages } from '../lib/i18n.mjs';
 
 const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
 
@@ -65,9 +65,9 @@ test('an Administrator is offered every view, the Agents, the writing actions an
  assert.equal(where.newChat, '/c/acme/chat');
  assert.equal(where.plusCommandAgent, '/c/acme/chat?new=agent');
  assert.equal(where.settingsToolKeys, '/c/acme/settings?section=tools');
- // #1551: an Agent answers to its name, as the wish asked.
- assert.deepEqual(findInBox(entries, 'mira').items.map(entry => entry.id), ['agent:mira']);
- assert.deepEqual(findInBox(entries, 'lead').items.map(entry => entry.id), ['agent:lead']);
+ // #1551: an Agent answers to its name, as the wish asked; #2063: its Tools and skills does too.
+ assert.deepEqual(findInBox(entries, 'mira').items.map(entry => entry.id), ['agent:mira', 'setting:agent-tools:mira']);
+ assert.deepEqual(findInBox(entries, 'lead').items.map(entry => entry.id), ['agent:lead', 'setting:agent-tools:lead']);
 });
 
 // #917: Backup is the install owner's alone, whatever their Role, so an Administrator who is not the install owner is
@@ -91,7 +91,7 @@ test('a Contributor is offered no Administrator setting and no Administrator act
 test('a Viewer is offered no writing action, and only the settings a Viewer opens', () => {
  const entries = offered('viewer', false);
  assert.deepEqual(named(entries, 'actions'), []);
- assert.deepEqual(named(entries, 'settings'), ['members', 'settingsLines', 'agents', 'settingsAccount', 'settingsAboutApp']);
+ assert.deepEqual(named(entries, 'settings'), ['searchAgentTools(Lead)', 'searchAgentTools(Mira)', 'members', 'settingsLines', 'agents', 'settingsAccount', 'settingsAboutApp']);
  assert.ok(named(entries, 'views').includes('home'));
 });
 
@@ -106,6 +106,58 @@ test('a setting answers to what it does, beside its name', () => {
  for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private', 'invite members'])
   assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:members'), word);
  assert.ok(findInBox(entries, 'company').items.some(item => item.id === 'setting:members'));
+});
+
+// #2063: each Agent the box lists answers with its Settings page's Tools and skills group, under Settings and the main
+// Agent first, for every Role that sees it; an Agent the reader does not see is never offered.
+test('an Agent\'s Tools and skills is offered to every Role, the main Agent first', () => {
+ for (const [role, writer] of [['owner', true], ['manager', true], ['contributor', true], ['viewer', false]]) {
+  const entries = boxEntries({ slug: 'acme', role, writer, agents, t: i18n('en').t });
+  assert.deepEqual(findInBox(entries, 'skills').groups.find(({ group }) => group === 'settings')?.items.slice(0, 2).map(item => item.id),
+   ['setting:agent-tools:lead', 'setting:agent-tools:mira'], role);
+  const lead = entries.find(entry => entry.id === 'setting:agent-tools:lead');
+  assert.equal(lead.group, 'settings');
+  assert.equal(lead.href, '/c/acme/settings?agent=lead#set-h-tools');
+  assert.equal(lead.line, 'Settings · Agents');
+ }
+ const onlyLead = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: [agents[0]], t: i18n('en').t });
+ assert.ok(!onlyLead.some(entry => entry.id === 'setting:agent-tools:mira'));
+});
+
+test('an Agent\'s Tools and skills is found by "skill", "skills", "tool", "tools", "tools and skills" and the Agent\'s name', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n('en').t });
+ for (const word of ['skill', 'skills', 'tool', 'tools', 'tools and skills', 'lead skills'])
+  assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:agent-tools:lead'), word);
+ assert.ok(findInBox(entries, 'mira tools').items.some(item => item.id === 'setting:agent-tools:mira'));
+ // A word that starts no word of the name is not found.
+ assert.ok(!findInBox(entries, 'kill').items.some(item => item.id === 'setting:agent-tools:lead'));
+});
+
+test('an Agent\'s Tools and skills is named and placed in both catalogues', () => {
+ for (const [language, name, line] of [['en', 'Tools and skills of Lead', 'Settings · Agents'], ['ar', 'الأدوات والمهارات بتاعة Lead', 'الإعدادات · الوكلاء']]) {
+  const tools = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n(language).t }).find(entry => entry.id === 'setting:agent-tools:lead');
+  assert.equal(tools.name, name, language);
+  assert.equal(tools.line, line, language);
+ }
+});
+
+test('the Arabic words find an Agent\'s Tools and skills, with hamza and marks folded', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n('ar').t });
+ for (const word of ['مهارة', 'مهارات', 'المهارات', 'أدوات', 'الأدوات', 'الأدوات والمهارات'])
+  assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:agent-tools:lead'), word);
+ assert.ok(!findInBox(entries, 'هارات').items.some(item => item.id === 'setting:agent-tools:lead'));
+});
+
+test('with five Agents the Settings group keeps four, the main Agent first', () => {
+ const many = [{ id: 'a0', name: 'Lead', main: true }, ...[1, 2, 3, 4].map(n => ({ id: `a${n}`, name: `Agent ${n}`, main: false }))];
+ const items = findInBox(boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: many, t: i18n('en').t }), 'skills').groups.find(({ group }) => group === 'settings').items;
+ assert.deepEqual(items.map(item => item.id), ['setting:agent-tools:a0', 'setting:agent-tools:a1', 'setting:agent-tools:a2', 'setting:agent-tools:a3']);
+});
+
+test('the box opens no Skills page and names no entry "Skills"', () => {
+ const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n('en').t });
+ assert.ok(entries.every(entry => !entry.href.split(/[?#]/)[0].endsWith('/skills')));
+ assert.ok(entries.every(entry => entry.name !== 'Skills'));
 });
 
 test('Recent holds the three opened last, the latest first, and drops what the Role no longer opens', () => {

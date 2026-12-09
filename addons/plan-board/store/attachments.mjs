@@ -186,8 +186,8 @@ export const attachmentsStore=({inCompany})=>({
   /**
    * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever reads its board; a person's uploaded sticker, that person,
    * and whoever reads a board where it is placed on a card. Its name, type and size, and `send`: the file the gate sends
-   * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774), as a description
-   * image's is (#1719). The missing page for anyone else.
+   * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774, #1788), as a
+   * description image's is (#1719). The missing page for anyone else.
    * @param {Asker} by @param {string} file the file's id in storage
    */
   fileOf:(by,file)=>inCompany(by,async db=>{

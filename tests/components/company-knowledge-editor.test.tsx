@@ -295,3 +295,90 @@ test('a page cleared in the editor is kept as an empty draft and comes back open
  await again.getByRole('button', { name: 'Cancel' }).click();
  expect(draftOf('decisions')).toBeUndefined();
 });
+
+// #2069: Enter at the end of a "•" line starts the next "• " line, so a new item looks like the ones above it; Enter on
+// the empty bullet ends the list, the usual way to leave it. The saved text is an ordinary "•" line, read as before.
+test('Enter on a "•" line starts the next "• " line, and Enter on the bullet alone ends the list', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await userEvent.type(field, '• First');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• First\n• ');
+ await userEvent.type(field, 'Second');
+ await expect.element(field).toHaveValue('• First\n• Second');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• First\n• Second\n• ');
+ // Enter on the empty bullet takes the bullet away and leaves an empty line: the next words are a paragraph.
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• First\n• Second\n');
+ await userEvent.type(field, 'A paragraph under the list');
+ await expect.element(field).toHaveValue('• First\n• Second\nA paragraph under the list');
+});
+
+test('Enter in the middle of a "•" line moves the rest of the line behind the new "• "', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('• abcd');
+ (field.element() as HTMLTextAreaElement).setSelectionRange(4, 4);
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• ab\n• cd');
+ const area = field.element() as HTMLTextAreaElement;
+ expect([area.selectionStart, area.selectionEnd]).toEqual([7, 7]);
+});
+
+test('Shift+Enter, Enter during a composition, with a selection, and on a plain or "-" line are the browser’s own line break', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('• a');
+ await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+ await expect.element(field).toHaveValue('• a\n');
+ await field.fill('- a');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('- a\n');
+ await field.fill('plain');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('plain\n');
+ // A selection that is not collapsed: the browser replaces it with the line break, as it always has.
+ await field.fill('• abcd');
+ (field.element() as HTMLTextAreaElement).setSelectionRange(2, 5);
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• \nd');
+ // Enter while a text composition is active is the IME's, never a new bullet; so is the 229 key some IMEs send.
+ await field.fill('• a');
+ const composing = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+ field.element().dispatchEvent(composing);
+ expect(composing.defaultPrevented).toBe(false);
+ const confirming = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true });
+ field.element().dispatchEvent(confirming);
+ expect(confirming.defaultPrevented).toBe(false);
+ await expect.element(field).toHaveValue('• a');
+ // A caret before the bullet is the browser's own Enter, so the bullet is not doubled.
+ (field.element() as HTMLTextAreaElement).setSelectionRange(0, 0);
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('\n• a');
+});
+
+test('one Ctrl+Z takes the automatic "• " back, as the browser’s own undo', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await userEvent.type(field, '• a');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• a\n• ');
+ await userEvent.keyboard('{Control>}z{/Control}');
+ await expect.element(field).toHaveValue('• a');
+});
+
+test('the Enter rule reads an Arabic bullet line the same, with the "•" at the line’s start', async () => {
+ const screen = await render(editor('', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await userEvent.type(field, '• بنكلّم خريج تجارة');
+ await userEvent.keyboard('{Enter}');
+ await expect.element(field).toHaveValue('• بنكلّم خريج تجارة\n• ');
+ await userEvent.type(field, 'وإعلانات الرياض');
+ await expect.element(field).toHaveValue('• بنكلّم خريج تجارة\n• وإعلانات الرياض');
+});

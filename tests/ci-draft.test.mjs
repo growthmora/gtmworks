@@ -148,9 +148,12 @@ function classify(event, files) {
     const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
     const output = join(dir, 'output');
     const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, E2E: '', INSTALL: '' };
-    // The step's environment as GitHub fills it for this event: a group gives its base and head, and no pull request.
-    const group = { github: { event: { merge_group: { base_sha: base, head_sha: head } }, sha: head } };
-    for (const name of ['BASE_SHA', 'HEAD_SHA']) env[name] = evaluate(step.env[name], group) ?? '';
+    // The step's environment as GitHub fills it for this event: a group gives its base and head, and a pull request its
+    // own, so both diff the change between the two commits.
+    const context = event === 'pull_request'
+      ? { github: { event: { pull_request: { base: { sha: base }, head: { sha: head } } }, sha: head } }
+      : { github: { event: { merge_group: { base_sha: base, head_sha: head } }, sha: head } };
+    for (const name of ['BASE_SHA', 'HEAD_SHA']) env[name] = evaluate(step.env[name], context) ?? '';
     execFileSync('bash', ['-e', '-o', 'pipefail', '-c', step.run], { cwd: dir, env, encoding: 'utf8' });
     return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
   } finally {
@@ -164,8 +167,11 @@ test('the workflow runs for a group of the merge queue', () => {
 
 test('a group of the merge queue runs every suite for a code change, as a push to main does, and none for documents only', () => {
   const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
-  assert.deepEqual(classify('merge_group', ['app/page.tsx']), all, 'a screen alone runs every suite in the queue');
-  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false' });
+  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas'));
+  const group = classify('merge_group', ['app/page.tsx']);
+  assert.deepEqual(suites(group), all, 'a screen alone runs every suite in the queue');
+  assert.equal(JSON.parse(group['install-areas']).length, 20, 'and every install area');
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false', 'install-areas': '[]' });
   const code = started({ event: 'merge_group', files: ['app/page.tsx'] });
   for (const job of ['changes', 'fast', 'check', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
   // Only main measures: the budgets and the profile size stay on a push and a manual run.
@@ -217,12 +223,34 @@ test('the image job runs when the browser suite or the install proof is asked fo
   assert.equal(started({ event: 'push', files: documentFiles }).includes('image'), false);
 });
 
-test('a pull request that changes install files starts the install proof as one job of nine areas, each on its own', () => {
+test('a pull request that changes install files starts the install proof as one job of one entry per area, each on its own', () => {
   const run = started({ event: 'pull_request', draft: false, files: ['scripts/install.sh'] });
   for (const job of installJobs) assert.ok(run.includes(job), job);
-  // One matrix job: each entry's name is the area that failed, and one area's fault leaves the rest running.
-  assert.deepEqual(ci.jobs.install.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
+  // One matrix job: each entry's name is the area that failed, and one area's fault leaves the rest running. The areas
+  // come from the changes job (#2368), and a missing answer falls back to every area.
+  assert.equal(ci.jobs.install.strategy['fail-fast'], false);
+  assert.match(ci.jobs.install.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
   assert.equal(ci.jobs.install.name, 'install-${{ matrix.area }}');
+});
+
+// #2368: the install level names the areas a pull request runs. The real first job is run over a throwaway repository, so
+// this reads the answers the workflow hands the matrix, not a copy of them.
+test('a pull request that changes the code that starts a Turn asks the install proof for the agents and companies areas only', () => {
+  const answers = classify('pull_request', ['lib/engine/turns/send.mjs']);
+  assert.equal(answers.install, 'agents,companies');
+  assert.deepEqual(JSON.parse(answers['install-areas']), ['agents', 'companies']);
+  for (const path of ['lib/conversation-start.mjs', 'lib/open-turns.mjs']) {
+    const one = classify('pull_request', [path]);
+    assert.equal(one.install, 'agents,companies', path);
+    assert.deepEqual(JSON.parse(one['install-areas']), ['agents', 'companies'], path);
+  }
+  // A catalogue file runs no install area at all, and the install's own files run every one (#1544).
+  const catalogue = classify('pull_request', ['lib/messages/en.json']);
+  assert.equal(catalogue.install, 'false');
+  assert.deepEqual(JSON.parse(catalogue['install-areas']), []);
+  const install = classify('pull_request', ['scripts/install.sh']);
+  assert.equal(install.install, 'true');
+  assert.equal(JSON.parse(install['install-areas']).length, 20);
 });
 
 // #408: the profile-size measurement is no check a pull request needs. It runs on a push to main and on a manual run

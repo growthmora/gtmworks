@@ -123,6 +123,19 @@ test('an Administrator is offered the Administrator settings, and Enter opens on
  expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
 });
 
+// #2063: an Agent's Tools and skills is offered under Settings, with where it sits, and Enter opens that Agent's page
+// at its group.
+test('typing "skills" offers an Agent\'s Tools and skills, and Enter opens the Agent\'s page at its group', async () => {
+ const screen = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'skills');
+ const option = screen.getByRole('option', { name: /Tools and skills of Lead/ });
+ await expect.element(option).toBeVisible();
+ await expect.poll(() => names(screen)).toContain('Tools and skills of LeadSettings · Agents');
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/settings?agent=lead#set-h-tools');
+});
+
 // #917: Backup is the install owner's alone, whatever their Role, so a Contributor who is the install owner is offered
 // it, while an Administrator who is not the install owner is offered none.
 test('Backup is offered to the install owner alone, whatever their Role', async () => {

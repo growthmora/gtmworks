@@ -74,13 +74,13 @@ for the Administrator**, as the spec's own fallback says, for every such App: a 
 the vendor keeps its refresh token, gtmworks cannot tell which vendors do, and with one that rotates, the copy can take
 the App from the main Agent (P3). The tool's answer says which Apps work and which wait for a sign-in.
 
-A given App reaches the Agent's Runs on the gateway's next housekeeping tick (P2b), with no restart: the tool's answer
-says the Apps are ready within a few minutes, or the plugin asks the gateway to reconcile that profile at once, as
-`servers.py` already does for #1108, measured in #1135.
+A given App reaches the Agent's Runs on its next turn, an open Conversation included, with no restart: the give tool
+asks the plugin to reload that profile's MCP servers (#2253, `servers.py`), and the tool's answer says so. Without the
+ask, the Engine's own housekeeping reaches it within a few minutes (P2b), as measured in #1135.
 
 **A made Agent starting with the main Agent's Apps (#1135): build as written**, with the same split and the same wait.
-An Agent made and given the Apps in one call has them from the gateway's next housekeeping tick (P8). Its browser
-sign-ins wait for the Administrator's sign-in.
+An Agent made and given the Apps in one call gets them from its next turn's reload; without the ask, from the gateway's
+next housekeeping tick (P8). Its browser sign-ins wait for the Administrator's sign-in.
 
 # 5. The run
 
