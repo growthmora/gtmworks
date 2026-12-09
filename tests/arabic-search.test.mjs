@@ -5,7 +5,7 @@ import { searchFold } from '../lib/arabic-search.mjs';
 
 // One reading of a search for the Apps search (#201) and Find a setting (#613).
 test('a search reads text without case, Arabic marks or tatweel, and every hamza seat as its letter', () => {
-  assert.equal(searchFold('  Recurring   TASKS '), 'recurring tasks');
+  assert.equal(searchFold('  Marketing   BOARD '), 'marketing board');
   assert.equal(searchFold('التعلّم'), 'التعلم');
   assert.equal(searchFold('مُـــهمّة'), 'مهمه');
   assert.equal(searchFold('أإآٱ'), 'اااا');
