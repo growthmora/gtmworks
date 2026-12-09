@@ -58,7 +58,7 @@ test('a tile opens its preview over the box: a spreadsheet\'s first rows; Esc on
  await expect.element(tile).toHaveAttribute('aria-expanded', 'true');
  const rows = [...preview.element().querySelectorAll('tr')].map(row => [...row.children].map(cell => cell.textContent));
  expect(rows).toEqual([['Shop', 'Cans'], ['Harbour Deli', '41'], ['North Pier', '12'], ['The Galley', '9'], ['Salt & Rye', '30']]);
- expect(preview.element().querySelector('.apv__more')?.textContent).toBe('The first 5 of 7 rows.');
+ expect(preview.element().querySelector('.apv__more')?.textContent).toBe('The first 4 of 6 rows.');
  // The focus is still on the tile it was opened from, and Esc there closes it.
  await userEvent.keyboard('{Escape}');
  await expect.element(preview).not.toBeInTheDocument();
@@ -70,6 +70,16 @@ test('a tile opens its preview over the box: a spreadsheet\'s first rows; Esc on
  await tile.click();
  await screen.getByRole('button', { name: 'Remove from the message' }).click();
  expect(tiles()).toEqual([]);
+});
+
+test('a spreadsheet whose data rows all fit in the preview says no line under it', async () => {
+ const screen = await box();
+ await picked([file('week1.csv', 'Shop,Cans\nHarbour Deli,41\nNorth Pier,12\nThe Galley,9\nSalt & Rye,30\n', 'text/csv')]);
+ await screen.getByRole('button', { name: /^Preview week1\.csv/ }).click();
+ const preview = screen.getByRole('region', { name: 'Preview of week1.csv' });
+ await expect.element(preview).toBeVisible();
+ await vi.waitFor(() => expect(preview.element().querySelectorAll('tbody tr')).toHaveLength(4));
+ expect(preview.element().querySelector('.apv__more')).toBeNull();
 });
 
 test('a file past 20 MB is left out and named with the limit, and Add a link to it instead opens the link field', async () => {
@@ -195,7 +205,11 @@ test('an image\'s preview draws the picture itself, though it appears only once 
 });
 
 test('the tiles and their lines are in Egyptian Arabic', async () => {
- await box({ language: 'ar' });
+ const screen = await box({ language: 'ar' });
  await picked([file('week1.csv', csv, 'text/csv'), file('brief.pdf', 'x', 'application/pdf')]);
  await vi.waitFor(() => expect(tiles()).toEqual(['week1.csvجدول بيانات · 1 كيلوبايت', 'brief.pdfمقدرناش نعرضه']));
+ await screen.getByRole('button', { name: /^اعرض week1\.csv/ }).click();
+ const preview = screen.getByRole('region', { name: 'معاينة week1.csv' });
+ await expect.element(preview).toBeVisible();
+ expect(preview.element().querySelector('.apv__more')?.textContent).toBe('أول 4 من 6 صفوف.');
 });
