@@ -956,7 +956,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // tool_name and timestamp; and (#347) the session's token use as its detail reports it (get_session_detail), with the
   // time it started in seconds, which the profile's usage analytics count from, and the model it ran on (#32), which
   // the analytics group into by_model.
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -2286,7 +2286,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const found=settings.sessions.get(id)??(ran&&{profile:asked,messages:[]});
     if(!found||found.profile!==asked) return send(response,404,{detail:'Session not found'});
     // A session the Engine's socket made reads `source: tui` with its model (#1462, line 7.1).
-    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,parent_session_id:found.parent_session_id??null,...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
+    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.cache_read_tokens!==undefined?{cache_read_tokens:found.cache_read_tokens}:{}),...(found.cache_write_tokens!==undefined?{cache_write_tokens:found.cache_write_tokens}:{}),parent_session_id:found.parent_session_id??null,...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});
