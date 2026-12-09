@@ -136,6 +136,7 @@ test('a session the Engine moved to the Fallback model is allowed while that mod
 });
 
 test('a send refused for no model keeps a scheduled rate-limit retry waiting at its reset',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
  const credentials=fake.settings.defaultCredentials; const models=fake.settings.subscriptionModels;
  try {
   const conversation=randomUUID();
@@ -144,24 +145,49 @@ test('a send refused for no model keeps a scheduled rate-limit retry waiting at 
   const end=await endOf(conversation,limited.turn);
   assert.equal(end.cause,'rateLimit');
   assert.ok(scheduledRetry(conversation),'the retry waits at its reset');
-  // No switched-on provider serves the Agent's model: the send is refused, and the retry it held is still waiting.
+  // No switched-on provider serves the Agent's different model: the send is refused, and the retry it held is still
+  // waiting at its reset.
+  Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
   fake.settings.defaultCredentials={}; fake.settings.subscriptionModels={};
   assert.deepEqual(await sendTurn({conversation,text:'Plan the launch week'}),{state:'modelGone',cause:'noModel'});
   assert.ok(scheduledRetry(conversation),'the refused send did not lose the retry');
+ } finally {
+  fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models;
+  Object.assign(profile,kept);
+ }
+});
+
+test('a session already on the Agent\'s current model is sent even when no Provider catalog lists it',async()=>{
+ const credentials=fake.settings.defaultCredentials; const models=fake.settings.subscriptionModels;
+ try {
+  // The install proof's fake model: the profile's own custom endpoint, not a Company Provider.
+  fake.settings.defaultCredentials={}; fake.settings.subscriptionModels={};
+  const conversation=randomUUID();
+  await openTurns(connection,{conversation,session:null});
+  const sent=await sendTurn({conversation,text:'REPLY custom endpoint'});
+  assert.equal(sent.state,'started');
+  assert.equal((await endOf(conversation,sent.turn)).outcome,'done');
+  assert.deepEqual(fake.settings.chat.modelSets,[],'nothing was moved');
  } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
 });
 
-test('a send while no switched-on provider serves any model is refused at once with a reason, and nothing is sent',async()=>{
+test('a send while no switched-on provider serves the Agent\'s different model is refused at once with a reason',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
  const credentials=fake.settings.defaultCredentials; const models=fake.settings.subscriptionModels;
  try {
-  fake.settings.defaultCredentials={}; fake.settings.subscriptionModels={};
   const conversation=randomUUID();
   const {session}=await openTurns(connection,{conversation,session:null});
+  // The session keeps fake-model, the Agent's model is fake-model-b, and no Provider serves either.
+  Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
+  fake.settings.defaultCredentials={}; fake.settings.subscriptionModels={};
   const before=fake.settings.chat.submitted.length;
   const sent=await sendTurn({conversation,text:'Plan the launch week'});
   assert.deepEqual(sent,{state:'modelGone',cause:'noModel'});
   assert.equal(fake.settings.chat.submitted.length,before,'no prompt.submit reached the Engine');
   assert.deepEqual(fake.settings.chat.modelSets,[],'nothing was moved');
   assert.ok(liveOf(session),'the session is still the Conversation\'s');
- } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
+ } finally {
+  fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models;
+  Object.assign(profile,kept);
+ }
 });
