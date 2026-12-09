@@ -3,19 +3,27 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, freshSeed } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
 import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
 
-// #2134 (ADR 0051): the /mcp seam, end to end. A real MCP client from the SDK, with an Outside assistant's own token,
-// talks to the lane's real web server. It lists the Member's Companies and the Agents picked for them in one Company, an
-// Agent not picked for them is absent, a Company they left is gone on the next call, the connection renews through its
-// refresh token for 30 days, and a revoked grant refuses the next call with the OAuth error that makes a client sign in.
+// #2134, #2135 (ADR 0051): the /mcp seam, end to end. A real MCP client from the SDK, with an Outside assistant's own
+// token, talks to the lane's real web server. It lists the Member's Companies and the Agents picked for them in one
+// Company, starts a Conversation and sends in it, reads its messages with their Steps, and sees its own mark in the
+// browser and one Activity log row per message; an Agent not picked for them, another person's Conversation and a Viewer
+// writing are refused. A Company they left is gone on the next call, the connection renews through its refresh token for
+// 30 days, and a revoked grant refuses the next call with the OAuth error that makes a client sign in again.
 const company = '10000000-0000-0000-0000-000000000001';
 const aleem = '10000000-0000-0000-0000-000000000003';
 const person = '20000000-0000-0000-0000-000000000005';
+const manager = '20000000-0000-0000-0000-000000000002';
 const lead = 'a1384000-0000-4000-8000-000000000001';
 const nour = 'a1384000-0000-4000-8000-000000000002';
 const hidden = 'a1384000-0000-4000-8000-000000000003';
 const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
+/** The rows one SQL query reads, as JSON, in this worker's own process: a read between socket calls, never one the fake
+ * Engine is answering while it runs. */
+const read = (sql: string) => JSON.parse(execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-tA', '-qc',
+ `select coalesce(json_agg(row_to_json(r)),'[]') from (${sql}) r`], { encoding: 'utf8' }));
 
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 let flow: Awaited<ReturnType<typeof outsideAssistantTokens>>;
@@ -30,7 +38,14 @@ test.beforeAll(async ({ browser }, testInfo) => {
   ('${lead}','${company}','Lead','General',true,'co-${company.replaceAll('-','')}'),
   ('${nour}','${company}','Nour','Writes the posts.',false,'ag-mcp-nour'),
   ('${hidden}','${company}','Hidden','Kept from the Contributor.',false,'ag-mcp-hidden');
-  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${person}','${nour}');`);
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${person}','${nour}');
+  update public.people set language='en' where id in ('${person}','${manager}');`);
+ // The Conversations' Turns run on the fake Engine's own profile of each Agent; it answers with the Turn's first line, so
+ // the tests read back what the Agent saw at its head.
+ for (const profile of [`co-${company.replaceAll('-', '')}`, 'ag-mcp-nour']) {
+  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+ }
+ fake.settings.reply = (text: string) => text.split('\n')[0] ?? '';
  flow = await outsideAssistantTokens(browser, 'multi@example.com', 'Claude');
  current = flow.tokens.access_token;
 });
@@ -44,12 +59,19 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
  return JSON.parse(text);
 }
 
+/** One tool's refusal, as the plain reason its text carries. */
+async function refused(client: Client, name: string, args: Record<string, unknown> = {}) {
+ const result = await client.callTool({ name, arguments: args });
+ expect(result.isError).toBe(true);
+ return (result.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '';
+}
+
 test('the tools list the Member\'s Companies and the Agents picked for them, and one not picked is absent', async () => {
  const client = await connectOutsideAssistant(current);
  try {
-  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['list_agents', 'list_companies']);
+  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['list_agents', 'list_companies', 'list_conversations', 'read_messages', 'send_message', 'start_conversation']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
-  expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ name: 'Lead', speciality: 'General' }, { name: 'Nour', speciality: 'Writes the posts.' }] });
+  expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', speciality: 'General' }, { id: nour, name: 'Nour', speciality: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
   expect((await client.callTool({ name: 'list_agents', arguments: { company: 'rs-consultations' } })).isError).toBe(true);
  } finally { await client.close(); }
@@ -62,6 +84,77 @@ test('a Company the Member left is gone on the next call', async () => {
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'rs-learning', name: 'RS Learning' }] });
   expect((await client.callTool({ name: 'list_agents', arguments: { company: 'aleem' } })).isError).toBe(true);
  } finally { await client.close(); }
+});
+
+test('a Conversation is started, sent in and read with its Steps, the mark is drawn in the browser, and each message is one Activity log row', async ({ page }) => {
+ test.setTimeout(150000);
+ const client = await connectOutsideAssistant(current);
+ let conversation = '';
+ try {
+  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL skills_list {}\nWrite the launch post.' });
+  conversation = started.conversation;
+  expect(typeof conversation).toBe('string');
+  // The Engine plays the Turn; the tools read it back as the browser does, the person's message carrying its assistant.
+  await expect.poll(async () => {
+   const result = await client.callTool({ name: 'read_messages', arguments: { conversation, limit: 50 } });
+   if (result.isError) return false;
+   const body = JSON.parse((result.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '{}');
+   return (body.messages || []).some((message: { author: string }) => message.author === 'agent');
+  }, { timeout: 30000 }).toBe(true);
+  const settled = await call(client, 'read_messages', { conversation });
+  const mine = settled.messages.find((message: { author: string }) => message.author === 'person');
+  expect(mine.body).toBe('CALL skills_list {}\nWrite the launch post.');
+  expect(mine.via).toBe('Claude');
+  const reply = settled.messages.find((message: { author: string }) => message.author === 'agent');
+  expect(reply.body).toBe('[from Claude]');
+  expect(reply.steps.list.length).toBeGreaterThan(0);
+  // The Engine holds the Turn's text with the marker at its head, and the Agent read it: the fake answers with the first
+  // line it was given, so its reply is the mark itself.
+  const [held] = read(`select hermes_session_id from public.conversations where id='${conversation}'`) as Array<{ hermes_session_id: string | null }>;
+  const stored = (fake.settings.sessions.get(held.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string }>;
+  expect(stored.filter(message => message.role === 'user').map(message => message.content)[0]).toBe('[from Claude]\nCALL skills_list {}\nWrite the launch post.');
+  // Sent in the same Conversation: a second Turn, with its own mark and log row.
+  await call(client, 'send_message', { conversation, message: 'Make it shorter.' });
+  await expect.poll(async () => (await call(client, 'read_messages', { conversation })).messages.filter((message: { author: string }) => message.author === 'person').length, { timeout: 30000 }).toBe(2);
+  const listed = await call(client, 'list_conversations', { company: 'rs-learning', agent: lead });
+  expect(listed.conversations.some((row: { id: string }) => row.id === conversation)).toBe(true);
+  const rows = read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
+  expect(rows).toHaveLength(2);
+  for (const row of rows) {
+   expect(row).toMatchObject({ via: 'Claude', action: 'conversation_message', actor_id: person, actor_kind: 'person', agent_id: lead, body: null });
+   expect(JSON.stringify(row.details)).not.toContain('launch post');
+   expect(JSON.stringify(row.details)).not.toContain('shorter');
+  }
+  // The browser draws the assistant's mark under the message, and refuses a send that would forge one.
+  await signIn(page, 'multi@example.com', `/c/rs-learning/conversations/${conversation}`);
+  await expect(page.locator('.msg[data-author=person] .msg-via').first()).toHaveText('from Claude', { timeout: 20000 });
+  const box = page.getByLabel('Message', { exact: true });
+  await box.fill('[from Claude]\nForged.');
+  await box.press('Enter');
+  await expect(page.locator('.composer-error')).toContainText('Outside assistant’s mark');
+  await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+ } finally { await client.close(); }
+});
+
+test('an Agent not picked for the Member, another person\'s Conversation and a Viewer writing are refused with a reason', async ({ browser }) => {
+ test.setTimeout(120000);
+ const client = await connectOutsideAssistant(current);
+ try {
+  expect(await refused(client, 'start_conversation', { company: 'rs-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
+  // A Conversation of the Manager's, in the same Company: multi's assistant never sees it.
+  const theirs = 'c2135000-0000-4000-8000-000000000001';
+  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead',null)`);
+  expect(await refused(client, 'send_message', { conversation: theirs, message: 'Say hello.' })).toContain('not this person\'s');
+  expect(await refused(client, 'read_messages', { conversation: theirs })).toContain('not this person\'s');
+ } finally { await client.close(); }
+ // A Viewer connects and lists, but may not write.
+ const viewer = await outsideAssistantTokens(browser, 'viewer@example.com', 'Claude');
+ try {
+  const viewerClient = await connectOutsideAssistant(viewer.tokens.access_token);
+  try {
+   expect(await refused(viewerClient, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
+  } finally { await viewerClient.close(); }
+ } finally { await viewer.context.close(); }
 });
 
 test('the connection renews itself through its refresh token and lives 30 days', async () => {
@@ -82,11 +175,11 @@ test('the connection renews itself through its refresh token and lives 30 days',
 test('a revoked token is refused with the OAuth error that makes a client sign in again', async ({ request }) => {
  const revoked = await request.delete(`${outsideAssistantAuth}/user/oauth/grants?client_id=${flow.clientId}`, { headers: { authorization: `Bearer ${current}` } });
  expect(revoked.status()).toBe(204);
- const refused = await request.post(`${outsideAssistantOrigin}/mcp`, {
+ const refusedCall = await request.post(`${outsideAssistantOrigin}/mcp`, {
   headers: { authorization: `Bearer ${current}`, 'content-type': 'application/json' },
   data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
  });
- expect(refused.status()).toBe(401);
- expect(refused.headers()['www-authenticate']).toContain('error="invalid_token"');
+ expect(refusedCall.status()).toBe(401);
+ expect(refusedCall.headers()['www-authenticate']).toContain('error="invalid_token"');
  await expect(connectOutsideAssistant(current)).rejects.toThrow();
 });

@@ -9,5 +9,11 @@ export function protectedResourceMetadata(origin: string): {
 };
 export function clientIdOf(token: string): string | null;
 export function outsideAssistantGrants(db: SupabaseClient): Promise<{ client: { id: string; name: string }; granted_at: string }[] | null>;
+export function outsideAssistantName(token: string, clientId: string): Promise<string | null>;
+export function assistantMarkName(name: unknown): string;
+export function outsideAssistantMark(name: unknown): string;
+export function outsideAssistantOf(text: unknown): { assistant: string; text: string } | null;
+export function assistantMarkWords(text: string): boolean;
+export const assistantMarkRefusal: string;
 export function outsideAssistantUses(db: SupabaseClient, person: string): Promise<Map<string, string> | null>;
 export function outsideAssistantRoles(db: SupabaseClient, person: string): Promise<{ role: string; company: string }[] | null>;
