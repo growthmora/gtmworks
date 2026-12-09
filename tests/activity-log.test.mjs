@@ -677,7 +677,7 @@ test('a Routine\'s text, model and Skills changed read with the Routine and what
  assert.deepEqual(read(entry('routine_skills_changed', 'meta-ads, weekly-report')), [['logActRoutineSkillsChanged', { text: 'Ads' }], 'Weekly ads', { text: 'meta-ads, weekly-report' }]);
  assert.deepEqual(read(entry('routine_skills_changed')).at(2), { key: 'logRoutineAgentSkills' });
  assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActRoutineModelChanged', 'Ads'), i18n(language).t('logRoutineAgentSkills')]),
-  [['changed the model of a recurring task of Ads', 'the agent’s own skills'], ['غيّر موديل مهمة متكررة لـAds', 'مهارات الوكيل نفسه']]);
+  [['changed the model of a routine of Ads', 'the agent’s own skills'], ['غيّر موديل روتين لـAds', 'مهارات الوكيل نفسه']]);
 });
 
 test('GPT-Live turned on or off for the Company names the engine and which way it went, in both languages (#1496)', () => {
@@ -703,5 +703,5 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
  assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
-  ['sent the results of a recurring task of Reels Ideas to the team chat', 'خلّى نتايج مهمة متكررة لـReels Ideas توصل لشات الفريق']);
+  ['sent the results of a routine of Reels Ideas to the team chat', 'خلّى نتايج روتين لـReels Ideas توصل لشات الفريق']);
 });

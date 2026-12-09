@@ -29,6 +29,18 @@ test('every stage green passes', () => {
   assert.equal(verdict({}), 0);
 });
 
+// #2364: a pull request's light check asks for one browser stage; the image, the chat's open time and the cloud walk
+// are not asked for and pass skipped. Its one browser job is still a stage: failed or skipped is red.
+test('a light pull request passes with the image, chat and cloud stages skipped, and its browser job is red when it failed', () => {
+  assert.equal(verdict({
+    INTEGRATION_RUN: 'light', INTEGRATION_RESULT: 'success',
+    IMAGE_RUN: 'false', IMAGE_RESULT: 'skipped',
+    CHAT_OPEN_RUN: 'false', CHAT_OPEN_RESULT: 'skipped',
+    CLOUD_VERIFY_RUN: 'false', CLOUD_VERIFY_RESULT: 'skipped',
+  }), 0);
+  for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ INTEGRATION_RUN: 'light', INTEGRATION_RESULT: result }), 1, result);
+});
+
 test('a document-only change passes with every long suite skipped', () => {
   assert.equal(verdict(Object.fromEntries(stages.flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]))), 0);
 });
@@ -81,15 +93,16 @@ test('integration is red when one shard failed or was cancelled, green when all 
   for (const result of ['failure', 'cancelled']) assert.equal(verdict({ INTEGRATION_RESULT: result }), 1, result);
 });
 
-test('the integration job runs as 10 shards, each uploading its own artifacts, and check reads the matrix result (#335, #404, #653, #710, #755)', async () => {
+test('the integration job runs as 10 shards, or one light leg on a pull request, and check reads the matrix result (#335, #404, #653, #710, #755, #2364)', async () => {
   const { load } = await import('js-yaml');
   const { readFileSync } = await import('node:fs');
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const { integration, check } = jobs;
-  assert.deepEqual(integration.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } });
+  // #2364: the light check is one leg; every other run has every shard.
+  assert.equal(integration.strategy.matrix.shard, `\${{ fromJSON(needs.changes.outputs.integration == 'light' && '["light"]' || '[1,2,3,4,5,6,7,8,9,10]') }}`);
   const steps = integration.steps;
   const suite = steps.findIndex(step => step.name === 'integration');
-  assert.equal(steps[suite].run, './ci.sh integration --shard=${{ matrix.shard }}/10');
+  assert.equal(steps[suite].run, "./ci.sh integration ${{ matrix.shard == 'light' && format('--light={0}', github.event.pull_request.base.sha) || format('--shard={0}/10', matrix.shard) }}");
   // Matrix legs share one outputs namespace, so per-shard outputs could overwrite each other: none are written.
   assert.equal(integration.outputs, undefined);
   const env = check.steps.at(-1).env;
@@ -116,10 +129,10 @@ test('the chat-open job runs the one command and check reads its result (#421)',
   const chatOpen = jobs['chat-open'];
   assert.ok(chatOpen, 'the workflow has a chat-open job');
   assert.deepEqual(chatOpen.needs, ['changes']);
-  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
+  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}");
   assert.equal(chatOpen.steps.find(step => step.name === 'chat open').run, './ci.sh chat-open');
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.CHAT_OPEN_RUN, '${{ needs.changes.outputs.integration }}');
+  assert.equal(env.CHAT_OPEN_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}");
   assert.equal(env.CHAT_OPEN_RESULT, '${{ needs.chat-open.result }}');
 });
 
@@ -144,15 +157,15 @@ test('the cloud-verify job walks with the browser suite\'s answer, keeps its scr
   const walk = jobs['cloud-verify'];
   assert.ok(walk, 'the workflow has a cloud-verify job');
   assert.deepEqual(walk.needs, ['changes']);
-  assert.equal(walk.if, jobs['chat-open'].if, 'switched as the browser suite\'s own jobs are');
-  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
+  assert.equal(walk.if, jobs['chat-open'].if, 'switched as the full browser suite\'s own jobs are');
+  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}");
   assert.equal(walk.steps.find(step => step.name === 'walk the cloud journey').run, './ci.sh cloud-verify');
   const shots = walk.steps.find(step => step.name === 'upload the walk\'s screenshots');
   assert.ok(shots, 'the walk\'s screenshots are uploaded');
   assert.equal(shots.if, 'always()', 'kept whether the walk passed or failed');
   assert.equal(shots.with.path, 'test-results/cloud-verify/');
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.CLOUD_VERIFY_RUN, '${{ needs.changes.outputs.integration }}');
+  assert.equal(env.CLOUD_VERIFY_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}");
   assert.equal(env.CLOUD_VERIFY_RESULT, '${{ needs.cloud-verify.result }}');
   // The arm brings the stack up and walks it, writing the screenshots where the job uploads them.
   const ci = readFileSync('ci.sh', 'utf8');
@@ -179,7 +192,9 @@ test('the install proof is red when one area failed or was cancelled, green when
   assert.equal(verdict({ INSTALL_RESULT: 'success' }), 0);
   for (const result of ['failure', 'cancelled']) assert.equal(verdict({ INSTALL_RESULT: result }), 1, result);
   assert.equal(verdict({ INSTALL_RUN: 'false', INSTALL_RESULT: 'skipped' }), 0);
-  for (const run of [undefined, '', 'true']) assert.equal(verdict({ INSTALL_RUN: run, INSTALL_RESULT: 'skipped' }), 1, String(run));
+  for (const run of [undefined, '', 'true', 'agents,companies']) assert.equal(verdict({ INSTALL_RUN: run, INSTALL_RESULT: 'skipped' }), 1, String(run));
+  // A pull request that runs the Turn's two areas (#2368) is judged like any other run the first job asked for.
+  assert.equal(verdict({ INSTALL_RUN: 'agents,companies', INSTALL_RESULT: 'success' }), 0);
 });
 
 test('the install job runs as one matrix of one entry per area on a fresh Docker machine each, and check reads its one result (#406)', async () => {
@@ -188,7 +203,11 @@ test('the install job runs as one matrix of one entry per area on a fresh Docker
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const { install, check } = jobs;
   assert.equal(install.name, 'install-${{ matrix.area }}');
-  assert.deepEqual(install.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
+  // #2368: the first job names the areas, every one on main and in the queue and the Turn's two on a pull request; a
+  // missing answer falls back to every area.
+  assert.equal(install.strategy['fail-fast'], false);
+  assert.match(install.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
+  assert.equal(jobs.changes.outputs['install-areas'], '${{ steps.classify.outputs.install-areas }}');
   assert.deepEqual(install.needs, ['changes', 'image']);
   assert.ok(check.needs.includes('install'), 'the required check waits for the proof');
   const env = check.steps.at(-1).env;
@@ -286,14 +305,16 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
     assert.equal(jobs[job].if, `\${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.${output} != 'false') }}`, job);
   }
   assert.equal(jobs.changes.outputs.install, '${{ steps.classify.outputs.install }}');
-  // A manual run builds the image even with nothing asked: the measurement runs on every manual run (#408).
-  assert.equal(jobs.image.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}");
+  // A manual run builds the image even with nothing asked: the measurement runs on every manual run (#408). A pull
+  // request's light browser check loads no image (#2364).
+  assert.equal(jobs.image.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}");
   // The install proof is one job under today's install condition and a successful image build (#406).
   assert.deepEqual(jobs.install.needs, ['changes', 'image']);
   assert.equal(jobs.install.if, "${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}");
-  // The browser suite takes the image the image job built, and does not start when that build failed (#403).
+  // The full browser suite takes the image the image job built, and does not start when that build failed (#403); the
+  // light check needs no image at all (#2364).
   assert.deepEqual(jobs.integration.needs, ['changes', 'image']);
-  assert.equal(jobs.integration.if, '${{ !cancelled() && needs.image.result == \'success\' && (needs.changes.result != \'success\' || needs.changes.outputs.integration != \'false\') }}');
+  assert.equal(jobs.integration.if, "${{ always() && !cancelled() && (needs.changes.outputs.integration == 'light' || needs.image.result == 'success') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}");
   // The images job only warms a cache: it cannot fail a run, and check, database and integration do not wait for it (#259).
   assert.equal(jobs['supabase-images']['continue-on-error'], true);
   assert.deepEqual(jobs['supabase-images'].needs, ['changes']);
@@ -301,9 +322,9 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
   assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install']);
-  // The image build is judged by what the browser suite or the install proof asked for, by the job's own result, and by
-  // the manual run the measurement always makes (#403, #411).
-  assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
+  // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
+  // and by the manual run the measurement always makes (#403, #411); the light check asks for none (#2364).
+  assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
   assert.equal(step.env.IMAGE_RESULT, '${{ needs.image.result }}');
   // The install proof is judged by its own answer and its job's result, red when any area was (#406).
   assert.equal(step.env.INSTALL_RUN, '${{ needs.changes.outputs.install }}');

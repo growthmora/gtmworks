@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderAgents, groupRecents, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { readFileSync } from 'node:fs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 
@@ -110,6 +110,16 @@ test('a Conversation is unread while its last activity is newer than its person 
  assert.equal(conversationUnread({ at: '2026-12-04T10:00:00Z', readAt: '2026-12-04T10:05:00Z', archived: false }), false);
  assert.equal(conversationUnread({ at: '2026-12-04T10:00:00Z', readAt: null, archived: false }), true, 'marked unread');
  assert.equal(conversationUnread({ at: '2026-12-04T10:05:00Z', readAt: null, archived: true }), false, 'an archived one is never counted');
+});
+
+// #2050: the list dates a row by the Turn this process heard in it too, so a Step landing while the person is away marks
+// the row unread at the sidebar's next read, though the session list it was read from is still fresh.
+test('a Turn this process heard in a Conversation dates its row, though the session list is older (#2050)', () => {
+ const last = '2026-12-09T05:11:28Z', session = '2026-12-09T05:11:34Z', step = Date.parse('2026-12-09T05:11:41Z');
+ assert.equal(conversationAt({ session, heardAt: step, last }), '2026-12-09T05:11:41.000Z');
+ assert.equal(conversationUnread({ at: conversationAt({ session, heardAt: step, last }), readAt: '2026-12-09T05:11:35Z', archived: false }), true, 'the Step is newer than the read');
+ assert.equal(conversationAt({ session, heardAt: Date.parse('2026-12-09T05:11:31Z'), last }), '2026-12-09T05:11:34.000Z', 'an older Turn time never moves the row back');
+ assert.equal(conversationAt({ session: null, heardAt: null, last }), '2026-12-09T05:11:28.000Z', 'no session and no Turn: the row');
 });
 
 test('the sidebar keeps the twenty newest current Conversations, and every pinned or unread one besides (#1479)', () => {

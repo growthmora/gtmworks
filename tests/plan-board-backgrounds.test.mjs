@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cameThroughGate, photoOf, uploadPath, visitorPath } from '../addons/plan-board/contract.mjs';
+import { cameThroughGate, coverPath, photoOf, uploadPath, visitorPath } from '../addons/plan-board/contract.mjs';
 import { boardCsv, boardJson, csvCell, csvColumns, fileNameOf } from '../addons/plan-board/export.mjs';
 import { wordsOf } from '../addons/plan-board/pages.mjs';
 import { attachmentsStore } from '../addons/plan-board/store/attachments.mjs';
@@ -37,6 +37,12 @@ test('a board\'s background is uploaded only to its own path, and a visitor read
  assert.ok(!visitorPath.test('/assets/nothing/backgrounds.css'));
  assert.ok(!visitorPath.test(`/api/boards/${board}/export.csv`),'a visitor exports nothing');
  assert.ok(!visitorPath.test('/api/photos'),'a visitor searches no photos');
+ // A photo is chosen for a card's cover at its own path alone (#1775), and a visitor reads neither.
+ assert.ok(coverPath.test(`/api/cards/${board}/cover`));
+ assert.ok(!coverPath.test(`/api/cards/${board}/cover/x`));
+ assert.ok(!coverPath.test('/api/cards/nope/cover'));
+ assert.ok(!coverPath.test(`/api/boards/${board}/background`));
+ assert.ok(!visitorPath.test(`/api/cards/${board}/cover`),'a visitor keeps no photo');
 });
 
 const photo={id:'abc_D-9',image:'https://images.example/photo?w=1080',thumb:'https://images.example/photo?w=400',link:'https://library.example/photos/abc?utm_source=gtmworks',

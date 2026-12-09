@@ -39,5 +39,6 @@
   "findBoard": "Find a board",
   "cardCut": "Card cut. Paste it into a list to move it there.",
   "cardPasted": "Card pasted.",
-  "linkAttached": "Link attached."
+  "linkAttached": "Link attached.",
+  "shortcutsEnabled": "Shortcuts enabled"
 }

@@ -113,11 +113,15 @@ test('a session the Engine does not know is missing, a read past its page size i
  } finally { await fake.close(); }
 });
 
-test('a session\'s token use is read from its detail on its own, and null when the Engine does not know it',async()=>{
+test('a session\'s token use is read from its detail on its own, cache tokens counted as input when it names them, and null when the Engine does not know it',async()=>{
  const fake=await fakeHermes();
  try {
   fake.settings.sessions.set('session-use',{profile,messages:[],input_tokens:29000,output_tokens:32});
-  assert.deepEqual(await readSessionUsage(connection(fake),'session-use'),{input:29000,output:32});
+  assert.deepEqual(await readSessionUsage(connection(fake),'session-use'),{input:29000,output:32},'a detail without cache fields reads as before');
+  // #2143: the pinned Engine counts what was read from its cache and written to it beside plain input; all of it is
+  // input the Agent read, and the part read from the cache is named for the line's detail.
+  fake.settings.sessions.set('session-cached',{profile,messages:[],input_tokens:286,cache_read_tokens:30514502,cache_write_tokens:3364187,output_tokens:626363});
+  assert.deepEqual(await readSessionUsage(connection(fake),'session-cached'),{input:33878975,output:626363,cached:30514502});
   assert.equal(await readSessionUsage(connection(fake),'unknown'),null);
   assert.equal(await readSessionUsage({...connection(fake),key:'wrong'},'session-use'),null);
  } finally { await fake.close(); }

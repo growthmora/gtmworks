@@ -40,18 +40,18 @@ function fake() {
     requests.set(`${values[0]}:${values[1]}:${values[2]}`,/** @type {string[]} */(values[3]));
     return [];
    }
-   if(sql.startsWith('select c.id,c.board_id as board,c.mirror_of,c.archived_at from plan_board.cards c join')) {
+   if(sql.startsWith('select c.id,c.board_id as board,c.mirror_of,c.archived_at,c.cover_attachment,c.cover_colour,c.cover_size from plan_board.cards c join')) {
     const card=at(/** @type {string} */(values[0]));
-    return card?[{id:card.id,board:card.board,mirror_of:card.mirror_of,archived_at:card.archived_at}]:[];
+    return card?[{id:card.id,board:card.board,mirror_of:card.mirror_of,archived_at:card.archived_at,cover_attachment:null,cover_colour:null,cover_size:null}]:[];
    }
    if(sql.startsWith('select b.id from plan_board.boards b where b.id=$1')) return [{id:values[0]}];
    if(sql.startsWith('select b.id,b.name,b.visibility')) return [{id:board,name:'Board',visibility:'company',description:'',template:false,
     drawerOf:null,closedAt:null,madeAt:new Date(0),madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,
     showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
    if(sql.startsWith('select role from plan_board.members')) return [{role:'member'}];
-   if(sql.startsWith('select board_id as board,mirror_of,archived_at from plan_board.cards where id=$1 for share')) {
+   if(sql.startsWith('select board_id as board,mirror_of,archived_at,cover_attachment,cover_colour,cover_size from plan_board.cards where id=$1 for share')) {
     const card=at(/** @type {string} */(values[0]));
-    return card?[{board:card.board,mirror_of:card.mirror_of,archived_at:card.archived_at}]:[];
+    return card?[{board:card.board,mirror_of:card.mirror_of,archived_at:card.archived_at,cover_attachment:null,cover_colour:null,cover_size:null}]:[];
    }
    if(sql.startsWith('select id from plan_board.lists where id=$1')) return values[0]===list?[{id:list}]:[];
    if(sql.startsWith('select name from plan_board.lists where id=$1')) return [{name:'Doing'}];
@@ -63,6 +63,9 @@ function fake() {
     return [{id:made}];
    }
    if(sql.startsWith('select id from plan_board.files where card_id=$1')) return [];
+   if(sql.startsWith('select id,name,file,type,size,url,created_at from plan_board.attachments where card_id=$1')) return [];
+   if(sql.startsWith('with held as (select id from plan_board.sticker_uploads')) return [];
+   if(sql.startsWith('insert into plan_board.comments(')) return [];
    if(sql.startsWith('insert into plan_board.card_members(')) return [];
    if(sql.startsWith('insert into plan_board.card_labels(')) return [];
    if(sql.startsWith('select id from plan_board.checklists where card_id=$1')) return [];

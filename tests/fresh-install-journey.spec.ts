@@ -18,6 +18,8 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({baseURL})=>{
  resetFirstRun(baseURL);
  fake=await laneHermes();
+ // The install's plugin arrives with the Engine (#1056): an app write asks it to reload the profile (#2253).
+ fake.settings.bundledPlugin=true;
  // A tool that asks before it acts, as a plugin's pre_tool_call hook does on the Engine's socket (#1511).
  fake.settings.chat.tools.set('clean_exports',{approval:()=>({command:'rm -r /srv/exports',description:'delete the old exports',pattern_key:'clean_exports'}),run:()=>({cleaned:true})});
 });
@@ -115,14 +117,18 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  // 5. Lead asks before an action, and the Owner decides it from its card in the Conversation, which is Lead's Engine
  // session (#878, #883): Allow once reaches the Turn, which goes on. The request is the Turn's own, kept nowhere in
  // gtmworks, so it is not an item of "Waiting on you"; that page and Numbers are on the path all the same.
+ // #2072: a decided card is the live Turn's alone and leaves the thread with its end (#878), so the Turn is held after
+ // its Step until the outcome is read, then let go once it reached the hold, as conversation-steer.spec.ts does (#1947).
  await page.goto(conversation);
- await field(page).fill('Clean up the exports\nCALL clean_exports {}\nREPLY Reply to: Clean up the exports');
+ await field(page).fill('Clean up the exports\nCALL clean_exports {}\nHOLD\nREPLY Reply to: Clean up the exports');
  await field(page).press('Enter');
  const request=page.locator('[id^="permission-"]');
  await expect(request.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once'],{timeout:20000});
  await expect(request).toContainText('delete the old exports');
  await request.getByRole('button',{name:'Allow once'}).click();
  await expect(request.locator('.card__outcome')).toContainText('Allowed once');
+ const held=([...fake.settings.chat.live.values()] as {live:string,prompt?:string}[]).find(chat=>chat.prompt?.startsWith('Clean up the exports'))!;
+ await expect.poll(()=>fake.settings.chat.release(held.live),{timeout:20000}).toBe(true);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Reply to: Clean up the exports'})).toBeVisible({timeout:20000});
  await page.locator('.sidebar .sb-count[href$="/approvals"]').click();
  await expect(page).toHaveURL(`/c/${slug}/approvals`);

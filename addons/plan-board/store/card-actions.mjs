@@ -3,10 +3,10 @@ import { Refused } from '../refused.mjs';
 import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
-import { withdrawMentions } from './comments.mjs';
+import { copyCommentsByCopier, withdrawMentions } from './comments.mjs';
 import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
-import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
+import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
 import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, locationColumns } from './rows.mjs';
 
@@ -15,8 +15,8 @@ import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, lo
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
-/** The parts of a Plan card a copy keeps, as the Copy form offers them (#1379). */
-const copyParts=Object.freeze(['labels','members','dates','checklists']);
+/** The parts of a Plan card a copy keeps, as the Copy form offers them (#1379, #1788); its dates always come with it. */
+const copyParts=Object.freeze(['checklists','labels','members','attachments','comments','stickers']);
 
 /**
  * A copy's request key (#1814), as its body names it: a uuid, none when the body has none (an older page), or null when
@@ -60,8 +60,8 @@ export async function readCopyRequest(db,by,cards) {
  * @param {Connection} db @param {Asker} by @param {string} cardId @param {{board?:unknown,list?:unknown,position?:unknown}} body
  */
 const placeFrom=async(db,by,cardId,body)=>{
- const [source]=await db.query(`select c.id,c.board_id as board,c.mirror_of,c.archived_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
-  where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
+ const [source]=await db.query(`select c.id,c.board_id as board,c.mirror_of,c.archived_at,c.cover_attachment,c.cover_colour,c.cover_size
+  from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
  if(!source) throw notFound();
  await readBoard(db,by,source.board);
  const board=body.board===undefined||body.board===null?source.board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
@@ -70,7 +70,7 @@ const placeFrom=async(db,by,cardId,body)=>{
  catch(error) { throw board!==source.board&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
  // The source is read again and held (a move waits for this copy), and its board is read again if a move came first:
  // nothing is copied from a board the person does not read.
- const [now]=await db.query('select board_id as board,mirror_of,archived_at from plan_board.cards where id=$1 for share',[source.id]);
+ const [now]=await db.query('select board_id as board,mirror_of,archived_at,cover_attachment,cover_colour,cover_size from plan_board.cards where id=$1 for share',[source.id]);
  if(!now) throw notFound();
  if(now.board!==source.board) await readBoard(db,by,now.board);
  Object.assign(source,now);
@@ -83,10 +83,13 @@ const placeFrom=async(db,by,cardId,body)=>{
 
 /**
  * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
- * another of the Company): with its description and its images (#1373), its Custom Fields' values on its own board (#1386), and the parts chosen of its labels, its members (those who read that board) and its dates.
- * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
- * made on, naming the card it came from and what it kept. A copy sent with a request key is made once: an earlier send
- * of the key answers with the copies it made, and nothing is copied or recorded again (#1814).
+ * another of the Company): with its description and its images (#1373), its Custom Fields' values on its own board
+ * (#1386), its dates as they are, and the parts chosen of its checklists, labels, members (those who read that board),
+ * attachments (each file its own stored copy, #1719, and an image its cover is made of), comments (each written by the
+ * person copying, naming its original author, #1788) and stickers. A copy of a template is a card made from it, and is
+ * no template. The copy is an activity entry of the board it is made on, naming the card it came from and what it kept.
+ * A copy sent with a request key is made once: an earlier send of the key answers with the copies it made, and nothing is
+ * copied or recorded again (#1814).
  * @param {Connection} db @param {Asker} by @param {string} cardId
  * @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown,request?:unknown}} body
  */
@@ -107,13 +110,20 @@ export async function copyOne(db,by,cardId,body) {
  const name=nameOf(body.name,16384);
  if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
  const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
- // Its description always comes with it, its images copied as the copy's own files (#1373), and its location (#1389)
- // where the board it goes to has the Map on: a board whose Admin left it off is given no location.
+ // Its description always comes with it, its images copied as the copy's own files (#1373), its dates as they are, and
+ // its location (#1389) where the board it goes to has the Map on: a board whose Admin left it off is given no location.
  const located=board===source.board||(await featuresOf(db,board)).map;
  const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,${locationColumns},created_by)
-  select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,${located?locationColumns:'null,null,null,null'},$7
+  select $1,$2,$3,$4,$5,start_at,due_at,complete,repeat,repeat_zone,reminder,description,${located?locationColumns:'null,null,null,null'},$7
   from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
  await copyFiles(db,source.id,made.id,by.person);
+ // Its attachments, each file copied in the storage as the copy's own (#1719); an image its cover is made of is the
+ // copy's attachment, and a colour cover goes with the card whatever else is kept.
+ const attachments=keep.includes('attachments')?await copyAttachments(db,by.company,source.id,made.id,by.person):new Map();
+ const cover=source.cover_attachment
+  ?attachments.has(source.cover_attachment)?{attachment:attachments.get(source.cover_attachment),colour:null,size:source.cover_size}:null
+  :source.cover_colour?{attachment:null,colour:source.cover_colour,size:source.cover_size}:null;
+ if(cover) await db.query('update plan_board.cards set cover_attachment=$2,cover_colour=$3,cover_size=$4 where id=$1',[made.id,cover.attachment,cover.colour,cover.size]);
  if(keep.includes('members')) {
   // Those the card shows (#1698, memberReads) who read the board it goes to: one who no longer reads its own board is
   // not put on the copy, as the copy's form does not count them.
@@ -128,6 +138,8 @@ export async function copyOne(db,by,cardId,body) {
    join plan_board.labels l on l.id=x.label_id where x.card_id=$1`,[source.id,made.id]));
  }
  if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
+ if(keep.includes('stickers')) await copyStickers(db,by.company,source.id,made.id);
+ if(keep.includes('comments')) await copyCommentsByCopier(db,by,source.id,made.id);
  // Its Custom Fields' values come with it on its own board, as its description does (#1386).
  await copyValues(db,source.id,made.id);
  const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});

@@ -2,6 +2,10 @@
 # manual run), is described in one place: docs/testing.md, "What runs when" (#1222). This file sets it, and sets its
 # numbers (the shard count, every job's time limit), which no document copies. A job of the full check has a ceiling for
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
+# A pull request runs the light check, and the merge queue and main run the full one (#2364): the browser suite there is
+# one job on the specs the change touches or imports, and every shard, every chat and cloud job and every install area
+# waits for the queue. A change to this definition, `ci.sh`, `scripts/` or the Dockerfile runs the full check on the pull
+# request too, because it breaks everything.
 name: CI
 
 on:
@@ -40,6 +44,7 @@ jobs:
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
       install: ${{ steps.classify.outputs.install }}
+      install-areas: ${{ steps.classify.outputs.install-areas }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,8 +68,7 @@ jobs:
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
-            printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL" | tee -a "$GITHUB_OUTPUT"
-            exit 0
+            areas=$(printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL")
           fi
           # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
           # document. A push compares with main's last green push.
@@ -86,6 +90,17 @@ jobs:
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          # The install job's matrix (#2368): every area, none, or the areas the install level names (the Turn's own two).
+          all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
+          install=$(sed -n 's/^install=//p' <<< "$areas")
+          case $install in
+            true) run_areas=("${all_areas[@]}") ;;
+            false) run_areas=() ;;
+            *) IFS=, read -ra run_areas <<< "$install" ;;
+          esac
+          json=
+          if ((${#run_areas[@]})); then json=$(printf '"%s",' "${run_areas[@]}"); fi
+          echo "install-areas=[${json%,}]" >> "$GITHUB_OUTPUT"
 
   # The fast layers (#258, spec #255 D1): the static checks, the node tests and the component tests at the same time, in
   # one command (scripts/ci-fast.mjs) whose steps each report a result that `check` lists. The dependencies are restored
@@ -177,10 +192,11 @@ jobs:
   # change it pulls the images on an empty project and saves them. `database` and `integration` do not wait for it
   # (their own time comes first): each restores the archive when there is one and otherwise pulls for itself, from its
   # own runner. `budgets`, on main only, waits for it. It never fails a run, and it is no part of the full check: its own
-  # limit is longer so a cache-key change finishes and saves (#411).
+  # limit is longer so a cache-key change finishes and saves (#411). A pull request's light check pulls for itself on a
+  # miss and starts no image job (#2364): only the full browser suite and a run outside a pull request warm the archive.
   supabase-images:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.database != 'false' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || (github.event_name != 'pull_request' && (needs.changes.outputs.database != 'false' || needs.changes.outputs.integration != 'false'))) }}
     runs-on: ubuntu-latest
     # 0.1 min measured on run 44636876755, but a cache-key change pulls every Supabase image: 15 minutes lets it finish
     # and save, and the job never fails a run (#411).
@@ -327,12 +343,13 @@ jobs:
   # The app image, built once per run with its own layer cache (#403). The browser suite's shards, the install proof and
   # the measurement load this archive instead of each building the image again, so one run pays for one build; a change
   # that leaves the dependencies alone restores them from the cache. Next's build repeats no lint and no type check the
-  # fast job already ran (NEXT_SKIP_CHECKS, next.config.mjs). It follows the answers of the suites that load it — the
+  # fast job already ran (NEXT_SKIP_CHECKS, next.config.mjs). It follows the answers of the suites that load it — the full
   # browser suite and the install proof, and the measurement on a manual run, which runs even with nothing asked (#408) —
-  # so no job ever waits for an image it did not ask for (#406).
+  # so no job ever waits for an image it did not ask for (#406). A pull request's light check builds the app it serves
+  # with `scripts/web.sh` and loads no image (#2364).
   image:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 44726291691 with a warm work-sandbox layer cache (#392), and 6.5 min on run 44735657345
@@ -428,22 +445,27 @@ jobs:
           cache-from: type=gha,scope=sandbox-browser
           cache-to: type=gha,mode=max,scope=sandbox-browser
 
-  # The rest of the whole-app browser suite: the production-shaped proxy suite in the image and the journeys, in 8
-  # shards at the same time (#335; six since #404, seven since #653, eight since #710, ten since #755), each on a runner and stacks of its own. ci.sh gives each shard its
+  # The whole-app browser suite: the production-shaped proxy suite in the image and the journeys, in ten shards at the
+  # same time (#335; six since #404, seven since #653, eight since #710, ten since #755), each on a runner and stacks of its own. ci.sh gives each shard its
   # spec files split by measured time (scripts/browser-shards.mjs, #653), not Playwright's count-based --shard. The
   # proxy suite runs in shard 1 only (ci.sh). The browser comes from the cache the fast job keeps: a shard never
   # downloads a browser or a system package during a run. The image is the one the image job built (#403): a shard
-  # loads it, and no shard builds it.
+  # loads it, and no shard builds it. A pull request runs one light job instead (#2364): its shard is `light`, its specs
+  # are the ones the change touches or that import a changed file (scripts/browser-shards.mjs), and it loads no image.
   integration:
     needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    # `always()` keeps the light leg alive when the image job was skipped for it; `!cancelled()` still stops a cancelled run.
+    if: ${{ always() && !cancelled() && (needs.changes.outputs.integration == 'light' || needs.image.result == 'success') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # A shard runs its files in about ten minutes; the light leg runs the whole suite in one job when no spec can be
+    # placed, which is the sum of every file's measured time on its four lanes plus the build, so it gets clear room.
+    timeout-minutes: 60
     strategy:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # The light check is one job; a change the change list cannot classify runs every shard.
+        shard: ${{ fromJSON(needs.changes.outputs.integration == 'light' && '["light"]' || '[1,2,3,4,5,6,7,8,9,10]') }}
     # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
     # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
     # still reached 11.6 min (run 45664486098) and 12.3 min refreshed (run 45673930434): a shard spends about 4 min
@@ -454,6 +476,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The light check reads the change against the pull request's base, which only a full history holds (#2364).
+          fetch-depth: ${{ matrix.shard == 'light' && '0' || '1' }}
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -511,23 +536,26 @@ jobs:
         with:
           path: ${{ runner.temp }}/supabase-images
           key: ${{ steps.images.outputs.key }}
-      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403).
+      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403). The light check runs no
+      # proxy suite, so it serves the app `scripts/web.sh` builds and needs no image (#2364).
       - name: download the image
+        if: ${{ matrix.shard != 'light' }}
         uses: actions/download-artifact@v4
         with:
           name: gtmworks-image
           path: ${{ runner.temp }}
       - name: load the image
+        if: ${{ matrix.shard != 'light' }}
         run: docker load --input "$RUNNER_TEMP/gtmworks-image.tar"
       - name: integration
         env:
-          CI_IMAGE_PREBUILT: "true"
+          CI_IMAGE_PREBUILT: ${{ matrix.shard == 'light' && 'false' || 'true' }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
           # Each test's time, from which `node scripts/browser-shards.mjs times` refreshes the split's measured times (#653).
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
-        run: ./ci.sh integration --shard=${{ matrix.shard }}/10
+        run: ./ci.sh integration ${{ matrix.shard == 'light' && format('--light={0}', github.event.pull_request.base.sha) || format('--shard={0}/10', matrix.shard) }}
       # The screenshots the journeys write (card and phone checks) are uploaded so a review can see them.
       - name: upload journey screenshots
         if: always()
@@ -609,12 +637,13 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url || echo "::warning::could not comment on #$issue for $title"
           done < "$RUNNER_TEMP/flaky.jsonl"
 
-  # The chat's open time (project `alone`, #346) with a machine to itself (#421), on a pull request too: one browser
+  # The chat's open time (project `alone`, #346) with a machine to itself (#421), with the full browser suite: one browser
   # lane, one build of the app, and the one measured test, in a job no shard shares. The budget is one second
-  # (vault decision 0042) and is never raised.
+  # (vault decision 0042) and is never raised. A pull request's light check leaves it, and the cloud walk, to the queue
+  # (#2364).
   chat-open:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -692,12 +721,12 @@ jobs:
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
   # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
-  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the browser suite's own
-  # answer, as `chat-open` is, and `check` is red when it was asked for and is not green. Its screenshots are kept with
-  # the run, passed or failed.
+  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the full browser suite's
+  # own answer, as `chat-open` is (#2364), and `check` is red when it was asked for and is not green. Its screenshots are
+  # kept with the run, passed or failed.
   cloud-verify:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
@@ -791,8 +820,10 @@ jobs:
   # Company's Engine backed up and restored (`./ci.sh install backup-engines`, split from the backup area by #553); the
   # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
-  # is the area that failed. An area adds its name to `matrix.area` and a case to scripts/ci-install-check.sh, and one
-  # that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too (#407–#409, #1446).
+  # is the area that failed. An area adds its name to the changes job's `all_areas` and a case to scripts/ci-install-check.sh,
+  # and one that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too
+  # (#407–#409, #1446). The matrix is the changes job's `install-areas` (#2368): every area on main and in the queue, and
+  # on a pull request the two areas that start an Agent's Turn when the change is the code that starts it.
   # Every entry loads the one app image the `image` job built (#403), under the tag a source install's compose file names,
   # and the installer skips its build because the image is already there (GTMWORKS_IMAGE_PREBUILT, tests only). The
   # isolated machine and that image are one composite action (.github/actions/install-machine, #411) the measurement also
@@ -806,10 +837,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
-      # Every area runs to its end, so one red area still shows the others' faults (#406).
+      # Every area runs to its end, so one red area still shows the others' faults (#406). The matrix is the first job's
+      # answer (#2368): the areas the install level names (the Turn's own two on a pull request), every area when it asked
+      # for the proof, and every area again when the first job never wrote an answer (its own setup broke): the install
+      # condition above still runs the proof then, and `check` is red on the first job's failure anyway.
       fail-fast: false
       matrix:
-        area: [first-install, companies, agents, agents-sandbox, backup, backup-engines, proxy, rollback, update, previous-archive, release-update, sandbox-update, sandbox-update-failed, staged-update, staged-update-failed, sandbox-rollback, sizes, engines-update, one-line, updater]
+        area: >-
+          ${{ fromJSON(needs.changes.outputs.install-areas || '["first-install","companies","agents","agents-sandbox","backup","backup-engines","proxy","rollback","update","previous-archive","release-update","sandbox-update","sandbox-update-failed","staged-update","staged-update-failed","sandbox-rollback","sizes","engines-update","one-line","updater"]') }}
     # 10.0 min measured for its slowest area, updater, on run 44967491326, once #553 split agents and backup in two (from
     # 11.3 min for backup, run 44897434186).
     permissions:
@@ -932,15 +967,15 @@ jobs:
           FAST_RESULT: ${{ needs.fast.result }}
           FAST_STEPS: ${{ needs.fast.outputs.steps }}
           COMPONENTS_RUN: ${{ needs.changes.outputs.components }}
-          IMAGE_RUN: ${{ needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
+          IMAGE_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
           IMAGE_RESULT: ${{ needs.image.result }}
           DATABASE_RUN: ${{ needs.changes.outputs.database }}
           DATABASE_RESULT: ${{ needs.database.result }}
           INTEGRATION_RUN: ${{ needs.changes.outputs.integration }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
-          CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration }}
+          CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
-          CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration }}
+          CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

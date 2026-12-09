@@ -7,6 +7,8 @@
 // parallel mode, when each test takes a worker of its own; and the first-run files only after every other file.
 //
 //   node scripts/browser-shards.mjs 3/6            the spec files of shard 3 of 6, one per line (ci.sh integration)
+//   node scripts/browser-shards.mjs affected       the spec files a change affects, from git diff --name-only -z on stdin
+//                                                  (`all` when every spec is), for a pull request's light check (#2364)
 //   node scripts/browser-shards.mjs times <report.json>...
 //                                                  writes tests/browser-shard-times.json from Playwright JSON reports
 //
@@ -14,8 +16,10 @@
 // none counts as the middle measured one. Shard 1 also counts the proxy suite it runs first. Refresh them from a run's `browser-times-<i>` artifacts (each shard's `times.json`) when the
 // shards drift apart.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inArea } from './ci-areas.mjs';
 
 export const TIMES = 'tests/browser-shard-times.json';
 // Shard 1 runs the proxy suite before its spec files (ci.sh): on run 45086161119 its tests started 15 to 79 s after
@@ -95,16 +99,77 @@ function suiteFiles() {
   return [...files.values()];
 }
 
+// The files a module imports from the repo, each found as Node or the bundler finds it, and never a package.
+const extensions = ['', '.ts', '.tsx', '.mjs', '.js', '.json', '/index.ts', '/index.tsx', '/index.mjs'];
+const importsOf = new Map();
+function importedFiles(absolute) {
+  if (importsOf.has(absolute)) return importsOf.get(absolute);
+  const files = [];
+  // `from './x'`, `import './x'`, `import('./x')` and `require('./x')`, as the specs and their helpers write them.
+  for (const [, specifier] of readFileSync(absolute, 'utf8').matchAll(/(?:from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)['"](\.[^'"]+)['"]/g)) {
+    const base = resolve(dirname(absolute), specifier);
+    const found = extensions.map(extension => base + extension).find(candidate => existsSync(candidate) && statSync(candidate).isFile());
+    if (found) files.push(found);
+  }
+  importsOf.set(absolute, files);
+  return files;
+}
+
+/** Every repo file a module reaches through its imports, itself included; repo-relative paths. */
+function moduleFiles(file) {
+  const found = new Set();
+  const visit = absolute => {
+    if (found.has(absolute)) return;
+    found.add(absolute);
+    for (const next of importedFiles(absolute)) visit(next);
+  };
+  const absolute = resolve('.', file);
+  if (!existsSync(absolute) || !statSync(absolute).isFile()) return new Set();
+  visit(absolute);
+  return new Set([...found].map(path => relative('.', path).split('\\').join('/')));
+}
+
+/**
+ * The spec files a change affects (#2364): every spec the change touches, and every spec that imports a changed file,
+ * directly or transitively. A changed file of the browser suite's area that no spec imports affects every spec: nothing
+ * here says which journeys drive a route handler, the seed or a stack script, so the whole suite runs. `specs` are the
+ * suite's names as Playwright lists them; null is every spec, and so is an empty list.
+ */
+export function affectedSpecs(paths, specs) {
+  if (!paths.length) return null;
+  const changed = new Set(paths);
+  const names = new Map(specs.map(spec => [`tests/${spec}`, spec]));
+  const covered = new Set();
+  const selected = new Set();
+  for (const path of names.keys()) {
+    const files = moduleFiles(path);
+    for (const file of files) covered.add(file);
+    if ([...files].some(file => changed.has(file))) selected.add(names.get(path));
+  }
+  // A changed file of the suite's own area that is no spec and that no spec imports is mapped to nothing, or to every
+  // spec: run every spec, as an unreadable list runs every suite (scripts/ci-areas.mjs).
+  for (const path of paths) {
+    if (names.has(path) || covered.has(path) || !inArea('integration', path)) continue;
+    return null;
+  }
+  return [...selected].sort();
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [arg, ...rest] = process.argv.slice(2);
-  if (arg === 'times') {
+  if (arg === 'affected') {
+    const paths = readFileSync(0, 'utf8').replace(/\0$/, '').split('\0').filter(Boolean);
+    const affected = affectedSpecs(paths, suiteFiles().map(spec => spec.file));
+    if (affected === null) console.log('all');
+    else for (const file of affected) console.log(`tests/${file}`);
+  } else if (arg === 'times') {
     if (!rest.length) throw new Error('times needs one or more Playwright JSON reports');
     writeFileSync(TIMES, `${JSON.stringify(measuredTimes(rest.map(path => JSON.parse(readFileSync(path, 'utf8')))), null, 2)}\n`);
   } else {
     const match = /^(\d+)\/(\d+)$/.exec(arg ?? '');
     const [current, total] = match ? [Number(match[1]), Number(match[2])] : [];
     if (!match || current < 1 || current > total) {
-      console.error('usage: node scripts/browser-shards.mjs <current>/<total> | times <report.json>...');
+      console.error('usage: node scripts/browser-shards.mjs <current>/<total> | affected | times <report.json>...');
       process.exit(2);
     }
     const workers = Number(process.env.GTMWORKS_TEST_LANES || 1);

@@ -1,0 +1,1 @@
+| `outside-assistant.ts` | browser helper: the Outside assistant's sign-in (#2134) — dynamic registration, PKCE, the consent screen, the token exchange, and a real MCP client at `/mcp`. | — | — | helper, new |

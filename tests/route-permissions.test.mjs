@@ -110,6 +110,18 @@ test('each route and action checks its own entry where it runs', () => {
   assert.deepEqual(unguarded([...routeFiles(), ...actionFiles()], read), []);
 });
 
+// #2134 (ADR 0051): /mcp is an Outside assistant's door. Its level needs a signed-in caller, and the route itself proves
+// the token is an OAuth client's live session; the tools then ask the Company's Role with the browser's own levels.
+test('the /mcp route is an Outside assistant\'s: a signed-in caller reaches it and nobody else', async () => {
+ const level = requiredFor(routePermissions, 'app/mcp/route.ts', 'POST');
+ assert.equal(level, 'outsideAssistant');
+ for (const method of ['GET', 'POST', 'DELETE']) assert.equal(requiredFor(routePermissions, 'app/mcp/route.ts', method), 'outsideAssistant', method);
+ assert.equal(await permitted(members(['viewer']).db, level), true);
+ assert.equal(await permitted({ auth: { getUser: async () => ({ data: { user: null } }) } }, level), false);
+ // The metadata is anyone's, as a client reads it before it has a token.
+ assert.equal(requiredFor(routePermissions, 'app/well-known/oauth-protected-resource/[[...path]]/route.ts', 'GET'), 'public');
+});
+
 // A database stand-in that answers the members query with whatever role the member holds at that moment.
 function members(roles) {
   let reads = 0;

@@ -36,8 +36,8 @@ async function asPerson(page:Page,email:string,id:string) {
 // The key opens the box at once, in the listener itself, so the key is pressed again only while the box is still shut:
 // a press that was heard is never undone by a second one. It is given up after the configured expect timeout, as the
 // single press's assertion was.
-async function pressSearchKey(page:Page) {
- const box=page.getByRole('dialog',{name:'Search'});
+async function pressSearchKey(page:Page,name='Search') {
+ const box=page.getByRole('dialog',{name});
  await expect.poll(async()=>{
   if(!await box.isVisible()) await page.keyboard.press('Control+k');
   return box.isVisible();
@@ -66,6 +66,46 @@ test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and 
  await expect(page.getByRole('option',{name:/Your account/})).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
+});
+
+// #2063: an Agent's Settings page has a Tools and skills group, and the box finds it by "skill", "skills" and "tools" and
+// opens that Agent's page scrolled to it.
+test('typing "skills" offers an Agent\'s Tools and skills and opens its group',async({page})=>{
+ await asPerson(page,'omar@example.com','20000000-0000-0000-0000-000000000001');
+ await pressSearchKey(page);
+ const field=page.getByRole('combobox',{name:'Search'});
+ for(const words of ['skill','skills','tools']){
+  await field.fill(words);
+  await expect(page.getByRole('option',{name:/Tools and skills of Lead/})).toBeVisible();
+ }
+ const found=page.getByRole('option',{name:/Tools and skills of Lead/});
+ await expect(found).toContainText('Settings · Agents');
+ await found.click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
+ const group=page.getByRole('dialog',{name:'Settings'}).locator('#set-h-tools');
+ await expect(group).toBeInViewport();
+ await expect(group).toBeFocused();
+});
+
+// #2063: the same in Arabic, by the words the catalogue gives the group.
+test('in Arabic the box finds an Agent\'s Tools and skills and opens its group',async({page})=>{
+ query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await pressSearchKey(page,'بحث');
+  const field=page.getByRole('combobox',{name:'بحث'});
+  for(const words of ['مهارة','مهارات','المهارات','أدوات','الأدوات']){
+   await field.fill(words);
+   await expect(page.getByRole('option',{name:/الأدوات والمهارات بتاعة Lead/})).toBeVisible();
+  }
+  await page.getByRole('option',{name:/الأدوات والمهارات بتاعة Lead/}).click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
+  const group=page.getByRole('dialog',{name:'الإعدادات'}).locator('#set-h-tools');
+  await expect(group).toBeInViewport();
+  await expect(group).toBeFocused();
+ } finally {
+  query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ }
 });
 
 // #1551: words inside a Conversation's message, not its title, are found under "In messages" with the Engine's snippet,

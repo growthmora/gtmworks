@@ -54,6 +54,15 @@ const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', wo
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></LanguageProvider>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
+// #2143: the usage line counts what the Engine counted as input, the cache reads and writes among it, and its hover
+// names the part read from the cache, so a long Conversation that mostly read its cache does not look cheap.
+test('a Conversation whose session read its input from the cache shows the full total, and its detail names the cached part', async () => {
+ const screen = await render(<div className="gw">{view(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'Here is the week.', created_at: at }], { usage: { input: 33878975, output: 626363, cached: 30514502 } }))}</div>);
+ const line = screen.container.querySelector('[data-usage]');
+ await expect.poll(() => line?.textContent).toBe('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ expect(line?.getAttribute('title')).toBe('Read from cache: 30,514,502 input tokens');
+});
+
 // #1133: an App's sign-in link an Agent says in its reply is a link the person can open, in a new tab, the words as the
 // Agent wrote them; a markdown link keeps its own words, and a sentence's punctuation is not the address's.
 test('a link an Agent says in its reply opens, and its words stay the reply\'s', async () => {
@@ -466,18 +475,18 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
 });
 
 // #1885: a Routine the main Agent put on another Agent names that Agent, the Routine and when it runs, and its link opens
-// Settings › Recurring tasks, where the Routine is listed; one made on the speaker itself keeps "See it in details".
-test('a Routine put on another Agent names that Agent and opens Settings › Recurring tasks', async () => {
+// Settings › Routines, where the Routine is listed; one made on the speaker itself keeps "See it in details".
+test('a Routine put on another Agent names that Agent and opens Settings › Routines', async () => {
  const put = { id: 2, author: 'agent' as const, author_name: 'Lead', body: 'Done.', created_at: at,
   steps: { list: [{ tool: 'gtmworks_add_routine', preview: null, state: 'done' as const, routine: { name: 'Weekly hooks', schedule: '0 9 * * 4', agent: { id: 'a-hooks', name: 'Thursday Hooks' } } }], seconds: 4 } };
  const screen = await render(transcript(talk([sent, put])));
  const line = screen.container.querySelector('[data-kind=routine]');
  expect(line?.querySelector('span')?.textContent).toBe('Routine created for Thursday Hooks: Weekly hooks · Every Thursday · 9:00 AM');
- await expect.element(screen.getByRole('link', { name: 'See it in Recurring tasks' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(screen.getByRole('link', { name: 'See it in Routines' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(screen.container.querySelector('[data-kind=routine] button')).toBeNull();
  const ar = await render(transcript(talk([sent, put]), 'ar'));
  expect(ar.container.querySelector('[data-kind=routine] span')?.textContent).toBe('اتعمل روتين لـ Thursday Hooks: Weekly hooks · كل خميس 9:00 الصبح');
- await expect.element(ar.getByRole('link', { name: 'شوفه في المهام المتكررة' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(ar.getByRole('link', { name: 'شوفه في الروتينات' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(ar.container.querySelector('[data-kind=routine] button')).toBeNull();
 });
 
@@ -622,4 +631,24 @@ test('the rerun actions keep their identity when the page draws again', async ()
  const second = seen.at(-1)!;
  expect(second.retry).toBe(first.retry);
  expect(second.rerun).toBe(first.rerun);
+});
+
+// #2142: the Engine's compaction summary is written for the model, not for a person, so the thread draws one folded line
+// for it — the words it kept, and the time — and its text shows only once that line is opened, then closes again.
+test('the Engine\'s compaction summary is one folded line that opens to its text and closes again', async () => {
+ const summary = { id: 9, author: 'engine' as const, author_name: '', created_at: at, kind: 'summary' as const,
+  body: '## Pruned Skills\n- writing-hooks\n[STILL IN PROGRESS — this is the active request]' };
+ const screen = await render(inShell(talk([sent, summary])));
+ const line = screen.container.querySelector('[data-kind=summary]')!;
+ const fold = line.querySelector('button')!;
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ expect(fold.textContent).toContain('The Engine’s summary of earlier messages');
+ expect(fold.querySelector('time')?.getAttribute('dateTime')).toBe(at);
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('true');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).toBeVisible();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
 });
