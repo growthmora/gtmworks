@@ -1,4 +1,4 @@
-/* A board's background, and its print and export (#1382, #1701): an area's own look, beside app.css. */
+/* A board's background, and its print and export (#1382, #1701): an area's own look, beside the board's in public/styles/. */
 /* A board's background (#1382): a colour or a gradient of gtmworks's palette, or an image (an upload or a library photo)
    covering the page behind the board. The board's head sits on a pane of its own, so its words read on any ground. */
 [data-ground="green"], body[data-ground-colour="green"] { --ground: var(--pb-colour-green); }

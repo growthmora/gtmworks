@@ -147,9 +147,14 @@ export function affectedSpecs(paths, specs) {
     if ([...files].some(file => changed.has(file))) selected.add(names.get(path));
   }
   // A changed file of the suite's own area that is no spec and that no spec imports is mapped to nothing, or to every
-  // spec: run every spec, as an unreadable list runs every suite (scripts/ci-areas.mjs).
+  // spec: run every spec, as an unreadable list runs every suite (scripts/ci-areas.mjs). The Plan board Add-on is the
+  // one area whose files its own browser specs drive alone: a look or a page of it runs those, not the whole suite.
   for (const path of paths) {
     if (names.has(path) || covered.has(path) || !inArea('integration', path)) continue;
+    if (path.startsWith('addons/plan-board/')) {
+      for (const name of names.values()) if (name.startsWith('plan-board') || ['addons.spec.ts', 'frame.spec.ts', 'framing.spec.ts'].includes(name)) selected.add(name);
+      continue;
+    }
     return null;
   }
   return [...selected].sort();
