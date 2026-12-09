@@ -50,6 +50,12 @@ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id??'');
 const running=async(conversation:string)=>liveOf(await storedOf(conversation))?.running===true;
 const release=async(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(await storedOf(conversation))!.live),'the Turn was held').toBe(true); };
+// The newest row the fake Engine keeps for the Conversation's session, in ms: the reply's own time.
+const lastStoredAt=async(conversation:string)=>{
+ const stored=await storedOf(conversation);
+ const messages=(fake.settings.sessions.get(stored)?.messages??[]) as {timestamp?:number}[];
+ return Math.max(0,...messages.map(message=>Number(message.timestamp)||0))*1000;
+};
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
 const fresh=()=>{
  const conversation=randomUUID();
@@ -387,6 +393,12 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await reloadMidTurn(page,conversation,/Plan the webinar invite\./);
  await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
+ // Read while it was open: the page marks the reply read on the sidebar's next poll (#1479), so the row it leaves is read.
+ const replyAt=await lastStoredAt(conversation);
+ await expect.poll(async()=>{
+  const [left]=await laneRowsAsync<{read_at:string|null}>(`select read_at from public.conversations where id='${conversation}'`);
+  return left?.read_at?Date.parse(left.read_at):0;
+ },{timeout:20000}).toBeGreaterThan(replyAt);
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});
