@@ -15,6 +15,7 @@ import { readCompanyLearning } from '@/lib/company-learning.mjs';
 import { readCompanySkillPage } from '@/lib/company-skill-page.mjs';
 import { readCompanyRoutines } from '@/lib/agent-routines.mjs';
 import { readKnowledge } from '@/lib/company-knowledge-skill.mjs';
+import { knowledgePagesOf } from '@/lib/company-knowledge.mjs';
 import { readBusinessLines } from '@/lib/business-lines.mjs';
 import { readAgentAbout, readAgentAbouts } from '@/lib/agent-about.mjs';
 import { readAgentSkills } from '@/lib/company-skills.mjs';
@@ -65,6 +66,9 @@ const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boole
  skillPage:{section:'learning',agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
  routines:{section:'routines',read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
  knowledge:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null}))},
+ // The pages that hold text (#2064), drawn under a Conversation's thread as the current Company knowledge its Agent is
+ // given: the same section, so the same Roles read it, and the text stays in the Engine.
+ knowledgePages:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null})).then(read=>({state:read.state,pages:read.parts?knowledgePagesOf(read.parts):[]}))},
  // The Company's Business lines (#1157), from the business-lines Skill of its shared space, for every Role.
  lines:{section:'lines',read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
  about:{section:'agents',agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},

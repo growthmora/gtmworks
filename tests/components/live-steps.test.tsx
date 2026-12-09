@@ -346,7 +346,8 @@ test.each([
  ['en', 'Running', 'Running now. Its answer shows here when it comes back.', ['Command'], ['Command', 'Output'], 'Done'],
  ['ar', 'شغّال', 'شغّال دلوقتي. الرد بتاعه هيظهر هنا لما يرجع.', ['الأمر'], ['الأمر', 'الناتج'], 'تم'],
 ] as const)('in the %s interface, a running Step opens to its arguments and fills in its output when it ends', async (language, running, note, before, after, done) => {
- const fetched = vi.fn(); vi.stubGlobal('fetch', fetched);
+ const fetched = vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'none', pages: [] } }) : undefined);
+ vi.stubGlobal('fetch', fetched);
  const asking: StepDetail = { fields: [{ name: 'command', text: 'ls /work' }], links: [], args: '{\n  "command": "ls /work"\n}', answer: null, error: null, seconds: null };
  const answered: StepDetail = { ...asking, fields: [...asking.fields, { name: 'output', text: 'report.md' }], answer: '{\n  "output": "report.md"\n}', seconds: 1.2 };
  const now = { call: 'call_1', tool: 'terminal', preview: 'ls /work' };
@@ -371,5 +372,5 @@ test.each([
  await expect.poll(() => [...(panel()?.querySelectorAll(':scope > .fld .fld__n') ?? [])].map(name => name.textContent)).toEqual(after);
  expect(panel()?.querySelector('.sdet__sum'), 'no longer running').toBeNull();
  expect(line.querySelector('.step__state')?.textContent).toBe(done);
- expect(fetched, 'the open Turn\'s Steps are its live read\'s').not.toHaveBeenCalled();
+ expect(fetched.mock.calls.filter(([url]) => String(url).includes('/api/conversation-step')), 'the open Turn\'s Steps are its live read\'s').toEqual([]);
 });
