@@ -178,7 +178,7 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
   await expect(page.locator('#board-cols .card-line')).toHaveCount(0);
   await page.getByRole('button',{name:'New task'}).click();
   const dialog=page.getByRole('dialog',{name:'New task'});
-  await expect(dialog.getByRole('button',{name:/^Assignee/})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:/^Agent/})).toBeVisible();
   await expect(dialog.locator('#nc-line')).toHaveCount(0);
   await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
   await page.keyboard.press('Escape');

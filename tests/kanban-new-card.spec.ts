@@ -98,7 +98,7 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await expect(details.locator('.cwp').filter({hasText:'Workspace'})).toContainText('Git worktree: /srv/repo');
  await expect(details.locator('.cwp').filter({hasText:'Skills'})).toContainText('translation, github-code-review');
  await expect(details.locator('.cwp').filter({hasText:'Goal mode'})).toContainText('on (max 12 turns)');
- await expect(details.locator('.cwp').filter({hasText:'Business line'})).toContainText('RS Learning');
+ await expect(details.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
  await expect(details.getByRole('link',{name:/The Ramadan plan/})).toBeVisible();
  // gtmworks kept who made it, under their name, and wrote one Activity log row saying what and where.
  expect(row(made.id)).toEqual({made_by:owner});
