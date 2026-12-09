@@ -111,7 +111,7 @@ function putSeedBack() {
 // browser of its own, and waits on each until the dev server has stopped rebuilding (its hot reload says so in the
 // console); next.config.mjs keeps them compiled while the server runs. A Conversation nobody has is enough to compile
 // its page.
-const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/board`,`/c/${slug}/settings?section=apps`,`/c/${slug}/settings?section=routines`,`/c/${slug}/routines/${randomUUID()}/runs/${randomUUID()}`];
+const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/kanban`,`/c/${slug}/settings?section=apps`,`/c/${slug}/settings?section=routines`,`/c/${slug}/routines/${randomUUID()}/runs/${randomUUID()}`];
 async function compileJourneyPages(browser) {
  const context=await browser.newContext();
  try {
@@ -212,22 +212,22 @@ async function journey(page) {
  await expect(page.getByText('Leads per day',{exact:true})).toBeVisible();
  await screenshot(page,'numbers');
  step('opened Numbers from the sidebar');
- // 5. The board, on the seed put back: the Company's Engine's own Kanban board (spec #831). The fake Engine cloud:up
- // started holds one Card being worked (scripts/cloud-hermes.mjs), and the seeded Owner finds it in In progress, read
+ // 5. The Kanban board, on the seed put back: the Company's Engine's own Kanban board (#2154). The fake Engine cloud:up
+ // started holds one Task being worked (scripts/cloud-hermes.mjs), and the seeded Owner finds it in Running, read
  // through gtmworks, with its symbol.
  putSeedBack();
  step('the seeded data is back');
  await page.context().clearCookies();
  await signIn(page,seeded.email,seeded.password);
  await page.goto(`${origin}/c/${seeded.company}/home`);
- await page.locator('.sidebar').getByRole('link',{name:'Marketing board',exact:true}).click();
- await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/board`);
- await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Waiting on you','Ideas','Planned','In progress','Done']);
- const engineCard=page.locator('.col[data-column="progress"]').getByRole('article',{name:/^Weekly report for the team/});
+ await page.locator('.sidebar').getByRole('link',{name:'Kanban board',exact:true}).click();
+ await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/kanban`);
+ await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
+ const engineCard=page.locator('.col[data-column="running"]').getByRole('article',{name:/^Weekly report for the team/});
  await expect(engineCard).toBeVisible({timeout:15000});
  await expect(engineCard.getByRole('img',{name:'Working on it now'})).toBeVisible();
  await screenshot(page,'board');
- step('the board reads the Engine: its Card "Weekly report for the team" is in In progress, working now');
+ step('the board reads the Engine: its Task "Weekly report for the team" is in Running, working now');
 
  // 6. The Company's apps (#925): Settings → Apps lists the catalogue the Company's Engine offers, read from its own
  // profile, which the worker made again for the seed put back.

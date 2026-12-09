@@ -51,7 +51,11 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   assert.equal(read.state,'found');
   const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
   const columnOf=id=>shown[id]?.column;
-  assert.deepEqual([idea,todo,waits,ready,running,question,failed,review,done].map(columnOf),['ideas','planned','planned','planned','progress','waiting','waiting','waiting','done']);
+  assert.deepEqual([idea,todo,waits,ready,running,question,failed,review,done].map(columnOf),['triage','todo','todo','ready','running','blocked','blocked','review','done']);
+  // The columns, their order, their labels and the moves are the Engine's own workflow, carried with the board.
+  assert.deepEqual(read.columns.map(column=>column.key),['triage','todo','scheduled','ready','running','blocked','review','done']);
+  assert.equal(read.columns.find(column=>column.key==='running').label,'Running');
+  assert.deepEqual(read.manual.ready,['triage','todo','scheduled','blocked','review','done']);
   assert.equal(shown[running].title,'Meta campaign');
   assert.deepEqual(shown[running].agent,{id:ads,name:'Ads'});
   assert.deepEqual(shown[question].agent,{id:lead,name:'Lead'});
@@ -73,8 +77,8 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   // The board was read on the management listener with the Engine's key, and nothing was written there: the board, and
   // the Card that may wait for another read whole for the Cards it still waits for (#906).
   const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`),['GET /api/plugins/kanban/board',`GET /api/plugins/kanban/tasks/${waits}`]);
-  assert.equal(asked[0].authorization,`Bearer ${fake.settings.key}`);
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board','GET /api/plugins/kanban/workflow',`GET /api/plugins/kanban/tasks/${waits}`].sort());
+  for(const request of asked) assert.equal(request.authorization,`Bearer ${fake.settings.key}`);
  } finally { await fake.close(); }
 });
 
@@ -117,7 +121,7 @@ test('a Card carries the publishing date gtmworks keeps beside it, or none (#845
  } finally { await fake.close(); }
 });
 
-test('Waiting on you lists the newest Card first, and Done the newest finished first, as the Engine orders it', async () => {
+test('every column keeps the Engine\'s own order, Done newest finished first', async () => {
  const fake=await engineServing(company);
  try {
   const card=fields=>fake.settings.kanban.task(fields).id;
@@ -127,7 +131,8 @@ test('Waiting on you lists the newest Card first, and Done the newest finished f
   const first=card({title:'Finished first',status:'done',completed_at:1000});
   const last=card({title:'Finished last',status:'done',completed_at:5000});
   const read=await readCompanyBoard(reader(),{company,me:omar});
-  assert.deepEqual(read.cards.filter(found=>found.column==='waiting').map(found=>found.id),[newer,middle,older]);
+  assert.deepEqual(read.cards.filter(found=>found.column==='blocked').map(found=>found.id),[older,middle]);
+  assert.deepEqual(read.cards.filter(found=>found.column==='review').map(found=>found.id),[newer]);
   assert.deepEqual(read.cards.filter(found=>found.column==='done').map(found=>found.id),[last,first]);
  } finally { await fake.close(); }
 });

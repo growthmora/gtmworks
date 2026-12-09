@@ -63,7 +63,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   .split-panel { flex-basis: 100%; min-width: 0; position: static; max-height: none; }
 }
 
-/* Printed, a board's open card is the page alone (app.css): the split's panels, edges and bar are left out. */
+/* Printed, a board's open card is the page alone (card-actions.css): the split's panels, edges and bar are left out. */
 @media print {
   body.split-screen { padding: 0; }
   body.split-screen > .split { display: block !important; min-height: 0; }
