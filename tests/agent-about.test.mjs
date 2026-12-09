@@ -4,7 +4,7 @@ import { withNoEngine } from './engine-records.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { settingLog } from './setting-log.mjs';
 import { readAgent, writeAgentAbout } from '../lib/engine/agents.mjs';
-import { readAgentAbout, changeAgentAbout } from '../lib/agent-about.mjs';
+import { readAgentAbout, readAgentAbouts, changeAgentAbout } from '../lib/agent-about.mjs';
 import { settingMark } from '../lib/agent-setting-log.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
@@ -45,6 +45,20 @@ test('an Agent\'s About is read from its own profile, with its name and title, a
    {state:'found',own:true,displayName:'Lead',description:'Runs the team.',descriptionAuto:false,botTitle:'Marketing lead'});
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>readAgentAbout(db,{company,agent:helper})),
    {state:'found',own:false,displayName:'Lead',description:'Runs the team.',descriptionAuto:false,botTitle:'Marketing lead'});
+ } finally { await fake.close(); }
+});
+
+test('every Agent\'s About is the Engine profile description, in one list read; a read that cannot be made shows none', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,companyProfile(company),{description:'Runs the team.'});
+  const helperProfile=`ag-${helper.replaceAll('-','')}`;
+  profileOn(fake,helperProfile,{description:'Writes the posts.'});
+  const {db}=sessions(fake,{agents:[...rows,{agent:helper,name:'Helper',connection:'f0000000-0000-0000-0000-000000000011',profile:helperProfile,main:false,own:true}]});
+  assert.deepEqual(await readAgentAbouts(db,{company}),{state:'found',abouts:{[lead]:'Runs the team.',[helper]:'Writes the posts.'}});
+  // An Engine that cannot answer leaves every About out: gtmworks holds no copy to show instead.
+  fake.settings.managementStatus=500;
+  assert.deepEqual(await readAgentAbouts(db,{company}),{state:'unread',abouts:{}});
  } finally { await fake.close(); }
 });
 

@@ -14,6 +14,8 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
+const ads=randomUUID();
+const adsProfile=`ag-${ads.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
@@ -22,11 +24,16 @@ test.beforeAll(async({browser},testInfo)=>{
  // The main Agent keeps the Company's own profile: About is written there, and it is the Agent's own profile.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'Marketing lead'});
+ fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},
+  display_name:'Ads',description:'Runs the ads.',description_auto:false});
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','Marketing lead',true,'${profile}');
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
+    ('${lead}','${company}','${randomUUID()}','Lead','Marketing lead',true,'${profile}'),
+    ('${ads}','${company}','${randomUUID()}','Ads','Runs the ads.',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
@@ -43,7 +50,7 @@ test('the Owner edits About, cancels back to the saved words, saves, and each sa
  // Name is a field for the Owner, saved with the bar (#1569, tests/agent-rename.spec.ts); Role is the reference's
  // read-only row for everyone (#161): the pinned Engine writes none on a named profile.
  await expect(overlay.locator('#set-name')).toHaveValue('Lead');
- await expect(overlay.locator('#set-role-val')).toHaveText('Marketing lead');
+ await expect(overlay.locator('#set-role-val')).toHaveText('Runs the team.');
  const field=overlay.locator('#set-desc'), bar=overlay.locator('#dp-savebar');
  await expect(field).toHaveValue('Runs the team.');
  await expect(bar).toBeHidden();
@@ -137,4 +144,25 @@ test('a Manager saves About; a Contributor reads it and the server refuses their
  expect(refused.status()).toBe(403);
  expect(await refused.json()).toEqual({error:'agentPageNotAllowed'});
  expect(fake.settings.profiles.get(profile)?.description).toBe('Plans and runs the Meta and Google ads.');
+});
+
+// #2104: About is the Engine profile's description, so a save in Settings is what the Agent's chat, its panel beside a
+// Conversation and the Agents list show on the next load. gtmworks keeps no second copy of it.
+test('a saved About shows on the Agent\'s chat page, its panel and the Agents list',async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${ads}`);
+ await hydrated(page.locator('#set-desc'));
+ await page.locator('#set-desc').fill('Runs the Meta ads.');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await expect(page.locator('.toast')).toContainText('Saved. Ads will use the new settings from the next message');
+ expect(fake.settings.profiles.get(adsProfile)?.description).toBe('Runs the Meta ads.');
+
+ await page.goto(`/c/rs-learning/chat/${ads}`);
+ await expect(page.locator('.empty-chat__role')).toContainText('Runs the Meta ads.');
+
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('7a000000-0000-0000-0000-000000000001','${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads')`);
+ await page.goto(`/c/rs-learning/conversations/7a000000-0000-0000-0000-000000000001`);
+ await expect(page.locator('.dp-id__role')).toContainText('Runs the Meta ads.');
+
+ await page.goto('/c/rs-learning/settings?section=agents');
+ await expect(page.locator(`#sov-ag-${ads}`)).toContainText('Runs the Meta ads.');
 });

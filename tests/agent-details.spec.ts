@@ -29,8 +29,8 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Engine holds the profiles the Agents run on, so the page's presence read finds each one (#1058).
- for(const name of [profileOf(copy),profileOf(ads),profileOf(seo),rsProfile])
-  fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ for(const [name,description] of [[profileOf(copy),'Writes the copy.'],[profileOf(ads),'Runs the Meta ads.'],[profileOf(seo),'Writes the blog.'],[rsProfile,'General']] as const)
+  fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description,description_auto:false});
  for(const [name,status,agent] of [['Retargeting ads','ready',ads],['June campaign','running',ads],['Spring copy','triage',copy]] as const)
   cardIds[name]=fake.settings.kanban.task({title:name,status,assignee:profileOf(agent)}).id;
  // Copy, Lead and SEO are made today, so none of them is asleep (#699: an Agent made over 7 days ago with no work for 7
