@@ -5753,7 +5753,7 @@ CREATE FUNCTION public.install_update() RETURNS json
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select case when exists(select 1 from public.members where person_id=auth.uid() and removed_at is null and role='owner') then
+ select case when public.is_install_owner() then
   (select json_build_object('button',coalesce(u.button,true),'state',coalesce(u.state,'idle'),'version',u.version,'changedAt',u.changed_at)
    from (select 1) one left join public.install_updates u on u.singleton)
  end;
@@ -10183,7 +10183,7 @@ CREATE FUNCTION public.request_install_update() RETURNS text
     AS $$
 declare now_state text;
 begin
- if not exists(select 1 from public.members where person_id=auth.uid() and removed_at is null and role='owner') then
+ if not public.is_install_owner() then
   raise exception 'updateNotAllowed' using errcode='42501';
  end if;
  insert into public.install_updates default values on conflict do nothing;
