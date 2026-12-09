@@ -1,0 +1,6 @@
+{
+ "issue": 1798,
+ "date": "2026-12-09",
+ "en": { "title": "The Plan board's notifications stop while it is turned off", "body": "A company that has the Plan board turned off gets no reminders, emails or desktop notifications from it; its boards stay as they are for when it is turned on again." },
+ "ar": { "title": "إشعارات بورد الخطة بتبطّل وهو مقفول", "body": "الشركة اللي بورد الخطة مقفول عندها مبقتش بتوصلها تذكيرات ولا إيميلات ولا إشعارات ديسكتوب منه؛ بورداتها بتفضل زي ما هي لما يتفتح تاني." }
+}
