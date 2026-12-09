@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, el, failedWith, rtl, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, drawerBoard, el, failedWith, rtl, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList } from './list-menu.js';
@@ -118,8 +118,9 @@ export function drawHead() {
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
   starButton.textContent = held.board.you?.starred ? '★' : '☆';
-  // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask.
-  if (!visiting && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
+  // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask. A Drawer
+  // (#1810) is its owner's alone: nobody joins it.
+  if (!visiting && !drawerBoard && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
   canvas.dataset.covers = held.board.settings?.covers === false ? 'off' : 'on';
   canvas.dataset.aging = held.board.settings?.cardAging ?? 'off';
   closedBanner.hidden = !closed;

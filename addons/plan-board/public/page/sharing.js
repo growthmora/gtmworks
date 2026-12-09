@@ -1,4 +1,4 @@
-import { api, boardPage, el, say, t } from './shared.js';
+import { api, boardPage, drawerBoard, el, say, t } from './shared.js';
 import { boardId, refresh } from './board.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
@@ -229,7 +229,7 @@ function drawShare() {
 
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
-  if (!visiting) {
+  if (!visiting && !drawerBoard) {
     tools.append(isAdmin ? visibilityButton : visibilityText, visibilityMenu, shareButton);
     if (!me.member) tools.append(askButton);
     boardPage.append(share);
@@ -244,5 +244,5 @@ export function start() {
     if (visibilityOpen) { event.preventDefault(); visibilityOpen = false; drawVisibility(); visibilityButton.focus(); }
     else if (shareOpen && share.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') { event.preventDefault(); closeShare(); }
   });
-  if (!visiting && !me.member) readPeople();
+  if (!visiting && !me.member && !drawerBoard) readPeople();
 }
