@@ -1,0 +1,6 @@
+{
+ "issue": 1818,
+ "date": "2026-12-09",
+ "en": { "title": "Archiving a list’s cards keeps the board right", "body": "If a card moved in another tab first, archiving the rest of a list reads the board again so the moved card stays where it is, and Archived items shows the cards just archived without opening it again." },
+ "ar": { "title": "أرشفة كروت قايمة في بورد الخطة بتسيب البورد صح", "body": "لو كارت اتنقل في تاب تاني قبل الأرشفة، أرشفة باقي القايمة بتقرا البورد تاني فالكارت اللي اتنقل بيفضل مكانه، وقايمة «المؤرشف» بتوري الكروت اللي لسه اتأرشفت من غير ما تفتحها تاني." }
+}
