@@ -49,14 +49,14 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
  const activity=<AgentActivity agent={agent} state={faceOf(agent).state} run={run}
   recent={recent.length?recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
-   <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>
+   <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span>
    <FeedWhen value={row.created_at} className="panel-row__d"/>
   </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} slug={slug} agent={agent} writer={writer}/>;
 
- const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} language={language} faceSize={24}/>}))}/></div>:undefined;
+ const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} language={language} faceSize={24} slug={slug} role={role}/>}))}/></div>:undefined;
 
  // The Agent's Library (#194): the Owner and Managers open it, and the route refuses anyone below them. Its folder is
  // read in the browser after the panel is drawn, so no page waits on the Engine.

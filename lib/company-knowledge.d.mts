@@ -3,5 +3,6 @@ export function knowledgeCharacters(body: string | null | undefined): number;
 export type KnowledgePart = 'voice' | 'audience' | 'products' | 'banned' | 'decisions';
 export const knowledgeParts: ReadonlyArray<readonly [part: KnowledgePart, title: string, heading: string]>;
 export function pickPart(requested: unknown): KnowledgePart;
+export function knowledgePagesOf(parts: Record<string, string> | null | undefined): KnowledgePart[];
 export type KnowledgeBlock = { kind: 'p', text: string } | { kind: 'ul', items: string[] };
 export function knowledgeBlocks(body: string): KnowledgeBlock[];

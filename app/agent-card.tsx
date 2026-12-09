@@ -14,6 +14,7 @@ import { useAgentSeersPlace } from '@/app/agent-seers-client';
 import { counted } from '@/lib/i18n.mjs';
 import { seenBy, type AgentSeers } from '@/lib/agent-seers.mjs';
 import type { MadeAgent } from '@/lib/conversations';
+import { useAgentAbout } from '@/app/agent-abouts';
 
 function useCardText() {
  const {language}=useI18n(); const own:Record<string,string>=language==='ar'?arText:enText;
@@ -75,11 +76,12 @@ function SeenRow({agent}:{agent:MadeAgent}) {
 // `fresh`: Lead made it while the Conversation was open, so it rises in (design-reference: agentCardHTML's card-in).
 export function MadeCard({slug,agent,fresh=false}:{slug:string,agent:MadeAgent,fresh?:boolean}) {
  const {t,language}=useI18n(); const zone=useZone(); const {c}=useCardText();
+ const about=useAgentAbout(agent.id)||agent.job;
  return <div className={`ac-card${fresh?' card-in':''}`} role="group" aria-label={c('madeAgentLabel',agent.name)}>
   <div className="hcard__top"><span className="badge badge--made" data-utc={agent.fresh?undefined:zone}><ShellIcon name="check"/>{c('madeAgentMade')} · {agent.fresh?t('agentNew'):madeDay(agent.created_at,language,zone)}</span></div>
   <div className="card__head"><span aria-hidden="true" data-birth><AgentFace agent={agent.id} size={48}/></span><div className="card__titles"><span className="card__title"><bdi>{agent.name}</bdi></span></div></div>
   {agent.fresh&&<Birth agent={agent.id}/>}
-  <AgentRows job={agent.job} apps={agent.apps}><SeenRow agent={agent}/></AgentRows>
+  <AgentRows job={about} apps={agent.apps}><SeenRow agent={agent}/></AgentRows>
   <div className="ac-actions"><Link className="btn btn--primary" href={`/c/${slug}/chat/${agent.id}`}>{c('madeAgentOpen',agent.name)}</Link><ChangeLookLink agent={agent}/></div>
   <p className="ac-tip"><ShellIcon name="chat"/><span>{c('madeAgentTip')}</span></p>
  </div>;

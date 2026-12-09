@@ -24,7 +24,7 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   // The Company's own Engine profile and its main Agent, as the worker leaves them.
   if(!hadProfile) query(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'`);
   query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Lead','General',true,'${profile}')`);
-  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Lead',description:'Runs the team.',description_auto:false});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
 
   // The Engine does not answer: a 500 is a definite no, never an unknown start, so the send records nothing. Its chat
@@ -39,6 +39,9 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   await expect(page.locator('#md-providers code')).toHaveCount(0);
 
   await page.goto('/c/rs-learning/chat');
+  // The About is the Engine's (#2104): an Engine that cannot be read leaves it out, and the page still draws.
+  await expect(page.locator('.sidebar .agent-tile').first()).not.toHaveAccessibleName(/Runs the team/);
+  await expect(page.locator('.empty-chat__role')).toHaveCount(0);
   const composer=page.locator('.composer');
   const field=composer.getByLabel('Message',{exact:true});
   const send=page.getByRole('button',{name:'Send',exact:true});

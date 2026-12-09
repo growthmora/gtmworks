@@ -2877,8 +2877,10 @@ probe 'after the --version run'
 # updater in cron, the first run's Owner asks for an update, and one run of the updater installs the newest release and
 # records it; with the button off a request is refused and one already recorded is ignored; a release whose app never
 # comes up healthy, after its migration ran, is rolled back from the update's own backup and the failure is shown; and
-# with automatic updates on the updater installs the newest release without a click. The machine's own systemd and cron
-# are never touched: the schedulers on the PATH here keep their table in a file.
+# with automatic updates on the updater installs the newest release without a click. The images an update replaced go
+# too (#2110): two updates in a row keep each repository's running image and the one before it, an image a container
+# still uses stays, and a failed update removes nothing. The machine's own systemd and cron are never touched: the
+# schedulers on the PATH here keep their table in a file.
 updater() {
 cd "$root"
 area_setup
@@ -2895,6 +2897,18 @@ if [[ ${GTMWORKS_IMAGE_PREBUILT:-} != true ]] && ! docker image inspect "$(web_i
 fi
 start_registry
 publish_releases
+# Every release after v0.0.0 pins a work sandbox image of its own, so an update replaces that one too (#2110): v0.0.0
+# runs `sandbox`, the image this release built, and each later release a build from it.
+sandbox_release() {
+  docker build -q -t "localhost:5000/gtmworks-sandbox:$1" - > /dev/null <<DOCKERFILE || return 1
+FROM $sandbox
+LABEL gtmworks.sandbox-release="$1"
+DOCKERFILE
+  publish_sandbox "$1"
+}
+sandbox_1=$(sandbox_release 0.0.1-ci) || fail 'build the v0.0.1 work sandbox image'
+# publish_releases wrote v0.0.1's two files with v0.0.0's sandbox image; the release pins its own.
+node scripts/release-assets.mjs "$next" release-next "$sandbox_1" "$plan_board" || fail 'the v0.0.1 release files'
 releases="$workspace/test-releases"
 mkdir -p "$releases/v0.0.0" "$releases/v0.0.1"
 cp release-first/docker-compose.install.yml release-first/install.sh "$releases/v0.0.0/" || fail 'test release v0.0.0'
@@ -2911,6 +2925,9 @@ next=$(sed -n 's/^release_image=//p' release-next/install.sh)
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee updater-install.log
 grep -F "'$HOME/.local/bin/gtmworks' updater > /dev/null 2>&1 # gtmworks updater" "$CRONTAB_FILE" || fail 'the line puts the updater in cron'
 cd "$dir"
+# The app and work sandbox images v0.0.0 runs: its update keeps them and the update after it replaces them (#2110).
+app_before=$(cat .install-release) || fail 'read the release v0.0.0 runs'
+sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v0.0.0 runs'
 # First run as complete_setup makes it, read from the checkout: this area stands in the install folder.
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
   -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
@@ -2920,6 +2937,37 @@ owner() {
     node:22.14.0-alpine3.21 node --input-type=module - "$1" < "$workspace/scripts/check-install-update-request.mjs"
 }
 state() { db -c "select state||' '||coalesce(version,'') from public.install_updates"; }
+# The image ID a reference names, and every image ID a repository holds, as the installer's clean-up reads them (#2110).
+image_id() { docker image inspect --format '{{.Id}}' "$1" 2> /dev/null || true; }
+image_ids_of() {
+  local ref id
+  for ref in "$@"; do
+    id=$(image_id "$ref")
+    [ -n "$id" ] || return 1
+    printf '%s\n' "$id"
+  done | sort
+}
+# The repository a reference names, without its tag, and whether an image is named through a repository's tag or a
+# digest it was pulled by, compared whole so a differently named repository whose path ends with it is not taken for it.
+reference_repository() {
+  local repository=${1%%@*} segment
+  segment=${repository##*/}
+  case "$segment" in *:*) repository=${repository%:*};; esac
+  printf '%s\n' "$repository"
+}
+image_in_repository() {
+  local ref
+  while IFS= read -r ref; do
+    [ -n "$ref" ] && [ "$(reference_repository "$ref")" = "$2" ] && return 0
+  done < <(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null)
+  return 1
+}
+repository_images() {
+  local id
+  for id in $(docker image ls --all --quiet --no-trunc | sort -u); do
+    if image_in_repository "$id" "$1"; then echo "$id"; fi
+  done | sort -u
+}
 gtmworks status | tee "$RUNNER_TEMP/updater-status.log" || fail 'gtmworks status before the update'
 grep -Fx 'Update now button: on. Automatic updates: off.' "$RUNNER_TEMP/updater-status.log" || fail 'status shows the button on and automatic updates off'
 grep -Fx 'Updater: cron, every minute' "$RUNNER_TEMP/updater-status.log" || fail 'status names the updater'
@@ -2953,6 +3001,13 @@ done
 cron_command=$(grep -F '# gtmworks updater' "$CRONTAB_FILE" | sed -E 's/^([^ ]+ ){5}//; s/\\%/%/g')
 sh -c "$cron_command" || { cat .gtmworks-updater.log; fail 'the cron line runs the updater, which runs the update'; }
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 ]] || fail 'the updater installed the newest release of the channel'
+# The clean-up of the images the update replaced (#2110): each repository keeps the image it runs and the release before
+# it, and the update log says what went.
+grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' .gtmworks-updater.log || fail 'the update log says how many images it removed and how much space they freed'
+app_images_first_update=$(image_ids_of "$app_before" "$next") || fail 'the app images the first update leaves are on disk'
+sandbox_images_first_update=$(image_ids_of "$sandbox_before" "$sandbox_1") || fail 'the work sandbox images the first update leaves are on disk'
+[[ $(repository_images localhost:5000/gtmworks) == "$app_images_first_update" ]] || fail 'the update keeps the app image it runs and the release before it'
+[[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_first_update" ]] || fail 'the update keeps the work sandbox image it runs and the release before it'
 archive=$(sed -n 's/^Backup: //p' .gtmworks-updater.log | tail -n 1)
 [[ -n $archive && -f $archive ]] || fail 'the update keeps the archive it just made'
 [[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 13 ]] || fail 'the update keeps the newest 10 archives and the newest of each of the last 7 days'
@@ -2989,8 +3044,11 @@ RUN echo 'create table gtmworks_install.broken_release_probe(id integer);' > /ap
  && echo 'process.exit(1);' > /app/scripts/web-server.mjs
 DOCKERFILE
 broken=$(publish 0.0.2-ci) || fail 'push the broken release image'
-(cd "$workspace" && node scripts/release-assets.mjs "$broken" "$releases/v0.0.2" "$sandbox" "$plan_board") || fail 'the broken release files'
+sandbox_2=$(sandbox_release 0.0.2-ci) || fail 'build the v0.0.2 work sandbox image'
+(cd "$workspace" && node scripts/release-assets.mjs "$broken" "$releases/v0.0.2" "$sandbox_2" "$plan_board") || fail 'the broken release files'
 echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"},{"tag_name":"v0.0.2"}]' > "$releases/releases.json"
+app_images_before_failure=$(repository_images localhost:5000/gtmworks) || fail 'read the app images before the failed update'
+sandbox_images_before_failure=$(repository_images localhost:5000/gtmworks-sandbox) || fail 'read the sandbox images before the failed update'
 [[ $(owner request) == requested ]] || fail "the Owner's request for the broken release"
 if gtmworks updater; then cat .gtmworks-updater.log; fail 'the update to the broken release must fail'; fi
 cat .gtmworks-updater.log
@@ -2999,6 +3057,11 @@ grep -F 'broken_release_probe' .gtmworks-updater.log || fail 'the broken release
 [[ $(db -c "select to_regclass('gtmworks_install.broken_release_probe') is null") == t ]] || fail 'the data from before the broken update is back'
 [[ $(state) == 'failed v0.0.1' ]] || fail 'the failure is recorded with the version still running'
 [[ $(owner read) == 'failed v0.0.1 button-on' ]] || fail 'the Owner reads that the update failed and v0.0.1 runs'
+# A failed update removes nothing (#2110): every image it met, the ones it pulled included, is still there.
+if grep -Eq '^Removed [0-9]+ old gtmworks images?' .gtmworks-updater.log; then fail 'a failed update removes no image'; fi
+[[ -n $(image_id "$broken") && -n $(image_id "$sandbox_2") ]] || fail 'a failed update leaves the images it pulled'
+[[ $(repository_images localhost:5000/gtmworks) == "$app_images_before_failure" ]] || fail 'a failed update leaves every app image it met'
+[[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_before_failure" ]] || fail 'a failed update leaves every work sandbox image it met'
 probe 'after the broken update was put back'
 # Automatic updates on: the next good release is installed without a click. The hour since the last check has passed.
 docker build -q -t localhost:5000/gtmworks:0.0.3-ci - > /dev/null <<'DOCKERFILE' || fail 'build the next good release image'
@@ -3006,17 +3069,49 @@ FROM localhost:5000/gtmworks:0.0.1-ci
 RUN echo 'create table gtmworks_install.auto_update_probe(id integer);' > /app/install/supabase/migrations/99999999999999_auto_update_probe.sql
 DOCKERFILE
 later=$(publish 0.0.3-ci) || fail 'push the next good release image'
-(cd "$workspace" && node scripts/release-assets.mjs "$later" "$releases/v0.0.3" "$sandbox" "$plan_board") || fail 'the next good release files'
+sandbox_3=$(sandbox_release 0.0.3-ci) || fail 'build the v0.0.3 work sandbox image'
+(cd "$workspace" && node scripts/release-assets.mjs "$later" "$releases/v0.0.3" "$sandbox_3" "$plan_board") || fail 'the next good release files'
 echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"},{"tag_name":"v0.0.2"},{"tag_name":"v0.0.3"}]' > "$releases/releases.json"
+# An image a container still uses is never removed (#2110): a container on v0.0.0's work sandbox image, as an Agent's
+# sandbox started before the update would be.
+docker run -d --name gtmworks-image-in-use --network none --entrypoint sleep "$sandbox_before" 3600 > /dev/null \
+  || fail 'run a container on the work sandbox image v0.0.0 ran'
 gtmworks auto-update on || fail 'gtmworks auto-update on'
 db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
 [[ $(state) == 'updated v0.0.3' ]] || fail 'the automatic update is recorded'
+grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' .gtmworks-updater.log || fail 'the automatic update log says how many images it removed and how much space they freed'
+# Two updates in a row leave each repository's running image and the one before it, not three (#2110); and the work
+# sandbox image a container runs stays, as does the release before it.
+app_images_after_update=$(image_ids_of "$next" "$later") || fail 'the app images two updates leave are on disk'
+sandbox_images_after_update=$(image_ids_of "$sandbox_before" "$sandbox_1" "$sandbox_3") || fail 'the work sandbox images two updates leave are on disk'
+[[ $(repository_images localhost:5000/gtmworks) == "$app_images_after_update" ]] || fail 'two updates leave the app image it runs and the one before it, not three'
+[[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_after_update" ]] || fail 'the images a container uses and the previous release stay'
+[[ -z $(image_id "$sandbox_2") ]] || fail 'the update removed the work sandbox image of the failed release'
 probe 'after the automatic update'
 # Checked a moment ago: the next run does nothing.
 gtmworks updater || fail 'the updater right after a check'
 [[ $(cat .install-release) == "$later" ]] || fail 'the updater waits an hour between checks'
+# The container goes, and a fourth release updates this install once more: with nothing holding them, the images from
+# before the release v0.0.3 replaced go, leaving each repository its running image and v0.0.3 (#2110).
+docker rm -f gtmworks-image-in-use > /dev/null || fail 'remove the container on the old work sandbox image'
+docker build -q -t localhost:5000/gtmworks:0.0.4-ci - > /dev/null <<'DOCKERFILE' || fail 'build the fourth release image'
+FROM localhost:5000/gtmworks:0.0.3-ci
+RUN echo 'create table gtmworks_install.image_cleanup_probe(id integer);' > /app/install/supabase/migrations/99999999999999_image_cleanup_probe.sql
+DOCKERFILE
+fourth=$(publish 0.0.4-ci) || fail 'push the fourth release image'
+sandbox_4=$(sandbox_release 0.0.4-ci) || fail 'build the v0.0.4 work sandbox image'
+(cd "$workspace" && node scripts/release-assets.mjs "$fourth" "$releases/v0.0.4" "$sandbox_4" "$plan_board") || fail 'the fourth release files'
+echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"},{"tag_name":"v0.0.2"},{"tag_name":"v0.0.3"},{"tag_name":"v0.0.4"}]' > "$releases/releases.json"
+gtmworks update > image-cleanup-update.log 2>&1 || { cat image-cleanup-update.log; fail 'the update to the fourth release'; }
+grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' image-cleanup-update.log || fail 'the update log says how many images it removed and how much space they freed'
+[[ $(cat .install-release) == "$fourth" ]] || fail 'the update records the fourth release'
+app_images_after_fourth=$(image_ids_of "$later" "$fourth") || fail 'the app images the fourth update leaves are on disk'
+sandbox_images_after_fourth=$(image_ids_of "$sandbox_3" "$sandbox_4") || fail 'the work sandbox images the fourth update leaves are on disk'
+[[ $(repository_images localhost:5000/gtmworks) == "$app_images_after_fourth" ]] || fail 'two updates in a row leave the app image it runs and the one before it, not three'
+[[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_after_fourth" ]] || fail 'two updates in a row leave the work sandbox image it runs and the one before it, not three'
+probe 'after the update that cleans the images'
 }
 
 # staged-update and staged-update-failed: the staged removal of Agent levels (ADR 0023) against the release an existing

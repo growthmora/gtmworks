@@ -2,6 +2,8 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
+import { localeFor } from '@/lib/i18n.mjs';
+import { knowledgeParts } from '@/lib/company-knowledge.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
@@ -12,6 +14,7 @@ import { referenceIcons } from '@/app/conversation-composer';
 import { leadingReferences } from '@/lib/reference-text.mjs';
 import { LinkedChatChip } from '@/app/conversation/linked-chat';
 import { useCommandNotes, type CommandNote } from '@/lib/command-notes';
+import { partUrl } from '@/app/settings-part-read';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type Thought } from '@/lib/conversations';
 import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
@@ -111,6 +114,18 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
+ // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
+ // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill.
+ const [knowledgePages,setKnowledgePages]=useState<string[]>([]);
+ useEffect(()=>{
+  let gone=false;
+  fetch(partUrl(company,'knowledgePages'),{cache:'no-store'})
+   .then(response=>response.ok?response.json() as Promise<{data?:{pages?:unknown}}>:null)
+   .then(body=>{ if(!gone&&Array.isArray(body?.data?.pages)) setKnowledgePages(body.data.pages.filter((page): page is string=>typeof page==='string')); })
+   .catch(()=>{});
+  return ()=>{ gone=true; };
+ },[company]);
+ const knowledgeLine=knowledgePages.length?new Intl.ListFormat(localeFor(language),{type:'conjunction'}).format(knowledgeParts.flatMap(([part,title])=>knowledgePages.includes(part)?[t(title)]:[])):'';
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);
  const relay=useSubagentRelay(company,conversation.id,subagents,()=>subagentsEnded?.());
@@ -330,6 +345,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
+  {/* The Company knowledge the Agent is given (#2064), once for the Conversation and after its turns: current knowledge,
+      never a claim about what a finished reply used. It says nothing with no reply there or no page that holds text. */}
+  {knowledgeLine&&messages.some(message=>message.author==='agent'&&!isAsked(message))&&
+   <p className="bnote" data-kind="knowledge"><ShellIcon name="book"/><span>{cb('conversationKnowledge',conversation.agent_name,knowledgeLine)}</span></p>}
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}

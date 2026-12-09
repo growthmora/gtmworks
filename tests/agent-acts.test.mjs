@@ -141,7 +141,7 @@ test('the make tool\'s act adds the Agent naming the Administrator, before the a
   agent_name:'SEO',setting:'made',old:null,new:null,old_chars:null,new_chars:null,at:1764590000};
  const given={seq:2,id:`02${'d'.repeat(30)}`,tool:giveAppsTool,session:'asked-1',person:owner,agent_profile:agentProfile,
   agent_name:'SEO',setting:'meta-ads',old:null,new:'sign_in',old_chars:null,new_chars:null,at:1764590000};
- const listed={profile:agentProfile,name:'SEO',speciality:'Writes the blog.'};
+ const listed={profile:agentProfile,name:'SEO'};
  let readable=false;
  const on={plugin:{agentActs:async({after})=>({state:'found',acts:[madeAct,given].filter(one=>one.seq>after)}),
   madeAgents:async()=>readable?{state:'found',agents:[listed]}:{state:'unreachable'}}};

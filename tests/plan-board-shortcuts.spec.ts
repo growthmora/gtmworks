@@ -623,3 +623,40 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally { await context.close(); }
  });
 }
+
+// #1908: `.` moves a card to the end of the list beside it. A card typed in that list's composer is there at once, and
+// the moved card takes it as its neighbour; its add refused, the card stands among the saved cards in the order made.
+test('a card moved by `.` beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Key beside a refused add'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const moving=(await call(request,'POST',`lists/${ideas}/cards`,{name:'C'})).body.id as string;
+  await call(request,'POST',`lists/${doing}/cards`,{name:'A'});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  const doingList=inner.locator(`.list[aria-label="Doing"]`);
+  await expect.poll(()=>doingList.locator('.card-title-text').allTextContents()).toEqual(['A']);
+  // X is typed in Doing's composer: on the list at once, its add held, then refused.
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/lists/${doing}/cards`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await doingList.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await doingList.getByRole('textbox',{name:en.cardName}).fill('X');
+  await doingList.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>doingList.locator('.card-title-text').allTextContents()).toEqual(['A','X']);
+  await doingList.getByRole('textbox',{name:en.cardName}).press('Escape');
+  // `.` moves C to the end of Doing, after X, while X's add waits.
+  await frontOf(inner,moving).focus();
+  await page.keyboard.press('.');
+  await expect.poll(()=>doingList.locator('.card-title-text').allTextContents()).toEqual(['A','X','C']);
+  // The add refused: C stands after A, the nearest saved card, not at the list's start.
+  release();
+  await expect.poll(async()=>(await contents(request,board)).lists.map(list=>[list.name,list.cards.map(card=>card.name)]),{timeout:15000})
+   .toEqual([['Ideas',[]],['Doing',['A','C']]]);
+  await expect.poll(()=>doingList.locator('.card-title-text').allTextContents()).toEqual(['A','C']);
+ } finally { await context.close(); }
+});
