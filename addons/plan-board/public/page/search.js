@@ -1,5 +1,6 @@
 import { api, el, locale, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
+import { folded } from '../folded.mjs';
 import { searchFiltersOf } from '../saved-searches.mjs';
 
 // The Plan board's search (#1390, spec #1365 story 76), on every page of a person's: the box at the top offers the first
@@ -118,14 +119,26 @@ if (searchPage) {
     descriptionsSent(); closedSaid();
     if (input.value.trim()) form.requestSubmit();
   });
-  // The board filter offers the person's boards.
-  const boardChoice = form.elements.board;
+  // The board filter offers the person's boards by name: the ones they opened lately first, then all of them, then the
+  // closed ones (#1866, #1878).
+  const boardChoice = form.elements.board, boardFind = document.getElementById('search-board-find');
+  const boardGroups = () => [...boardChoice.querySelectorAll('optgroup')];
+  const filterBoards = () => {
+    const keyword = folded(boardFind.value.trim());
+    for (const option of boardChoice.querySelectorAll('option')) if (option.value) option.hidden = Boolean(keyword) && !folded(option.textContent).includes(keyword);
+    for (const group of boardGroups()) group.hidden = ![...group.querySelectorAll('option')].some(option => !option.hidden);
+  };
+  boardFind.addEventListener('input', filterBoards);
   // Its closed boards too, so a search of closed boards keeps the board it was narrowed to (#1878).
-  Promise.all([api('GET', 'boards'), api('GET', 'boards?closed=1')]).then(([open, closed]) => {
+  Promise.all([api('GET', 'boards'), api('GET', 'boards?recent=1'), api('GET', 'boards?closed=1')]).then(([open, recent, closed]) => {
     const choice = board => el('option', { value: board.id, text: board.name });
-    boardChoice.append(...open.filter(board => !board.template).map(choice));
+    const boards = open.filter(board => !board.template);
+    const viewed = recent.filter(board => !board.template);
+    if (viewed.length) boardChoice.append(el('optgroup', { label: t('searchRecentBoards') }, viewed.map(choice)));
+    if (boards.length) boardChoice.append(el('optgroup', { label: t('searchBoardsHeading') }, boards.map(choice)));
     if (closed.length) boardChoice.append(el('optgroup', { label: t('searchClosedBadge') }, closed.filter(board => !board.template).map(choice)));
     boardChoice.value = asked.get('board') ?? '';
+    filterBoards();
   }, () => {});
   // An operator of the help is added to the search, the caret after it to write its value.
   for (const button of searchPage.querySelectorAll('.search-op')) button.addEventListener('click', () => {

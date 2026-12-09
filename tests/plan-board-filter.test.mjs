@@ -82,6 +82,13 @@ test('the filter goes to the address and back; what is not understood is left ou
  assert.equal(filterValue(noFilter()),'');
  assert.equal(filterValue({...noFilter(),exact:true}),'');
  assert.deepEqual(filterOf('due:tomorrow,member:someone,label:,colour:red,keyword:%E0%A4%A,:x,match:any,member:me,member:me'),{...noFilter(),members:['me']});
+ // Collapse lists is kept in the address with the filter, and by itself it is no filter on (#1866).
+ assert.equal(filterValue({...noFilter(),collapse:true}),'collapse:yes');
+ assert.deepEqual(filterOf('collapse:yes'),{...noFilter(),collapse:true});
+ assert.deepEqual(filterOf('collapse:no'),noFilter());
+ assert.equal(filterOn({...noFilter(),collapse:true}),false);
+ assert.equal(filterCount({...noFilter(),collapse:true}),0);
+ assert.equal(filterValue({...noFilter(),members:['me'],collapse:true}),'member:me,collapse:yes');
 });
 
 test('a long keyword is cut at 200 characters, never in the middle of one (#1878)',()=>{
