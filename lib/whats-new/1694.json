@@ -1,0 +1,6 @@
+{
+ "issue": 1694,
+ "date": "2026-12-08",
+ "en": { "title": "A branch that was lost comes back", "body": "If the server could not save a branch's Conversation, it now brings the Engine's copy back to your Conversations list for the same Agent, without deleting anything." },
+ "ar": { "title": "التفريع اللي ضاع بيرجعلك", "body": "لو السيرفر ما قدرش يحفظ محادثة التفريع، بقى بيرجّع نسخة الـEngine لقائمة محادثاتك بنفس الوكيل، من غير ما يمسح حاجة." }
+}

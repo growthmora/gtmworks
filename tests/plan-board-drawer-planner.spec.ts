@@ -313,6 +313,50 @@ test('a Drawer card\'s page offers only its cards\' acts on the list menu, and t
  } finally { await context.close(); }
 });
 
+test('a Drawer card\'s page shows its name and no Share, Join board, role or visibility, in English and in Arabic (#1810)',async({browser})=>{
+ // A layout left by a test before it may keep the board's panel closed, which hides the shared board's own tools.
+ query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const drawer=await drawerOf(request);
+  for(const card of drawer.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
+  const card=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Mine alone',at:'top'})).body as Card;
+  for(const [language,t] of [['en',en],['ar',ar]] as const) {
+   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   await page.goto(`${frame}/c/${card.id}`);
+   const inner=inside(page);
+   await expect(inner.getByRole('dialog').first()).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(inner.locator('#board-name')).toHaveText(t.drawer);
+   // Its owner is already in it and nobody else is invited: no role, Share, Join board, ask to join or visibility.
+   for(const now of ['#your-role','#share-button','#join-button','#ask-button','#visibility-button','#visibility-text'])
+    await expect(inner.locator(now)).toHaveCount(0);
+   // The board's own controls, which act on its cards, are drawn; its menu offers no visibility either.
+   await expect(inner.locator('#board-menu-button')).toBeVisible();
+   await expect(inner.locator('.list-menu-button')).toBeVisible();
+   await inner.locator('#board-menu-button').click();
+   await expect(inner.locator('.board-menu')).toBeVisible();
+   await expect(inner.locator('#menu-visibility')).toHaveCount(0);
+   await page.keyboard.press('Escape');
+  }
+  // A board that is not a Drawer keeps them.
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  const board=(await call(request,'POST','boards',{name:'Still shared'})).body.id as string;
+  await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'});
+  await page.goto(`${frame}/b/${board}`);
+  const shared=inside(page);
+  await expect(shared.locator('#your-role')).toHaveText(fill(en.yourRole,en.roleAdmin));
+  await expect(shared.locator('#share-button')).toBeVisible();
+  await expect(shared.locator('#visibility-button')).toBeVisible();
+  await shared.locator('#board-menu-button').click();
+  await expect(shared.locator('#menu-visibility')).toBeVisible();
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
 const edgeOf=(inner:FrameLocator,panel:string)=>inner.locator(`.split-edge[data-panel="${panel}"]`);
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {

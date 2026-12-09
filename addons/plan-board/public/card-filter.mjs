@@ -24,11 +24,12 @@ const day=24*60*60*1000;
 const activeDays=/** @type {Record<string,number>} */({week:7,twoWeeks:14,fourWeeks:28,stale:28});
 
 /**
- * @typedef {{keyword:string,members:string[],complete:string[],due:string[],labels:string[],active:string[],exact:boolean}} Filter
- * `members` holds people's ids, `none` and `me`; `labels` labels' ids and `none`.
+ * @typedef {{keyword:string,members:string[],complete:string[],due:string[],labels:string[],active:string[],exact:boolean,collapse:boolean}} Filter
+ * `members` holds people's ids, `none` and `me`; `labels` labels' ids and `none`; `collapse` draws the lists with no
+ * matching card collapsed while the filter is on (#1866).
  */
 /** The filter that shows every card. @returns {Filter} */
-export const noFilter=()=>({keyword:'',members:[],complete:[],due:[],labels:[],active:[],exact:false});
+export const noFilter=()=>({keyword:'',members:[],complete:[],due:[],labels:[],active:[],exact:false,collapse:false});
 /** Whether a filter is on: any keyword or option chosen. @param {Filter} filter */
 export const filterOn=filter=>Boolean(filter.keyword)||['members','complete','due','labels','active'].some(part=>/** @type {string[]} */(filter[/** @type {'members'} */(part)]).length>0);
 /** How many options are chosen, the keyword one of them. @param {Filter} filter */
@@ -49,6 +50,7 @@ export function filterOf(value) {
    // Cut by code point, so a character outside the BMP is never split in half (#1878).
    filter.keyword=[...filter.keyword].slice(0,longestKeyword).join(''); } catch { /* a keyword not written as a URI component is left out */ } }
   else if(part==='match') filter.exact=one==='exact';
+  else if(part==='collapse') filter.collapse=one==='yes';
   else if(part==='member'&&(one==='none'||one==='me'||idPattern.test(one))) add(filter.members,one.toLowerCase());
   else if(part==='label'&&(one==='none'||idPattern.test(one))) add(filter.labels,one.toLowerCase());
   else if(Object.hasOwn(filterChoices,part)&&filterChoices[/** @type {keyof typeof filterChoices} */(part)].includes(one)) add(filter[/** @type {keyof typeof filterChoices} */(part)],one);
@@ -57,11 +59,11 @@ export function filterOf(value) {
 }
 /** @param {string[]} into @param {string} one */
 const add=(into,one)=>{ if(!into.includes(one)) into.push(one); };
-/** A filter written as an address's `filter` value, '' when it is off. @param {Filter} filter */
+/** A filter written as an address's `filter` value, '' when it is off and nothing would be collapsed. @param {Filter} filter */
 export function filterValue(filter) {
- if(!filterOn(filter)) return '';
+ if(!filterOn(filter)&&!filter.collapse) return '';
  return [filter.keyword?`keyword:${encodeURIComponent(filter.keyword)}`:'',...filter.members.map(one=>`member:${one}`),...filter.labels.map(one=>`label:${one}`),
-  ...filter.complete.map(one=>`complete:${one}`),...filter.due.map(one=>`due:${one}`),...filter.active.map(one=>`active:${one}`),filter.exact?'match:exact':''].filter(Boolean).join(',');
+  ...filter.complete.map(one=>`complete:${one}`),...filter.due.map(one=>`due:${one}`),...filter.active.map(one=>`active:${one}`),filter.exact?'match:exact':'',filter.collapse?'collapse:yes':''].filter(Boolean).join(',');
 }
 
 /**

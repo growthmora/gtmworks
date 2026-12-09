@@ -13,7 +13,7 @@ import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
-import { listMatches, shown } from './filter.js';
+import { collapsedByFilter, listMatches, shown } from './filter.js';
 import { drawView, keepViewFocus } from './views.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
@@ -57,16 +57,28 @@ function holdPinned() {
   }
 }
 
+/** The lists the filter collapsed that the person opened on this page, drawn open until the filter changes (#1866). */
+const openedByFilter = new Set();
+/** A changed filter draws its lists as they are again (#1866). */
+export const forgetFilterOpened = () => openedByFilter.clear();
+
 function drawList(list) {
   const over = list.cardLimit != null && list.cards.length > list.cardLimit;
-  const folded = list.collapsed && !openedHere.has(list.id);
+  const byFilter = collapsedByFilter(list);
+  const folded = (list.collapsed || byFilter) && !openedHere.has(list.id) && !openedByFilter.has(list.id);
   const look = { class: `list${list.pinned ? ' pinned' : ''}${folded ? ' collapsed' : ''}${over ? ' over-limit' : ''}`, 'data-list': list.id, 'data-colour': list.colour ?? undefined, 'aria-label': list.name };
   // A collapsed list is a narrow strip with its name and how many cards it holds; pressing it opens it again. A
   // Viewer, who changes nothing on the board, opens it for themselves alone.
   if (folded) {
     const strip = el('li', look,
       el('button', { type: 'button', class: 'expand', 'aria-label': t('expandList', list.name),
-        onclick: () => { if (held.dragged) return; if (canChange) setList(list, 'collapsed', false); else { openedHere.add(list.id); draw(); } } },
+        onclick: () => {
+          if (held.dragged) return;
+          // A list the filter collapsed opens for this page alone, its stored collapse untouched (#1866).
+          if (byFilter) { openedByFilter.add(list.id); draw(); }
+          else if (canChange) setList(list, 'collapsed', false);
+          else { openedHere.add(list.id); draw(); }
+        } },
       el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)), listMatches(list) ?? '');
     if (canChange) strip.firstChild.addEventListener('pointerdown', event => startDrag(event, strip, 'list'));
     return strip;
