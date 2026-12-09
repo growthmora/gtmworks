@@ -215,6 +215,9 @@ function moveAllCards(list, target) {
   warnPast(target);
   write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id, board: boardId })).then(made => {
     if (!made) return;
+    // Each card moved is a change of its own that comes back on the socket; a move of none writes none, and write
+    // counted one (#1816).
+    held.ownOnItsWay += made.cards.length - 1;
     inSavedOrder(target, made.cards);
   });
 }
