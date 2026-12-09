@@ -864,6 +864,29 @@ end $$;
 ALTER FUNCTION public.agent_save_rule(conversation uuid, run text, call text, rule text) OWNER TO postgres;
 
 --
+-- Name: agent_setting_logged(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_setting_logged(c uuid, agent uuid, field text, setting text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ perform public.check_agent_setting(c,agent);
+ if (field is null)=(setting is null) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ return jsonb_build_object(
+  'logged',(select l.details->'new' from public.company_log l
+   where l.company_id=c and l.agent_id=agent and l.action='agent_setting_changed'
+    and l.details->>'field' is not distinct from field and l.details->>'setting' is not distinct from setting
+   order by l.id desc limit 1),
+  'owed',(select o.value from public.agent_setting_owed o
+   where o.company_id=c and o.agent_id=agent
+    and o.field is not distinct from agent_setting_logged.field and o.setting is not distinct from agent_setting_logged.setting));
+end $$;
+
+ALTER FUNCTION public.agent_setting_logged(c uuid, agent uuid, field text, setting text) OWNER TO postgres;
+
+--
 -- Name: agent_show_card(uuid, text, text, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6538,11 +6561,14 @@ CREATE FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_val
     AS $_$
 begin
  perform public.check_agent_setting(c,agent);
- -- A field this version has no words for is never written, and a row this page writes keeps no text: the field alone,
- -- except the archive setting, whose two values are off or its days.
+ -- A field this version has no words for is never written. About and Voice keep no text: a save's value is a digest of
+ -- the value the Engine holds. Archiving keeps Off or the days after, the days before being any number the Engine held
+ -- (it takes a fraction), and a completed row may name no value before it.
  if field is null or field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if field<>'archive' and (old_value is not null or new_value is not null) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if field='archive' and (old_value is null or new_value is null or old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$' or new_value !~ '^(off|[1-9][0-9]{0,5})$')
+ if field in ('about','voice') and (old_value is not null or (new_value is not null and new_value !~ '^[0-9a-f]{64}$'))
+  then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ if field='archive' and (new_value is null or new_value !~ '^(off|[1-9][0-9]{0,5})$'
+  or (old_value is not null and old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$'))
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),
@@ -6551,6 +6577,8 @@ begin
     'agent_name',(select name from public.hermes_agents where id=agent),
     'field',field,'old',old_value,'new',new_value)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+ -- The row is in: nothing is owed for this field any more.
+ delete from public.agent_setting_owed o where o.company_id=c and o.agent_id=agent and o.field=log_agent_setting.field;
 end $_$;
 
 ALTER FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) OWNER TO postgres;
@@ -6779,6 +6807,8 @@ begin
  if public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}',''))
   then raise exception 'settingSecret' using errcode='22023'; end if;
  perform public.log_agent_event(c,auth.uid(),null,agent,'AGENT_SETTING_CHANGED',jsonb_build_object('setting',setting,'old',old_value,'new',new_value));
+ -- The row is in: nothing is owed for this setting any more.
+ delete from public.agent_setting_owed o where o.company_id=c and o.agent_id=agent and o.setting=log_engine_setting.setting;
 end $_$;
 
 ALTER FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text, old_value jsonb, new_value jsonb) OWNER TO postgres;
@@ -7306,6 +7336,44 @@ begin
 end $$;
 
 ALTER FUNCTION public.mark_agent_born(agent uuid) OWNER TO postgres;
+
+--
+-- Name: mark_agent_setting_row(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.mark_agent_setting_row(c uuid, agent uuid, field text, setting text, value text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if (field is null)=(setting is null) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ -- A value that looks like a credential is refused here too, as the row refuses it: the plain value never reaches the
+ -- table, so it is not kept while the row it owes cannot be written.
+ if value is null or length(value)>10000 or public.secret_like(value) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ if field is not null then
+  perform public.check_agent_setting(c,agent);
+  if field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+  update public.agent_setting_owed o set value=mark_agent_setting_row.value,actor_id=auth.uid(),owed_at=now()
+   where o.company_id=c and o.agent_id=agent and o.field=mark_agent_setting_row.field;
+  if not found then
+   insert into public.agent_setting_owed(company_id,agent_id,field,value,actor_id)
+    values(c,agent,mark_agent_setting_row.field,mark_agent_setting_row.value,auth.uid());
+  end if;
+ else
+  if not public.is_company_owner(c)
+   or not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
+   then raise exception 'settingNotAllowed' using errcode='42501'; end if;
+  if setting !~ '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$' then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+  update public.agent_setting_owed o set value=mark_agent_setting_row.value,actor_id=auth.uid(),owed_at=now()
+   where o.company_id=c and o.agent_id=agent and o.setting=mark_agent_setting_row.setting;
+  if not found then
+   insert into public.agent_setting_owed(company_id,agent_id,setting,value,actor_id)
+    values(c,agent,mark_agent_setting_row.setting,mark_agent_setting_row.value,auth.uid());
+  end if;
+ end if;
+end $_$;
+
+ALTER FUNCTION public.mark_agent_setting_row(c uuid, agent uuid, field text, setting text, value text) OWNER TO postgres;
 
 --
 -- Name: mark_agent_toast_shown(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12633,6 +12701,23 @@ CREATE TABLE public.agent_rules (
 ALTER TABLE public.agent_rules OWNER TO postgres;
 
 --
+-- Name: agent_setting_owed; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.agent_setting_owed (
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    field text,
+    setting text,
+    value text NOT NULL,
+    actor_id uuid NOT NULL,
+    owed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_setting_owed_check CHECK (((field IS NULL) <> (setting IS NULL)))
+);
+
+ALTER TABLE public.agent_setting_owed OWNER TO postgres;
+
+--
 -- Name: channel_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15265,6 +15350,18 @@ CREATE INDEX agent_reader_marks_agent ON public.agent_reader_marks USING btree (
 CREATE INDEX agent_rules_by_agent ON public.agent_rules USING btree (agent_id, said_at) WHERE (removed_at IS NULL);
 
 --
+-- Name: agent_setting_owed_field; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX agent_setting_owed_field ON public.agent_setting_owed USING btree (company_id, agent_id, field) WHERE (field IS NOT NULL);
+
+--
+-- Name: agent_setting_owed_setting; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX agent_setting_owed_setting ON public.agent_setting_owed USING btree (company_id, agent_id, setting) WHERE (setting IS NOT NULL);
+
+--
 -- Name: channel_attachments_message; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -16180,6 +16277,13 @@ ALTER TABLE ONLY public.agent_rules
 
 ALTER TABLE ONLY public.agent_rules
     ADD CONSTRAINT agent_rules_said_by_fkey FOREIGN KEY (said_by) REFERENCES public.people(id);
+
+--
+-- Name: agent_setting_owed agent_setting_owed_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_setting_owed
+    ADD CONSTRAINT agent_setting_owed_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 --
 -- Name: channel_agents channel_agents_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -17496,6 +17600,12 @@ ALTER TABLE public.agent_rules ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agent_rules_read ON public.agent_rules FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND ((suggestion IS NULL) OR (suggestion = 'approved'::text) OR (said_by = auth.uid()) OR public.can_manage_company(company_id))));
 
 --
+-- Name: agent_setting_owed; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.agent_setting_owed ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: member_audit audit_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -18588,6 +18698,13 @@ REVOKE ALL ON FUNCTION public.agent_rules_in_force(agent uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.agent_save_rule(conversation uuid, run text, call text, rule text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_save_rule(conversation uuid, run text, call text, rule text) TO service_role;
+
+--
+-- Name: FUNCTION agent_setting_logged(c uuid, agent uuid, field text, setting text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_setting_logged(c uuid, agent uuid, field text, setting text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_setting_logged(c uuid, agent uuid, field text, setting text) TO authenticated;
 
 --
 -- Name: FUNCTION agent_show_card(conversation uuid, run text, call text, kind text, title text, content jsonb); Type: ACL; Schema: public; Owner: postgres
@@ -20648,6 +20765,13 @@ GRANT ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a u
 
 REVOKE ALL ON FUNCTION public.mark_agent_born(agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.mark_agent_born(agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION mark_agent_setting_row(c uuid, agent uuid, field text, setting text, value text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.mark_agent_setting_row(c uuid, agent uuid, field text, setting text, value text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mark_agent_setting_row(c uuid, agent uuid, field text, setting text, value text) TO authenticated;
 
 --
 -- Name: FUNCTION mark_agent_toast_shown(agent uuid); Type: ACL; Schema: public; Owner: postgres

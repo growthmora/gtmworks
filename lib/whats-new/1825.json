@@ -1,0 +1,6 @@
+{
+ "issue": 1825,
+ "date": "2026-12-08",
+ "en": { "title": "A recurring task's run opens with its steps", "body": "Open the run from a recurring task's last result to see what it was asked, each step the agent took, and what it ended with; while it runs, the page follows it." },
+ "ar": { "title": "تشغيل المهمة المتكررة بيتفتح بخطواته", "body": "افتح التشغيل من آخر نتيجة للمهمة المتكررة عشان تشوف المطلوب منها، وكل خطوة عملها الوكيل، واللي خلص بيه؛ وطول ما هو شغال، الصفحة بتتابعه." }
+}

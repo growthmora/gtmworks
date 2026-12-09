@@ -2,8 +2,8 @@
 // app `npm run cloud:up` started: Chromium, driven by Playwright, clicks, types and submits, and every step is checked
 // on the page and in the local database. Screenshots of each step land in the output folder.
 //   node scripts/cloud-verify.mjs            the whole journey: first run on an empty install, sign-in, a message to
-//                                            Lead, Numbers; then, on the seed put back, the Engine's Card on the board
-//                                            and the Company's apps in Settings
+//                                            Lead, Numbers; then, on the seed put back, the Engine's Card on the board,
+//                                            the Company's apps in Settings and a Routine's run with its steps
 //   node scripts/cloud-verify.mjs --sign-in  only: the seeded Owner signs in and reaches a signed-in page
 //   --out DIR                                where the screenshots go (default $TMPDIR/gtmworks-cloud/screens)
 // It refuses any app or database but the local stack's (scripts/first-run-db.mjs assertLocalTarget).
@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 import { assertLocalTarget, localQuery, resetRetryPause } from './first-run-db.mjs';
-import { dbContainerOf, seedSnapshotOf } from '../tests/lane.mjs';
+import { dbContainerOf, hermesHostOf, seedSnapshotOf } from '../tests/lane.mjs';
 
 const origin='http://127.0.0.1:3000';
 const args=process.argv.slice(2);
@@ -80,6 +80,14 @@ async function signIn(page,email,password) {
  }
 }
 
+// The fake Engine cloud:up started (scripts/cloud-hermes.mjs) at its management listener, with the test key scripts/web.sh
+// gives lane 0's app: a Routine made and run here is the Engine's own, as one a person made in Settings is (#1825).
+const fakeEngine=async(path,body,method=body===undefined?'GET':'POST')=>{
+ const answer=await fetch(`http://${hermesHostOf(0)}:9119${path}`,{method,headers:{authorization:'Bearer test-only-key','content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ if(!answer.ok) throw new Error(`${method} ${path} answered ${answer.status}: ${await answer.text()}`);
+ return answer.json();
+};
+
 // The seeded data back as local-db.sh saved it, on this machine's own Docker (as resetFirstRun pins it).
 function putSeedBack() {
  // One transaction, as tests/fresh-seed.ts restores: the running app and worker never see half a seed, and a restore
@@ -103,7 +111,7 @@ function putSeedBack() {
 // browser of its own, and waits on each until the dev server has stopped rebuilding (its hot reload says so in the
 // console); next.config.mjs keeps them compiled while the server runs. A Conversation nobody has is enough to compile
 // its page.
-const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/board`,`/c/${slug}/settings?section=apps`];
+const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/board`,`/c/${slug}/settings?section=apps`,`/c/${slug}/settings?section=routines`,`/c/${slug}/routines/${randomUUID()}/runs/${randomUUID()}`];
 async function compileJourneyPages(browser) {
  const context=await browser.newContext();
  try {
@@ -233,6 +241,33 @@ async function journey(page) {
  await expect(page.locator('.app__state')).toHaveText(Array(listed).fill('Not connected'));
  await screenshot(page,'apps');
  step(`Settings → Apps lists the ${listed} apps the Company's Engine offers, none connected`);
+
+ // 7. A Routine's run opens with its steps and its final text (#1825): the fake Engine holds one job on the Company's
+ // profile, the seeded Owner runs it from Settings, and its last result opens it read-only.
+ const [ownership]=query(`select public.company_engine_profile(c.id) profile from public.companies c where c.slug=${quote(seeded.company)}`);
+ const brief=`Journey brief ${Date.now()}`;
+ const madeJob=await fakeEngine(`/api/cron/jobs?profile=${encodeURIComponent(ownership.profile)}`,{name:brief,prompt:'Write the weekly report for the team.',schedule:'0 9 * * 1',timezone:'UTC'});
+ try {
+  await page.goto(`${origin}/c/${seeded.company}/settings?section=routines`);
+  const settings=page.getByRole('dialog',{name:'Settings'});
+  const routine=settings.locator('.rt-row').filter({hasText:brief});
+  await expect(routine).toBeVisible({timeout:30000});
+  await routine.getByRole('button',{name:`Run “${brief}” now`}).click();
+  await expect(routine.locator('.panel-row__d')).toContainText('Last run',{timeout:30000});
+  await routine.getByRole('button',{name:`Show the last result of “${brief}”`}).click();
+  await expect(routine.getByText('Here is what ran overnight.')).toBeVisible();
+  await routine.getByRole('link',{name:'Open the run'}).click();
+  // The link is a client navigation: the address changes once the page it opens has been asked for.
+  await expect.poll(()=>new URL(page.url()).searchParams.get('routine'),{timeout:15000}).toBe(madeJob.id);
+  expect(new URL(page.url()).pathname).toMatch(new RegExp(`^/c/${seeded.company}/routines/[0-9a-f-]{36}/runs/cron_${madeJob.id}_\\d+$`));
+  await expect(page.getByText('Write the weekly report for the team.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:/Used 1 tool/}).click();
+  await expect(page.getByText('web_search · weekly leads')).toBeVisible();
+  await expect(page.getByText('Done',{exact:true})).toBeVisible();
+  await expect(page.getByText('Here is what ran overnight.')).toBeVisible();
+  await screenshot(page,'routine-run');
+  step('a Routine\'s run opens from its last result with its steps and final text');
+ } finally { await fakeEngine(`/api/cron/jobs/${madeJob.id}?profile=${encodeURIComponent(ownership.profile)}`,undefined,'DELETE').catch(()=>{}); }
 }
 
 const browser=await chromium.launch();

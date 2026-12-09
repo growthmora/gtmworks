@@ -7,6 +7,7 @@ import { composerWordsWaiting, offerComposerFocusAgain, onComposerFocus, takeCom
 import { opensPage, pageShown } from '@/lib/page-fade';
 import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
+import { opensHere } from '@/lib/opens-here';
 import { sections } from '@/lib/navigation';
 import { UnreadTitle, useUnreadCount } from './unread-count';
 
@@ -45,8 +46,7 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  // opens in place before it reaches here.
  const closeOnLinkPress=(event:MouseEvent<HTMLElement>)=>{
   const link=(event.target as Element).closest('a[href]');
-  if(!(link instanceof HTMLAnchorElement)||(link.target&&link.target!=='_self')||link.hasAttribute('download')) return;
-  if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return;
+  if(!(link instanceof HTMLAnchorElement)||!opensHere(event,link)) return;
   setOpen(false);
  };
  // "N" (app/new-chat-key) closes the drawer, as a new page does.

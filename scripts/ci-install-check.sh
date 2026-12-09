@@ -1284,6 +1284,16 @@ addon_version=$(tail -n 1 addon-install.log)
 db -c "insert into public.install_addons(addon,version,state) values('plan-board','$addon_version','done') on conflict (addon) do update set version=excluded.version,state='done';
  insert into public.company_addons(company_id,addon,turned_on) select id,'plan-board',true from public.companies order by id limit 1;" > /dev/null \
   || fail 'the Plan board Add-on on for a Company before the backup'
+# #1686: a checkout newer than its database does not replace the Add-on's running container. With one applied migration
+# forgotten, the updater's step refuses, names it, and the container that serves stays the one it was; the row goes back
+# so the install carries on.
+forgotten=$(db -c 'select name from gtmworks_install.schema_migrations order by name limit 1') || fail 'read an applied migration'
+db -c "delete from gtmworks_install.schema_migrations where name='$forgotten'" > /dev/null || fail 'forget an applied migration'
+addon_serving=$(compose ps -q --status running plan-board)
+if sh scripts/install.sh addon plan-board > addon-refusal.log 2>&1; then fail 'the Add-on install refuses before a migration the database has not applied'; fi
+grep -Fq "$forgotten" addon-refusal.log || fail "the Add-on refusal names the migration the database has not applied ($forgotten)"
+[[ $(compose ps -q --status running plan-board) == "$addon_serving" && -n $addon_serving ]] || fail 'the refused Add-on install replaced the container that serves'
+db -c "insert into gtmworks_install.schema_migrations(name) values('$forgotten')" > /dev/null || fail 'record the applied migration again after the Add-on refusal'
 # The board is the Add-on's own row, which only its role and the stack's superuser reach.
 admin_db -c "insert into plan_board.boards(company_id,name,made_by) select c.id,'Restore board',m.person_id from public.companies c
   join public.members m on m.company_id=c.id order by c.id, m.person_id limit 1;" > /dev/null \

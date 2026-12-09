@@ -1411,6 +1411,69 @@ esac
  assert.match(asked,/from public\.install_addons where addon=:'addon' and state in \('requested','failed'\) and exists \(select 1 from public\.company_addons where addon=:'addon' and turned_on\)/);
 });
 
+// #1686: an Add-on's install or update does not migrate, so on a source install whose checkout is newer than its database
+// it refuses before it builds or starts anything and names the migrations the database has not applied, leaving the
+// running container untouched; with every migration applied it builds and starts it as before.
+test('an Add-on refuses to install before a migration this checkout carries is applied', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-addon-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('docker-compose.install.yml',join(directory,'docker-compose.install.yml'));
+ writeFileSync(join(directory,'.env.install'),Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n'));
+ // 002 is the second step of a change the previous release could not run against (ADR 0023): it is a cutover.
+ for(const name of ['001_first.sql','001_first.verify.sql','002_second_cutover.sql']) writeFileSync(join(directory,'supabase/migrations',name),'select 1;');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+echo "$*" >> "$COMMANDS"
+case "$*" in
+ *'exec -T plan-board node'*) echo 0.1.0;;
+ *'exec -T db psql'*) case "$*" in
+   *to_regclass*) printf '%s\n' "\${RECORDED:-t}";;
+   *'select name from gtmworks_install.schema_migrations'*) printf '%s\n' "$APPLIED"; exit "\${APPLIED_EXIT:-0}";;
+   *'alter role plan_board'*) cat > /dev/null;;
+  esac;;
+esac
+`,{mode:0o755});
+ const run=(extra,script='scripts/install.sh')=>{
+  rmSync(join(directory,'commands'),{force:true});
+  const result=spawnSync('sh',[script,'addon','plan-board'],{cwd:directory,encoding:'utf8',
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),...extra}});
+  return {result,commands:existsSync(join(directory,'commands'))?readFileSync(join(directory,'commands'),'utf8'):''};
+ };
+ const nothingReplaced=/build plan-board|pull plan-board|up -d --no-deps --wait --wait-timeout 300 plan-board|alter role plan_board/;
+ // A migration the database has not applied: it is named, the install is asked for first, and nothing is replaced.
+ const missing=run({APPLIED:'001_first.sql\n'});
+ assert.notEqual(missing.result.status,0);
+ assert.match(missing.result.stderr,/002_second_cutover\.sql/,'the missing migration is named');
+ assert.match(missing.result.stderr,/Run sh scripts\/install\.sh first/);
+ assert.doesNotMatch(missing.commands,nothingReplaced,'nothing is built, pulled, started or given the role password');
+ // A verification file is not a migration: the database never records its name, and it is not reported missing.
+ const verified=run({APPLIED:'001_first.sql\n002_second_cutover.sql\n'});
+ assert.equal(verified.result.status,0,verified.result.stderr);
+ assert.match(verified.commands,/build plan-board/);
+ assert.match(verified.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
+ assert.equal(verified.result.stdout.trim().split('\n').pop(),'0.1.0','its last line is the version that runs');
+ // The applied list cannot be read, or no table records it: it refuses saying so, and starts nothing.
+ for(const extra of [{RECORDED:'f'},{APPLIED_EXIT:'3'}]){
+  const unread=run(extra);
+  assert.notEqual(unread.result.status,0);
+  assert.match(unread.result.stderr,/Could not read which migrations/);
+  assert.doesNotMatch(unread.commands,nothingReplaced,'nothing starts when the applied migrations cannot be read');
+ }
+ // A release install keeps its installer at the install's root and repairs with the gtmworks command: its refusal names
+ // that, which a person of that install can run, not the source checkout's scripts/install.sh.
+ const release=readFileSync(join(directory,'scripts/install.sh'),'utf8')
+  .replace('release_image=\n','release_image=test/web@sha256:abc\n')
+  .replace('sandbox_image=\n','sandbox_image=test/sandbox@sha256:abc\n');
+ writeFileSync(join(directory,'install.sh'),release,{mode:0o755});
+ rmSync(join(directory,'scripts/install.sh'));
+ writeFileSync(join(directory,'docker-compose.install.yml'),'image: test/web@sha256:abc\n');
+ const refusal=run({APPLIED:'001_first.sql\n'},'install.sh');
+ assert.notEqual(refusal.result.status,0);
+ assert.match(refusal.result.stderr,/Run gtmworks install first/);
+ assert.doesNotMatch(refusal.commands,nothingReplaced,'a release install refuses before it starts anything either');
+});
+
 // #981: an update applies its migrations while the previous release's app and worker keep reading, and a query locking
 // the tables a migration alters in the other order deadlocks with it. Postgres rolls the whole transaction back and names
 // the deadlock, so the installer runs the same migrations again, five attempts at most, as the first-run reset does
@@ -1957,6 +2020,78 @@ esac
  const beforeArchive=readFileSync(commands,'utf8').split(/tar -czf/)[0];
  assert.ok(beforeArchive.match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=2,'the Engine was read again after it first read running');
  assert.match(readFileSync(commands,'utf8'),/tar -czf/,'the volume was read once the Engine stopped');
+});
+
+// A restore replaces each Engine's volume, so it stops before one that did not stop, as the backup does (#1805): the
+// Engine is named, nothing was restored, and what was stopped starts again.
+test('a restore stops before an Engine that did not stop and replaces no volume', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-restore-running-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','.engines/first']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml'));
+ writeFileSync(join(directory,'.env.install'),'original-private-key',{mode:0o600});
+ writeFileSync(join(directory,'.work-sandbox-image'),'gtmworks-work-sandbox:local\n');
+ writeFileSync(join(directory,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\n`,{mode:0o600});
+ writeFileSync(join(directory,'backup.tgz'),'backup');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+  *'.State.Health.Status'*) echo healthy;;
+  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
+  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install .engines/first/.env;;
+  *'tar -tvzf'*) printf 'drwxr-xr-x root/root 0 var/lib/storage/\\n';;
+  *'tar -xOzf'*'.env.install'*) printf 'KEYS=kept\\n';;
+  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "${'a1'.repeat(32)}";;
+  *'ps -aq --filter name=^gtmworks-engine-'*) [ -z "\${PS_FAILS:-}" ] || exit 1; echo engine-id;;
+  *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1
+   # STILL_KILLING reads true that many times, then false: a container Docker is still killing when its stop returns.
+   if [ -n "\${STILL_KILLING:-}" ]; then
+    container=$(printf '%s' "$*" | sed 's/.* //'); reads=$(cat "$COMMANDS.$container" 2> /dev/null || echo 0)
+    echo $((reads+1)) > "$COMMANDS.$container"
+    [ "$reads" -lt "$STILL_KILLING" ] && echo true || echo false
+   else echo true; fi;;
+  *'stop gtmworks-engine-'*) [ -z "\${STILL_KILLING:-}" ] || exit 1;;
+  *' ps -q web'*) echo web-id;;
+  *' ps -q worker'*) echo worker-id;;
+  *'network inspect '*) exit 1;;
+  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
+  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
+  *'exec -T db psql'*) echo t;;
+esac
+`,{mode:0o755});
+ const commands=join(directory,'commands');
+ const restore=extra=>spawnSync('sh',['scripts/install.sh','restore','backup.tgz'],{cwd:directory,
+  env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GTMWORKS_STOP_WAIT:'2',...extra},encoding:'utf8'});
+ const logged=()=>readFileSync(commands,'utf8');
+ // An Engine whose state Docker cannot report, or that Docker cannot even list, is not known to be stopped: no volume is
+ // replaced.
+ for(const failure of [{INSPECT_FAILS:'1'},{PS_FAILS:'1'}]) {
+  writeFileSync(commands,'');
+  const unknown=restore(failure);
+  assert.notEqual(unknown.status,0,unknown.stdout);
+  assert.match(unknown.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\./,Object.keys(failure)[0]);
+  assert.doesNotMatch(logged(),/--volumes-from|stop db/,'no volume is replaced');
+ }
+ writeFileSync(commands,'');
+ const result=restore({});
+ assert.notEqual(result.status,0,result.stdout);
+ assert.match(result.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\. Nothing was restored, and what was stopped starts again\./);
+ assert.ok(logged().match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=3,'it was read again through the wait before it was named');
+ assert.doesNotMatch(logged(),/--volumes-from|stop db|force-recreate/,'no volume was replaced, and the database kept serving');
+ assert.equal(readFileSync(join(directory,'.env.install'),'utf8'),'original-private-key');
+ // What was stopped starts again: the exit handler brings the stack and the Engine back.
+ assert.match(logged(),/compose --env-file \.env\.install -f docker-compose\.install\.yml -f docker-compose\.engines\.yml up -d/);
+ assert.match(logged(),/network connect --alias web gtmworks-engine-first web-id/);
+ // A container Docker is still killing when its stop fails (dockerd's 500 past its kill window, #1804) is waited on:
+ // once it reads stopped, within the wait, the restore goes on to replace the volume.
+ writeFileSync(commands,'');
+ rmSync(join(directory,'commands.gtmworks-engine-first'),{force:true});
+ const killed=restore({STILL_KILLING:'1'});
+ assert.doesNotMatch(killed.stderr,/did not stop/,killed.stderr);
+ const beforeVolumes=logged().split(/--volumes-from/)[0];
+ assert.ok(beforeVolumes.match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=2,'the Engine was read again after it first read running');
+ assert.match(logged(),/--volumes-from/,'the volume was replaced once the Engine stopped');
 });
 
 // A copy or a listing that fails is refused as an archive that cannot be read (#378, C12): the check runs left of `||`,

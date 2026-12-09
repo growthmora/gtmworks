@@ -4,6 +4,7 @@ import { engineServing } from './engine-records.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { passCard, sendBackCard } from '../lib/company-card-review.mjs';
+import { commentLimit } from '../lib/company-card-talk.mjs';
 
 // Spec #831 (#839): a Card that needs review is passed or sent back, by an Agent as Hermes does it or by a person, on the
 // Company's fake Engine through the Engine handle (docs/engine-probes/kanban-board.md). A person's pass completes the
@@ -116,6 +117,20 @@ test('a person\'s return: the reason is a comment under their name, the Agent go
   assert.deepEqual(card.symbol,{kind:'working'});
   const back=card.activity.find(event=>event.kind==='review_reopened');
   assert.deepEqual([back.agent,back.by],[null,'Omar Abdo']);
+ } finally { await fake.close(); }
+});
+
+test('a Send back reason past 20,000 characters is too long and writes nothing; one of exactly 20,000 after trimming sends it back (#1745)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  const before=writes(fake).length;
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'x'.repeat(commentLimit+1)}),{state:'tooLong'});
+  assert.equal(writes(fake).length,before,'nothing was written');
+  assert.equal(kanban.tasks.find(task=>task.id===id).status,'review','the Card still waits on its review');
+  assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:`  ${'x'.repeat(commentLimit)}  `}),{state:'sentBack'});
+  assert.equal(kanban.comments.filter(comment=>comment.task_id===id).at(-1).body.length,commentLimit);
  } finally { await fake.close(); }
 });
 

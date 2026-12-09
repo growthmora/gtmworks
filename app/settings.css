@@ -430,7 +430,7 @@
 .gw .sov .sub-step { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3) var(--s3); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .sov .sub-step p { margin: 0; }
 .gw .sov .sub-code { align-self: flex-start; padding: var(--s1) var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-bg-active); color: var(--gw-text-1);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--gw-fs-msg); letter-spacing: 0.08em; user-select: all; }
+  font-family: var(--gw-font-mono); font-size: var(--gw-fs-msg); letter-spacing: 0.08em; user-select: all; }
 .gw .sov .sub-code--cmd { align-self: stretch; font-size: var(--gw-fs-xs); letter-spacing: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .gw .sov .sub-row > .set-hint, .gw .sov .sub-row > .set-err { margin: 0; padding: 0 var(--s3) var(--s2); }
 
@@ -464,7 +464,7 @@
 .gw .sov .pv-rename { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s2) var(--s3); }
 .gw .sov .pv-rename .set-label, .gw .sov .pv-rename p { margin: 0; }
 .gw .sov .pv-rename__row { display: flex; gap: var(--s2); align-items: center; }
-.gw .sov .pv-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--gw-fs-xs); }
+.gw .sov .pv-code { font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); }
 .gw .sov .pv-adv { display: flex; flex-direction: column; gap: var(--s2); }
 .gw .sov .pv-adv__s { align-self: flex-start; cursor: pointer; list-style: none; font-weight: var(--gw-fw-semibold); }
 .gw .sov .pv-adv__s::-webkit-details-marker { display: none; }
@@ -600,13 +600,10 @@
 .gw .sov .adv-row .adv-edit { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: end; }
 .gw .sov .adv-row .adv-input { width: 100%; max-width: 260px; }
 .gw .sov .adv-row .adv-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); white-space: normal; }
-/* Your voice (#1481, design-reference-conversation/4-voice.html .vctl, .vplay, .vseg, .sbars): the thinking sound's choice
+/* Your voice (#1481, design-reference-conversation/4-voice.html .vctl, .vplay, .vsel, .sbars): the thinking sound's choice
    with Listen beside it, the line under it while it plays with three small moving bars, and on a phone each choice under
-   its words, the pause's four as one full-width row of 40px. */
+   its words, its select the width of the row. */
 .gw .sov .vctl { display: inline-flex; align-items: center; gap: 8px; flex: none; }
-/* The turn's end (.vseg): four choices at their own width, as the reference draws them. */
-.gw .sov .vseg { flex: none; }
-.gw .sov .vseg button { flex: none; min-width: 52px; padding: 5px 12px; }
 /* The reference's select (.vsel): its own width beside the row's words, never the whole row. */
 .gw .sov select.set-input.vsel { width: auto; min-width: 168px; flex: none; appearance: auto; padding-inline-end: 6px; cursor: pointer; }
 .gw .sov .vplay { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--gw-text-2); }
@@ -616,10 +613,8 @@
 .gw .sov .sbars i:nth-child(3) { animation-delay: -600ms; }
 @media (prefers-reduced-motion: reduce) { .gw .sov .sbars i { animation: none; } }
 @media (max-width: 599px) {
-  .gw .sov .panel-row:has(.vseg, .vctl, select) { flex-wrap: wrap; }
-  .gw .sov .panel-row:has(.vseg, .vctl, select) > .panel-row__text { flex-basis: 100%; }
-  .gw .sov .vseg { width: 100%; }
-  .gw .sov .vseg button { flex: 1 1 0; min-width: 0; min-height: 40px; }
+  .gw .sov .panel-row:has(.vctl, select) { flex-wrap: wrap; }
+  .gw .sov .panel-row:has(.vctl, select) > .panel-row__text { flex-basis: 100%; }
   .gw .sov .vctl { width: 100%; }
   .gw .sov .vctl select.set-input.vsel { flex: 1 1 0; }
   .gw .sov select.set-input.vsel { height: 44px; }

@@ -57,8 +57,9 @@ export function sessionsOf(ctx) {
   // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
   cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
-  // after the drop, so its request.cancel is read only with the missed events (a lost answer).
-  dropOnAnswer:false,
+  // after the drop, so its request.cancel is read only with the missed events (a lost answer), unless `dropAnswerSettles`
+  // is false: then it stays open for the test to settle as another answer would (#1693).
+  dropOnAnswer:false,dropAnswerSettles:true,
   // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
   dropOnCommand:false,
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
@@ -91,6 +92,8 @@ export function sessionsOf(ctx) {
   beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
   // The next this many session.events.since are refused, after beforeReplay runs: a test fails a catch-up.
   failReplay:0,
+  // session.events.since answers as the Engine's ring does when it no longer holds the events asked for: truncated, none.
+  truncatedReplay:false,
   // The next turn's settled session.info is lost with its socket: the socket drops right after message.complete.
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
@@ -308,8 +311,8 @@ export function sessionCalls(ctx) {
    const hook=state.beforeReplay; state.beforeReplay=null;
    if(hook&&chat) hook(chat);
    if(state.failReplay>0) { state.failReplay--; return fail(-32603,'replay failed'),true; }
-   const events=(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
-   return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
+   const events=state.truncatedReplay?[]:(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
+   return ok({events,latest_seq:chat?.seq??0,truncated:state.truncatedReplay,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
   }],
   [['session.usage'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;

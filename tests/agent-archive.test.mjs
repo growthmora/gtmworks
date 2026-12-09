@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { withDriver, engineServing } from './engine-records.mjs';
+import { settingLog } from './setting-log.mjs';
 import { readConfig, readSavedConfig, writeConfig } from '../lib/engine/config.mjs';
 import { readAgentArchive, changeAgentArchive, archiveKeys, validArchive } from '../lib/agent-archive.mjs';
 import { engineSettings, settingsSchemaProblems } from '../lib/engine-settings.mjs';
@@ -24,17 +25,17 @@ const rows=[
 // What the database answers for every Agent of the Company, seen by the person or not: whether its profile is its alone.
 const alone=rows.map(row=>({agent:row.agent,name:row.name,profile:row.profile,own:row.own,choosable:row.own}));
 function sessions(fake,{refuse=null,agents=rows,models=alone}={}) {
- const logged=[]; const checked=[];
+ const log=settingLog(); const checked=[];
  const db={rpc:async(name,args)=>{
+  const logged=log.answer(name,args); if(logged) return logged;
   if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c)}],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='company_agent_models') return {data:models,error:null};
   if(name==='check_agent_setting') { checked.push(args); return {data:null,error:refuse?{message:refuse}:null}; }
-  if(name==='log_agent_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:'unexpected'}};
  }};
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
- return {db,logged,checked};
+ return {db,log,checked,logged:()=>log.args('log_agent_setting')};
 }
 // The Engine's own defaults for the two keys: the fake merges them over what a profile saved, as get_config does.
 const engine=async()=>{ const fake=await engineServing(company); fake.settings.configDefaults={sessions:{auto_archive:false,auto_archive_days:3,retention_days:90}}; return fake; };
@@ -80,7 +81,7 @@ test('the Agent\'s own profile is read: off with the Engine\'s 3 days when it sa
   assert.deepEqual(await run(fake,()=>readAgentArchive(db,{company,agent:lead})),{state:'found',own:true,on:true,days:1});
   const {db:saver,logged}=sessions(fake);
   assert.equal((await run(fake,()=>changeAgentArchive(saver,{company,agent:lead,archive:{on:false,days:1}}))).state,'written');
-  assert.deepEqual(logged.at(-1),{c:company,agent:lead,field:'archive',old_value:'0.5',new_value:'off'});
+  assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'0.5',new_value:'off'});
   assert.equal(await run(fake,()=>readAgentArchive(db,{company,agent:'3b200000-0000-0000-0000-0000000000ff'})),null,'an Agent the person does not see');
  } finally { await fake.close(); }
 });
@@ -94,14 +95,35 @@ test('a Manager turns it on: both keys go in one write, read back, every other k
   assert.deepEqual(checked,[{c:company,agent:lead}],'the Role is checked before the Engine is written');
   assert.deepEqual(writes(fake).map(request=>request.body),[{config:{sessions:{auto_archive:true,auto_archive_days:7}}}],'one body, both keys');
   assert.deepEqual(saved(fake),{sessions:{retention_days:30,auto_archive:true,auto_archive_days:7},memory:{memory_char_limit:2600}});
-  assert.deepEqual(logged,[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'7'}]);
+  assert.deepEqual(logged(),[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'7'}]);
   // The same values again write nothing and log nothing.
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true,days:7}})),{state:'written',archive:{on:true,days:7}});
-  assert.equal(writes(fake).length,1); assert.equal(logged.length,1);
+  assert.equal(writes(fake).length,1); assert.equal(logged().length,1);
   // Off sends only the switch, and the days the Engine holds stay for the next time it is turned on.
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:false,days:7}})),{state:'written',archive:{on:false,days:7}});
   assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive:false}}});
-  assert.deepEqual(logged.at(-1),{c:company,agent:lead,field:'archive',old_value:'7',new_value:'off'});
+  assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'7',new_value:'off'});
+ } finally { await fake.close(); }
+});
+
+// #1545: a save whose row the database did not take says it failed, and the same save again completes the one row.
+test('a save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
+ const fake=await engine();
+ try {
+  profileOn(fake,{});
+  const {db,log,logged}=sessions(fake);
+  log.failWrite();
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true,days:7}})),
+   {state:'failed',archive:null},'the save says its row is missing');
+  assert.deepEqual(saved(fake).sessions,{auto_archive:true,auto_archive_days:7},'the Engine still holds the change');
+  assert.deepEqual(logged(),[]);
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true,days:7}})),
+   {state:'written',archive:{on:true,days:7}});
+  assert.deepEqual(logged(),[{c:company,agent:lead,field:'archive',old_value:null,new_value:'7'}],
+   'the same save again completes the one row, naming no value before it (none was logged)');
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true,days:7}})),
+   {state:'written',archive:{on:true,days:7}});
+  assert.equal(logged().length,1,'a third save writes none');
  } finally { await fake.close(); }
 });
 
@@ -114,16 +136,16 @@ test('only what the person changed is sent: days saved from a stale draft do not
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{days:30}})),{state:'written',archive:{on:false,days:30}});
   assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive_days:30}}},'the switch is not sent');
   assert.deepEqual(saved(fake).sessions,{auto_archive:false,auto_archive_days:30});
-  assert.equal(logged.length,0,'it reads Off before and after, so no row says it changed');
+  assert.equal(logged().length,0,'it reads Off before and after, so no row says it changed');
   // The switch alone keeps the days the Engine holds, and the row says them.
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:30}});
   assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive:true}}});
-  assert.deepEqual(logged,[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'30'}]);
+  assert.deepEqual(logged(),[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'30'}]);
   // Turned on over a fraction the Engine holds, the whole days the page showed are written with it.
   profileOn(fake,{sessions:{auto_archive:false,auto_archive_days:0.5}});
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:1}});
   assert.deepEqual(saved(fake).sessions,{auto_archive:true,auto_archive_days:1});
-  assert.deepEqual(logged.at(-1),{c:company,agent:lead,field:'archive',old_value:'off',new_value:'1'});
+  assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'off',new_value:'1'});
  } finally { await fake.close(); }
 });
 
@@ -148,6 +170,6 @@ test('a value the Engine would not count as whole days, a Contributor, and an Ag
   const shared=sessions(fake,{agents:[rows[0]],models:[{...alone[0],choosable:false}]});
   assert.equal((await run(fake,()=>readAgentArchive(shared.db,{company,agent:lead}))).own,false);
   assert.equal((await run(fake,()=>changeAgentArchive(shared.db,{company,agent:lead,archive:{on:true,days:7}}))).state,'notOwn');
-  assert.equal(writes(fake).length,0); assert.equal(logged.length+contributor.logged.length+shared.logged.length,0);
+  assert.equal(writes(fake).length,0); assert.equal(logged().length+contributor.logged().length+shared.logged().length,0);
  } finally { await fake.close(); }
 });

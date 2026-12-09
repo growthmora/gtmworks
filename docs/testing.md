@@ -127,7 +127,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
   `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and
-  its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board and Apps.
+  its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board, Apps and a
+  Routine's run with its steps (#1825).
   It proves the product's main journey works end to end as a person walks it, on the dev server a cloud session uses,
   which no browser spec walks whole. Its screenshots are kept with the run as `cloud-verify-screenshots`, passed or
   failed, and the stack's logs as `cloud-verify-logs` when it fails. It runs with the browser suite's own area (the
@@ -245,7 +246,11 @@ pull request behind it as long (#1635). A job that reaches its ceiling ends as c
 limit is written in `.github/workflows/ci.yml` and nowhere else. Inside `fast`, `scripts/ci-fast.mjs` has a limit of
 its own that ends before the job's: a step still running then is stopped and red, and the job's log lists
 the processes still running under it, so a hung test file is named, which the six-hour run's log could not do, since
-a step's output is printed when it ends.
+a step's output is printed when it ends. The listing and the kill cover that step's session, a process that moved to a
+process group of its own included; a child that started a new session of its own is neither listed nor stopped, and on a
+hosted runner GitHub's orphan cleanup ends it. The listing reaches the log only when the job's setup, before the script,
+fits in the margin between the script's deadline and the job's limit: it took at most 4 minutes on the 30 green runs
+measured, and past that margin the job still ends red at its own limit, but without the listing.
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'

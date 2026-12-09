@@ -162,6 +162,24 @@ test('the Company knowledge people saved is kept when the space is made again', 
  } finally { await fake.close(); }
 });
 
+// #1925: the Engine refuses a SKILL.md over its size with its own sentence (v0.23.0 tools/skill_manager_tool.py
+// _validate_content_size, through hermes_cli/web_routers/skills.py update_skill_content). The shared write answers it as
+// tooLong, its own state, so the screen can say why; any other 400 is failed as before, and the Skill keeps its text.
+test('a shared Skill the Engine refuses for its size answers tooLong, and any other 400 stays failed', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  fake.settings.skills.set(space(rs),new Map([['company-knowledge','---\nname: company-knowledge\ndescription: x\n---\nKept.\n']]));
+  fake.settings.skillTextRefusals.set('company-knowledge','SKILL.md content is 100001 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.');
+  assert.deepEqual(await writeSharedSkill(hermes,{space:space(rs),name:'company-knowledge',content:'x'.repeat(100001)}),{state:'tooLong'});
+  assert.match(skillOf(fake,rs),/Kept\./,'the previous text stays');
+  fake.settings.skillTextRefusals.set('company-knowledge','Description is 100 chars; a skill description must fit the 60-char skill index. Shorten it.');
+  assert.deepEqual(await writeSharedSkill(hermes,{space:space(rs),name:'company-knowledge',content:'y'}),{state:'failed'},'any other 400 is failed as before');
+  assert.match(skillOf(fake,rs),/Kept\./);
+ } finally { await fake.close(); }
+});
+
 test('the driver asks the Engine about reserved names only, and a refused key is refused', async () => {
  const fake=await bothServing();
  try {

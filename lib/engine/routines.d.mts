@@ -7,4 +7,3 @@ export function resumeRoutine(connection:import('../engine.mjs').EngineConnectio
 export function triggerRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<import('../engine.mjs').RoutineChange>;
 export function deleteRoutine(connection:import('../engine.mjs').EngineConnection,routine:{id:string}):Promise<{state:'deleted'|'missing'|'refused'|'unreachable'|'failed'|'busy'}>;
 export function readRoutineReplies(connection:import('../engine.mjs').EngineConnection,routine:{id:string,limit?:number}):Promise<{state:'found',runs:{at:string|null,reply:string|null}[]}|{state:'missing'|'refused'|'unreachable'|'failed',runs:null}>;
-export function readRunReply(connection:import('../engine.mjs').EngineConnection,session:string):Promise<{state:'found',reply:string|null}|{state:'missing'|'refused'|'unreachable',reply:null}>;

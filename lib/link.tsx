@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
 import { pageBeingOpened, setPageBeingOpened } from './page-opening';
+import { opensHere } from './opens-here';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
@@ -89,7 +90,7 @@ export default function Link({ children, ...props }: ComponentProps<typeof NextL
   // elsewhere and is not this page being opened.
   const onClick: ComponentProps<typeof NextLink>['onClick'] = event => {
     props.onClick?.(event);
-    if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && (!props.target || props.target === '_self')) setPageBeingOpened(new URL(href, location.href).pathname);
+    if (!event.defaultPrevented && opensHere(event, event.currentTarget)) setPageBeingOpened(new URL(href, location.href).pathname);
   };
   return <NextLink {...props} onClick={onClick} prefetch={false}
     onMouseEnter={event => { props.onMouseEnter?.(event); intent(); }} onFocus={event => { props.onFocus?.(event); intent(); }}

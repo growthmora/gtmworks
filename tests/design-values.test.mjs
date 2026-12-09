@@ -488,8 +488,6 @@ function rawValueExceptions() {
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input', 'border-radius', '8px / 13px'],
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/settings.css', '@media (max-width: 767px) .gw :is(.sov, .modal.team-dlg) .inv .set-input:focus', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
-    ['app/settings.css', '.gw .sov .sub-code', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
-    ['app/settings.css', '.gw .sov .pv-code', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
     ['app/settings.css', '.gw .sov :is(.set-group__h, .set-advanced__h)', 'font-size', '16px'],
     ['app/shell.css', '@keyframes gw-ring-flash 0%, 40%', 'box-shadow', 'inset 0 0 0 2px var(--text-1)'],
     ['app/shell.css', '@keyframes gw-ring-flash 100%', 'box-shadow', 'inset 0 0 0 0 transparent'],
@@ -510,7 +508,6 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .suggest button', 'box-shadow', 'var(--gw-border-3) 0 0 0 1px inset'],
     ['app/shell.css', '.gw .empty-chat .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .composer__btn', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
-    ['app/shell.css', '.gw .menu__code', 'font-family', 'ui-monospace, Menlo, Consolas, monospace'],
     ['app/shell.css', '.gw .dp-tabs', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .pv-img', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px'],
     ['app/shell.css', '.gw .details .mem-search input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
@@ -537,6 +534,5 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .opt--static:hover .opt__key', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .reply-card .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .step__dot', 'box-shadow', '0 0 0 2px var(--gw-bg-chrome)'],
-    ['app/update-ready.css', '.gw .upd-cmd', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
   ];
 }
