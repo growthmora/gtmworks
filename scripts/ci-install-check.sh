@@ -2878,10 +2878,11 @@ probe 'after the --version run'
 # updater in cron, the first run's Owner asks for an update, and one run of the updater installs the newest release and
 # records it; with the button off a request is refused and one already recorded is ignored; a release whose app never
 # comes up healthy, after its migration ran, is rolled back from the update's own backup and the failure is shown; and
-# with automatic updates on the updater installs the newest release without a click. The images an update replaced go
-# too (#2110): two updates in a row keep each repository's running image and the one before it, an image a container
-# still uses stays, and a failed update removes nothing. The machine's own systemd and cron are never touched: the
-# schedulers on the PATH here keep their table in a file.
+# with automatic updates on the updater installs the newest release without a click. A working Agent holds an automatic
+# update back, an Engine that does not answer does not, the wait goes ahead after its limit, and Update now never waits
+# (#2119). The images an update replaced go too (#2110): two updates in a row keep each repository's running image and
+# the one before it, an image a container still uses stays, and a failed update removes nothing. The machine's own
+# systemd and cron are never touched: the schedulers on the PATH here keep their table in a file.
 updater() {
 cd "$root"
 area_setup
@@ -2938,6 +2939,34 @@ owner() {
     node:22.14.0-alpine3.21 node --input-type=module - "$1" < "$workspace/scripts/check-install-update-request.mjs"
 }
 state() { db -c "select state||' '||coalesce(version,'') from public.install_updates"; }
+engine_key=$(sed -n 's/^ENGINE_KEY=//p' .engines/first/.env)
+# An Engine held busy (#2119): the root profile points at a fake model inside the web container, one streamed Run waits
+# on the model's answer, and the pinned Engine's own /health/detailed reports gateway_busy. It prints "busy" once the
+# Engine reports the work, then "idle" after the answer lands and the Run is done.
+busy_log="$RUNNER_TEMP/engine-busy.log"
+busy_helper=
+start_busy_engine() {
+  : > "$busy_log"
+  compose exec -T -e ENGINE_KEY="$engine_key" -e HERMES_ADDRESS="$engine_address" \
+    -e HERMES_MANAGEMENT_ADDRESS="$engine_management" -e BUSY_SECONDS="$1" \
+    web node --input-type=module - < "$workspace/scripts/check-install-busy.mjs" >> "$busy_log" 2>&1 &
+  busy_helper=$!
+  for attempt in $(seq 1 90); do
+    grep -qx busy "$busy_log" && return 0
+    kill -0 "$busy_helper" 2> /dev/null || break
+    sleep 1
+  done
+  cat "$busy_log"; fail 'the Engine reports a working Agent'
+}
+end_busy_engine() {
+  [ -z "$busy_helper" ] || wait "$busy_helper" 2> /dev/null || true
+  busy_helper=
+  grep -qx idle "$busy_log" || { cat "$busy_log"; fail 'the Engine reports no working Agent again'; }
+}
+forget_busy_engine() {
+  [ -z "$busy_helper" ] || wait "$busy_helper" 2> /dev/null || true
+  busy_helper=
+}
 # The image ID a reference names, and every image ID a repository holds, as the installer's clean-up reads them (#2110).
 image_id() { docker image inspect --format '{{.Id}}' "$1" 2> /dev/null || true; }
 image_ids_of() {
@@ -2997,11 +3026,16 @@ for age in 1 2 3 4 5 6; do
   for n in 1 2 3 4; do printf '%s' "$day-$n" > "backups/gtmworks-${day}T0${n}0000Z-$$.tgz"; done
 done
 [[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 24 ]] || fail 'the update starts with 24 dated archives'
+# An Agent is working while the Owner clicks Update now: a person chose this moment, so the update does not wait (#2119).
+start_busy_engine 120
 [[ $(owner request) == requested ]] || fail "the Owner's request is recorded"
 # The cron line itself runs it, as cron's shell would (its `\%` read back as `%`), not a command typed here.
 cron_command=$(grep -F '# gtmworks updater' "$CRONTAB_FILE" | sed -E 's/^([^ ]+ ){5}//; s/\\%/%/g')
 sh -c "$cron_command" || { cat .gtmworks-updater.log; fail 'the cron line runs the updater, which runs the update'; }
+forget_busy_engine
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 ]] || fail 'the updater installed the newest release of the channel'
+grep -F 'waits for a working Agent' .gtmworks-updater.log && fail 'Update now must not wait for a working Agent'
+[[ ! -e .gtmworks-auto-wait ]] || fail 'Update now leaves no wait behind'
 # The clean-up of the images the update replaced (#2110): each repository keeps the image it runs and the release before
 # it, and the update log says what went.
 grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' .gtmworks-updater.log || fail 'the update log says how many images it removed and how much space they freed'
@@ -3077,9 +3111,21 @@ echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"},{"tag_name":"v0.0.2"},{"tag_n
 # sandbox started before the update would be.
 docker run -d --name gtmworks-image-in-use --network none --entrypoint sleep "$sandbox_before" 3600 > /dev/null \
   || fail 'run a container on the work sandbox image v0.0.0 ran'
-gtmworks auto-update on || fail 'gtmworks auto-update on'
+gtmworks auto-update on | tee "$RUNNER_TEMP/auto-update-on.log" || fail 'gtmworks auto-update on'
+grep -F 'waits while an Agent is working, up to 60 minutes, before an automatic update' "$RUNNER_TEMP/auto-update-on.log" \
+  || fail "gtmworks auto-update on's help says automatic updates wait for a working Agent"
 db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
+# A working Agent holds the automatic update: it stays due, and one line of the log names the Engine (#2119).
+start_busy_engine 20
+gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater while an Agent is working'; }
+[[ $(cat .install-release) == "$next" ]] || fail 'an automatic update does not run while an Agent is working'
+grep -F 'The automatic update waits for a working Agent: Engine gtmworks-engine-first' .gtmworks-updater.log \
+  || fail 'the updater log names the working Engine'
+[[ $(db -c "select auto_checked_at < now() - interval '1 hour' from public.install_updates") == t ]] || fail 'the automatic update stays due'
+# Every Engine reports no Agent working: the same update runs on the first run after it.
+end_busy_engine
 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+[[ ! -e .gtmworks-auto-wait ]] || fail 'the wait goes once the update runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
 [[ $(state) == 'updated v0.0.3' ]] || fail 'the automatic update is recorded'
 grep -Eq '^Removed [0-9]+ old gtmworks images?, freeing about [0-9]+ MiB\.$' .gtmworks-updater.log || fail 'the automatic update log says how many images it removed and how much space they freed'
@@ -3091,6 +3137,29 @@ sandbox_images_after_update=$(image_ids_of "$sandbox_before" "$sandbox_1" "$sand
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_after_update" ]] || fail 'the images a container uses and the previous release stay'
 [[ -z $(image_id "$sandbox_2") ]] || fail 'the update removed the work sandbox image of the failed release'
 probe 'after the automatic update'
+# A busy Engine does not hold the update for ever: after the wait (shortened here) it goes ahead and says so (#2119).
+db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
+start_busy_engine 30
+gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater at the start of the wait'; }
+grep -F 'The automatic update waits for a working Agent' .gtmworks-updater.log || fail 'the updater waits for the working Agent'
+sleep 2
+GTMWORKS_UPDATE_BUSY_WAIT=1 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater after the wait'; }
+grep -F 'The automatic update goes ahead over a busy Engine after waiting' .gtmworks-updater.log \
+  || fail 'the updater log says it went ahead over a busy Engine'
+[[ $(cat .install-release) == "$later" ]] || fail 'the update over a busy Agent found nothing newer, as it should'
+[[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the update over a busy Agent ran'
+forget_busy_engine
+# An Engine that does not answer is not busy (#2119): an update cannot cut work on an Engine that is already down.
+docker stop "$(first_engine_id)" > /dev/null || fail 'stop the Engine'
+db -c "update public.install_updates set auto_checked_at=now() - interval '2 hours'" > /dev/null || fail 'the hour since the last check'
+gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater with an Engine stopped'; }
+grep -F 'The automatic update waits' .gtmworks-updater.log && fail 'an Engine that does not answer must not hold the update back'
+[[ $(db -c "select auto_checked_at > now() - interval '5 minutes' from public.install_updates") == t ]] || fail 'the update runs with an Engine stopped'
+# The update found nothing newer, so it ran no installer: the Engine stays as this check stopped it, and the area starts
+# it again itself for the checks after, never claiming the update did.
+docker start gtmworks-engine-first > /dev/null || fail 'start the Engine the check stopped'
+engine_healthy gtmworks-engine-first 300 || fail 'the Engine the check stopped comes back'
+probe 'after an update with the Engine stopped'
 # Checked a moment ago: the next run does nothing.
 gtmworks updater || fail 'the updater right after a check'
 [[ $(cat .install-release) == "$later" ]] || fail 'the updater waits an hour between checks'
