@@ -65,9 +65,10 @@ export async function copyFiles(db,from,to,person) {
 }
 
 /**
- * A card's attachments copied onto another card (#1788): each file with a stored copy of its own (`copyStored`, #1719), so
- * deleting the source card or its attachment never takes the copy's file, and each link by its address, as it was
- * attached by the person copying. @returns {Promise<Map<string,string>>} each source attachment's id and its copy's
+ * A card's attachments copied onto another card (#1375, #1655, #1788): each file with a stored copy of its own
+ * (`copyStored`, #1719), so deleting the source card or its attachment never takes the copy's file, and each link by its
+ * address, as it was attached by the person copying. @returns {Promise<Map<string,string>>} each source attachment's id
+ * and its copy's
  * @param {Connection} db @param {string} company @param {string} from @param {string} to @param {string} person
  */
 export async function copyAttachments(db,company,from,to,person) {
@@ -88,8 +89,8 @@ export async function copyAttachments(db,company,from,to,person) {
 }
 
 /**
- * A card's stickers copied onto another card (#1788): gtmworks's own by their name or the person's upload, where each
- * stands and how it is turned, in the order it was placed and by whom.
+ * A card's stickers copied onto another card (#1375, #1655, #1788): gtmworks's own by their name or the person's upload,
+ * where each stands and how it is turned, in the order it was placed and by whom.
  * @param {Connection} db @param {string} company @param {string} from @param {string} to
  */
 export async function copyStickers(db,company,from,to) {
