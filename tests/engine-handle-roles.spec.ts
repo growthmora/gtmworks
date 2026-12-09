@@ -57,6 +57,9 @@ for(const role of Object.keys(people) as (keyof typeof people)[]) {
   expect(sessionReads(),'the session is read on the Agent\'s profile').toBeGreaterThan(0);
   const open=await live();
   expect(open.status()).toBe(200);
+  // The live read keeps its own head (#852): the pages' refusal of buffering is not set on an API answer, and these lines
+  // are the route's (app/api/conversation-live/route.ts:34), unchanged.
+  expect(open.headers()).toMatchObject({'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store, no-transform','x-accel-buffering':'no'});
   expect(await open.text()).toBe('{"end":"none"}\n');
 
   // Hidden from them: the Owner still sees every Agent; anyone else is answered "not found", and the Engine is not asked.

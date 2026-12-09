@@ -26,6 +26,17 @@ test('the page is served over https from the public host name through the proxy'
   expect(new URL(page.url()).hostname).toBe('app.gtmworks.test');
 });
 
+test('a Company page tells the gateway to pass it as it renders, and an API answer keeps its own head', async ({ page }) => {
+  watch(page);
+  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  // nginx holds a streamed answer until its end unless the answer says not to (#852): the install's gateway keeps its
+  // default (buffering on) at `location /`, and the app's pages carry the refusal instead (next.config.mjs).
+  expect((await page.goto('/c/rs-learning/home'))?.headers()['x-accel-buffering']).toBe('no');
+  // The live stream sets the same header itself (app/api/conversation-live/route.ts:34), and no other API answer the
+  // app writes gains one: the refusal is the pages'.
+  expect((await page.goto('/api/health'))?.headers()['x-accel-buffering']).toBeUndefined();
+});
+
 test('Make an invite link shows it on the public origin, and the new Person joins through it', async ({ page, context }) => {
   watch(page);
   // Only the Owner makes a link (#950), from the Members settings overlay.
