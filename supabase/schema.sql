@@ -11553,6 +11553,7 @@ CREATE FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text) RETURN
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
  if coalesce(app_key,'') !~ '^[a-z][a-z0-9-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_sign_in:'||auth.uid()::text||':'||app_key,0));
  delete from public.company_app_sign_ins s where s.started_by=auth.uid() and s.app=app_key and s.finished_at is null;
  insert into public.company_app_sign_ins(company_id,app,flow_id,started_by) values (c,app_key,flow,auth.uid());
 end $_$;
@@ -11571,11 +11572,43 @@ begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
  if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.company_app_agents(c) x where x.agent=start_app_sign_in.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('app_sign_in:'||auth.uid()::text||':'||app_key,0));
  delete from public.company_app_sign_ins s where s.started_by=auth.uid() and s.app=app_key and s.finished_at is null;
  insert into public.company_app_sign_ins(company_id,app,flow_id,started_by,agent_id) values (c,app_key,flow,auth.uid(),start_app_sign_in.agent);
 end $_$;
 
 ALTER FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid) OWNER TO postgres;
+
+--
+-- Name: start_app_sign_in(uuid, text, text, uuid, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid, observed_flow text, observed_at timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare current public.company_app_sign_ins;
+begin
+ if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.company_app_agents(c) x where x.agent=start_app_sign_in.agent and x.own) then raise exception 'appsAgentNotOwn' using errcode='42501'; end if;
+ -- One start of this person's sign-ins for this App at a time, so the row the read observed is still the open one when
+ -- it is replaced; the 4- and 3-argument starts below take the same lock.
+ perform pg_advisory_xact_lock(hashtextextended('app_sign_in:'||auth.uid()::text||':'||app_key,0));
+ -- The newest open row the read could see: the table's read policy shows only a Company's Owners, as the person's own
+ -- session does. A row in a Company they no longer own is replaced as the old start replaced it, never a reason to refuse.
+ select s.* into current from public.company_app_sign_ins s
+  where s.started_by=auth.uid() and s.app=app_key and s.finished_at is null and public.is_company_owner(s.company_id)
+  order by s.started_at desc, s.id desc limit 1 for update;
+ -- Another sign-in started after the read: it is the newest one, and this answer never replaces it. None open (the
+ -- observed one finished meanwhile): this Turn's is kept, as the old start kept it.
+ if current.id is not null and (current.flow_id is distinct from observed_flow or current.started_at is distinct from observed_at) then return false; end if;
+ delete from public.company_app_sign_ins s where s.started_by=auth.uid() and s.app=app_key and s.finished_at is null;
+ insert into public.company_app_sign_ins(company_id,app,flow_id,started_by,agent_id) values (c,app_key,flow,auth.uid(),start_app_sign_in.agent);
+ return true;
+end $_$;
+
+ALTER FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid, observed_flow text, observed_at timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: start_engine_conversation(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22080,6 +22113,13 @@ GRANT ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text) 
 
 REVOKE ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text, agent uuid, observed_flow text, observed_at timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid, observed_flow text, observed_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid, observed_flow text, observed_at timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION start_engine_conversation(c uuid, conversation uuid, agent uuid, message text); Type: ACL; Schema: public; Owner: postgres
