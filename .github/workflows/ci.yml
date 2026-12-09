@@ -5,7 +5,8 @@
 # A pull request runs the light check, and the merge queue and main run the full one (#2364): the browser suite there is
 # one job on the specs the change touches or imports, and every shard, every chat and cloud job and every install area
 # waits for the queue. A change to this definition, `ci.sh`, `scripts/` or the Dockerfile runs the full check on the pull
-# request too, because it breaks everything.
+# request too, because it breaks everything; so does a light browser check that would run the whole suite, which one job
+# does not finish inside its hour (#2430).
 name: CI
 
 on:
@@ -101,6 +102,14 @@ jobs:
             # No rename detection: a move must check both its old and new paths.
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               areas=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files") || areas=$'components=true\ndatabase=true\nintegration=true\ninstall=true'
+              # A light browser check that would run the whole suite runs the ten measured shards instead (#2430): one job
+              # on every spec once timed out at its hour (run 48387970272, 1,071 tests on four workers). The script reads
+              # the spec names and tests/browser-shard-times.json, so this job installs no dependency; an answer it cannot
+              # read falls back to the queue's, every shard.
+              if [[ $EVENT_NAME == pull_request ]] && grep -qx 'integration=light' <<< "$areas"; then
+                whole=$(node scripts/browser-shards.mjs light < "$RUNNER_TEMP/changed-files") || whole=true
+                if [[ $whole == true ]]; then areas=$(sed 's/^integration=light$/integration=true/' <<< "$areas"); fi
+              fi
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"

@@ -169,7 +169,8 @@ test('an Administrator makes a password link for a Manager; an ended link and on
 // #954, Omar's decision on the review: a password link never goes around the second step. For an account with a
 // verified authenticator the page asks for its code, and the password is set only with a valid one; a refused code says
 // in one line how a Member who lost the authenticator too gets back in (the server command, #955).
-test('a password link for an account with a verified authenticator sets the password only with a valid code',async({page,browser})=>{
+test('a password link for an account with a verified authenticator sets the password only with a valid code',async({page,browser,clientErrors})=>{
+ clientErrors.expect({source:'password'}); // the wrong verification code below
  const env=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'});
  const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
  const options={auth:{persistSession:false,autoRefreshToken:false}};
