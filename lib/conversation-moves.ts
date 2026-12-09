@@ -42,11 +42,18 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
 type ScrollPlace={scrollTop:number,scrollHeight:number,clientHeight:number};
 
 // Whether a scroll event is the person's, never one the page made or a size change made. `was`: the place and size the
-// page last saw; `now`: the event's. A size change moves the place itself (a long answer folds as it is measured, and
-// the browser clamps the position), and its event comes once the page has drawn the new size, so a place that moved
-// with either size changed is not theirs (#2363).
+// page last saw; `now`: the event's. A size change moves the place itself: a long answer folds as it is measured, and
+// the browser clamps the place to the end, or to the end of the box it had before the box shrank — and its event comes
+// once the page has drawn the new size. A place at one of those ends is the size's, not theirs; one below them, or one
+// that moved with no size change, is theirs (#2363).
 export function theirScroll(was:ScrollPlace|null,now:ScrollPlace) {
- return was===null||(now.scrollTop!==was.scrollTop&&now.scrollHeight===was.scrollHeight&&now.clientHeight===was.clientHeight);
+ if(was===null) return true;
+ if(now.scrollTop===was.scrollTop) return false;
+ const shrank=now.scrollHeight<was.scrollHeight, resized=now.clientHeight!==was.clientHeight;
+ if(!shrank&&!resized) return true;
+ const ends=[now.scrollHeight-now.clientHeight];
+ if(resized) ends.push(now.scrollHeight-was.clientHeight);
+ return !ends.includes(now.scrollTop);
 }
 
 // The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a

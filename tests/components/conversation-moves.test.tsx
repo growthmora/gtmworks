@@ -115,14 +115,16 @@ test('a scroll the page made, or a size change made, is not the person scrolling
  const was = { scrollTop: 3106, scrollHeight: 3817, clientHeight: 711 };
  // Up from the end: the place moved, the sizes held.
  expect(theirScroll(was, { ...was, scrollTop: 2000 })).toBe(true);
- // A long answer folds as it is measured, shortening the content and clamping the place, and its event comes once the
- // composer has taken its height: both sizes changed under it, and the person never moved it (#2363).
+ // A long answer folds as it is measured: the content is shorter, so the browser clamps the place to the end — and the
+ // composer takes its height before the clamp's scroll comes, so that place is the end of the box it had before (#2363).
  expect(theirScroll(was, { scrollTop: 754, scrollHeight: 1465, clientHeight: 411 })).toBe(false);
- // The content alone, the view alone, and nothing moved.
+ // The content alone, at the end the fold left; the box alone, at the end it leaves when it grows.
  expect(theirScroll(was, { ...was, scrollTop: 754, scrollHeight: 1465 })).toBe(false);
- expect(theirScroll(was, { ...was, scrollTop: 754, clientHeight: 411 })).toBe(false);
+ expect(theirScroll(was, { ...was, scrollTop: 2917, clientHeight: 900 })).toBe(false);
+ // The person scrolled up while the answer folded: the place is below the end the fold left, so it is theirs.
+ expect(theirScroll({ scrollTop: 1054, scrollHeight: 1800, clientHeight: 411 }, { scrollTop: 654, scrollHeight: 1465, clientHeight: 411 })).toBe(true);
+ // Nothing moved, and nothing drawn yet to compare with.
  expect(theirScroll(was, was)).toBe(false);
- // Nothing drawn yet to compare with: the person's own.
  expect(theirScroll(null, was)).toBe(true);
 });
 
