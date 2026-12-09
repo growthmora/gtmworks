@@ -39,6 +39,9 @@ test.beforeAll(async ({ browser }, testInfo) => {
   ('${nour}','${company}','Nour','Writes the posts.',false,'ag-mcp-nour'),
   ('${hidden}','${company}','Hidden','Kept from the Contributor.',false,'ag-mcp-hidden');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${person}','${nour}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed)
+   select id,'co-${company.replaceAll('-','')}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   update public.people set language='en' where id in ('${person}','${manager}');`);
  // The Conversations' Turns run on the fake Engine's own profile of each Agent; it answers with the Turn's first line, so
  // the tests read back what the Agent saw at its head.
@@ -54,8 +57,8 @@ test.afterAll(async () => { await flow?.context.close(); await fake?.close(); })
 /** One tool's answer, as the JSON its text carries. */
 async function call(client: Client, name: string, args: Record<string, unknown> = {}) {
  const result = await client.callTool({ name, arguments: args });
- expect(result.isError).toBeFalsy();
  const text = (result.content as Array<{ type: string; text?: string }>).find(part => part.type === 'text')?.text || '';
+ expect(result.isError, text).toBeFalsy();
  return JSON.parse(text);
 }
 
