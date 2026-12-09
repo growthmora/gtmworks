@@ -129,8 +129,8 @@ test('the Engine\'s acts are Hermes\'s for the Task\'s status, and each one move
  // Ready: Block and Complete are offered, Unblock is not.
  await expect(action(/Triage/)).toBeEnabled();
  await expect(action(/Ready/)).toBeDisabled();
- await expect(action('Block')).toBeEnabled();
- await expect(action('Unblock')).toBeDisabled();
+ await expect(action(/^Block$/)).toBeEnabled();
+ await expect(action(/^Unblock$/)).toBeDisabled();
  await expect(action('Complete')).toBeEnabled();
  // -> triage calls the Engine's own move.
  await action(/Triage/).click();
@@ -139,11 +139,11 @@ test('the Engine\'s acts are Hermes\'s for the Task\'s status, and each one move
  // -> ready brings it back, then Block holds it, and Unblock lets it go on.
  await action(/Ready/).click();
  await expect(sheet.locator('.cw-status')).toContainText('Ready');
- await action('Block').click();
+ await action(/^Block$/).click();
  await expect(sheet.locator('.cw-status')).toContainText('Blocked');
  expect(task(id).status).toBe('blocked');
- await expect(action('Unblock')).toBeEnabled();
- await action('Unblock').click();
+ await expect(action(/^Unblock$/)).toBeEnabled();
+ await action(/^Unblock$/).click();
  await expect(sheet.locator('.cw-status')).toContainText('Ready');
  expect(task(id).status).toBe('ready');
  // Complete asks for its summary, which the Engine keeps as the result.
