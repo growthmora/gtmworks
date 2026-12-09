@@ -179,7 +179,9 @@ test('the install proof is red when one area failed or was cancelled, green when
   assert.equal(verdict({ INSTALL_RESULT: 'success' }), 0);
   for (const result of ['failure', 'cancelled']) assert.equal(verdict({ INSTALL_RESULT: result }), 1, result);
   assert.equal(verdict({ INSTALL_RUN: 'false', INSTALL_RESULT: 'skipped' }), 0);
-  for (const run of [undefined, '', 'true']) assert.equal(verdict({ INSTALL_RUN: run, INSTALL_RESULT: 'skipped' }), 1, String(run));
+  for (const run of [undefined, '', 'true', 'agents,companies']) assert.equal(verdict({ INSTALL_RUN: run, INSTALL_RESULT: 'skipped' }), 1, String(run));
+  // A pull request that runs the Turn's two areas (#2368) is judged like any other run the first job asked for.
+  assert.equal(verdict({ INSTALL_RUN: 'agents,companies', INSTALL_RESULT: 'success' }), 0);
 });
 
 test('the install job runs as one matrix of one entry per area on a fresh Docker machine each, and check reads its one result (#406)', async () => {
@@ -188,7 +190,11 @@ test('the install job runs as one matrix of one entry per area on a fresh Docker
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const { install, check } = jobs;
   assert.equal(install.name, 'install-${{ matrix.area }}');
-  assert.deepEqual(install.strategy, { 'fail-fast': false, matrix: { area: ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater'] } });
+  // #2368: the first job names the areas, every one on main and in the queue and the Turn's two on a pull request; a
+  // missing answer falls back to every area.
+  assert.equal(install.strategy['fail-fast'], false);
+  assert.match(install.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
+  assert.equal(jobs.changes.outputs['install-areas'], '${{ steps.classify.outputs.install-areas }}');
   assert.deepEqual(install.needs, ['changes', 'image']);
   assert.ok(check.needs.includes('install'), 'the required check waits for the proof');
   const env = check.steps.at(-1).env;

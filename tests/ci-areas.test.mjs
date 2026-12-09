@@ -101,7 +101,28 @@ test('a migration runs the database tests and the browser suite on a pull reques
 
 test('a pull request that changes the library and one of the install\'s own files runs every install area', () => {
   assert.equal(areas('lib/engine.mjs', 'scripts/install.sh').install, 'true');
+  assert.equal(areas('lib/engine/turns/send.mjs', 'scripts/install.sh').install, 'true');
   assert.equal(areas('lib/engine.mjs', 'supabase/migrations/20260101000000_x.sql', 'worker/index.mjs').install, 'false');
+});
+
+// #2368: the code that starts an Agent's Turn runs the two install areas that start one on a real install, agents and
+// companies. A Turn it breaks otherwise meets them first in a group of the merge queue, where one entry held the whole
+// queue for hours (#2318, 2026-12-09); the other install areas still wait for the queue and main.
+const turnAreas = { components: 'true', database: 'false', integration: 'true', install: 'agents,companies' };
+for (const path of [
+  'lib/engine/turns/send.mjs', 'lib/engine/model-failure.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs',
+]) {
+  test(`${path} alone runs the agents and companies install areas`, () => assert.deepEqual(areas(path), turnAreas));
+  test(`${path} meets every install area in the merge queue and on main`, () => assert.equal(mainAreas(path).install, 'true'));
+}
+// A catalogue file changes no install area: the Turn reads its own words from it, but #2368's level is the code that
+// starts the Turn, not every file it reads.
+test('a catalogue file alone runs no install area', () => {
+  assert.deepEqual(areas('lib/messages/en.json'), { components: 'true', database: 'false', integration: 'false', install: 'false' });
+});
+// The image and its build inputs are the install's own files: every area runs.
+test('a Dockerfile change runs every install area', () => {
+  assert.deepEqual(areas('Dockerfile'), { ...none, integration: 'true', install: 'true' });
 });
 
 for (const path of [
