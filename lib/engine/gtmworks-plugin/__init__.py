@@ -36,6 +36,11 @@ refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in 
 session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
 sign-in it left waiting, so the person's way back finishes it (connections.py).
 
+The image or video Hermes's own ``image_generate`` and ``video_generate`` make is copied after the call into the Agent's
+own folder of the work folder, and named in Hermes's own ``agent_visible_image`` field, so its terminal, file tools and
+Apps open it there; the Engine's disk stays out of the sandbox otherwise, as the ssh backend's file sync stays off
+(#2396, generated.py).
+
 Every Agent's profile also has the tools of a Run a Member started by mentioning it on a Plan card (#1384), or by asking
 the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1385):
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
@@ -69,7 +74,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, auto_load, connections, marks, plan, removals, routines, saves, servers, teamchat
+from . import acts, apps, auto_load, connections, generated, marks, plan, removals, routines, saves, servers, teamchat
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1154,7 +1159,14 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
 
 def _transform_tool_result(tool_name="", result=None, **kwargs):
     """The connections tool's answer on the Engine's socket, given back its sign-in links (connections.with_links,
-    #1511): the card that held them is one gtmworks does not draw. Any other answer is left as it is."""
+    #1511): the card that held them is one gtmworks does not draw. An image or video the Agent generated, copied into
+    its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
+    observer-only, so this is the hook that may replace the result. Any other answer is left as it is."""
+    if tool_name in generated.TOOLS:
+        try:
+            return generated.filled(tool_name, result, _profile(), _home())
+        except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
+            return None
     if tool_name != HANDLED_TOOL:
         return None
     try:

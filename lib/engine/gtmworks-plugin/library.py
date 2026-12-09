@@ -6,8 +6,9 @@ already exists (hermes_cli/ssh_workspace_fs.py). The plugin adds the three write
 workspace the Engine's `/api/fs/*` routes use for that profile (hermes_cli.web_routers.files._fs_backend): the write
 happens in the sandbox, as the profile's own ssh user, and never on the Engine's disk.
 
-- `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT, sent as it arrives into a hidden
-  file beside the target and linked to its name only once every byte is there, so a cut upload leaves nothing; with
+- `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT (`limit` when a caller's own copy
+  needs more), sent as it arrives into a hidden file beside the target and linked to its name only once every byte is
+  there, so a cut upload leaves nothing; with
   `replace`, a file already of that name is replaced by renaming the hidden file onto it (a project's IDEA.md, #1497),
   never a name that is a link or a folder; with `expect` too (the SHA-256 of the file the writer read, or `none` for no
   file), only while the file is still that one, checked in the same script just before the rename, so a write that
@@ -232,13 +233,13 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
 
 
 async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK, replace: bool = False,
-                 expect: str | None = None) -> dict:
+                 expect: str | None = None, limit: int = LIMIT) -> dict:
     """One file into the folder: `size` bytes, read from `chunks` as they arrive. Refused whole when `size` is over
-    LIMIT, before a byte is read."""
+    `limit` (the Library's download limit unless a caller's own copy needs more), before a byte is read."""
     target, folder, name = place(target, folder, name)
     if not isinstance(size, int) or size < 0:
         raise ValueError("size must be the file's length in bytes")
-    if size > LIMIT:
+    if size > limit:
         raise TooLarge()
     if expect is not None and (not replace or not EXPECT.match(expect)):
         raise ValueError("expect is a replaced file's SHA-256, or none")

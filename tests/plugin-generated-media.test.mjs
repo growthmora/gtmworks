@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// #2396: an image or video Hermes's own image_generate/video_generate makes stays in the profile's cache on the Engine's
+// disk, which the Agent's terminal, file tools and Apps in the work sandbox cannot read; and the install keeps the ssh
+// backend's file sync off (scripts/engine-managed.yml, #393). The plugin's transform_tool_result hook copies that one file
+// into the Agent's own folder of the work folder through the Library's own upload (library.py), and names the work folder's
+// path in Hermes's own agent_visible_image field; Hermes's post_tool_call is observer-only. A copy that
+// fails leaves the result as Hermes gave it, with one line saying the file is not in the work folder. The plugin's Python
+// runs on a real profile home and work folder, with `sh -c` standing in for ssh and stand-ins for the Engine's modules.
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+const plugin=join(root,'lib/engine/gtmworks-plugin');
+const script=String.raw`
+import asyncio, importlib.util, json, pathlib, sys, types
+
+plugin = pathlib.Path(sys.argv[1])
+root = pathlib.Path(sys.argv[2])
+work = pathlib.Path(sys.argv[3])
+work.mkdir()
+profile = 'ag-' + 'a' * 32
+home = root / 'profiles' / profile
+images = home / 'cache' / 'generated' / 'images'
+videos = home / 'cache' / 'generated' / 'videos'
+for folder in (images, videos, home / 'memories'):
+    folder.mkdir(parents=True)
+image = images / 'openai_codex_20261209_133807.png'
+video = videos / 'openrouter_20261209_133807.mp4'
+stopped_image = images / 'openai_codex_20261209_133900.png'
+image.write_bytes(b'\x89PNG\r\n\x1a\n' + b'image')
+video.write_bytes(b'\x00\x00\x00\x18' + b'video')
+stopped_image.write_bytes(b'\x89PNG\r\n\x1a\n' + b'stopped')
+memory = home / 'memories' / 'MEMORY.md'
+memory.write_text('another profile\'s note', encoding='utf-8')
+
+def stub(name, **values):
+    module = types.ModuleType(name)
+    for key, value in values.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+    return module
+
+stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
+stub('hermes_cli.config', read_user_config_raw=lambda path: {})
+stub('hermes_constants', get_hermes_home=lambda: home)
+stub('utils')
+
+spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
+module = importlib.util.module_from_spec(spec)
+sys.modules['gtmworks'] = module
+spec.loader.exec_module(module)
+module.generated.WORK = str(work)
+
+async def sandbox(target):
+    return ['sh', '-c']
+
+async def stopped(target):
+    return ['false']
+
+module.generated.library._dial = sandbox
+
+def hooked(tool, result):
+    return module._transform_tool_result(tool_name=tool, result=result)
+
+def made(field, path):
+    return json.dumps({'success': True, field: str(path), 'host_image': str(path),
+                       'agent_visible_image': '/home/pn/.hermes/cache/generated/images/' + path.name,
+                       'model': 'gpt-image-2'}, indent=2)
+
+said = {'image_engine': str(image), 'video_engine': str(video)}
+image_result = made('image', image)
+said['image'] = hooked('image_generate', image_result)
+said['image_again'] = hooked('image_generate', said['image'])
+said['video'] = hooked('video_generate', made('video', video))
+module.generated.library._dial = stopped
+said['stopped_before'] = made('image', stopped_image)
+said['stopped'] = hooked('image_generate', said['stopped_before'])
+module.generated.library._dial = sandbox
+said['outside'] = hooked('image_generate', made('image', memory))
+said['failed'] = hooked('image_generate', json.dumps({'success': False, 'image': None, 'error': 'no key'}))
+print(json.dumps(said))
+`;
+const profile=`ag-${'a'.repeat(32)}`;
+const scenario=()=>{
+ const folder=mkdtempSync(join(tmpdir(),'plugin-generated-'));
+ const work=join(folder,'work');
+ const ran=spawnSync('python3',['-c',script,plugin,folder,work],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr||ran.stdout);
+ return {folder,work,said:JSON.parse(ran.stdout)};
+};
+
+test('an image the Agent generated is copied into its work folder and named there as agent_visible_image', () => {
+ const {folder,work,said}=scenario();
+ try {
+  const result=JSON.parse(said.image);
+  const copied=`${work}/${profile}/generated/images/openai_codex_20261209_133807.png`;
+  assert.equal(result.agent_visible_image,copied,'the sandbox path Hermes defines, now a file of the work folder');
+  assert.equal(result.image,said.image_engine,'the Engine path is kept');
+  assert.equal(result.host_image,result.image,'the host path is kept too');
+  assert.equal(result.model,'gpt-image-2','every other field is kept');
+  assert.equal(said.image_again,null,'a second transform writes nothing more');
+  assert.deepEqual(readFileSync(copied),Buffer.from('\x89PNG\r\n\x1a\nimage','binary'),'the same bytes');
+  // An Agent's terminal, and an App in the sandbox, open it as an ordinary file of /work.
+  const listed=spawnSync('sh',['-c',`ls -la ${JSON.stringify(copied)}`],{encoding:'utf8'});
+  assert.equal(listed.status,0,listed.stderr);
+  assert.match(listed.stdout.trim(),/openai_codex_20261209_133807\.png$/);
+  assert.deepEqual(readFileSync(copied),Buffer.from('\x89PNG\r\n\x1a\nimage','binary'));
+ } finally { rmSync(folder,{recursive:true,force:true}); }
+});
+
+test('a video the Agent generated is copied too, and an image outside its generated folder or a failed call is not', () => {
+ const {folder,work,said}=scenario();
+ try {
+  const video=JSON.parse(said.video);
+  const copied=`${work}/${profile}/generated/videos/openrouter_20261209_133807.mp4`;
+  assert.equal(video.video,said.video_engine,'the Engine path is kept');
+  assert.equal(video.agent_visible_image,copied);
+  assert.deepEqual(readFileSync(copied),Buffer.from('\x00\x00\x00\x18video','binary'));
+  // A path outside the profile's own generated folder is never copied, though the file exists.
+  assert.ok(said.outside.includes('"agent_visible_image": "/home/pn/.hermes/cache/generated/images/MEMORY.md"'),'Hermes\'s own field is left');
+  assert.match(said.outside,/The generated file is not in your work folder/);
+  assert.equal(existsSync(`${work}/${profile}/generated/images/MEMORY.md`),false);
+  // A call that failed saved nothing, so it gets no line.
+  assert.equal(said.failed,null);
+ } finally { rmSync(folder,{recursive:true,force:true}); }
+});
+
+test('a copy that fails leaves the tool result as Hermes returned it, with one line saying the file is not in the work folder', () => {
+ const {folder,work,said}=scenario();
+ try {
+  assert.equal(said.stopped,said.stopped_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','Hermes\'s answer is kept whole, plus the one line');
+  assert.equal(existsSync(`${work}/${profile}/generated/images/openai_codex_20261209_133900.png`),false,'nothing was written');
+ } finally { rmSync(folder,{recursive:true,force:true}); }
+});
+
+test('the install still copies nothing between the Engine and the sandbox but the file the Agent generated', () => {
+ const managed=readFileSync(join(root,'scripts/engine-managed.yml'),'utf8');
+ assert.match(managed,/^\s*ssh_sync_files: false$/m,'the ssh backend\'s own sync stays off');
+ assert.match(managed,/#2396, lib\/engine\/gtmworks-plugin\/generated\.py/,'the one file is the plugin\'s copy');
+});
