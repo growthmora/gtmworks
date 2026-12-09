@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startConversationTurn } from '../lib/conversation-start.mjs';
+import { startConversationTurn, takenSend } from '../lib/conversation-start.mjs';
 
 // #1500: a hand-off from the queue above the box asked again under its send key (`again`), its first asking's answer
 // lost. The server answers a key it remembers with the Turn it started; one it does not know it never sends, however long
@@ -23,4 +23,18 @@ test('a hand-off asked again under a key the server does not know is unknown, ne
 
 test('a first hand-off says nothing of being asked again, and is sent',async()=>{
  await assert.rejects(send(crypto.randomUUID(),false),/the database was read/);
+});
+
+// #1918, CodeRabbit on #2283: the same exemption a retry of an attached send gets is bound to the entry startConversationTurn
+// would replay. A key within its ten minutes answers its Turn; one past them is let go and is no send to answer again, so
+// its words are classified as a new send.
+test('a send key past its ten minutes is let go, and one within them is still its Turn', () => {
+ const sends=/** @type {Map<string,{at:number,answer:Promise<unknown>}>} */(/** @type {any} */(globalThis)[Symbol.for('gtmworks.turnSends')]);
+ const key=crypto.randomUUID();
+ const answer=Promise.resolve({state:'started',queued:false});
+ sends.set(`${conversation}:${key}`,{at:Date.now(),answer});
+ assert.equal(takenSend(conversation,key),answer);
+ sends.set(`${conversation}:${key}`,{at:Date.now()-11*60*1000,answer});
+ assert.equal(takenSend(conversation,key),null);
+ assert.equal(sends.has(`${conversation}:${key}`),false,'the expired entry is let go');
 });
