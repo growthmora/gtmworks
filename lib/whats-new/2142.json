@@ -1,0 +1,6 @@
+{
+ "issue": 2142,
+ "date": "2026-12-09",
+ "en": { "title": "The Engine's summary of older messages is one folded line", "body": "A long Conversation now shows the Engine's compaction summary as one line with its time, and its text opens only when you ask for it." },
+ "ar": { "title": "ملخص المحرك للرسايل الأقدم بقى سطر واحد", "body": "المحادثة الطويلة بقت بتعرض ملخص المحرك للرسايل الأقدم في سطر واحد مع وقته، ونصه بيتفتح بس لما تطلبه." }
+}

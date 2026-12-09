@@ -558,3 +558,23 @@ test('the rerun actions keep their identity when the page draws again', async ()
  expect(second.retry).toBe(first.retry);
  expect(second.rerun).toBe(first.rerun);
 });
+
+// #2142: the Engine's compaction summary is written for the model, not for a person, so the thread draws one folded line
+// for it — the words it kept, and the time — and its text shows only once that line is opened, then closes again.
+test('the Engine\'s compaction summary is one folded line that opens to its text and closes again', async () => {
+ const summary = { id: 9, author: 'engine' as const, author_name: '', created_at: at, kind: 'summary' as const,
+  body: '## Pruned Skills\n- writing-hooks\n[STILL IN PROGRESS — this is the active request]' };
+ const screen = await render(inShell(talk([sent, summary])));
+ const line = screen.container.querySelector('[data-kind=summary]')!;
+ const fold = line.querySelector('button')!;
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ expect(fold.textContent).toContain('The Engine’s summary of earlier messages');
+ expect(fold.querySelector('time')?.getAttribute('dateTime')).toBe(at);
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('true');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).toBeVisible();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+});
