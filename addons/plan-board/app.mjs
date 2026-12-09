@@ -83,8 +83,8 @@ export function planBoardServer({key,store}) {
  // A board opened, or a card on it, is the latest of the person's recently viewed boards (#1395). Only a note for Home:
  // a failure to write it is logged and the board still opens.
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
- /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
- const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
+ /** The person's own choices, colour-blind mode, their keyboard shortcuts (#1841) and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,shortcuts:true,layout:null};
  /**
   * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a
   * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's,
@@ -242,7 +242,8 @@ export function planBoardServer({key,store}) {
    const collection=collections.find(one=>one.id===chosen?.toLowerCase())??null;
    const shown=collection?await store.boards(by,{collection:collection.id}):all;
    const recent=store.recent?await store.recent(by):[];
-   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout:(await settingsOf(at)).layout,recent}),status);
+   const {layout,shortcuts}=await settingsOf(at);
+   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout,shortcuts,recent}),status);
   };
   if(reading&&path==='/') return home();
   // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
@@ -258,7 +259,8 @@ export function planBoardServer({key,store}) {
    // A visitor gets the missing page for anything but a public board, as for any other address.
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
    if(board.reads) await viewed(by,board.id);
-   return send(board.reads?boardPage(at,board,null,await settingsOf(at)):privatePage(at,board));
+   const settings=await settingsOf(at);
+   return send(board.reads?boardPage(at,board,null,settings):privatePage(at,board,settings.shortcuts));
   }
   // A Plan card's own address (#1372): its board, with the card open on it, for anyone who reads the board. With `embed`
   // it is the card's embed view (#1789): its front and its description alone, read-only, a page another site may frame,
@@ -268,7 +270,7 @@ export function planBoardServer({key,store}) {
    const board=await store.cardBoard?.(by,card[1]);
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
    const embed=new URL(request.url??'/','http://plan-board').searchParams.has('embed');
-   if(!board.reads) return embed?missing(response):send(privatePage(at,board));
+   if(!board.reads) return embed?missing(response):send(privatePage(at,board,(await settingsOf(at)).shortcuts));
    await viewed(by,board.id);
    if(!embed) return send(boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)));
    if(!store.card) return missing(response);
@@ -286,7 +288,7 @@ export function planBoardServer({key,store}) {
   const invited=/^\/join\/([A-Za-z0-9_-]{32,})$/.exec(path);
   if(invited&&store.invitation&&store.join) {
    try {
-    if(reading) return send(invitationPage(at,invited[1],await store.invitation(by,invited[1])));
+    if(reading) return send(invitationPage(at,invited[1],await store.invitation(by,invited[1]),(await settingsOf(at)).shortcuts));
     if(request.method==='POST') return seeOther(`b/${(await store.join(by,invited[1])).board}`);
    } catch(error) {
     if(error instanceof Refused&&error.status===404) return missing(response);
@@ -299,10 +301,10 @@ export function planBoardServer({key,store}) {
   if(path==='/guests'&&reading&&store.guests) {
    if(at.role!=='owner') return missing(response);
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
-   return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):''));
+   return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):'',(await settingsOf(at)).shortcuts));
   }
   // Bringing a board in from another product's export (#1398), for a Company Administrator alone, as the Guests page is.
-  if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at)):missing(response);
+  if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at,(await settingsOf(at)).shortcuts)):missing(response);
   const removing=request.method==='POST'&&/^\/guests\/([^/]+)\/remove$/.exec(path);
   if(removing&&store.removeGuest&&store.guests) {
    if(at.role!=='owner') return missing(response);
