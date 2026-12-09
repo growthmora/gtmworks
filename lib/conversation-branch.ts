@@ -12,7 +12,7 @@ import conversationEn from './messages/conversation.en.json';
 import conversationAr from './messages/conversation.ar.json';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
-// The server's own client, the only one branch_conversation answers: the session it keeps is the Engine's answer here.
+// The server's own client, the only one branch_conversation_row answers: the session it keeps is the Engine's answer here.
 type Service={rpc:(name:string,args:object)=>PromiseLike<{data:unknown,error:{code?:string}|null}>};
 type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null};
 
@@ -21,7 +21,7 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // Conversation of theirs with the same Agent, from one of its Agent's replies: the Engine's own branch (session.branch,
 // docs/engine-probes/conversation-socket.md section 11) copies the session's messages up to that reply into a new
 // session, and leaves the original as it was. gtmworks keeps only the new row: whose it is, its Agent and its session
-// (branch_conversation). Where the two part is the Engine's: the new session's row names its parent, and its last carried
+// (branch_conversation_row). Where the two part is the Engine's: the new session's row names its parent, and its last carried
 // message is the reply, under the same id as in the original (`branches` below reads both back).
 
 // The rows the Engine copies (tui_gateway/methods_session_branch.py _visible_branch_history): a person's or an Agent's
@@ -90,10 +90,12 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  if(opened.state!=='open') return refused('conversationHermesFailed',502);
  const made=await engine.turns.branch({conversation:found.id,person,branch,count,...(name?{name}:{})});
  if(made.state!=='branched') return refused('conversationBranchFailed',made.state==='empty'?409:502);
- const {data:kept,error:keptError}=await service.rpc('branch_conversation',{c:company,person,original:found.id,conversation:branch,session:made.session});
+ // The row answered may be another than `branch`: the worker adopted this Engine copy after a lost write (#1694), and the
+ // person's press opens it rather than making a second row or being refused.
+ const {data:kept,error:keptError}=await service.rpc('branch_conversation_row',{c:company,person,original:found.id,conversation:branch,session:made.session});
  if(keptError) return {state:'refused',code:keptError.code??''};
- if(kept!==true) return refused('conversationBranchFailed',409);
- return {state:'branched',conversation:branch};
+ if(typeof kept!=='string'||!kept) return refused('conversationBranchFailed',409);
+ return {state:'branched',conversation:kept};
 }
 
 /** Where a Conversation parts from another of its person's (#1491): `from`, the Conversation it was branched from, by

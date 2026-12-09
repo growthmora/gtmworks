@@ -14,10 +14,10 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 11 |
+| Loops | 12 |
 |---|---|
 | pushes to the Engine | 2 |
-| checks and corrects | 3 |
+| checks and corrects | 4 |
 | serves the Activity log | 1 |
 | drives Runs | 3 |
 | copies from the Engine | 2 |
@@ -159,7 +159,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 
 An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
-## Worker loops (11)
+## Worker loops (12)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
@@ -167,6 +167,7 @@ An Add-on's tables are made by its own migrations in its own schema when its con
 | Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
+| Conversation branches | checks and corrects | Adopts a branch's Engine copy left with no Conversation row, as when its row's write was refused or interrupted, by making the missing row for its parent's person and Agent (#1694). |  |
 | Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made, and writes each act of its team tools into the Activity log that the Conversation did not see (#885, #1134). | A written exception of ADR 0036 item 3 (#1100): an Agent needs its row in gtmworks for what is about people (its Look, who talks to it, who asked for it), and the pinned Engine tells nobody when its tool made one; the Activity log of an act the main Agent carried out is about a person, and the Engine's plugin keeps the act until gtmworks writes it. It goes when the Engine reports a made profile and tells gtmworks its acts. |
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |

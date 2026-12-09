@@ -133,6 +133,31 @@ $$;
 ALTER FUNCTION public.addons_on(c uuid) OWNER TO postgres;
 
 --
+-- Name: adopt_branch_conversation(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.adopt_branch_conversation(c uuid, parent text, session text, conversation uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare o public.conversations;
+begin
+ if parent is null or session is null or parent !~ '^[A-Za-z0-9_.:-]{1,200}$' or session !~ '^[A-Za-z0-9_.:-]{1,200}$'
+  then raise exception 'conversationNotFound' using errcode='22023'; end if;
+ select * into o from public.conversations v where v.company_id=c and v.hermes_session_id=parent order by v.created_at, v.id limit 1;
+ if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ return public.branch_conversation_row(c,o.person_id,o.id,conversation,session);
+end $_$;
+
+ALTER FUNCTION public.adopt_branch_conversation(c uuid, parent text, session text, conversation uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION adopt_branch_conversation(c uuid, parent text, session text, conversation uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.adopt_branch_conversation(c uuid, parent text, session text, conversation uuid) IS 'The row made for an Engine branch copy left with no Conversation row (#1694): the parent row''s person and Agent, one row for one session; the worker''s alone.';
+
+--
 -- Name: adopt_engine(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1862,6 +1887,43 @@ ALTER FUNCTION public.branch_conversation(c uuid, person uuid, original uuid, co
 --
 
 COMMENT ON FUNCTION public.branch_conversation(c uuid, person uuid, original uuid, conversation uuid, session text) IS 'A Conversation branched from one of the person''s own (#1491): its row, on the session the Engine made; the server''s alone.';
+
+--
+-- Name: branch_conversation_row(uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare o public.conversations; held public.conversations;
+begin
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer')
+  then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationNotFound' using errcode='22023'; end if;
+ select * into o from public.conversations where id=original;
+ if not found or o.person_id<>person or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
+  raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ -- One row for one session, however many passes or workers ask at once.
+ perform pg_advisory_xact_lock(hashtext('branch_conversation:'||session)::bigint);
+ select * into held from public.conversations v where v.hermes_session_id=session order by v.created_at, v.id limit 1;
+ if found then
+  if held.company_id=c and held.person_id=person and held.agent_id=o.agent_id then return held.id; end if;
+  return null;
+ end if;
+ insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
+  values(conversation,c,person,o.agent_id,o.agent_name,session,now())
+  on conflict (id) do nothing;
+ return (select v.id from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=person and v.agent_id=o.agent_id and v.hermes_session_id=session);
+end $_$;
+
+ALTER FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) OWNER TO postgres;
+
+--
+-- Name: FUNCTION branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) IS 'The row of a Conversation branched from one of the person''s own (#1491), or of the Engine copy adopted for one (#1694): its id, never a second row for one session; the server''s alone.';
 
 --
 -- Name: can_assign_owner(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10845,7 +10907,7 @@ CREATE FUNCTION public.secret_like(t text) RETURNS boolean
    'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
   ]) or t ~* any(array[
    '(password|passwd|pwd|passphrase|secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|refresh[ _-]?token|client[ _-]?secret|private[ _-]?key|token)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
-   '[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@',
+   '[a-z][a-z0-9+.-]{0,31}://[^\s/:@]{1,128}:[^\s/@]{1,128}@',
    'bearer\s+[A-Za-z0-9._~+/-]{20,}',
    '(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
    '(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\r\n][^\r\n:=]{0,40})?([ \t]*[:=]|[ \t](is|\u0647\u0648|\u0647\u064a)[ \t])[ \t]*(?=[^\s]{5,63}[^\s.,])[^\s]{0,63}[0-9@#$%&*_!]'
@@ -18448,6 +18510,13 @@ REVOKE ALL ON FUNCTION public.addons_on(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.addons_on(c uuid) TO authenticated;
 
 --
+-- Name: FUNCTION adopt_branch_conversation(c uuid, parent text, session text, conversation uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.adopt_branch_conversation(c uuid, parent text, session text, conversation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.adopt_branch_conversation(c uuid, parent text, session text, conversation uuid) TO service_role;
+
+--
 -- Name: FUNCTION adopt_engine(address text, key_encrypted text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -18926,6 +18995,13 @@ GRANT ALL ON FUNCTION public.begin_turn_start(conversation uuid, message_key uui
 
 REVOKE ALL ON FUNCTION public.branch_conversation(c uuid, person uuid, original uuid, conversation uuid, session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.branch_conversation(c uuid, person uuid, original uuid, conversation uuid, session text) TO service_role;
+
+--
+-- Name: FUNCTION branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) TO service_role;
 
 --
 -- Name: FUNCTION can_assign_owner(target uuid); Type: ACL; Schema: public; Owner: postgres
