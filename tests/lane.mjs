@@ -70,7 +70,9 @@ const ports = Object.values(stackPorts);
 export const stackPortRange = `${Math.min(...ports)}-${Math.max(...ports) + 100 * (maxLanes - 1)}`;
 /** Linux's default net.ipv4.ip_local_port_range, which the hosted runner keeps (run 47565798322 printed it). */
 export const ephemeralPorts = '32768-60999';
-export const mail = `http://127.0.0.1:${portOf('mail')}`;
+/** The inbox of lane n's stack; cloud:up prints lane 0's whatever lane the shell names (#1651). */
+export const mailOf = (n = lane) => `http://127.0.0.1:${portOf('mail', n)}`;
+export const mail = mailOf();
 export const inbox = `${mail}/api/v1/messages`;
 // `npx supabase db query` and `supabase status` in the tests reach this lane's stack.
 if (lane > 0) process.env.SUPABASE_WORKDIR = workdirOf(lane);

@@ -116,6 +116,11 @@ not come back to the live session after a restart on this Engine.
 | Deny | `approval.respond {session_id, request_id, choice: "deny"}` | The tool did not run: "BLOCKED: Action denied by user. …" |
 | For the rest of the session | `approval.respond {…, choice: "session"}` | Accepted, and the tool ran. The next call asked again, because the probe's hook gives each call a new rule key (`plugin-approval.md`, A6). So this run does not show "session" letting a later call through; a rule key that stays the same for a tool would. |
 | No client to ask | a socket that never sent `client.capabilities` | No request reached it, and the tool did not run: "BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests …". |
+| A question of three parts | a turn that calls `clarify {questions: [{question, choices}, …]}` | One request, `clarify {session_id, questions: [{qid, question, choices, multi_select}]}`, `q0` to `q2`. The first choice carries the Engine's `(Recommended)` label; the tool's result gives `choices_offered` without it. |
+| Each part | `clarify.lock {request_id, question_id, answer}` | `{status: "ok", remaining: [<the qids still open>]}`. `answer: null` skips that part, and the last lock settles the request. An unknown question id is error `4002` (read in code). |
+| The tool's answer | the stored tool row | `{responses: [{question, choices_offered, status, user_response}], outcome: "submitted"}`, each status `answered`, `skipped` or `unanswered`. |
+| A part answered late | `clarify.lock` after the last part | `{status: "expired"}`. |
+| A stop while an approval waits | `session.interrupt` during the turn | The turn ends empty, and the waiting request is withdrawn on the wire: `request.cancel {id, method, reason}`, reason `"interrupted"`. |
 
 **The plugin's gate held on a socket turn as on a Run, everywhere the probe tried it.** The run that shows it: in a
 socket session and in a Run's session of the same profile, both unmarked, `manage_connections {action: "authorize"}` got the same refusal from
@@ -398,7 +403,7 @@ So gtmworks sends each file once, with the message, and keeps no copy: the Engin
 
 - **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
   current call (`agent/interrupt_control.py`).
-- **A clarify, a sudo, a secret.** They come as requests like `approval`. `request.answer` answers them. Not run.
+- **A sudo, a secret.** They come as requests like `approval`. `request.answer` answers them. Not run.
 - **"Always".** It is offered (`allow_permanent`). It was not run, for the reason in `plugin-approval.md`, A6.
 - **An approval with no socket attached at all.** Not run, and not settled by reading. `tui_gateway/server.py`
   withdraws a request that the attached client cannot answer, as in question 4's last row. A session whose socket has
@@ -410,7 +415,8 @@ So gtmworks sends each file once, with the message, and keeps no copy: the Engin
   and its numbering is gone. `session.active_list` lists the process's live sessions, each with its stored id
   (`session_key`) and `status` `working`, `waiting`, `starting` or `idle` (`session_registry.py`). A request whose session
   has no client attached waits in `open_requests` for the client's return (`session_transports.py`), and one the Engine
-  stops waiting on is cancelled on the wire, `request.cancel {id, method, reason}` (`server_requests.py`). A cold
+  stops waiting on is cancelled on the wire, `request.cancel {id, method, reason}` (`server_requests.py`); line 4.16
+  records a stop's. A cold
   `session.resume` of a session whose turn the process's death cut runs that turn again, with a note naming it, when
   the cut is fresh (`desktop.auto_continue`, on, 15 minutes; `session_auto_continue.py`), and answers `auto_continue`.
   The fake Engine speaks these as read (`tests/fake-hermes-socket.mjs`); a probe run at the next pin bump should record them.
@@ -499,8 +505,9 @@ approval route to `approval.respond`.
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
 behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 18 (#1494) is from another run that day,
-in which sections 1 to 9 printed the same lines but 4.10. The tables above give the parameters the probe sent and the
-shape of each answer.
+in which sections 1 to 9 printed the same lines but 4.10. Lines 4.12 to 4.16 are the run of 2026-12-08 (#1665): a
+question of three parts answered part by part, one skipped with `null`, and an approval withdrawn by a stop. The tables
+above give the parameters the probe sent and the shape of each answer.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -548,6 +555,11 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 4.9 the same in a Run of the same profile: the same headings
 4.10 manage_connections authorize, unmarked, on the socket: {"error": "Apps are connected on the Apps screen only, by an Administrator of this Company: this tool does not start a hosted connector or a
 4.11 the same in a Run: the same refusal
+4.12 a question of three parts is asked as: one request "clarify", params questions, session_id; parts q0 {choices, multi_select, qid, question}, q1 {choices, multi_select, qid, question}, q2 {choices, multi_select, qid, question}
+4.13 clarify.lock per part, the second with null, answers: {"status":"ok","remaining":["q1","q2"]}, {"status":"ok","remaining":["q2"]}, {"status":"ok","remaining":[]}
+4.14 the stored tool result: {"outcome":"submitted","responses":[{"status":"answered","user_response":"LinkedIn"},{"status":"skipped","user_response":null},{"status":"answered","user_response":"Keep it short"}]}
+4.15 clarify.lock after the question settled answers: {"status":"expired"}
+4.16 an approval waiting when its Turn is stopped ends with: request.cancel {id, method, reason} reason interrupted
 --- 5. the commands list
 5.1 commands.catalog answers: pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands; 138 pairs, skill_count 40
 5.2 complete.slash {text: "/"} answers: 110 items by kind {"command":110}
@@ -586,7 +598,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.1 session.model: error -32601 unknown method: session.model — not available on this Hermes backend
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
-9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, command.dispatch, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
+9.3 the methods this probe called, each answered: approval.pending, approval.respond, clarify.lock, client.capabilities, command.dispatch, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
 --- 10. voice
 10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
 10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on
@@ -861,11 +873,12 @@ slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prom
 `methods_tools.py` `slash.exec`, `_SLASH_BUILTINS`; `hermes_cli/write_approval_commands.py`). A Skill write held for
 approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
 `pending/skills/`), since the managed configuration holds the write approvals off (ADR 0046, "Every Agent learns by
-itself"). Run on 2026-12-06, twice, with the same lines; no container, volume or network was left.
+itself"). Run on 2026-12-06, twice, with the same lines; run again on 2026-12-08 with lines 17.35 to 17.39 added, with
+the same lines. No container, volume or network was left.
 
 | Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
 | --- | --- | --- |
-| `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
+| `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). When the asking socket closes while the task runs, a new socket's `session.resume` keeps the same live session, and the task's `background.complete` reaches it: live when the task ends after the resume (17.35, 17.36), or in the events `session.events.since` replays when it ended while no socket was attached (17.38). So the holder can keep the follow through a reconnect. | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
 | `/btw <question>` | `prompt.btw {session_id, text}` (17.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (17.10), and with no row added (17.11). The answer is `btw.complete {task_id, question, text}` (17.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
 | `/agents` | `subagent.list` and `process.list` on the session (17.13, 17.14). `slash.exec /agents` answers the slash worker's own idle agent (17.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
 | `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
@@ -910,6 +923,11 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
 17.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
 17.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
+17.35 session.resume on a new socket after the asking socket closed, its task still running: same live session id: yes
+17.36 a task still running when its asking socket closed: background.complete arrives on the resumed socket: yes
+17.37 the background session's stored reply after the drop: user "probe <id> | DELAY 8 | REPLY the background reply after the …", assistant "the background reply after the drop"
+17.38 a task that ended while its asking socket was away, the missed events after a resume: hold its background.complete; text "the background reply while away"
+17.39 the background session's stored reply while away: user "probe <id> | DELAY 3 | REPLY the background reply while away", assistant "the background reply while away"
 ```
 
 # 10. References with "@" (#1501)

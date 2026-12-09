@@ -106,9 +106,12 @@ else
   $origin/first-run#code=$setup_code
 EOF
 fi
+# The stack's own addresses, whose ports supabase/config.toml sets (#1651).
+mapfile -t local_addresses < <(node scripts/cloud-addresses.mjs)
+[[ ${#local_addresses[@]} == 2 ]] || { echo 'scripts/cloud-addresses.mjs printed no addresses' >&2; exit 1; }
 cat << EOF
-  Local database:  postgresql://postgres:postgres@127.0.0.1:24322/postgres
-  Local inbox:     http://127.0.0.1:24324 (sign-in and invite emails land here)
+  Local database:  ${local_addresses[0]}
+  Local inbox:     ${local_addresses[1]} (sign-in and invite emails land here)
   Logs:            $state/web.log, $state/hermes.log
   Walk the journey: npm run cloud:verify    Stop: npm run cloud:down
 EOF

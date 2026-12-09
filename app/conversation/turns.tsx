@@ -36,7 +36,7 @@ import { requestOf, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
 import { CommandLine } from '@/app/conversation/command-line';
-import { CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
+import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
@@ -95,7 +95,7 @@ const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',acce
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
 // `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
-export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string},
  // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again.
  sendAgain?:{of:(id:number)=>(()=>void)|undefined,busy:boolean}};
@@ -345,6 +345,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :engineLive?.ending&&engineLive.stopped?(messages.at(-1)?.stopped?null:<StopNote status said={engineLive.stopped==='reply'} agent={conversation.agent_name} again={writer?engineLive.again:undefined}/>)
    // A Run that did not finish after steps is a cut turn once the session is read again (#1408): its own note says it.
    :engineLive?.ending&&messages.at(-1)?.cut?null
+   // A /bg's task whose end this process stopped following (#1757): it may still run, and its reply shows once stored.
+   :engineLive?.ending&&engineLive.unfollowed?<BackgroundEndNote/>
    // One the Engine's restart cut says why (#1486).
    :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c(engineLive.restarted?'conversationNotFinishedRestart':'conversationNotFinished')}
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>

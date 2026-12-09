@@ -917,15 +917,17 @@ engine_stop() {
   done
   [ -f "$(engine_folder first)/.env" ] || docker stop "$(engine_project first)" > /dev/null 2>&1 || true
 }
-# A stop Docker did not carry out is named, and the backup stops before it copies a volume a live Engine still writes to
-# (#378, C9). What was stopped starts again from the exit handler, and no archive is written. A container that outlasts
+# A stop Docker did not carry out is named, and the backup or restore stops before it copies or replaces a volume a live
+# Engine still writes to (#378, C9; #1805). What was stopped starts again from the exit handler, and nothing is written or
+# replaced. The closing words name the operation, and are the backup's when none is given. A container that outlasts
 # Docker's kill window fails its stop while dockerd is still killing it, and exits seconds later: each is read again for
 # up to GTMWORKS_STOP_WAIT seconds (60 by default) before it counts as still running (#1804).
 engines_stopped() {
+  stopped_message=${1:-Nothing was archived, and what was stopped starts again.}
   seconds=${GTMWORKS_STOP_WAIT:-60}
   until engines_all_stopped; do
     [ "$seconds" -gt 0 ] || {
-      echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
+      echo "This Engine or work sandbox did not stop:$running. $stopped_message" >&2
       return 1
     }
     sleep 1
@@ -1666,6 +1668,34 @@ backup_before_drop() {
   echo "Backup: $archive"
   echo 'The backup passed its check.'
 }
+# #1686: an Add-on's install or update does not migrate (that is the full install's: its lock, staged `_cutover` order and
+# backup before drops, ADR 0023), so it must not replace a working container when the checkout is newer than the database:
+# the Add-on would start, report its version, and then fail every request that needs the migration. It reads the applied
+# names as `backup_before_drop` does and refuses before anything is built, pulled, started or written when one is missing.
+addon_migrations_applied() {
+  # How this install applies its migrations: a source checkout's installer, or the gtmworks command a release install
+  # keeps (its installer is ./install.sh at the install's root, not under scripts/).
+  install_command='sh scripts/install.sh'
+  [ -z "$release_image" ] || install_command='gtmworks install'
+  unread="Could not read which migrations this install's database has applied, so the $1 Add-on was not installed or updated and nothing was built or started: run $install_command, then run this again."
+  recorded=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    "select to_regclass('gtmworks_install.schema_migrations') is not null;") \
+    || { echo "$unread" >&2; return 1; }
+  test "$recorded" = t || { echo "$unread" >&2; return 1; }
+  compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    'select name from gtmworks_install.schema_migrations;' > .install-lock/applied \
+    || { echo "$unread" >&2; return 1; }
+  # The verification files are not migrations, as apply_migrations skips them, so their names are never recorded.
+  missing=
+  for file in supabase/migrations/*.sql; do
+    case "$file" in *.verify.sql) continue;; esac
+    [ -f "$file" ] || continue
+    grep -Fxq "${file##*/}" .install-lock/applied || missing="$missing ${file##*/}"
+  done
+  [ -n "$missing" ] || return 0
+  echo "This install's database has not applied migrations this copy carries (${missing# }): installing or updating an Add-on does not migrate, so nothing was built or started. Run $install_command first, then run this again: the Add-on runs as it did." >&2
+  return 1
+}
 # What the backup before a drop stopped, started again as it was: `compose start` and `docker start` recreate nothing, so
 # the release that serves keeps its own containers. `compose start` starts the install's services in their order (the
 # database first); each container that ran before must be running again, and healthy where it has a health check. It
@@ -1841,6 +1871,7 @@ elif [ "$operation" = restore ]; then
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
   resume=yes
   engine_stop
+  engines_stopped 'Nothing was restored, and what was stopped starts again.' || exit 1
   compose stop web worker gateway auth rest storage
   empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
     'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);')
@@ -2021,8 +2052,10 @@ elif [ "$operation" = company ]; then
   return
 elif [ "$operation" = addon ]; then
   # The updater's run of an Administrator's install or update of an Add-on (#1367, scripts/get.sh): its image built or
-  # pulled and its container started, under this lock. Its last line is the version that runs.
+  # pulled and its container started, under this lock. Its last line is the version that runs. The database must already
+  # carry this checkout's migrations, which only the full install applies (#1686).
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
+  addon_migrations_applied "${2:-}" || exit 1
   complete_env "$PWD/.env.install"
   addon_up "${2:-}"
   return

@@ -13,6 +13,7 @@
   "conversationRateLimited": "{0} وصل لحد الطلبات عند مزوّد النموذج بتاعه.",
   "conversationRateLimitResets": "الحد هيتجدّد الساعة {0}.",
   "conversationNotFinishedRestart": "الرد ده مكملش: المحرك اشتغل من الأول.",
+  "conversationBackgroundEndNotKnown": "نهاية المهمة دي لسه مش معروفة. الرد هيظهر هنا لما يتخزن.",
   "conversationAnswerNotDelivered": "موصلتش: الوكيل كان بطّل يستنى الإجابة دي. ابعتها تاني في رسالة جديدة.",
   "conversationStop": "وقّف {0}",
   "conversationStoppedMidReply": "وقّفته. {0} وقف في نص الرد",

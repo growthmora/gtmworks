@@ -53,8 +53,10 @@ before(() => {
   root = mkdtempSync(join(tmpdir(), 'install-lane-c++-'));
   repo = join(root, 'repo');
   bin = join(root, 'bin');
-  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
-  execFileSync('git', ['clone', '-q', '--shared', resolve('.'), repo]);
+  // Every command here is timed out too, as every wait in this file is (#1647): one that hangs fails the file, not the
+  // whole node step.
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe', timeout: 60000 });
+  execFileSync('git', ['clone', '-q', '--shared', resolve('.'), repo], { timeout: 120000 });
   // The lane runs this checkout's ci.sh, its machine scripts and the image list (#608), committed in the clone as the
   // lane runs HEAD.
   const files = ['ci.sh', 'scripts/install-lane-machine.sh', 'scripts/ci-install-machine.sh'];
@@ -75,8 +77,30 @@ const machines = state => {
   const host = join(state, 'local');
   return existsSync(host) ? readdirSync(host).map(id => readFileSync(join(host, id), 'utf8').trim()) : [];
 };
-const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', timeout: 30000 }).match(/^worktree /gm).length;
 const workFolders = () => readdirSync(join(repo, '.git')).filter(name => name.startsWith('install-lane.'));
+
+// Every wait in this file is bounded, so a stuck one fails its own test red, naming the wait, in seconds, instead of
+// holding the whole node step to its limit: a rare hang here ran the file for 19 minutes on CI (#1647). A bound is
+// generous beside a green run, where the slowest test takes about 11 s (#1760).
+const waitError = (ms, what, detail) => new Error(`the lane did not ${what} within ${ms / 1000} s${detail ? `: ${detail()}` : ''}`);
+// The bound's timer keeps the event loop while the wait is pending, as a test awaiting it expects; it is cleared once
+// the wait settles, so a losing bound never holds the file open.
+const within = (promise, ms, what, detail) => {
+  let timer;
+  const bound = new Promise((resolve, reject) => { timer = setTimeout(() => reject(waitError(ms, what, detail)), ms); });
+  return Promise.race([promise, bound]).finally(() => clearTimeout(timer));
+};
+// Polls `ok` until it holds, against the same bound, and names what did not come: a check that throws (a git or ps
+// timeout) has not held yet, so the deadline still names the wait.
+const until = async (ok, ms, what, detail, step = 50) => {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    try { if (ok()) return; } catch {}
+    if (Date.now() >= deadline) throw waitError(ms, what, detail);
+    await sleep(step);
+  }
+};
 
 // Runs `./ci.sh install` in its own process group, as a terminal or an agent's tool would, and resolves with how it ended.
 function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () => {} } = {}) {
@@ -91,19 +115,19 @@ function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () 
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
   // `ended` is the lane's own end, which a test times. A process the lane left behind may still hold its stderr open
-  // then, so what the lane wrote is read whole from `written`, once every pipe has closed (#1662).
-  // Each is awaited for at most two minutes: a run that does not end fails its own test with what it wrote, rather than
-  // holding the whole node step to its limit (#1760).
-  const bounded = (promise, what) => Promise.race([promise, sleep(120000, undefined, { ref: false }).then(() => {
-    throw new Error(`the lane did not ${what} within 120 s: ${stderr}`);
-  })]);
-  const ended = bounded(new Promise(done => child.on('exit', (code, signal) => done({ code, signal }))), 'end');
-  const written = bounded(new Promise(done => child.on('close', () => done(stderr))), 'close its output');
-  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} });
-  const reached = async marker => {
-    for (let i = 0; i < 200 && !existsSync(join(state, marker)); i++) await sleep(50);
-    assert.ok(existsSync(join(state, marker)), `the lane reached ${marker}: ${stderr}`);
-  };
+  // then, so what the lane wrote is read whole from `written`, once every pipe has closed (#1662). Each is bounded, as
+  // every wait here is: a run that does not end fails its own test with what it wrote (#1760, #1647).
+  const ended = within(new Promise(done => child.on('exit', (code, signal) => done({ code, signal }))), 120000, 'end', () => stderr);
+  const written = within(new Promise(done => child.on('close', () => done(stderr))), 120000, 'close its output', () => stderr);
+  // A process the lane started in a session of its own is not in the group the kill reaches, and could keep the lane's
+  // stderr open after the group is gone: dropping the pipe and the handle lets the file end once its tests have,
+  // whatever the lane left (#1647).
+  t.after(() => {
+    try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+    child.stderr.destroy();
+    child.unref();
+  });
+  const reached = marker => until(() => existsSync(join(state, marker)), 10000, `reach ${marker}`, () => stderr);
   return { child, state, ended, written, reached };
 }
 
@@ -112,6 +136,15 @@ const cleanedUp = state => {
   assert.equal(worktrees(), 1, 'the throwaway checkout is removed');
   assert.deepEqual(workFolders(), [], 'the work folder is removed');
 };
+
+test('a wait that never settles fails within its bound, naming the wait, so a stuck lane cannot hold the node step (#1647)', async () => {
+  const started = Date.now();
+  const end = await within(new Promise(() => {}), 100, 'end').catch(error => error);
+  assert.match(end.message, /^the lane did not end within 0\.1 s$/);
+  const marker = await until(() => false, 100, 'reach proving').catch(error => error);
+  assert.match(marker.message, /^the lane did not reach proving within 0\.1 s$/);
+  assert.ok(Date.now() - started < 5000, 'both fail in seconds, not at the step\'s limit');
+});
 
 test('after a pass the machine, the checkout and the work folder are gone, and only the proof talks to the machine', async t => {
   const run = lane(t);
@@ -164,9 +197,11 @@ test('after a failed proof the run fails and everything is gone', async t => {
   cleanedUp(run.state);
 });
 
-// A process that has ended but is not yet reaped (a zombie, until its new parent waits for it) is not running.
+// A process that has ended but is not yet reaped (a zombie, until its new parent waits for it) is not running. A `ps`
+// that timed out knows nothing, so it is not read as "not running" (#1647).
 const alive = pid => {
-  try { return /^[^Z]/.test(execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).trim()); } catch { return false; }
+  try { return /^[^Z]/.test(execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8', timeout: 10000 }).trim()); }
+  catch (error) { if (error.code === 'ETIMEDOUT') throw error; return false; }
 };
 
 test('SIGTERM to the lane alone while the proof runs stops the proof and its area, and removes everything as it ends', async t => {
@@ -178,14 +213,26 @@ test('SIGTERM to the lane alone while the proof runs stops the proof and its are
   cleanedUp(run.state);
   for (const file of ['proof-pid', 'area-pid']) {
     const pid = Number(readFileSync(join(run.state, file), 'utf8'));
-    for (let i = 0; i < 20 && alive(pid); i++) await sleep(50);
-    assert.equal(alive(pid), false, `${file}: the proof is not left running against a machine that is gone`);
+    await until(() => !alive(pid), 1000, `stop the proof (${file} ${pid})`);
   }
   assert.equal(existsSync(join(run.state, 'area-at-removal')), false, 'the area had ended before the machine was removed');
 });
 
-const settled = async state => {
-  for (let i = 0; i < 300 && (machines(state).length || workFolders().length || worktrees() > 1); i++) await sleep(100);
+// The last observation is kept while polling, so the timeout names what was left without running git again: a command
+// timing out in the diagnostic would hide the named wait (#1647).
+const settled = state => {
+  let left = '';
+  return until(
+    () => {
+      const [machinesLeft, foldersLeft, extra] = [machines(state).length, workFolders().length, worktrees() - 1];
+      left = `${machinesLeft} machines, ${foldersLeft} work folders, ${extra} extra worktrees left`;
+      return !machinesLeft && !foldersLeft && !extra;
+    },
+    30000,
+    'settle its cleanup',
+    () => left,
+    100,
+  );
 };
 
 test('a host Docker that refuses its listing as the run ends keeps the work folder, and the guard removes everything once Docker answers', async t => {

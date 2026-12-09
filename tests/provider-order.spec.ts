@@ -79,7 +79,8 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  await expect(first.locator('#sub-openai-codex-c0dex1-state')).toHaveText('Connected');
  expect(pool()).toEqual(engineBefore);
  const html=await page.content();
- for(const secret of [key,...tokens]) { expect(html).not.toContain(secret); expect(html).not.toContain(secret.slice(-6)); }
+ // A longer tail than six letters: a hashed Next chunk name in the page can hold a short one by chance.
+ for(const secret of [key,...tokens]) { expect(html).not.toContain(secret); expect(html).not.toContain(secret.slice(-12)); }
  expect(html).not.toContain('example.com');
  await testInfo.attach('order-after',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 

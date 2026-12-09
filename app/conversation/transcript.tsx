@@ -40,6 +40,14 @@ function ConversationNotRead({again}:{again:()=>void}) {
 type Held={turn:Element|null,gap:number,oldest?:number};
 // What a first read that failed draws while the page follows a Turn (#1921): nothing read yet.
 const emptyPage={messages:[],nextOffset:0,hasMore:false};
+// Put a transcript at its end, keeping the position this page asked for: the scroll it causes is the page's, not the
+// person's, and its event is not taken for them leaving the end (#1574). One that moves nothing leaves the request an
+// earlier one made pending, whose scroll event has not come yet.
+function toEnd(view:HTMLElement,asked:{current:number|null}) {
+ const before=view.scrollTop;
+ view.scrollTop=view.scrollHeight;
+ if(view.scrollTop!==before) asked.current=view.scrollTop;
+}
 function placeIn(view:HTMLElement,oldest?:number):Held {
  const top=view.getBoundingClientRect().top;
  const turn=[...view.querySelectorAll('.turns > li')].find(each=>each.getBoundingClientRect().bottom>top)??null;
@@ -372,6 +380,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  if(sent.held.some(each=>!spent.has(each.by))) setSpent(new Map([...spent,...sent.held.map(each=>[each.by,each.id] as const)]));
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
  const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<Held|null>(null);
+ // The scrollTop this page set last, until its own scroll event comes: only the person's scroll leaves the end (#1574).
+ const asked=useRef<number|null>(null);
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -385,7 +395,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    if(oldest===held.oldest) return;
    preserve.current=null;
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
-  } else if(stick.current) view.scrollTop=view.scrollHeight;
+  } else if(stick.current) toEnd(view,asked);
  },[shown.messages.length,oldest,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
@@ -404,11 +414,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  });
  useLayoutEffect(()=>fill.current(),[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]);
  // The transcript can stop scrolling after a page is drawn: a long message folds as it is measured (#1474), or the window
- // grows. It is looked at again whenever its height or the view's changes.
+ // grows. It is looked at again whenever its height or the view's changes, and a reader who has not scrolled away is put
+ // back at the end, which that change moved too (#1574): the composer takes its height as a long message is typed, a long
+ // reply's picture or diagram comes in once it landed, the window changes.
  const placeholder=!engine.page&&engine.mode==='reading';
  useEffect(()=>{
   const view=box.current; if(!view) return;
-  const watch=new ResizeObserver(()=>fill.current());
+  const watch=new ResizeObserver(()=>{ fill.current(); if(!preserve.current&&stick.current) toEnd(view,asked); });
   watch.observe(view); if(view.firstElementChild) watch.observe(view.firstElementChild);
   return ()=>watch.disconnect();
  },[placeholder]);
@@ -524,8 +536,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(!added) preserve.current=null;
   return added;
  };
- return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder}><div className="transcript" ref={box} onScroll={event=>{
-  const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
+ return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} onScroll={event=>{
+  const view=event.currentTarget; const wanted=asked.current; asked.current=null;
+  // A scroll this page made to the end is not the person leaving it, though content may have grown before its event
+  // came: only a scroll that position does not explain moves them (#1574).
+  if(wanted===null||view.scrollTop!==wanted) stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
@@ -535,7 +550,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,working:run.working,noConnection:run.noConnection,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,
+   ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined}/>}

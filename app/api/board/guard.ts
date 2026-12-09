@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
+import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { readCompanyBoard } from '@/lib/company-board.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -14,6 +15,8 @@ export const reply=(body:object,status=200)=>NextResponse.json(body,{status,head
 type Db=Awaited<ReturnType<typeof supabase>>;
 type Caller={db:Db,person:string,company:string};
 type Writer=Caller&{sent:Record<string,unknown>};
+/** A write's request-size refusal: the most raw body it takes and what it answers, before the body is parsed. */
+type WriteLimit={raw:number,error:string};
 /** The route's Role entry for the caller: routePermission's answer. */
 type May=(who:Caller)=>Promise<string>;
 
@@ -33,15 +36,21 @@ export async function reading(request:NextRequest,may:May):Promise<Caller|{answe
 }
 
 /** A write: the signed-in person, their session, the Company and what they sent, allowed by the route; or the answer. */
-export async function writing(request:NextRequest,may:May):Promise<Writer|{answer:NextResponse}> {
+export async function writing(request:NextRequest,may:May,limit:WriteLimit={raw:64000,error:'cardInvalid'}):Promise<Writer|{answer:NextResponse}> {
  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return {answer:reply({error:'boardNotAllowed'},403)};
  const raw=await request.text();
- if(raw.length>64000) return {answer:reply({error:'cardInvalid'},400)};
+ if(raw.length>limit.raw) return {answer:reply({error:limit.error},400)};
  let sent:Record<string,unknown>={};
  try { const parsed=JSON.parse(raw); if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)) sent=parsed; } catch { /* an empty body, refused below */ }
  const who=await caller(sent.company,may);
  return 'answer' in who?who:{...who,sent};
 }
+
+// A Card text's room in a JSON body at worst: JSON escapes a JavaScript string unit as `\uXXXX` (six characters), so a
+// body within this never meets the envelope refusal before the text check, even at exactly commentLimit (#1745). The
+// extra 4,096 is for the Company, the Card and the action beside the text. Past it these two routes still say
+// `cardTooLong`, never `cardInvalid`: their one long field is the text, and the cap itself stays.
+export const cardTextWrite:WriteLimit={raw:commentLimit*6+4096,error:'cardTooLong'};
 
 // What a refusal says, about the board or about one Card (the Card files route's own front, app/api/board/card/files).
 const refusalWords={
@@ -66,5 +75,5 @@ export async function withBoard({db,company,person}:Caller,done:object) {
 }
 
 // What each refusal of a Card's write answers.
-export const refusals:Record<string,[string,number]>={invalid:['cardInvalid',400],missing:['cardNotFound',404],notAsking:['cardNotAsking',409],
+export const refusals:Record<string,[string,number]>={invalid:['cardInvalid',400],tooLong:['cardTooLong',400],missing:['cardNotFound',404],notAsking:['cardNotAsking',409],
  idle:['cardNotRunning',409],notStopped:['cardNotStopped',409],noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardUnreachable',503]};

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { oneAtATime } from '../lib/one-at-a-time.mjs';
-import { changeCompanySetting } from '../lib/engine-settings.mjs';
+import { changeCompanySetting, withCompanySettings } from '../lib/engine-settings.mjs';
+import { changeAgentEffort } from '../lib/agent-effort.mjs';
 
 // #436: the per-Company queue every Engine-settings writer and the Company knowledge saves take.
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -31,4 +32,16 @@ test('one Company spelled in two letter cases is one queue for its setting write
  ]);
  assert.deepEqual(results.map(result=>result.state),['notAllowed','notAllowed']);
  assert.deepEqual(order,['upper start','upper end','lower start','lower end']);
+});
+
+// #1545: a page field's save is a settings write of the Company too, so it ends before the next one begins: two
+// overlapping saves cannot read each other's half-done Engine write and log a row with the wrong value before it.
+test('an Agent page field waits for the Company setting write before it, as every settings write does',async()=>{
+ const company='10000000-0000-0000-0000-000000000001';
+ const order=[];
+ const held=withCompanySettings(company,async()=>{ order.push('settings start'); await pause(40); order.push('settings end'); });
+ const field=changeAgentEffort({}, {company,agent:'3b000000-0000-0000-0000-000000000011',effort:'loud'}).then(result=>{ order.push(`field ${result.state}`); return result; });
+ assert.equal((await field).state,'invalid','the field is answered after the write before it');
+ await held;
+ assert.deepEqual(order,['settings start','settings end','field invalid']);
 });

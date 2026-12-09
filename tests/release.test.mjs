@@ -1169,17 +1169,31 @@ test('the Plan board job builds addons/plan-board for both platforms as ghcr.io/
  assert.match(wrong.stderr,new RegExp(`::error::plan-board-v9\\.9\\.9 names a commit whose Plan board Add-on is version ${own.replace(/\./g,'\\.')}`));
 });
 
-// Runs the image job's Add-on check with docker and gh replaced: the registry's tag and index, and main's compare.
-function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missing=false,private:hidden=false}={}) {
+// Runs the image job's Add-on check with docker and gh replaced: the registry's tag and index, main's compare, and the
+// contract.mjs at the pinned image's commit.
+function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missing=false,private:hidden=false,
+ imageContract=readFileSync('addons/plan-board/contract.mjs','utf8')}={}) {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-addon-pin-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const output=join(directory,'output');
  writeFileSync(output,'');
+ writeFileSync(join(directory,'contract.mjs'),imageContract);
+ mkdirSync(join(directory,'bin'));
+ // gh is a program, not a shell function: the step calls it, and so does the script the step calls.
+ writeFileSync(join(directory,'bin','gh'),`#!/bin/bash
+printf '%s\\n' "$*" >> "$STUB/calls"
+case "$*" in
+ *"/compare/"*) [[ "$2" == */compare/$REVISION...main ]] && echo "$COMPARE";;
+ *"/contents/addons/plan-board/contract.mjs?ref=$REVISION"*) base64 -w0 "$STUB/contract.mjs"; echo;;
+ *) exit 1;;
+esac
+`,{mode:0o755});
  const step=workflow.jobs.image.steps.find(step=>step.id==='plan-board');
  const manifests=index??{manifests:['amd64','arm64'].map(architecture=>({platform:{os:'linux',architecture}})),annotations:{'org.opencontainers.image.revision':sha}};
  writeFileSync(join(directory,'index'),JSON.stringify(manifests));
  // The step runs as GitHub runs a step with no shell, bash -e alone, so it must set pipefail itself.
  const script=`set -e
+export PATH="$STUB/bin:$PATH"
 docker() {
  printf '%s\\n' "$*" >> "$STUB/calls"
  if [[ "$1 $2" == "manifest inspect" ]]; then [[ $3 == *@$DIGEST ]] && docker_manifest; return; fi
@@ -1188,7 +1202,6 @@ docker() {
  [[ -z $MISSING ]] || { echo "ERROR: $4: not found" >&2; return 1; }
  printf '{"digest":"%s"}\\n' "$DIGEST"
 }
-gh() { printf '%s\\n' "$*" >> "$STUB/calls"; [[ $2 == */compare/$REVISION...main ]] || return 1; echo "$COMPARE"; }
 # The anonymous read: no credentials of the job's login, and a private package refuses it.
 docker_manifest() { [[ $DOCKER_CONFIG == "$RUNNER_TEMP/no-account" && -z $PRIVATE ]]; }
 ${step.run}`;
@@ -1199,7 +1212,7 @@ ${step.run}`;
  return {result,outputs,calls:existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):''};
 }
 
-test('a gtmworks release pins the catalogue\'s Plan board Add-on version by digest, and fails before building when it is not published', t => {
+test('a gtmworks release pins the catalogue\'s Plan board Add-on version by digest, and fails before building when it is not published or its pinned image holds another contract.mjs', t => {
  const version=addonCatalogue.find(addon=>addon.key==='plan-board').version;
  const image=workflow.jobs.image;
  // Written in one place: the catalogue (lib/addons.mjs), which the step reads; the workflow names no version of its own.
@@ -1209,6 +1222,8 @@ test('a gtmworks release pins the catalogue\'s Plan board Add-on version by dige
  assert.equal(pinned.outputs.image,`ghcr.io/${repository}-plan-board:${version}@sha256:${'c'.repeat(64)}`);
  assert.match(pinned.calls,new RegExp(`imagetools inspect ghcr\\.io/${repository}-plan-board:${version.replace(/\./g,'\\.')} --format`));
  assert.match(pinned.calls,new RegExp(`imagetools inspect --raw ghcr\\.io/${repository}-plan-board@sha256:c{64}`),'every later read is by digest');
+ assert.match(pinned.calls,new RegExp(`contents/addons/plan-board/contract\\.mjs\\?ref=${sha}`),'the contract is read at the pinned image\'s commit');
+ assert.match(image.steps.find(step=>step.id==='plan-board').run,/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision"/);
  const refused=(name,options,message)=>{
   const run=addonPin(t,options);
   assert.notEqual(run.result.status,0,name);
@@ -1219,6 +1234,9 @@ test('a gtmworks release pins the catalogue\'s Plan board Add-on version by dige
  refused('one platform',{index:{manifests:[{platform:{os:'linux',architecture:'amd64'}}],annotations:{'org.opencontainers.image.revision':sha}}},/no single linux\/arm64/);
  refused('no commit',{index:{manifests:['amd64','arm64'].map(architecture=>({platform:{os:'linux',architecture}}))}},/records no commit SHA/);
  refused('not on main',{compare:'diverged'},/not on main \(compare: diverged\)/);
+ // The pinned image's contract.mjs must be this release's: a changed contract without a new Add-on version would pair a
+ // gate with an Add-on that does not know its paths (#1773).
+ refused('another contract',{imageContract:'// another release\n'},/::error::the pinned Plan board Add-on [\d.]+ was built from [0-9a-f]{40}, whose addons\/plan-board\/contract\.mjs differs from this release's.*raise the Add-on's version/);
  // Main's image pins it too, and no install has an account: a package still private stops main as it stops a tag.
  refused('private',{private:true},/::error::ghcr\.io\/[\w./-]+-plan-board cannot be read without an account\..*packages\/container\/[\w-]+-plan-board\/settings, Change visibility/);
  // Before anything of the release is built or pushed, and handed to the image and the release files.

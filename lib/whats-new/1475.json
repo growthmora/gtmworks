@@ -1,6 +1,6 @@
 {
  "issue": 1475,
  "date": "2026-12-06",
- "en": { "title": "A step opens to what it did, with copy", "body": "In your Conversation, press a step under a reply to open what it did: its query and the links it found, its command, path, link or code, and its output, each with Copy, the error when it failed, and its arguments and raw answer one more press away; on Hermes's own chat channel the step running now opens too and fills in when it ends." },
- "ar": { "title": "الخطوة بتفتح على اللي عملته، ومعاها نسخ", "body": "في محادثتك، دوس على أي خطوة تحت الرد تشوف اللي عملته: البحث واللينكات اللي لقاها، الأمر أو المسار أو اللينك أو الكود، والناتج، وكل واحد معاه «انسخ»، والغلط لو فشلت، والمدخلات والرد الخام بدوسة كمان؛ وفي القناة اللي ماشية على شات هيرمز نفسه، الخطوة اللي شغالة دلوقتي بتفتح هي كمان وبتكمل لما تخلص." }
+ "en": { "title": "A step opens to what it did, with copy", "body": "In your Conversation, press a step under a reply to open what it did: its query and the links it found, its command, path, link or code, and its output, each with Copy, the error when it failed, and its arguments and raw answer one more press away; on the chat channel the step running now opens too and fills in when it ends." },
+ "ar": { "title": "الخطوة بتفتح على اللي عملته، ومعاها نسخ", "body": "في محادثتك، دوس على أي خطوة تحت الرد تشوف اللي عملته: البحث واللينكات اللي لقاها، الأمر أو المسار أو اللينك أو الكود، والناتج، وكل واحد معاه «انسخ»، والغلط لو فشلت، والمدخلات والرد الخام بدوسة كمان؛ وفي قناة الشات، الخطوة اللي شغالة دلوقتي بتفتح هي كمان وبتكمل لما تخلص." }
 }
