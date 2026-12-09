@@ -1,7 +1,7 @@
 // The colours a Plan board's label takes (#1372, spec #1365 story 40): ten hues, each subtle, plain and bold, thirty in
 // all, in the order the colour picker shows them (a row per shade, a column per hue). Each is named by its hue and
 // shade; its value and the ink written on it are DESIGN.md's Trello accents (#2351), written into label-colours.mjs by
-// scripts/plan-board-tokens.mjs. In colour-blind mode each hue also carries its own pattern (public/app.css,
+// scripts/plan-board-tokens.mjs. In colour-blind mode each hue also carries its own pattern (public/styles/card.css,
 // `.pattern-<hue>`), so no label is told apart by colour alone.
 // This file reads only its own generated values, so the server checks a label's colour against it and the page draws it.
 import { labelInks, labelValues } from './label-colours.mjs';
