@@ -22,14 +22,14 @@ test('Card, Member and Agent rows say who changed what', () => {
  // "Undo" on a move (#168) is a row of its own, naming the two board columns the Card left and returned to.
  const back = describeEntry({ subject: 'card', action: 'card_moved_back', details: { old_column: 'planned', new_column: 'progress' } });
  assert.deepEqual([back.act, back.from, back.to], [['logActMovedBack'], { key: 'boardColPlanned' }, { key: 'boardColProgress' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActMovedBack')), ['moved the card back', 'رجّع البطاقة مكانها']);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActMovedBack')), ['moved the task back', 'رجّع المهمة مكانها']);
  // Archiving and restoring a Card (#670) name the column it left for the archive, and the column it came back to.
  const cardArchived = describeEntry({ subject: 'card', action: 'card_archived', details: { column: 'progress' } });
  assert.deepEqual([cardArchived.act, cardArchived.from, cardArchived.to], [['logActArchived'], { key: 'boardColProgress' }, { key: 'logArchive' }]);
  const cardRestored = describeEntry({ subject: 'card', action: 'card_restored', details: { column: 'done' } });
  assert.deepEqual([cardRestored.act, cardRestored.from, cardRestored.to], [['logActRestored'], { key: 'logArchive' }, { key: 'boardColDone' }]);
  assert.deepEqual(['en', 'ar'].map(language => ['logActArchived', 'logActRestored', 'logArchive'].map(key => i18n(language).t(key))),
-  [['archived the card', 'restored the card', 'Archived'], ['أرشف البطاقة', 'رجّع البطاقة', 'الأرشيف']]);
+  [['archived the task', 'restored the task', 'Archived'], ['أرشف المهمة', 'رجّع المهمة', 'الأرشيف']]);
  // An old row that names the old board's Live column keeps its name, in both languages, though the Engine's board has
  // no Live column (ADR 0033, #846).
  const fromLive = describeEntry({ subject: 'card', action: 'card_archived', details: { column: 'live' } });
@@ -666,7 +666,7 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
 test('an old row that changed a Card\'s project says where its work went, never the word Project', () => {
  const row = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'project_id', old_name: 'Spring', new_name: null } });
  assert.deepEqual([row.act, row.from, row.to], [['logActChanged', { key: 'logCardPlace' }], { text: 'Spring' }, { key: 'logNone' }]);
- assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActChanged', i18n(language).t('logCardPlace'))), ['changed where the card’s work goes', 'غيّر مكان شغل البطاقة']);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActChanged', i18n(language).t('logCardPlace'))), ['changed where the task’s work goes', 'غيّر مكان شغل المهمة']);
 });
 
 // #1258: a Routine's text, its own model or its own Skills changed: the Agent is named in the act, the Routine is the
@@ -682,7 +682,7 @@ test('a Routine\'s text, model and Skills changed read with the Routine and what
  assert.deepEqual(read(entry('routine_skills_changed', 'meta-ads, weekly-report')), [['logActRoutineSkillsChanged', { text: 'Ads' }], 'Weekly ads', { text: 'meta-ads, weekly-report' }]);
  assert.deepEqual(read(entry('routine_skills_changed')).at(2), { key: 'logRoutineAgentSkills' });
  assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActRoutineModelChanged', 'Ads'), i18n(language).t('logRoutineAgentSkills')]),
-  [['changed the model of a recurring task of Ads', 'the agent’s own skills'], ['غيّر موديل مهمة متكررة لـAds', 'مهارات الوكيل نفسه']]);
+  [['changed the model of a routine of Ads', 'the agent’s own skills'], ['غيّر موديل روتين لـAds', 'مهارات الوكيل نفسه']]);
 });
 
 test('GPT-Live turned on or off for the Company names the engine and which way it went, in both languages (#1496)', () => {
@@ -708,5 +708,5 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
  assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
-  ['sent the results of a recurring task of Reels Ideas to the team chat', 'خلّى نتايج مهمة متكررة لـReels Ideas توصل لشات الفريق']);
+  ['sent the results of a routine of Reels Ideas to the team chat', 'خلّى نتايج روتين لـReels Ideas توصل لشات الفريق']);
 });

@@ -3845,6 +3845,29 @@ end $$;
 ALTER FUNCTION public.company_needs_engine() OWNER TO postgres;
 
 --
+-- Name: company_outside_assistants(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_outside_assistants(c uuid) RETURNS TABLE(person_id uuid, person_name text, client_id uuid, assistant_name text, granted_at timestamp with time zone, last_used_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'outsideAssistantNotAllowed' using errcode='42501'; end if;
+ return query
+  select m.person_id, p.name, k.id, coalesce(k.client_name,''), g.granted_at, u.last_used_at
+  from public.members m
+  join public.people p on p.id=m.person_id
+  join auth.oauth_consents g on g.user_id=m.person_id and g.revoked_at is null
+  join auth.oauth_clients k on k.id=g.client_id
+  left join public.outside_assistant_uses u on u.person_id=m.person_id and u.client_id=k.id
+  where m.company_id=c and m.removed_at is null
+  order by p.name, coalesce(k.client_name,''), g.granted_at;
+end $$;
+
+ALTER FUNCTION public.company_outside_assistants(c uuid) OWNER TO postgres;
+
+--
 -- Name: company_profile_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10798,6 +10821,30 @@ begin
 end $$;
 
 ALTER FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) OWNER TO postgres;
+
+--
+-- Name: revoke_company_outside_assistant(uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare ended uuid;
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'outsideAssistantNotAllowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null) then return; end if;
+ update auth.oauth_consents set revoked_at=now()
+  where user_id=person and client_id=client and granted_at=granted and revoked_at is null
+  returning id into ended;
+ if ended is null then return; end if;
+ delete from auth.sessions where user_id=person and oauth_client_id=client;
+ delete from auth.oauth_authorizations
+  where user_id=person and client_id=client and status='approved' and authorization_code is not null;
+ delete from public.outside_assistant_uses where person_id=person and client_id=client;
+end $$;
+
+ALTER FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: routine_agents(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19716,6 +19763,13 @@ GRANT ALL ON FUNCTION public.company_learning_modes(c uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.company_needs_engine() FROM PUBLIC;
 
 --
+-- Name: FUNCTION company_outside_assistants(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_outside_assistants(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_outside_assistants(c uuid) TO authenticated;
+
+--
 -- Name: FUNCTION company_profile_agent(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21969,6 +22023,13 @@ GRANT ALL ON FUNCTION public.retry_channel_run(ch uuid, message bigint, ordinal 
 
 REVOKE ALL ON FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.retry_conversation_turn(conversation uuid, c uuid, message_key uuid) TO authenticated;
+
+--
+-- Name: FUNCTION revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION routine_agents(); Type: ACL; Schema: public; Owner: postgres

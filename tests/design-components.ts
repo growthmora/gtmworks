@@ -104,7 +104,7 @@ export async function differences(page: Page, component: string, selector: strin
 // a component whose text is a child (a stat's figure), the element that draws its type. A -hover component is its
 // component's element under the pointer; open makes a dialog appear.
 export type Placement = { path: string, selector: string, text?: string, hover?: boolean, open?: (page: Page) => Promise<void> };
-const board = '/c/rs-learning/work/board';
+const board = '/c/rs-learning/work/kanban';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },

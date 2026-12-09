@@ -60,7 +60,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await signIn(old,'viewer@example.com','/c/rs-learning/home');
  await expect(old).toHaveURL(/\/c\/rs-learning\/home$/);
 
- await signIn(page,'manager@example.com','/c/rs-learning/work/board');
+ await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
  // A Manager gets no password link for an Administrator, nor for themself.
  await expect(dialog.getByRole('button',{name:'Make a password link for مراجع'})).toBeVisible();
@@ -137,7 +137,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
 });
 
 test('an Administrator makes a password link for a Manager; an ended link and one replaced by a newer link are refused with the clear page',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make a password link for مدير'}).click();
  const first=await dialog.getByRole('textbox',{name:'Password link for مدير'}).inputValue();
@@ -188,7 +188,7 @@ test('a password link for an account with a verified authenticator sets the pass
  expect((await own.auth.mfa.challengeAndVerify({factorId:factor!.id,code:totp(factor!.totp.secret)})).error).toBeNull();
  const signsIn=async(password:string)=>!(await createClient(value('API_URL'),value('ANON_KEY'),options).auth.signInWithPassword({email,password})).error;
 
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make a password link for Two-step Member'}).click();
  const link=await dialog.getByRole('textbox',{name:'Password link for Two-step Member'}).inputValue();

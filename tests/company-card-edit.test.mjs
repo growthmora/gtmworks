@@ -97,34 +97,46 @@ test('ticking a to-do changes only that line, even after another person changed 
  } finally { await fake.close(); }
 });
 
-test('a drop into Ideas, Planned or Done moves the Card on the Engine; In progress and Waiting on you are the work\'s, and a Card waiting is not done', async () => {
+test('a drop asks the Engine for its own column: leaving Review reopens, Blocked or Scheduled to Ready unblocks, and In progress is never asked', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
   const db=reader();
   const id=kanban.task({title:'December ads',status:'todo'}).id;
-  assert.deepEqual(await change(db,id,{column:'ideas'}),{state:'changed'});
+  assert.deepEqual(await change(db,id,{column:'triage'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'triage');
+  assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
+  assert.equal(kanban.tasks[0].status,'ready');
+  // A Task is completed with a line of evidence, which names the person who moved it.
   assert.deepEqual(await change(db,id,{column:'done'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'done');
-  // The Engine completes an Idea only from ready, and with a line of evidence: the line names the person who moved it.
   assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Abdo');
-  assert.deepEqual(await change(db,id,{column:'planned'}),{state:'changed'});
+  // A done Task goes back to Ready, which the Engine takes.
+  assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'ready');
-  // The Engine sets In progress itself and refuses `running`; Waiting on you is a question or a review, asked by the work.
-  assert.deepEqual(await change(db,id,{column:'progress'}),{state:'refused',why:'progress'});
-  assert.deepEqual(await change(db,id,{column:'waiting'}),{state:'refused',why:'waiting'});
-  assert.equal(kanban.tasks[0].status,'ready');
-  // The Engine's own refusal: a Card that waits for an open Card is not done, and stays where it was.
+  // The Engine sets Running itself: the workflow takes no person's move there, and the Engine is not asked.
+  const patches=()=>fake.settings.managementRequests.filter(request=>request.method==='PATCH').length;
+  const before=patches();
+  assert.deepEqual(await change(db,id,{column:'running'}),{state:'refused',why:'engine'});
+  assert.equal(patches(),before);
+  assert.deepEqual(await change(db,id,{column:'archived'}),{state:'invalid'});
+  // The Engine's own refusal: a Task that waits for an open Task is not ready, and stays where it was.
   const first=kanban.task({title:'Course page',status:'todo'}).id;
   const then=kanban.task({title:'Launch email',status:'todo'}).id;
   kanban.link(first,then);
-  assert.deepEqual(await change(db,then,{column:'done'}),{state:'refused',why:'waits'});
+  assert.deepEqual(await change(db,then,{column:'ready'}),{state:'refused',why:'waits'});
   assert.equal(kanban.tasks.find(task=>task.id===then).status,'todo');
-  // Into Planned it waits there (todo), not ready, until the first is done.
-  assert.deepEqual(await change(db,then,{column:'ideas'}),{state:'changed'});
-  assert.deepEqual(await change(db,then,{column:'planned'}),{state:'changed'});
-  assert.equal(kanban.tasks.find(task=>task.id===then).status,'todo');
+  // A move the workflow does take stays the Engine's: Blocked to Ready unblocks.
+  const lonely=kanban.task({title:'Blocked report',status:'blocked'}).id;
+  assert.deepEqual(await change(db,lonely,{column:'ready'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===lonely).status,'ready');
+  const parked=kanban.task({title:'Parked report',status:'scheduled'}).id;
+  assert.deepEqual(await change(db,parked,{column:'ready'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===parked).status,'ready');
+  // Leaving Review reopens it, as Hermes does.
+  kanban.move(id,'review');
+  assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
+  assert.equal(kanban.tasks.find(task=>task.id===id).status,'ready');
   // The Engine's delete is never asked for.
   assert.ok(!fake.settings.managementRequests.some(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks')));
  } finally { await fake.close(); }

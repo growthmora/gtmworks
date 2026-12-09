@@ -136,7 +136,7 @@ test('every screen says how to reach it in the reference and which built page it
   // The prototype's sidebar reaches its four views by data-view; the settings overlay opens from the account menu.
   assert.deepEqual(screens.board.reference.steps, [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }]);
   assert.deepEqual(screens.settings.reference.steps.slice(0, 2), [{ click: '#btn-me' }, { click: '[data-action="sov-open"]' }]);
-  assert.equal(screens.board.builtPath, '/c/rs-learning/work/board');
+  assert.equal(screens.board.builtPath, '/c/rs-learning/work/kanban');
   assert.equal(screens.waiting.builtPath, '/c/rs-learning/approvals');
   assert.equal(screens.settings.builtPath, '/c/rs-learning/settings');
   // The settings overlay is route-backed (#26): one address per state.
