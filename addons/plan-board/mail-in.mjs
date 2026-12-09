@@ -284,9 +284,10 @@ export function readMessage(message) {
  const subject=headerWords(headers.get('subject')??'').replace(/\s+/g,' ').trim().slice(0,1000);
  const root=partOf(raw);
  const text=textPart(root);
- // The message's identity (#1840): its Message-ID, angle brackets and spaces trimmed, at most 998 characters; else the
- // SHA-256 of its bytes as they came, so a handover the mail service tries again is the same message.
- const said=(headers.get('message-id')??'').replace(/[<>\s]/g,'').slice(0,998);
+ // The message's identity (#1840): its Message-ID, angle brackets, spaces and control characters trimmed (a NUL would
+ // be refused by the database and retried forever), at most 998 characters; else the SHA-256 of its bytes as they came,
+ // so a handover the mail service tries again is the same message.
+ const said=(headers.get('message-id')??'').replace(/[<>\s\u0000-\u001f\u007f]/g,'').slice(0,998);
  const key=said||createHash('sha256').update(Buffer.from(raw,'latin1')).digest('hex');
  return {from,to,subject,text:ownText(text?textOf(text):''),files:filesIn(root).map(({name,type,bytes})=>({name,type,size:bytes.length})),key};
 }

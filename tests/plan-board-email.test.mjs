@@ -121,6 +121,9 @@ test('a message\'s key is its Message-ID, angle brackets and spaces trimmed, or 
  const key=message=>readMessage(message)?.key;
  assert.equal(key(`${head}Message-ID: <one@example.com>\r\n\r\nx`),'one@example.com');
  assert.equal(key(`${head}Message-ID: < a b >\r\n\r\nx`),'ab');
+ // A control character, a NUL among them, is no key: the database refuses a NUL, and a message would then retry forever.
+ assert.equal(key(`${head}Message-ID: <a\u0000b\u0001c\u007f@example.com>\r\n\r\nx`),'abc@example.com');
+ assert.match(key(`${head}Message-ID: <\u0000\u0001>\r\n\r\nx`)??'',/^[0-9a-f]{64}$/);
  // At most 998 characters.
  assert.equal(key(`${head}Message-ID: <${'a'.repeat(1200)}@example.com>\r\n\r\nx`)?.length,998);
  // No Message-ID: the SHA-256 of the message's bytes as they came; the same bytes are the same key, one byte more another.
