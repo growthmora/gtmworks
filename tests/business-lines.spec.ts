@@ -113,11 +113,11 @@ test('in Arabic an Administrator adds a line with an Arabic name, and every answ
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
  const overlay=section(page,'الإعدادات');
  await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
- await expect(overlay.locator('#bl-rs-learning')).toContainText('بطاقاته بتشيل rs-learning');
+ await expect(overlay.locator('#bl-rs-learning')).toContainText('مهامه بتشيل rs-learning');
  await expect(overlay.getByLabel('الاسم',{exact:true})).toBeVisible();
  await expect(overlay.getByLabel('وصف قصير')).toBeVisible();
  await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','«الكورسات الأوفلاين واللايف» اتضاف. كل الوكلاء هيقروه من الشغلانة الجاية.');
- await expect(overlay.locator('#bl-line')).toContainText('بطاقاته بتشيل line');
+ await expect(overlay.locator('#bl-line')).toContainText('مهامه بتشيل line');
  await add(page,'دورات','','اكتب اسم للخط ووصف قصير.');
  await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'خلّي الاسم في حدود 40 حرف والوصف في حدود 160.');
  await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','ده شكله باسورد أو مفتاح أو توكن. كل الوكلاء بيقروا خطوط العمل، فمتحطش فيها أسرار.');
@@ -297,7 +297,7 @@ test('in Arabic the removal tells the count and the refusal in Egyptian Arabic',
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
   const row=section(page,'الإعدادات').locator('#bl-line');
   await expect(row.locator('#bl-line-remove')).toHaveText('شيل');
-  await openRemoval(page,'line','فيه بطاقة واحدة مفتوحة تحت الخط ده، فمينفعش يتشال. انقلها لخط تاني أو أرشفها الأول.');
+  await openRemoval(page,'line','فيه مهمة واحدة مفتوحة تحت الخط ده، فمينفعش يتشال. انقلها لخط تاني أو أرشفها الأول.');
   await expect(row.locator('#bl-line-remove-go')).toHaveCount(0);
   const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([rsLearning,'line'])});
   expect(await refused.text()).toContain('businessLineInUse');
@@ -343,7 +343,7 @@ test('in Arabic a Viewer reads the lines under «خطوط العمل», read onl
   const overlay=section(page,'الإعدادات');
   await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
   await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف أو بيعدّل أو بيشيل خط عمل. انت شايفها قراءة بس.');
-  await expect(overlay.locator('#bl-rs-learning')).toContainText('بطاقاته بتشيل rs-learning');
+  await expect(overlay.locator('#bl-rs-learning')).toContainText('مهامه بتشيل rs-learning');
   await expect(overlay.locator('#bl-new')).toHaveCount(0);
  } finally { query(`update public.people set language='en' where id=${viewer}`); }
 });

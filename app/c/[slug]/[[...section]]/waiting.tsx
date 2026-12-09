@@ -41,7 +41,7 @@ export default function Waiting({company,slug,writer,reviewer,me,items,people,me
   if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"] a`)?.focus()); };
  const archiving=useArchive({company,cards:read.board?.cards??[],onBoard:accept,onChange:()=>{}});
  const waiting=(cards?.length??0)>0||items.length>0;
- return <div className="work-root"><div className="board-view waiting-view">
+ return <div className="work-root"><div className="board-view waiting-view" role="region" aria-label={t('waitingOnYou')}>
   <h1 className="board-h1">{t('waitingOnYou')}</h1>
   {message&&<p role="alert" className="work-error">{message}</p>}
   {!cards&&read.state==='reading'&&<p role="status" className="board-status">{t('boardReading')}</p>}
