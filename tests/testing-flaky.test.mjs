@@ -43,6 +43,11 @@ test('a file that is not one row named after its first issue is named', () => {
     writeFileSync(join(dir, FLAKY, 'readme.md'), `${row('9')}\n`);
     rmSync(join(dir, FLAKY, '7.md'));
     assert.deepEqual(flakyProblems(readFlakyRows(dir)), [`${FLAKY}/readme.md: not named <issue>.md`]);
+    writeFileSync(join(dir, FLAKY, '900001.txt'), `${row('900001')}\n`);
+    assert.deepEqual(flakyProblems(readFlakyRows(dir)), [
+      `${FLAKY}/readme.md: not named <issue>.md`,
+      `${FLAKY}/900001.txt: not named <issue>.md`,
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -66,7 +71,7 @@ test('two branches that each add a flaky-test row merge without a conflict, and 
   git('checkout', '--quiet', base);
   add('second', files[1]);
   git('checkout', '--quiet', 'first');
-  const merge = spawnSync('git', ['merge', '--no-edit', 'second'], { cwd: dir, encoding: 'utf8' });
+  const merge = spawnSync('git', ['-c', 'user.name=flaky rows', '-c', 'user.email=tests@example.test', '-c', 'commit.gpgsign=false', 'merge', '--no-edit', 'second'], { cwd: dir, encoding: 'utf8' });
   assert.equal(merge.status, 0, `the branches conflicted:\n${merge.stdout}${merge.stderr}`);
   assert.equal(git('rev-list', '--parents', '-1', 'HEAD').trim().split(' ').length, 3, 'the merge has two parents, so it did not fast-forward');
   assert.equal(git('status', '--porcelain').trim(), '', 'the merge left no conflict behind');

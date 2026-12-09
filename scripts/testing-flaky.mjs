@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -25,10 +25,10 @@ function rowCells(line) {
 
 const rowTitle = text => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 
-/** Every file under docs/testing/flaky/, in issue order, each with its name, its path and the non-empty lines it holds. */
+/** Every regular file under docs/testing/flaky/, in issue order, each with its name, its path and the non-empty lines it holds. */
 export function readFlakyRows(root = '.') {
   return readdirSync(join(root, FLAKY))
-    .filter(name => name.endsWith('.md') && statSync(join(root, FLAKY, name)).isFile())
+    .filter(name => lstatSync(join(root, FLAKY, name)).isFile())
     .map(name => ({ file: `${FLAKY}/${name}`, name, lines: readFileSync(join(root, FLAKY, name), 'utf8').split('\n').filter(line => line.trim() !== '') }))
     .sort((a, b) => (Number.parseInt(a.name, 10) || 0) - (Number.parseInt(b.name, 10) || 0));
 }
