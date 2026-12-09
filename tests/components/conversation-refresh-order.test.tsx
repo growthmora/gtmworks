@@ -240,3 +240,36 @@ test('a newest page that shares nothing with the drawn one does not replace it w
   { ...reply, id: 6, body: 'Before, answered', created_at: '2026-06-10T09:40:00Z' }], nextOffset: 4, hasMore: true }));
  await expect.poll(page, { timeout: 4000 }).toBe('Before | Before, answered | Hello | Hi, Omar.');
 });
+
+// #2208 (CodeRabbit): a tab that comes back is a read nothing else asks for, so one held while an older page is read must
+// be asked again once that read has landed, rather than dropped with the person left on a stale window.
+test('a tab return whose read waits for an older page asks again and draws the newest page', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: [person, reply], nextOffset: 2, hasMore: true }));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ await screen.getByRole('button', { name: 'Older' }).click();
+ // The person scrolls back, and the read of the page before theirs is still out.
+ await new Promise(resolve => setTimeout(resolve, 1100));
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(2);
+ const [older, newest] = answers.splice(0);
+ newest(found([{ ...person, id: 3, body: 'Newer' }, { ...reply, id: 4, body: 'Newer, answered' }]));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ // The newest page waits for the older one; the person's page is drawn before their window.
+ older(Response.json({ state: 'found', messages: [
+  { ...person, id: 5, body: 'Before', created_at: '2026-06-10T09:40:00Z' },
+  { ...reply, id: 6, body: 'Before, answered', created_at: '2026-06-10T09:40:00Z' }], nextOffset: 4, hasMore: true }));
+ await expect.poll(page, { timeout: 4000 }).toBe('Before | Before, answered | Hello | Hi, Omar.');
+ // The return's read is asked again, and the newest page is drawn then.
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(found([{ ...person, id: 3, body: 'Newer' }, { ...reply, id: 4, body: 'Newer, answered' }]));
+ await expect.poll(page, { timeout: 4000 }).toBe('Newer | Newer, answered');
+});

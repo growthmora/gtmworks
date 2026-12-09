@@ -215,17 +215,24 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   generation.current+=1; owedCut.current=false;
   lastAsk.current=Date.now();
   void refreshRef.current();
-  // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
+  // A tab that comes back asks once, whichever of the two events arrives first (they fire together). A read that may
+  // answer later — the Engine slow, or an older page being read as they came back (#2208) — is asked again until one
+  // lands, since nothing else asks for a person who just came back.
+  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const readAgain=async(wait:number)=>{
+   if(stopped||await refreshRef.current()!=='again'||stopped) return;
+   timer=setTimeout(()=>void readAgain(Math.min(wait*2,15000)),wait);
+  };
   const shown=()=>{
    if(document.visibilityState!=='visible') return;
    const now=Date.now(); if(now-lastAsk.current<1000) return;
-   lastAsk.current=now; void refreshRef.current();
+   lastAsk.current=now; void readAgain(1000);
   };
   window.addEventListener('focus',shown);
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ stopped=true; if(timer) clearTimeout(timer); generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation]);
  const more=async()=>{
   if(!pageRef.current?.hasMore||olderRef.current) return false;
