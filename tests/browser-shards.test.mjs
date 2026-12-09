@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { affectedSpecs, browserSpecs, lightRunsWholeSuite, measuredTimes, shardFiles, shardSeconds } from '../scripts/browser-shards.mjs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { affectedSpecs, browserSpecs, lightRunsWholeSuite, measuredTimes, shardFiles, shardSeconds, shardTimes } from '../scripts/browser-shards.mjs';
 
 // The browser shards split the suite by measured time, not by test count (#653): Playwright's own --shard cuts the
 // suite into runs of equal test counts in file order, so the slow conversation and Engine files, side by side in that
@@ -136,6 +137,19 @@ test('the suite the changes job counts from names alone is the one Playwright gi
   };
   for (const suite of JSON.parse(listed).suites ?? []) walk(suite);
   assert.deepEqual(browserSpecs(), [...files].sort());
+});
+
+// A change that deletes or breaks tests/browser-shard-times.json is promoted by the estimator (it imports no spec), so
+// every shard must still select its files: no measured time counts as the middle one, as a file absent from the split.
+test('a missing or broken times file counts as no measured times, and the shards still select their files', t => {
+  assert.deepEqual(shardTimes(), JSON.parse(readFileSync('tests/browser-shard-times.json', 'utf8')));
+  assert.deepEqual(shardTimes('tests/no-such-times.json'), {});
+  mkdirSync('test-results', { recursive: true });
+  const dir = mkdtempSync(join('test-results', 'shard-times-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const broken = join(dir, 'times.json');
+  writeFileSync(broken, '{"board.spec.ts": ');
+  assert.deepEqual(shardTimes(broken), {});
 });
 
 // The changes job's exact question, over this repository's change list: the seed promotes, one changed spec does not.

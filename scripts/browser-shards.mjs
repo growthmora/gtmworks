@@ -28,6 +28,16 @@ export const TIMES = 'tests/browser-shard-times.json';
 // the other shards'.
 export const PROXY_SECONDS = 60;
 
+// The measured times, or none when the file is missing or unreadable: the split then counts every file as one second, so
+// a change that deletes or breaks the file still runs the suite instead of every shard failing before its tests (#2430).
+export function shardTimes(path = TIMES) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
 // A spec file: its name, its number of tests, whether they run in parallel mode, and whether it is a first-run file,
 // run after every other file. A bare name is one file of one test, run in order.
 const fileOf = spec => (typeof spec === 'string' ? { file: spec, tests: 1, parallel: false, firstRun: false } : spec);
@@ -197,8 +207,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else for (const file of affected) console.log(`tests/${file}`);
   } else if (arg === 'light') {
     const paths = readFileSync(0, 'utf8').replace(/\0$/, '').split('\0').filter(Boolean);
-    const times = JSON.parse(readFileSync(TIMES, 'utf8'));
-    console.log(lightRunsWholeSuite(paths, browserSpecs(), times) ? 'true' : 'light');
+    console.log(lightRunsWholeSuite(paths, browserSpecs(), shardTimes()) ? 'true' : 'light');
   } else if (arg === 'times') {
     if (!rest.length) throw new Error('times needs one or more Playwright JSON reports');
     writeFileSync(TIMES, `${JSON.stringify(measuredTimes(rest.map(path => JSON.parse(readFileSync(path, 'utf8')))), null, 2)}\n`);
@@ -210,7 +219,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.exit(2);
     }
     const workers = Number(process.env.GTMWORKS_TEST_LANES || 1);
-    const times = JSON.parse(readFileSync(TIMES, 'utf8'));
-    for (const file of shardFiles(suiteFiles(), times, total, workers, [PROXY_SECONDS])[current - 1]) console.log(`tests/${file}`);
+    for (const file of shardFiles(suiteFiles(), shardTimes(), total, workers, [PROXY_SECONDS])[current - 1]) console.log(`tests/${file}`);
   }
 }

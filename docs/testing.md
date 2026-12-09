@@ -60,7 +60,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   queue over the group's own change (#1219). On a pull request the browser suite is `light` (#2364): one job, on the
   specs the change touches or that import a changed file, as `scripts/browser-shards.mjs` selects them; the install
   suite is unchanged from #1544. A light check that would run the whole suite — no spec can place a changed file, or
-  the selected specs take over half the suite's measured seconds — is `true` instead, and the ten shards run (#2430).
+  the selected specs take over half the suite's measured seconds — is `true` instead, and every shard runs (#2430).
 - A draft pull request runs what a ready pull request runs (#405, replacing the draft rule of #333): the database,
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
@@ -123,7 +123,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   suite, and runs the spec files `scripts/browser-shards.mjs` selects, the ones the change touches or that import a
   changed file (a changed file of the journeys' area that no spec imports runs every spec, so nothing is left out). A
   change whose light job would run the whole suite, or over half of it by measured time, is decided in `changes` and
-  runs the ten shards instead (#2430).
+  runs every shard instead (#2430).
   The full check runs it as shards at the same time, as many as the workflow's matrix names (#335), each running the
   spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
