@@ -15,6 +15,9 @@ let fake; let connection;
 before(async()=>{
  fake=await fakeHermes();
  for(const profile of [PROFILE,'other']) fake.settings.profiles.set(profile,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ // The model its Conversations run on is offered by a switched-on provider (#2103).
+ fake.settings.defaultCredentials['openai-codex']='test-only-codex-token';
+ fake.settings.subscriptionModels['openai-codex']=['fake-model'];
  connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY,profile:PROFILE};
 });
 after(()=>{ forgetTurns(); return fake.close(); });

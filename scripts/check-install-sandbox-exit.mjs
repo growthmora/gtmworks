@@ -9,7 +9,8 @@
 //     closed before anything leaves, even when they start as TLS does;
 //   - a stand-in public host outside the install's networks answers through the exit over HTTP and HTTPS, from the
 //     shell (Python, and curl where the image has it) and from Chromium, which reach the exit by the environment every
-//     session gets.
+//     session gets; a Python library that builds http.client.HTTPSConnection itself, as a command server's does, reaches
+//     it too, through the tunnel the image's sitecustomize makes (#2252).
 // It prints one line per proof and fails on the first that does not hold.
 import assert from 'node:assert/strict';
 import { connect } from 'node:net';
@@ -17,7 +18,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { lookup } from 'node:dns/promises';
 import { createSocket } from 'node:dgram';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -148,6 +149,16 @@ if(standin) {
   }
  }
  console.log(`From the shell, ${name} answers over HTTP and HTTPS through the exit`);
+ // A Python library that builds its own http.client.HTTPSConnection — mcp-server-odoo's JSON-2 and XML-RPC transports
+ // do — reaches the stand-in by the tunnel the image's sitecustomize makes (#2252). The stand-in's certificate is its
+ // own, so the probe trusts it from a file; a Company's own server has one Python trusts.
+ const certificate=Buffer.from(standin.certificate||'','base64');
+ assert.ok(certificate.includes(Buffer.from('-----BEGIN CERTIFICATE-----')),'the probe carries the stand-in\'s certificate');
+ writeFileSync('/tmp/exit-standin.pem',certificate);
+ const pythonHttp=code=>execFileSync('sh',['-c',`SSL_CERT_FILE=/tmp/exit-standin.pem python3 -c "${code}"`],{encoding:'utf8',timeout:60000});
+ assert.equal(pythonHttp(`import http.client; c=http.client.HTTPSConnection('${name}'); c.request('GET','/'); print(c.getresponse().status)`).trim(),'200',`a stdlib http.client HTTPS request to ${name} through the exit`);
+ assert.ok(pythonHttp(`import http.client; c=http.client.HTTPSConnection('${name}'); c.request('GET','/'); print(c.getresponse().read().decode())`).includes(token),`a stdlib http.client HTTPS request to ${name} reaches the stand-in`);
+ console.log(`From the shell, a stdlib http.client HTTPS request reaches ${name} through the exit`);
  // From Chromium, the image's own browser, which finds the exit in the same environment.
  for(const scheme of ['http','https']) {
   const profile=mkdtempSync(join(tmpdir(),'exit-chromium-'));

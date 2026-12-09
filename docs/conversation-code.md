@@ -11,6 +11,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The socket every concern shares: one socket per Engine, a call and its answer, the frames taken, opened again after a drop | `socket.mjs` |
 | The Conversations held in memory, found by gtmworks's own id, and the order sends and stops are written in | `chats.mjs` |
 | Opening a Conversation's session for a Turn (resumed, or made) | `open.mjs` |
+| The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
@@ -65,7 +66,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
-| The lines in the thread: stopped, a rate limit, a retry, cut, no connection; a turn queued | `notes.tsx` | `notes.css` |
+| The lines in the thread: stopped, a rate limit, a retry, cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
 | A command's answer in the thread | `command-line.tsx` | |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
@@ -98,6 +99,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
+| A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |
 | A Turn this process did not see begin, resumed at start | `conversation-turns-resume.test.mjs` |
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |
@@ -121,5 +123,5 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Projects and a side model's one answer | `fake-hermes-socket/projects.mjs` |
 | Foreign sessions imported | `foreign.mjs` |
 | The shelf: background processes, the goal and the to-do list; process.list, process.kill, session.control | `fake-hermes-socket/shelf.mjs` |
-| The fake model, labels and a diff | `model.mjs` |
+| The fake model, labels and a diff | `fake-hermes-socket/model.mjs` |
 | The Engine's own words and the commands' catalogue | `words.mjs` |
