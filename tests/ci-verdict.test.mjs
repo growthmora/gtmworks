@@ -190,8 +190,10 @@ test('the install job runs as one matrix of one entry per area on a fresh Docker
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const { install, check } = jobs;
   assert.equal(install.name, 'install-${{ matrix.area }}');
-  // #2368: the first job names the areas, every one on main and in the queue and the Turn's two on a pull request.
-  assert.deepEqual(install.strategy, { 'fail-fast': false, matrix: { area: '${{ fromJSON(needs.changes.outputs.install-areas) }}' } });
+  // #2368: the first job names the areas, every one on main and in the queue and the Turn's two on a pull request; a
+  // missing answer falls back to every area.
+  assert.equal(install.strategy['fail-fast'], false);
+  assert.match(install.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
   assert.equal(jobs.changes.outputs['install-areas'], '${{ steps.classify.outputs.install-areas }}');
   assert.deepEqual(install.needs, ['changes', 'image']);
   assert.ok(check.needs.includes('install'), 'the required check waits for the proof');

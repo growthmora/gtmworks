@@ -227,8 +227,9 @@ test('a pull request that changes install files starts the install proof as one 
   const run = started({ event: 'pull_request', draft: false, files: ['scripts/install.sh'] });
   for (const job of installJobs) assert.ok(run.includes(job), job);
   // One matrix job: each entry's name is the area that failed, and one area's fault leaves the rest running. The areas
-  // come from the changes job (#2368).
-  assert.deepEqual(ci.jobs.install.strategy, { 'fail-fast': false, matrix: { area: '${{ fromJSON(needs.changes.outputs.install-areas) }}' } });
+  // come from the changes job (#2368), and a missing answer falls back to every area.
+  assert.equal(ci.jobs.install.strategy['fail-fast'], false);
+  assert.match(ci.jobs.install.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
   assert.equal(ci.jobs.install.name, 'install-${{ matrix.area }}');
 });
 
