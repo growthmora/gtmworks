@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(8);
+select plan(9);
 -- #1547: a Routine the main Agent sent to an Agent's team chat becomes Settings' own routine_team_chat_on row of the
 -- Activity log, after its routine_created row, with the Administrator whose session asked as the actor, written once by
 -- the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
@@ -31,9 +31,13 @@ select throws_ok($$select public.record_main_agent_routine_team_chat('10000000-0
 select throws_ok($$select public.record_main_agent_routine_team_chat('10000000-0000-0000-0000-000000000001','2123456789abcdef0123456789a11547',
  '20000000-0000-0000-0000-000000000001','b1547000-0000-0000-0000-000000000002','Reels ideas',extract(epoch from now()))$$,
  'P0002','routineAgentUnknown','an Agent of another Company writes nothing');
-select throws_ok($$select public.record_main_agent_routine_team_chat('10000000-0000-0000-0000-000000000001','3123456789abcdef0123456789a11547',
- '20000000-0000-0000-0000-000000000001','b1547000-0000-0000-0000-000000000001','sk-abcdefghijklmnopqrstuvwx',extract(epoch from now()))$$,
- '22023','routineInvalid','a name that looks like a credential is never logged');
+select is(public.record_main_agent_routine_team_chat('10000000-0000-0000-0000-000000000001','3123456789abcdef0123456789a11547',
+ '20000000-0000-0000-0000-000000000001','b1547000-0000-0000-0000-000000000001','sk-abcdefghijklmnopqrstuvwx',extract(epoch from now())),
+ true,'an act whose name looks like a credential is recorded, as it already happened');
+reset role;
+select is((select row(details ? 'routine',(details->>'withheld')::boolean)::text from public.company_log where details->>'act'='3123456789abcdef0123456789a11547'),
+ row(false,true)::text,'with the name kept out of the row and marked withheld');
+set local role service_role;
 reset role;
 select ok(not has_function_privilege('authenticated','public.record_main_agent_routine_team_chat(uuid,text,uuid,uuid,text,double precision)','execute')
  and not has_function_privilege('anon','public.record_main_agent_routine_team_chat(uuid,text,uuid,uuid,text,double precision)','execute'),

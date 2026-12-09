@@ -1,0 +1,6 @@
+{
+ "issue": 2060,
+ "date": "2026-12-09",
+ "en": { "title": "An agent asked to save something says where Company knowledge is edited", "body": "Ask an agent in a chat to save a fact to the Company knowledge and it hands you the exact text to paste in Settings › Company knowledge, where an Administrator or a Manager saves it, instead of telling you to unlock anything." },
+ "ar": { "title": "الوكيل اللي بيتطلب منه يحفظ معلومة بيقولك فين تتعدل معرفة الشركة", "body": "لو طلبت من وكيل في الشات يحفظ معلومة في معرفة الشركة، هيبعتلك النص بالظبط تحطه في الإعدادات › معرفة الشركة، اللي بيحفظها أدمن أو مدير، بدل ما يقولك افتح قفل حاجة." }
+}
