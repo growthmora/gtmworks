@@ -177,9 +177,9 @@ case "${1:-check}" in
   # stay in: their projects run one worker, so a changed chat-steps, message-drawn, face-frames or navigation spec is
   # repeated with the machine to itself, as `chat-open` and `budgets` give it.
   # A change in app or lib code no spec imports, or a helper every spec imports, makes --only-changed take the whole
-  # suite, whose ten repeats cannot fit this job's hour (#2432): when it selects more than 60 tests, only the spec files
-  # the pull request itself changed repeat, and the whole suite still runs once in `integration`. A change with no
-  # changed spec repeats nothing here.
+  # suite, whose ten repeats cannot fit this job's hour (#2432): when it selects more than 60 tests, the changed spec
+  # files and the specs that import a changed test file repeat, and the whole suite still runs once in `integration`. A
+  # deleted spec and a helper no spec imports repeat nothing here.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
@@ -188,8 +188,15 @@ case "${1:-check}" in
   # count main's own changes too.
   tested=$base
   if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
+  # The spec files this pull request changed, and the specs that import a changed test file (a helper under tests/):
+  # when --only-changed selects more than 60 tests, those repeat, never every spec an app/lib change may reach. A deleted
+  # spec and a helper no spec imports repeat nothing.
   changed=()
-  while IFS= read -r spec; do changed+=("$spec"); done < <(git diff --name-only "$tested" -- 'tests/*.spec.ts' 'tests/**/*.spec.ts')
+  while IFS= read -r spec; do changed+=("$spec"); done < <(git diff --diff-filter=d --name-only "$tested" -- 'tests/*.spec.ts' 'tests/**/*.spec.ts')
+  testfiles=$(mktemp)
+  git diff --no-ext-diff --no-renames --diff-filter=d --name-only -z "$tested" -- tests > "$testfiles"
+  affected=$(node scripts/browser-shards.mjs affected < "$testfiles") || affected=all
+  rm -f "$testfiles"
   selected=$(npx playwright test --only-changed="$tested" --list --reporter=json | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);let n=0;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])n+=t.tests?.length||1;w(y)}};w(r);console.log(n)})')
   load_images
@@ -197,12 +204,18 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);le
   start_lanes
   wait_lanes
   LANE=0 bash scripts/web.sh build
-  if (( selected > 60 )); then
-    if (( ${#changed[@]} == 0 )); then
-      echo "a changed helper selects $selected tests; the whole suite runs once in integration" >&2
+  if (( selected == 0 )); then
+    echo 'no browser spec the change touches; nothing to repeat' >&2
+  elif (( selected > 60 )); then
+    repeat=()
+    if [[ $affected == all ]]; then repeat=("${changed[@]}"); else
+      while IFS= read -r spec; do [[ -n $spec ]] && repeat+=("$spec"); done <<< "$affected"
+    fi
+    if (( ${#repeat[@]} == 0 )); then
+      echo "a changed helper selects $selected tests; nothing of this change repeats; the whole suite runs once in integration" >&2
     else
       echo "a changed helper selects $selected tests; repeating the pull request's own specs" >&2
-      GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${changed[@]}" --repeat-each=10 --retries=0
+      GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${repeat[@]}" --repeat-each=10 --retries=0
     fi
   else
     GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test --only-changed="$tested" --repeat-each=10 --retries=0
