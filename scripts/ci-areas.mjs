@@ -49,8 +49,10 @@ const suites = {
     true: [
       /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(middleware|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
-      // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271).
-      /^tests\/(lane|fake-hermes|offline|motion-table)\.mjs$/,
+      // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271). The other
+      // helpers the specs import, `smtp-catcher` and `ui-words` included, run the light check on the specs that import
+      // them, where the stage does not repeat them (#2364, #2432).
+      /^tests\/(engine-routes|lane|fake-hermes|offline|motion-table|smtp-catcher|ui-words)\.mjs$/,
       // The fake Engine's chat socket and its parts under tests/fake-hermes-socket/ (#1753): the Conversation specs
       // and the cloud walk drive them (#1819).
       /^tests\/fake-hermes-socket(\.mjs|\/)/,

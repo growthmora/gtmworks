@@ -157,12 +157,21 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
   assert.match(arm, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
-  assert.match(arm, /git diff --name-only --diff-filter=d "\$tested" HEAD -- 'tests\/\*\.spec\.ts' 'tests\/\*\*\/\*\.spec\.ts'/, 'the pull request\'s own spec files');
-  assert.match(arm, /npx playwright test "\$\{changed\[@\]\}" --repeat-each=10 --retries=0/);
+  // The pull request's own spec files, from a NUL-separated diff whose own failure fails the stage, never an empty list.
+  assert.ok(arm.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"`), 'the diff reads the pull request\'s own spec files');
+  assert.ok(arm.includes('if ! git diff'), 'the diff\'s failure is read');
+  assert.ok(arm.includes('the specs stage cannot read the diff against $tested'), 'a missing base fails the stage');
+  assert.ok(arm.includes('while IFS= read -r -d \'\' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"'), 'NUL-separated paths, the proxy suite excluded');
   assert.doesNotMatch(arm, /--only-changed/, 'a changed helper is no reason to repeat the specs that import it (#2432)');
   // #2432: a helper-only change has no spec to repeat, and the stage is skipped instead of running the whole suite.
   assert.match(arm, /if \(\( \$\{#changed\[@\]\} == 0 \)\); then/);
   assert.match(arm, /exit 0/);
+  // Playwright reads a positional argument as a regex, so the arm escapes each path and checks the list it selected is
+  // exactly the pull request's before the repeats count as passed.
+  assert.ok(arm.includes(`filters+=("$(printf '%s' "$spec" | sed 's/[.[\\*^$()+?{}|]/\\\\&/g')")`), 'each path is escaped for Playwright');
+  assert.ok(arm.includes('npx playwright test "${filters[@]}" --list --reporter=json'), 'the selected files are listed');
+  assert.ok(arm.includes('[[ $listed == "$expected" ]]'), 'the listed files must be the pull request\'s');
+  assert.match(arm, /npx playwright test "\$\{filters\[@\]\}" --repeat-each=10 --retries=0/);
   // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
   // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);

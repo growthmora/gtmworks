@@ -187,19 +187,36 @@ case "${1:-check}" in
   tested=$base
   if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
   # Added or changed spec files, never a deleted one (a path Playwright cannot find fails the run) nor the proxy suite's
-  # (`integration` runs those on the proxy stack).
+  # (`integration` runs those on the proxy stack). The diff's own status is read: a base the checkout lacks fails the
+  # stage, not a silent empty list.
+  changed_file=$(mktemp)
+  if ! git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"; then
+    rm -f "$changed_file"
+    echo "the specs stage cannot read the diff against $tested" >&2
+    exit 1
+  fi
   changed=()
-  while IFS= read -r spec; do changed+=("$spec"); done < <(git diff --name-only --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' | grep -v '^tests/proxy/')
+  while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
+  rm -f "$changed_file"
   if (( ${#changed[@]} == 0 )); then
     echo 'this pull request adds or changes no browser spec; the light integration job runs the specs its change touches' >&2
     exit 0
   fi
+  # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with
+  # a regex character still selects its own file. The files it lists are then checked against the pull request's before
+  # the repeats count as passed: a spec the filter missed would otherwise pass unrun.
+  filters=()
+  for spec in "${changed[@]}"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
+  expected=$(printf '%s\n' "${changed[@]##*/}" | sort)
+  listed=$(npx playwright test "${filters[@]}" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  [[ $listed == "$expected" ]] || { echo "the specs stage selected other files than the pull request's specs: $listed" >&2; exit 1; }
   load_images
   images_loaded
   start_lanes
   wait_lanes
   LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${changed[@]}" --repeat-each=10 --retries=0
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
