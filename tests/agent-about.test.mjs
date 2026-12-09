@@ -29,6 +29,11 @@ function sessions(fake,{refuse=null,agents=rows,target=true}={}) {
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='check_agent_setting') return {data:null,error:refuse?{message:refuse}:null};
   return {data:null,error:{message:'unexpected'}};
+ },from:table=>{
+  const chain={select:()=>chain,eq:()=>Promise.resolve(table==='hermes_agents'
+   ?{data:agents.map(row=>({id:row.agent,profile:row.profile})),error:null}
+   :{data:null,error:{message:'unexpected'}})};
+  return chain;
  }};
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
  return {db,log,logged:()=>log.args('log_agent_setting')};
