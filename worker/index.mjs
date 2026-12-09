@@ -9,6 +9,7 @@ import { finishProfileShares } from '../lib/profile-shares.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
 import { keepConversationRows } from '../lib/conversation-drift.mjs';
+import { keepBranchConversations } from '../lib/conversation-branch-adoption.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
 import { keepPlanBoardFiles } from '../lib/plan-board-files.mjs';
@@ -88,6 +89,9 @@ await Promise.all([
  // A Conversation's row whose session is gone from its Engine, as when its Agent was deleted, is forgotten by the same
  // slow check for drift, every five minutes (#881).
  loop('Conversation rows',()=>keepConversationRows(db,{}),60000),
+ // A branch's Engine copy left with no Conversation row, as when its row's write was refused or interrupted, is adopted
+ // by the slow check for drift, every five minutes: the missing row is made for its parent's person and Agent (#1694).
+ loop('Conversation branches',()=>keepBranchConversations(db,{}),60000),
  // An Agent the main Agent made with the plugin's tool and the Conversation did not see made is added to the Company's
  // list by the slow check for drift, every five minutes (#885, lib/made-agents.mjs).
  selfHosted&&loop('Made Agents',()=>keepMadeAgents(db,{}),60000),
