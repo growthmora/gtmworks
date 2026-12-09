@@ -73,9 +73,11 @@ async function threeTurns(page:Page,conversation:string) {
   await expect(replies(page)).toHaveCount(at+1,{timeout:20000});
   await expect(replies(page).nth(at)).toContainText(words);
  }
- const follow=page.waitForEvent('request',{predicate:request=>reads(new URL(request.url())),timeout:5000});
+ // The handler is attached as the wait is made: a follow that asks nothing settles it too, rather than rejecting unhandled.
+ const follow=page.waitForEvent('request',{predicate:request=>reads(new URL(request.url())),timeout:5000}).catch(()=>{});
  await expect(replies(page).nth(2).getByRole('button',{name:'Regenerate'})).toHaveCount(1,{timeout:20000});
- await follow.catch(()=>{}); // a page whose follow asked nothing has asked no read for it either
+ await follow;
+
 }
 
 test('Regenerate under the latest reply asks again: one reply to the message, after a reload as before it',async({page})=>{
