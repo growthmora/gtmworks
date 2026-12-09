@@ -273,7 +273,7 @@
   .gw .board-view .board-tools .bt-desk, .gw .board-view .board-tools .board-nav { display: none; }
   /* The Filter menu opens under the whole row, across the phone's width. */
   .gw .board-view .board-tools .bf-pick.bt-filter { display: inline-flex; position: static; }
-  .gw .board-view .bt-filter .bf-menu { inset-inline: var(--s4); top: calc(100% - var(--s2)); bottom: auto; width: auto; }
+  .gw .board-view .bt-filter .bf-menu { inset-inline: var(--s4); top: calc(100% - var(--s2)); width: auto; }
   .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s4); }
   .gw .board-view .bt-new { flex: none; width: 44px; padding: 0; }
   /* The Calendar's and the List's own filters take the line under the switch and New card. */
@@ -463,7 +463,7 @@
 .gw .board-view .ib__v { max-width: 168px; font-weight: var(--gw-fw-semibold); }
 .gw .board-view .ib[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .board-view .ib:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
-.gw .board-view .bf-menu { position: absolute; z-index: 60; top: calc(100% + 6px); bottom: auto; inset-inline: 0 auto; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
+.gw .board-view .bf-menu { position: absolute; z-index: 60; top: calc(100% + 6px); inset-inline: 0 auto; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
 .gw .board-view .bf-menu .menu__item[aria-checked="true"] { background: var(--gw-bg-active); }
 .gw .board-view .bf-menu .menu__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw .board-view .col.is-blocked .col__body:has(> .col__note) { opacity: 1; }

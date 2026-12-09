@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { businessLinesSkill, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, renamedLineSkill, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
+import { businessLinesSkill, businessLinesSkillUpdated, freeSlug, indexLimit, lineParts, lineSkill, linesOf, notWritten, renamedLineSkill, slugOf, slugShape } from '../lib/business-lines-skill.mjs';
 import { countBusinessLineCards, editBusinessLine, makeBusinessLine, readBusinessLines, removeBusinessLine } from '../lib/business-lines.mjs';
 import { i18n, counted } from '../lib/i18n.mjs';
 
@@ -59,6 +59,23 @@ test('the business-lines Skill holds every line and the picking rule, and reads 
   assert.ok(content.includes(said),said);
  assert.deepEqual(linesOf(businessLinesSkill([])),[]);
  assert.ok([...indexOf(content)].length<=indexLimit);
+});
+
+test('the business-lines Skill says where an Administrator changes the lines, and names no command or Desktop switch', () => {
+ for(const content of [businessLinesSkill([]),businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}])]) {
+  assert.match(content,/An Administrator changes the company's business lines in Settings › Business lines/);
+  assert.match(content,/hand them the exact text to paste in Settings › Business lines/);
+  assert.doesNotMatch(content,/hermes|desktop|curator/i);
+ }
+});
+
+test('a business-lines Skill made before the new head takes it once, everything below it as it was', () => {
+ const old=`---\nname: business-lines\ndescription: The company's business lines and how to pick one\n---\nKept lines.\n`;
+ const updated=businessLinesSkillUpdated(old);
+ assert.ok(updated.includes('Settings › Business lines'));
+ assert.ok(updated.endsWith('\nKept lines.\n'),'everything below the head stays byte for byte');
+ assert.equal(businessLinesSkillUpdated(updated),updated,'a second start writes nothing');
+ assert.equal(businessLinesSkillUpdated(businessLinesSkill([])),businessLinesSkill([]),'this release\'s text is left as it is');
 });
 
 test('a line\'s own Skill names the line, and its description in the Skills index stays within the Engine\'s 60 characters', () => {

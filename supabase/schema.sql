@@ -2936,10 +2936,10 @@ end $$;
 ALTER FUNCTION public.check_permission_revoke(c uuid, agent uuid) OWNER TO postgres;
 
 --
--- Name: check_routine_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: check_routine_change(uuid, uuid, text, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text) RETURNS void
+CREATE FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean DEFAULT false) RETURNS void
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -2948,13 +2948,13 @@ begin
   then raise exception 'routineNotAllowed' using errcode='42501'; end if;
  if act is null or act not in ('routine_created','routine_changed','routine_paused','routine_resumed','routine_run','routine_deleted','routine_team_chat_on','routine_team_chat_off',
    'routine_text_changed','routine_model_changed','routine_skills_changed')
-  or routine is null or length(routine)>200 or public.secret_like(routine)
+  or routine is null or length(routine)>200 or (not stored and public.secret_like(routine))
   or (schedule is not null and schedule !~ '^[0-9*,/-]{1,20}( [0-9*,/-]{1,20}){4}$')
   or ((schedule is null) = (act in ('routine_created','routine_changed')))
   then raise exception 'routineInvalid' using errcode='22023'; end if;
 end $_$;
 
-ALTER FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text) OWNER TO postgres;
+ALTER FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean) OWNER TO postgres;
 
 --
 -- Name: check_screen_control(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6496,7 +6496,7 @@ CREATE FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agen
   values(c,actor,public.log_actor_kind(c,actor),coalesce(actor_name,(select name from public.people where id=actor)),
    'agent',agent,public.log_agent_action(act),
    jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'replacement_id',details->'replacement_id','job',details->'job','rule',details->'rule','taught_by',details->'taught_by','asked_for',details->'asked_for','asked_by',details->'asked_by','reason',details->'reason','private',details->'private','teller',details->'teller','skill',details->'skill','setting',details->'setting','old',details->'old','new',details->'new','routine',details->'routine','schedule',details->'schedule','change',details->'change',
-    'proposed',details->'proposed','edited',details->'edited')),
+    'proposed',details->'proposed','edited',details->'edited','withheld',details->'withheld','withheld_old',details->'withheld_old','withheld_new',details->'withheld_new')),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
 $$;
 
@@ -6804,11 +6804,18 @@ begin
  if jsonb_typeof(coalesce(old_value,'null'::jsonb)) not in ('null','string','number','boolean')
   or jsonb_typeof(coalesce(new_value,'null'::jsonb)) not in ('null','string','number','boolean')
   then raise exception 'settingInvalid' using errcode='22023'; end if;
- if public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}',''))
+ if public.secret_like(coalesce(new_value#>>'{}',''))
   then raise exception 'settingSecret' using errcode='22023'; end if;
- perform public.log_agent_event(c,auth.uid(),null,agent,'AGENT_SETTING_CHANGED',jsonb_build_object('setting',setting,'old',old_value,'new',new_value));
- -- The row is in: nothing is owed for this setting any more.
- delete from public.agent_setting_owed o where o.company_id=c and o.agent_id=agent and o.setting=log_engine_setting.setting;
+ perform public.log_agent_event(c,auth.uid(),null,agent,'AGENT_SETTING_CHANGED',
+  jsonb_build_object('setting',setting,
+   'old',case when public.secret_like(coalesce(old_value#>>'{}','')) then null else old_value end,
+   'withheld_old',case when public.secret_like(coalesce(old_value#>>'{}','')) then true end,
+   'new',new_value));
+ -- The row is in: the mark naming this value — and only it — is no longer owed. A newer save's mark, for another value,
+ -- is that save's row to write, so this older row never clears it (#2020 review).
+ delete from public.agent_setting_owed o
+  where o.company_id=c and o.agent_id=agent and o.setting=log_engine_setting.setting
+   and o.value is not distinct from coalesce(new_value#>>'{}','null');
 end $_$;
 
 ALTER FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text, old_value jsonb, new_value jsonb) OWNER TO postgres;
@@ -7029,35 +7036,37 @@ end $$;
 ALTER FUNCTION public.log_permission_revoked(c uuid, agent uuid, permission text, entry text) OWNER TO postgres;
 
 --
--- Name: log_routine_change(uuid, uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_routine_change(uuid, uuid, text, text, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid) RETURNS void
+CREATE FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean DEFAULT false) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
- perform public.check_routine_change(c,agent,act,routine,schedule);
+ perform public.check_routine_change(c,agent,act,routine,schedule,stored);
  if change is null then raise exception 'routineInvalid' using errcode='22023'; end if;
  -- Two writes of one change that overlap (a retry sent while the first is still running) wait for each other here, so
  -- the second sees the first's row.
  perform pg_advisory_xact_lock(hashtextextended('routine_change:'||change::text,0));
  if exists(select 1 from public.company_log l where l.company_id=c and l.agent_id=agent and l.action=act and l.details->>'change'=change::text) then return; end if;
- perform public.log_agent_event(c,auth.uid(),null,agent,act,jsonb_build_object('routine',routine,'schedule',schedule,'change',change));
+ perform public.log_agent_event(c,auth.uid(),null,agent,act,
+  jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
+   'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'change',change));
 end $$;
 
-ALTER FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) OWNER TO postgres;
 
 --
--- Name: log_routine_edit(uuid, uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_routine_edit(uuid, uuid, text, text, text, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid) RETURNS void
+CREATE FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean DEFAULT false) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
- perform public.check_routine_change(c,agent,act,routine,null);
+ perform public.check_routine_change(c,agent,act,routine,null,stored);
  if change is null or act not in ('routine_text_changed','routine_model_changed','routine_skills_changed')
   or (value is not null and (length(value)>1000 or public.secret_like(value)))
   or (act='routine_text_changed' and (value is null or value not in ('name','text','name text')))
@@ -7066,10 +7075,12 @@ begin
  -- the second sees the first's row.
  perform pg_advisory_xact_lock(hashtextextended('routine_change:'||change::text,0));
  if exists(select 1 from public.company_log l where l.company_id=c and l.agent_id=agent and l.action=act and l.details->>'change'=change::text) then return; end if;
- perform public.log_agent_event(c,auth.uid(),null,agent,act,jsonb_build_object('routine',routine,'new',value,'change',change));
+ perform public.log_agent_event(c,auth.uid(),null,agent,act,
+  jsonb_build_object('routine',case when public.secret_like(routine) then null else routine end,
+   'withheld',case when public.secret_like(routine) then true end,'new',value,'change',change));
 end $$;
 
-ALTER FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) OWNER TO postgres;
 
 --
 -- Name: log_screen_given_back(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9326,7 +9337,7 @@ CREATE FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, a
     AS $_$
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'routineInvalid' using errcode='22023'; end if;
- if routine is null or btrim(routine)='' or length(routine)>200 or public.secret_like(routine)
+ if routine is null or btrim(routine)='' or length(routine)>200
   or schedule is null or schedule !~ '^[0-9*,/-]{1,20}( [0-9*,/-]{1,20}){4}$'
   then raise exception 'routineInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
@@ -9339,7 +9350,9 @@ begin
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
    'agent',agent,'routine_created',
-   jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'routine',routine,'schedule',schedule,'act',act),
+   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),
+    'routine',case when public.secret_like(routine) then null else routine end,
+    'withheld',case when public.secret_like(routine) then true end,'schedule',schedule,'act',act)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return true;
 end $_$;
@@ -9356,7 +9369,7 @@ CREATE FUNCTION public.record_main_agent_routine_team_chat(c uuid, act text, act
     AS $_$
 begin
  if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'routineInvalid' using errcode='22023'; end if;
- if routine is null or btrim(routine)='' or length(routine)>200 or public.secret_like(routine)
+ if routine is null or btrim(routine)='' or length(routine)>200
   then raise exception 'routineInvalid' using errcode='22023'; end if;
  if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
   then raise exception 'routineAgentUnknown' using errcode='P0002'; end if;
@@ -9368,7 +9381,9 @@ begin
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
    'agent',agent,'routine_team_chat_on',
-   jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'routine',routine,'act',act),
+   jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),
+    'routine',case when public.secret_like(routine) then null else routine end,
+    'withheld',case when public.secret_like(routine) then true end,'act',act)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return true;
 end $_$;
@@ -9392,8 +9407,6 @@ begin
  if jsonb_typeof(coalesce(old_value,'null'::jsonb)) not in ('null','string','number','boolean')
   or jsonb_typeof(coalesce(new_value,'null'::jsonb)) not in ('null','string','number','boolean')
   then raise exception 'settingInvalid' using errcode='22023'; end if;
- if public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}',''))
-  then raise exception 'settingSecret' using errcode='22023'; end if;
  -- A Conversation's live read and the slow pass can read the same act at once: the lock makes the check and the insert one
  -- decision, so the second caller answers false instead of writing the row twice.
  perform pg_advisory_xact_lock(hashtextextended('main_agent_setting:'||act,0));
@@ -9422,7 +9435,12 @@ begin
   values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
    'agent',agent,'agent_setting_changed',
    jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),
-    'setting',setting,'field',field,'old',old_value,'new',new_value,'act',act)),
+    'setting',setting,'field',field,
+    'old',case when public.secret_like(coalesce(old_value#>>'{}','')) then null else old_value end,
+    'withheld_old',case when public.secret_like(coalesce(old_value#>>'{}','')) then true end,
+    'new',case when public.secret_like(coalesce(new_value#>>'{}','')) then null else new_value end,
+    'withheld_new',case when public.secret_like(coalesce(new_value#>>'{}','')) then true end,
+    'act',act)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return true;
 end $_$;
@@ -10907,7 +10925,7 @@ CREATE FUNCTION public.secret_like(t text) RETURNS boolean
    'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
   ]) or t ~* any(array[
    '(password|passwd|pwd|passphrase|secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|refresh[ _-]?token|client[ _-]?secret|private[ _-]?key|token)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
-   '[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@',
+   '[a-z][a-z0-9+.-]{0,31}://[^\s/:@]{1,128}:[^\s/@]{1,128}@',
    'bearer\s+[A-Za-z0-9._~+/-]{20,}',
    '(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
    '(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\r\n][^\r\n:=]{0,40})?([ \t]*[:=]|[ \t](is|\u0647\u0648|\u0647\u064a)[ \t])[ \t]*(?=[^\s]{5,63}[^\s.,])[^\s]{0,63}[0-9@#$%&*_!]'
@@ -19302,11 +19320,11 @@ REVOKE ALL ON FUNCTION public.check_permission_revoke(c uuid, agent uuid) FROM P
 GRANT ALL ON FUNCTION public.check_permission_revoke(c uuid, agent uuid) TO authenticated;
 
 --
--- Name: FUNCTION check_routine_change(c uuid, agent uuid, act text, routine text, schedule text); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text) TO authenticated;
+REVOKE ALL ON FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean) TO authenticated;
 
 --
 -- Name: FUNCTION check_screen_control(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -20671,18 +20689,18 @@ REVOKE ALL ON FUNCTION public.log_permission_revoked(c uuid, agent uuid, permiss
 GRANT ALL ON FUNCTION public.log_permission_revoked(c uuid, agent uuid, permission text, entry text) TO authenticated;
 
 --
--- Name: FUNCTION log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_routine_change(c uuid, agent uuid, act text, routine text, schedule text, change uuid, stored boolean) TO authenticated;
 
 --
--- Name: FUNCTION log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_routine_edit(c uuid, agent uuid, act text, routine text, value text, change uuid, stored boolean) TO authenticated;
 
 --
 -- Name: FUNCTION log_screen_given_back(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres

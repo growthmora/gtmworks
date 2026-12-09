@@ -56,7 +56,9 @@ const drafts = new Map();
 function typedBox(card, field, value, attributes, save) {
   const key = `${card.id} ${field.id}`;
   const input = el('input', { ...attributes, value: drafts.get(key) ?? value ?? '' });
-  input.addEventListener('input', () => drafts.set(key, input.value));
+  // A half-typed number the browser refuses (`1e`) reads as empty: it is no draft to keep, so the card drawn again
+  // under it shows the saved value, as leaving the box puts it back (#1917).
+  input.addEventListener('input', () => { if (input.value === '' && input.validity.badInput) drafts.delete(key); else drafts.set(key, input.value); });
   input.addEventListener('change', () => { drafts.delete(key); save(input); });
   return input;
 }
