@@ -208,12 +208,11 @@ for(const language of ['en','ar'] as const) {
    // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
    const endSide=language==='ar'?'left':'right';
    const three=lists.nth(1).locator('.card',{hasText:'Three'});
-   const reelFront=lists.nth(1).locator('.card',{hasText:'Reel'});
-   // The gap between Three and the card after it: the card lands after Three, whatever the card fronts' new height.
+   // The lower part of Three: the card lands after it, whatever the card fronts' new height.
    const afterThree=async()=>{
-    const box=await three.boundingBox(), next=await reelFront.boundingBox(), width=page.viewportSize()!.width;
-    if(!box||!next||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
-    return {x:box.x+box.width/2,y:(box.y+box.height+next.y)/2};
+    const box=await three.boundingBox(), width=page.viewportSize()!.width;
+    if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
+    return {x:box.x+box.width/2,y:box.y+box.height-4};
    };
    await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),afterThree,endSide);
    await expect.poll(order).toEqual([['Ideas',['Two']],['Doing',['Three','One','Reel']],['Done',[]]]);

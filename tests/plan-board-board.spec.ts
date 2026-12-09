@@ -133,7 +133,7 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
   // A press on the badge row, not only the title, opens the card.
   await inner.locator('.card',{hasText:'A card'}).locator('.badges').click();
   await expect(inner.locator('.card-window')).toBeVisible();
-  await expect(inner.locator('.card-window')).toContainText('A card');
+  await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',card.id);
  } finally { await context.close(); }
 });
 
