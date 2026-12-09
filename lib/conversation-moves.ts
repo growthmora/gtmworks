@@ -38,6 +38,18 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
  return {current,kept,away:fromEnd>awayFrom};
 }
 
+// The scrollTop the page last asked the transcript for, and the view's height it asked in.
+export type Asked={top:number,client:number};
+// Within this of the end a scroll leaves the reader at the end.
+const nearEnd=80;
+// Whether a scroll of the transcript leaves the reader at its end: only the person's own scroll moves them from it. The
+// page's own ask is not theirs (#1574); nor is the place the browser clamped it to as the content folded under it, when
+// its event came after a frame had changed size too (#2325).
+export function keepsEnd(asked:Asked|null,view:{scrollTop:number,scrollHeight:number,clientHeight:number}) {
+ if(asked&&(view.scrollTop===asked.top||view.scrollTop===Math.max(0,view.scrollHeight-asked.client))) return true;
+ return view.scrollHeight-view.scrollTop-view.clientHeight<nearEnd;
+}
+
 // The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a
 // running Turn included: those below the first one they had, so older pages read above never count, and a reply drawn
 // above the prompts still queued behind it does; none of the person's own (`mine`). `live`: the running Turn's reply they

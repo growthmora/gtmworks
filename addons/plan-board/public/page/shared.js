@@ -58,6 +58,23 @@ export function el(tag, attributes = {}, ...children) {
   for (const child of children.flat()) if (child) made.append(child);
   return made;
 }
+/**
+ * A sentence of the catalogue with its {0}, {1}… put in as elements (a link), each kept apart from the words around it.
+ * @param {string} said @param {Node[]} parts
+ */
+function sentence(said, parts) {
+  return said.split(/(\{\d+\})/).filter(Boolean).map(piece => {
+    const at = /^\{(\d+)\}$/.exec(piece);
+    return at ? parts[Number(at[1])] : document.createTextNode(piece);
+  });
+}
+/** A link that opens elsewhere, out of the page. @param {string} href @param {string} text */
+export const outLink = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+/** A photo's attribution: "Photo by <its photographer> on <the library>", each linked. */
+export function photoCredit(photo, attributes = {}) {
+  const library = (() => { try { const url = new URL(photo.link); return `${url.origin}/?${url.searchParams}`; } catch { return photo.link; } })();
+  return el('p', { class: 'photo-credit', ...attributes }, ...sentence(t('photoBy', '{0}', '{1}'), [el('bdi', {}, outLink(photo.byLink, photo.by)), outLink(library, t('photoLibraryName'))]));
+}
 /** The position between two neighbours' positions (either may be missing). */
 export const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;

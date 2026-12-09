@@ -1,8 +1,8 @@
 import { fileHeaders, uploadHeader, uuid } from '../contract.mjs';
 import { viewable } from '../files.mjs';
-import { bodyOf, id } from './requests.mjs';
+import { bodyOf, id, photoOfRequest } from './requests.mjs';
 
-// The routes of a Plan card's attachments and cover (#1375, #1701), and how a file is answered.
+// The routes of a Plan card's attachments and cover (#1375, #1701, #1775), and how a file is answered.
 /** @typedef {import('./requests.mjs').Route} Route */
 /**
  * The file gtmworks's gate stored for a request (#1375, contract.mjs fileHeaders), with the name the page sent it by;
@@ -43,6 +43,13 @@ export const attachmentsRoutes=[
  }],
  ['PATCH',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment],request)=>[200,await store.renameAttachment(by,attachment,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment])=>[200,await store.deleteAttachment(by,attachment)]],
- ['PUT',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card],request)=>[200,await store.setCover(by,card,await bodyOf(request))]],
+ ['PUT',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card],request)=>{
+  const photo=photoOfRequest(request);
+  if(photo!==undefined) { request.resume(); return [200,await store.setCover(by,card,{photo})]; }
+  // A body names an attachment, a colour or a size alone: a photo is kept only as the gate read it from the library.
+  const body=await bodyOf(request);
+  if(body.photo!==undefined) return [400,{error:'photoInvalid'}];
+  return [200,await store.setCover(by,card,{attachment:body.attachment,colour:body.colour,size:body.size})];
+ }],
  ['DELETE',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card])=>[200,await store.setCover(by,card,null)]],
 ];

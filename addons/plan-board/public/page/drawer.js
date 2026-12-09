@@ -11,6 +11,8 @@ let held = null;
 let panel = null;
 /** The card whose move form is open, and the filter typed. */
 let moving = null, filter = '';
+/** The read a change of the Drawer asked for, and whether one waits for a move form to close. */
+let changed = null, afterMove = false;
 /** The boards a card may be moved to, read when a move form opens. */
 let boards = null;
 /** The read of the Drawer under way, which a card typed before the first read lands waits for. */
@@ -43,6 +45,27 @@ export function readDrawer() {
   return reading;
 }
 
+/**
+ * The Drawer read again after a change of its board beside its panel: one act's changes are read once, and a move form
+ * open is kept as it is until it closes, so its chosen board, list and place are not drawn away (#1815).
+ */
+export function drawerChanged() {
+  if (!panel || panel.hidden) return;
+  if (moving) { afterMove = true; return; }
+  if (changed) return;
+  changed = setTimeout(() => {
+    changed = null;
+    if (moving) { afterMove = true; return; }
+    readDrawer();
+  }, 200);
+}
+/** A move form closed: the Drawer read again if a change waited for it. */
+function moveClosed() {
+  if (!afterMove) return;
+  afterMove = false;
+  drawerChanged();
+}
+
 function draw() {
   const shown = held.cards.filter(matches);
   const count = panel.querySelector('.drawer-count');
@@ -59,7 +82,7 @@ function drawCard(card) {
     labels.length ? el('span', { class: 'drawer-labels' }, labels.map(chipOf)) : null,
     card.due ? el('span', { class: 'drawer-due', text: dueOf(card.due) }) : null,
     el('button', { type: 'button', class: 'drawer-move-button', 'aria-label': t('drawerMoveNamed', nameOf(card)), 'aria-expanded': String(moving === card.id), text: t('drawerMove'),
-      onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) panel.querySelector(`#drawer-move-board-${card.id}`)?.focus(); } }));
+      onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) panel.querySelector(`#drawer-move-board-${card.id}`)?.focus(); else moveClosed(); } }));
   if (moving === card.id) item.append(moveForm(card));
   return item;
 }
@@ -107,6 +130,7 @@ function moveForm(card) {
     try {
       await api('PATCH', `cards/${card.id}`, { board: boardSelect.value, list: list.id, position });
       moving = null;
+      afterMove = false;
       say(t('drawerMoved', nameOf(card), boards.find(board => board.id === boardSelect.value)?.name ?? ''));
       await readDrawer();
       panel.querySelector('.drawer-composer input')?.focus();
@@ -115,7 +139,7 @@ function moveForm(card) {
   el('label', { for: boardSelect.id, text: t('drawerMoveBoard') }), boardSelect,
   el('label', { for: listSelect.id, text: t('list') }), listSelect,
   el('label', { for: where.id, text: t('position') }), where,
-  el('div', { class: 'row' }, submit, el('button', { type: 'button', text: t('cancel'), onclick: () => { moving = null; draw(); } })), note);
+  el('div', { class: 'row' }, submit, el('button', { type: 'button', text: t('cancel'), onclick: () => { moving = null; draw(); moveClosed(); } })), note);
   return form;
 }
 
