@@ -17,7 +17,6 @@
 [data-ground="dusk"], body[data-ground-colour="dusk"] { --ground: linear-gradient(135deg, var(--pb-colour-violet), var(--pb-colour-indigo)); }
 body[data-ground="colour"] { background: var(--ground); background-attachment: fixed; }
 body[data-ground="image"] { background: var(--pb-column) var(--board-image) center / cover no-repeat fixed; }
-body:is([data-ground="colour"], [data-ground="image"]) .board-head,
 body:is([data-ground="colour"], [data-ground="image"]) .board > .back { padding: var(--pb-space-xs) var(--pb-space-sm); border-radius: var(--pb-radius-md); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); }
 body:is([data-ground="colour"], [data-ground="image"]) > .status, body:is([data-ground="colour"], [data-ground="image"]) > .hint { display: inline-block; padding: 2px var(--pb-space-sm); border-radius: var(--pb-radius-md); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); }
 .colours .swatch.ground { background: var(--ground); }

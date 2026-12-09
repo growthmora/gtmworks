@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
-import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
+import { planBoardLabels, planBoardTokens, labelsFile, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
@@ -477,15 +477,20 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
+ assert.equal(readFileSync(labelsFile,'utf8'),planBoardLabels(),'node scripts/plan-board-tokens.mjs write');
 });
 
 test('a Plan board label\'s thirty colours each carry their name at AA contrast, 4.5:1 or more (#1372)',async()=>{
  const { colours } = await import('../addons/plan-board/labels.mjs');
  assert.equal(colours.length,30);
  const light=/** @param {string} hex */hex=>{ const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4); return 0.2126*r+0.7152*g+0.0722*b; };
+ /** The light and dark hexes of a `light-dark()` value, or the one hex twice. @param {string} value */
+ const pair=value=>{ const found=[...value.matchAll(/#[0-9a-f]{6}\b/gi)].map(match=>match[0]); return found.length===2?found:[found[0],found[0]]; };
+ const ratio=(/** @type {string} */ a,/** @type {string} */ b)=>{ const [x,y]=[light(a),light(b)]; return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
  for(const colour of colours) {
-  const [a,b]=[light(colour.value),light(colour.ink)];
-  assert.ok((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)>=4.5,`${colour.name}: ${colour.ink} on ${colour.value}`);
+  const [valueLight,valueDark]=pair(colour.value), [inkLight,inkDark]=pair(colour.ink);
+  for(const [theme,value,ink] of [['light',valueLight,inkLight],['dark',valueDark,inkDark]])
+   assert.ok(ratio(value,ink)>=4.5,`${colour.name} (${theme}): ${ink} on ${value} is ${ratio(value,ink).toFixed(2)}:1`);
  }
 });
 

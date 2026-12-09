@@ -312,7 +312,7 @@ for(const language of ['en','ar'] as const) {
     await fitsThePhone(inner);
     await page.screenshot({path:test.info().outputPath(`${panel.slice(1)}-${language}.png`)});
    }
-   await bar.getByRole('button',{name:t.splitBoard}).tap();
+   await bar.getByRole('button',{name:t.splitBoard,exact:true}).tap();
    await expect(inner.locator('#board-panel')).toBeVisible();
 
    // The person's own pages and the search fit the phone.
