@@ -18,14 +18,15 @@ const areas = (files, main) => Object.fromEntries(
 );
 
 // GitHub's expression syntax, for the operators ci.yml's job conditions use, read as JavaScript: no job fails here, and
-// a missing property reads as null, as GitHub reads it.
+// a missing property reads as null, as GitHub reads it. A property name may carry a dash (`edit-only`), so every step
+// of a dot path is read as a key.
 const evaluate = (expression, context) => new Function(
   'github', 'needs', 'inputs', 'always', 'cancelled', 'success', 'failure',
-  `return (${expression.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\b(github|needs|inputs)((?:\.\w+)+)/g, (path) => path.replaceAll('.', '?.'))});`,
+  `return (${expression.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\b(github|needs|inputs)((?:\.\w[\w-]*)+)/g, (path) => path.split('.').map((part, index) => (index === 0 ? part : `?.[${JSON.stringify(part)}]`)).join(''))});`,
 )(context.github, context.needs, {}, () => true, () => false, () => true, () => false);
 
-function started({ event, draft, files }) {
-  const outputs = areas(files, event === 'push' || event === 'merge_group');
+function started({ event, draft, files, answers }) {
+  const outputs = answers ?? areas(files, event === 'push' || event === 'merge_group');
   const github = { event_name: event, event: event === 'pull_request' ? { pull_request: { draft } } : {} };
   const run = new Set();
   // A job that names no condition is skipped unless each of its needs ran; one that names a status function is judged
@@ -109,6 +110,22 @@ test('a draft that changes only documents starts no heavy suite', () => {
   assert.deepEqual(started({ event: 'pull_request', draft: true, files: documentFiles }), ['changes', 'check', 'fast']);
 });
 
+// #2407: a title or body edited to fix it re-reads `check` alone. An edit starts the workflow; the first job asks for
+// no suite, because no file changed; the fast job and every heavy suite skip; and `check` reads the text again. An
+// edit that retargets the pull request moves the diff, so it classifies as a push does.
+test('a pull request edited alone runs check and no suite, and a retarget classifies as a push', () => {
+  assert.ok(ci.on.pull_request.types.includes('edited'), 'an edit starts a run');
+  const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
+  assert.equal(step.env.EVENT_ACTION, '${{ github.event.action }}');
+  assert.equal(step.env.BASE_FROM, '${{ github.event.changes.base.ref.from }}');
+  const answers = classify('pull_request', heavyFiles, 'edited');
+  assert.deepEqual(answers, { components: 'false', database: 'false', integration: 'false', install: 'false', 'edit-only': 'true', 'install-areas': '[]' });
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: heavyFiles, answers }), ['changes', 'check']);
+  const retarget = classify('pull_request', heavyFiles, 'edited', 'release');
+  assert.equal(retarget['edit-only'], 'false');
+  for (const suite of heavy) assert.equal(retarget[suite], 'true', suite);
+});
+
 test('a draft and a ready pull request start the same jobs for the same files', () => {
   for (const files of [heavyFiles, screenFiles, documentFiles]) {
     assert.deepEqual(
@@ -128,7 +145,7 @@ test('a push to main runs every suite for a code change, and none of the heavy o
 // #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
 // rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
 // a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
-function classify(event, files) {
+function classify(event, files, action = '', baseFrom = '') {
   const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -147,7 +164,7 @@ function classify(event, files) {
     const head = git('rev-parse', 'HEAD');
     const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
     const output = join(dir, 'output');
-    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, E2E: '', INSTALL: '' };
+    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, EVENT_ACTION: action, BASE_FROM: baseFrom, E2E: '', INSTALL: '' };
     // The step's environment as GitHub fills it for this event: a group gives its base and head, and a pull request its
     // own, so both diff the change between the two commits.
     const context = event === 'pull_request'
@@ -167,11 +184,12 @@ test('the workflow runs for a group of the merge queue', () => {
 
 test('a group of the merge queue runs every suite for a code change, as a push to main does, and none for documents only', () => {
   const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
-  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas'));
+  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas' && key !== 'edit-only'));
   const group = classify('merge_group', ['app/page.tsx']);
   assert.deepEqual(suites(group), all, 'a screen alone runs every suite in the queue');
+  assert.equal(group['edit-only'], 'false', 'a group is no edit alone');
   assert.equal(JSON.parse(group['install-areas']).length, 20, 'and every install area');
-  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false', 'install-areas': '[]' });
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false', 'edit-only': 'false', 'install-areas': '[]' });
   const code = started({ event: 'merge_group', files: ['app/page.tsx'] });
   for (const job of ['changes', 'fast', 'check', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
   // Only main measures: the budgets and the profile size stay on a push and a manual run.

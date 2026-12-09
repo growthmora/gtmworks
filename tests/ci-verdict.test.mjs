@@ -76,6 +76,17 @@ test('a skipped heavy suite nobody asked for still passes on a draft', () => {
   assert.equal(verdict({ DRAFT: 'true', LIVE_DRAFT: 'true', ...skippedHeavy, ...notAsked }), 0);
 });
 
+// #2407: a title or body edited alone starts `check` and no suite, so the fast job passes skipped there alone. A fast
+// job that ran is judged as any other run is, and only the edit's own flag may excuse a skipped one.
+test('a pull request edited alone passes with the fast job and every suite skipped, and only there', () => {
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  assert.equal(verdict(edit), 0);
+  for (const result of ['failure', 'cancelled']) assert.equal(verdict({ ...edit, FAST_RESULT: result }), 1, result);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true' }), 0);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps.replace('lint=success', 'lint=failure') }), 1);
+  for (const flag of ['false', '', undefined]) assert.equal(verdict({ ...edit, EDIT_ONLY: flag }), 1, String(flag));
+});
+
 test('check reads no draft state: no live step, no pull request permission and no draft flag for the verdict', async () => {
   const { load } = await import('js-yaml');
   const { readFileSync } = await import('node:fs');
@@ -331,10 +342,10 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(step.env.INSTALL_RESULT, '${{ needs.install.result }}');
   for (const key of Object.keys(green)) assert.ok(step.env[key], key);
   assert.deepEqual(Object.keys(step.env).filter(key => /BUDGETS|VISUAL|LANE/.test(key)), []);
-  // The fast job runs on every change; only its component step follows the first job's answer, and an unknown answer
-  // runs it.
+  // The fast job runs on every change, and a title or body edited alone skips it (#2407).
   assert.deepEqual(jobs.fast.needs, ['changes']);
-  assert.equal(jobs.fast.if, '${{ !cancelled() }}');
+  assert.equal(jobs.fast.if, "${{ !cancelled() && needs.changes.outputs.edit-only != 'true' }}");
+  assert.equal(step.env.EDIT_ONLY, '${{ needs.changes.outputs.edit-only }}');
   assert.equal(jobs.fast.outputs.steps, '${{ steps.fast.outputs.steps }}');
   assert.equal(step.env.FAST_STEPS, '${{ needs.fast.outputs.steps }}');
   assert.equal(step.env.COMPONENTS_RUN, '${{ needs.changes.outputs.components }}');
