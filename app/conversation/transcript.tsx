@@ -113,10 +113,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(run.following||before&&before.at===now.at) return;
   // A failed catch-up stays pending: retry it, as `useReadAgain` does for a followed Turn, until a read lands or the
   // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
-  console.info('GW sidebar catchup',JSON.stringify(now),JSON.stringify(before),Date.now());
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   const read=async(wait:number)=>{
-   console.info('GW sidebar read',wait,Date.now());
    if(await engine.refresh()!=='again'||stopped) return;
    timer=setTimeout(()=>void read(Math.min(wait*2,15000)),wait);
   };
