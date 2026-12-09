@@ -140,6 +140,12 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
+  # TEMP (#2072): shard 1 runs the listed test 20 times with no retry, for the flaky proof; reverted before the pull
+  # request. Every other shard runs its own files as usual.
+  if [[ $shard == 1/10 ]]; then
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- --retries=0 --repeat-each=20 --project=first-run --grep "a fresh install walks from the setup link"
+    exit 0
+  fi
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;
  chat-open)
