@@ -4,11 +4,13 @@ import { join } from 'node:path';
 
 // The one-off migration for #2333, kept runnable so its compare can run again after another branch adds or edits a row:
 // every row of docs/testing.md's "Flaky tests (#83)" table and its repeat note moved, word for word, into
-// docs/unstable/<first issue>.md (the general notes that name no row live in the first row's file). The table and the
-// repeat-note paragraph no longer live in docs/testing.md, which keeps the heading and one sentence saying where the
-// rows are. The compare reads the section the doc held before they left it, from `git show <rev>:docs/testing.md`
-// (`origin/main` unless `--from <rev>` names another), and prints no difference when every row and repeat note of it is
-// carried over unchanged. A row another ticket rewrote after that revision prints as a difference in both directions.
+// docs/unstable/<first issue>.md (the general notes that name no row live in the first row's file). A file that does not
+// hold a shared note points to the file that does, in a `Repeat note:` line; a row or note that says "below" or "the
+// same way" points to what it named, in a `See also:` line. The table and the repeat-note paragraph no longer live in
+// docs/testing.md, which keeps the heading and one sentence saying where the rows are. The compare reads the section
+// the doc held before they left it, from `git show <rev>:docs/testing.md` (`origin/main` unless `--from <rev>` names
+// another), and prints no difference when every row and repeat note of it is carried over unchanged. A row another
+// ticket rewrote after that revision prints as a difference in both directions.
 // Run `node scripts/unstable-rows-migrate.mjs [--from <rev>]`.
 
 const args = process.argv.slice(2);
@@ -30,7 +32,7 @@ if (!from) {
   if (oldRows.length === 0) throw new Error(`${from}:docs/testing.md's "Flaky tests" table has no rows`);
 
   const files = readdirSync('docs/unstable').filter(name => name.endsWith('.md')).sort();
-  const rows = [], notes = [];
+  const rows = [], notes = [], pointers = [];
   let shape = true;
   for (const name of files) {
     const content = readFileSync(join('docs/unstable', name), 'utf8').split('\n').filter(line => line.trim() !== '');
@@ -43,11 +45,19 @@ if (!from) {
       }
       rows.push(line);
     }
-    notes.push(...content.filter(line => !/^\| #\d+/.test(line)));
+    for (const line of content.filter(line => !/^\| #\d+/.test(line))) {
+      const pointer = /^(?:Repeat note|See also): \[([^\]]+)\]/.exec(line);
+      if (pointer) pointers.push({ name, target: pointer[1] });
+      else notes.push(line);
+    }
     if (own.length !== 1) {
       console.error(`docs/unstable/${name}: ${own.length} rows, not one`);
       shape = false;
     }
+  }
+  for (const { name, target } of pointers) if (!files.includes(target)) {
+    console.error(`docs/unstable/${name}: points at ${target}, which does not exist`);
+    shape = false;
   }
 
   const difference = (label, old, now) => {

@@ -408,7 +408,7 @@ the parts are timed from run 43642299138.
 
 ## Flaky tests (#83)
 
-Each fixed unstable test keeps its row and its repeat note in `docs/unstable/<issue>.md`, one file per issue named after the row's first issue (#2333): a new row goes in its own file, so two flaky fixes never edit one line.
+Each fixed unstable test keeps its row and its repeat note in `docs/unstable/<issue>.md`, one file per issue named after the row's first issue (#2333); a note several rows share lives in the first of their files, and the others link to it: a new row goes in its own file, so two flaky fixes never edit one line.
 
 ## Recording an unstable test (#1220)
 

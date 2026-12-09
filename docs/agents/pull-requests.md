@@ -14,9 +14,9 @@ What's new (#442, #917).
 ## A fixed unstable test's row
 
 A pull request that fixes an unstable test and records it writes only that test's file, `docs/unstable/<issue>.md`: one
-file per issue, named after the row's first issue, holding the row's four fields and its repeat note (`docs/testing.md`,
-"Flaky tests (#83)"). Two pull requests that fix different tests never write one file, so neither puts the other in
-conflict (#2333).
+file per issue, named after the row's first issue, holding the row's four fields and its repeat note, or a `Repeat note:`
+link to the file that holds a note several rows share (`docs/testing.md`, "Flaky tests (#83)"). Two pull requests that
+fix different tests never write one file, so neither puts the other in conflict (#2333).
 
 ## A change that builds a line of `ROADMAP.md`
 
