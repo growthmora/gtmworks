@@ -139,16 +139,6 @@ case "${1:-check}" in
   if [[ $proxy == true ]]; then npm run test:e2e:proxy; fi
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
-  # TEMP (#2326): shard 5 also runs the AI acts' two language tests 20 times each, with no retry, for the flaky proof;
-  # reverted before the pull request's merge. Shard 5's own files still run as assigned, so the suite keeps its coverage.
-  if [[ $shard == 5/* ]]; then
-    failed=0
-    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@" || failed=1
-    for language in en ar; do
-      GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/plan-board-ai-acts.spec.ts --retries=0 --repeat-each=20 --grep "in the browser \\($language\\)" || failed=1
-    done
-    exit "$failed"
-  fi
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;

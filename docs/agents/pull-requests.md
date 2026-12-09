@@ -11,6 +11,13 @@ never write the same file to add their entries, so neither puts the other in con
 that reads the folder. The install owner reads the entry in Update ready and
 What's new (#442, #917).
 
+## A flaky-test row
+
+A pull request that adds or changes a flaky-test row writes only that row's file, `docs/testing/flaky/<issue>.md`,
+named after the row's first issue and keeping `docs/testing.md`'s columns, as the What's new rule above says for its
+entries (#2095, #1231). Two pull requests that add different rows never write one file, so neither puts the other in
+conflict. `node scripts/testing-flaky.mjs --print` prints the files as one table.
+
 ## A change that builds a line of `ROADMAP.md`
 
 The pull request does not edit `ROADMAP.md` or the README's Roadmap list (#1821): every feature's mark in that one file

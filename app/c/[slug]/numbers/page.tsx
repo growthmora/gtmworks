@@ -38,7 +38,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
    <div className="dash">
     <NumbersHead t={t} slug={slug} period={period}/>
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
-     <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} queue={queue} t={t} language={language}/>
+     <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t} language={language}/>
     </Suspense>
    </div>
   </main>
@@ -47,7 +47,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=Awaited<ReturnType<typeof getI18n>>;
-async function Figures({db,company,slug,period,writer,queue,t,language}:{db:Db,company:string,slug:string,period:'7'|'30',writer:boolean,queue:ReturnType<typeof approvalQueue>,t:I18n['t'],language:I18n['language']}) {
+async function Figures({db,company,slug,period,writer,role,queue,t,language}:{db:Db,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t'],language:I18n['language']}) {
  const [{data:agentRows},{connected,tiles},{items}]=await Promise.all([
   db.from('company_log').select(logColumns).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(6),
   readNumbers({company,period}),
@@ -78,7 +78,7 @@ async function Figures({db,company,slug,period,writer,queue,t,language}:{db:Db,c
     <div className="table-wrap"><table className="table"><thead><tr>{['numbersChannel','numbersSpend','numbersLeads','numbersCostPerLead','numbersSales','numbersRevenue','numbersRoas'].map(key=><th key={key} scope="col">{t(key)}</th>)}</tr></thead>
      <tbody><tr><td colSpan={7} className="table-empty">{noApp}</td></tr></tbody></table></div></section>
    <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
-    {feed.length?<ul className="feed">{feed.map(row=><li key={row.id}><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language}/></span><FeedWhen value={row.created_at}/></div></li>)}</ul>:<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
+    {feed.length?<ul className="feed">{feed.map(row=><li key={row.id}><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} language={language} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></li>)}</ul>:<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
    </section>
   </div>
  </div>;

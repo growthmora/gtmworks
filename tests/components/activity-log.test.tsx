@@ -7,7 +7,7 @@ import { cdp, page } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import { FeedWhen, LogDays, LogFilters } from '@/app/c/[slug]/log/log-client';
-import { LogEntry } from '@/app/c/[slug]/log/entries';
+import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
 import { LogEmpty } from '@/app/c/[slug]/log/parts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
@@ -109,10 +109,17 @@ test('an Agent\'s own Skill and memory saves read under the Agent, in English an
  ];
  const lines = async (language: 'en' | 'ar') => {
   const screen = await render(<LanguageProvider language={language}>{rows.map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language}/></div>)}</LanguageProvider>);
+   <LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="owner"/></div>)}</LanguageProvider>);
   await expect.element(screen.getByText('Lead').first()).toBeVisible();
   const read = [...document.querySelectorAll('.lg-line')].map(line => line.textContent);
   expect(document.querySelectorAll('.lg-face').length, 'each line wears the Agent\'s face').toBe(rows.length);
+  // #2066: the learned and improved rows open their Skill's page; the removed row and the memory saves stay plain.
+  const quote = (text: string) => language === 'ar' ? `«${text}»` : `“${text}”`;
+  const skillHref = (skill: string) => `/c/rs-learning/settings?section=learning&agent=${agent}&skill=${skill}`;
+  expect([...document.querySelectorAll('.lg-obj a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+   [quote('faq-tuesday'), skillHref('faq-tuesday')],
+   [quote('gtmworks-agents-and-routines'), skillHref('gtmworks-agents-and-routines')],
+  ]);
   await screen.unmount();
   return read;
  };
@@ -130,4 +137,50 @@ test('an Agent\'s own Skill and memory saves read under the Agent, in English an
   'Lead حدّث ملاحظات ذاكرته',
   'Lead حدّث ملاحظاته عن الناس اللي بيشتغل معاهم',
  ]);
+});
+
+// #2066: the link follows the Settings overlay's own rule: an Administrator, a Manager and a Contributor open Learning; a
+// Viewer keeps the row as plain text, as does a Skill name the page would not accept.
+test('a learned Skill links for the Roles that read Learning, and stays plain for a Viewer or an unaccepted name', async () => {
+ const agent = '30000000-0000-0000-0000-000000002066';
+ const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
+ const row = (skill: string) => ({ id: 1, created_at: '2026-12-09T09:00:00Z', actor_kind: 'agent', actor_id: agent,
+  actor_name: 'Lead', subject: 'agent', agent_id: agent, action: 'agent_skill_improved',
+  details: { agent_name: 'Lead', skill }, body: null, source: 'hermes_agent_audit', source_id: 1 });
+ const shown = async (role: string, skill = 'weekly-recap') => {
+  const screen = await render(<LanguageProvider language="en"><div className="lg-row">
+   <LogEntry row={row(skill) as never} people={people} me="" t={i18n('en').t} language="en" slug="rs-learning" role={role}/>
+  </div></LanguageProvider>);
+  const link = document.querySelector<HTMLAnchorElement>('.lg-obj a');
+  const read = { href: link?.getAttribute('href'), text: link?.textContent, line: document.querySelector('.lg-line')?.textContent };
+  await screen.unmount();
+  return read;
+ };
+ const href = `/c/rs-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
+ for (const role of ['owner', 'manager', 'contributor'])
+  expect(await shown(role), role).toEqual({ href, text: '“weekly-recap”', line: 'Lead improved the skill “weekly-recap”' });
+ expect(await shown('viewer')).toEqual({ href: undefined, text: undefined, line: 'Lead improved the skill “weekly-recap”' });
+ expect(await shown('owner', 'Weekly Recap')).toEqual({ href: undefined, text: undefined, line: 'Lead improved the skill “Weekly Recap”' });
+});
+
+// #2066: the Agent details' log and the one-line feeds (Latest activity, Numbers) open the same Skill page.
+test('the details log and the Latest activity feed link a learned Skill to its page, in English and Arabic', async () => {
+ const agent = '30000000-0000-0000-0000-000000002067';
+ const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
+ const row = { id: 1, created_at: '2026-12-09T09:00:00Z', actor_kind: 'agent', actor_id: agent, actor_name: 'Lead', subject: 'agent',
+  agent_id: agent, action: 'agent_skill_learned', details: { agent_name: 'Lead', skill: 'weekly-recap' }, body: null, source: 'hermes_agent_audit', source_id: 1 };
+ const href = `/c/rs-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
+ for (const language of ['en', 'ar'] as const) {
+  const screen = await render(<LanguageProvider language={language}>
+   <div className="lg-row"><LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="manager"/></div>
+   <span className="feed__t"><FeedText row={row as never} people={people} t={i18n(language).t} language={language} slug="rs-learning" role="manager"/></span>
+  </LanguageProvider>);
+  const quotes = language === 'ar' ? '«weekly-recap»' : '“weekly-recap”';
+  const text = language === 'ar' ? `Lead اتعلّم مهارة ${quotes}` : `Lead learned the skill ${quotes}`;
+  await expect.element(screen.getByText(text, { exact: false }).first()).toBeVisible();
+  expect(document.querySelector('.lg-line')?.textContent).toBe(text);
+  expect(document.querySelector('.feed__t')?.textContent).toBe(text);
+  expect([...document.querySelectorAll('.lg-obj a, .feed__t a')].map(link => link.getAttribute('href'))).toEqual([href, href]);
+  await screen.unmount();
+ }
 });
