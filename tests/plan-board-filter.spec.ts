@@ -414,6 +414,9 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('.list.collapsed button.expand').click();
    await expect(inner.locator('.list.collapsed')).toHaveCount(0);
    expect(await storedCollapse()).toEqual([false,false]);
+   // The press on the list is outside the panel, which closes it: it is opened again for the rest of the filter.
+   await button.click();
+   await expect(panel).toBeVisible();
    await panel.getByRole('checkbox',{name:t.filterCollapseLists}).uncheck();
    await expect(inner.locator('.list.collapsed')).toHaveCount(0);
    await panel.getByRole('checkbox',{name:t.filterCollapseLists}).check();
