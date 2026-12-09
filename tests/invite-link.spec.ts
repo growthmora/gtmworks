@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRows, type Page } from './fresh-seed';
+import { dbContainerOf } from './lane.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { signIn, openNavigation, seededPassword } from './sign-in';
@@ -11,7 +12,9 @@ import type { Locator } from '@playwright/test';
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+// psql in the lane's own database container, as its owner: the Supabase CLI took 5-6 s per write on a loaded shard, and
+// this file's tests make several (issue #2044).
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const id=(n:number)=>`95000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads,seo]=[1,2,3].map(n=>id(10+n));
 // A Person with an account who is no Member of the Company yet (#952).
