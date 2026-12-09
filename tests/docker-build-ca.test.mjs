@@ -86,12 +86,14 @@ test('the local install lane builds the app image on this host and hands it to t
  assert.ok(build>0,'the app image is built through the helper');
  assert.ok(build<lane.indexOf('docker save $images'),'before the images are loaded into the machine');
  // The Plan board Add-on too (#1817): built on this host through the helper from the same checkout, under the compose
- // file's tag, and loaded beside the app image so the installer neither builds it nor needs the session's CA.
+ // file's tag, and loaded beside the app image so the installer neither builds it nor needs the session's CA. Only the
+ // areas that install it take it, so an unrelated area is not blocked by the Add-on's build.
  const addon=lane.indexOf('bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board"');
  assert.ok(addon>0,'the Add-on image is built through the helper');
  assert.ok(addon<lane.indexOf('docker save $images'),'before the images are loaded into the machine');
+ assert.match(lane,/case "\$\{1:-\}" in\n    '' \| backup \| proxy\)/,'only the areas that install the Add-on build it');
  assert.match(lane,/addon_tag=\$\(sed -n '\/\^  plan-board:\$\/,\/\^  \[a-z\]\/s\/\^    image: \/\/p' "\$work\/src\/docker-compose.install.yml"/);
- assert.match(lane,/images="\$images \$sandbox_tag \$web_tag \$addon_tag"/);
+ assert.match(lane,/images="\$images \$addon_tag"/);
  assert.match(lane,/export GTMWORKS_IMAGE_PREBUILT=true/);
  // Under the tag the compose file's web service names, which the installer runs instead of building (#411).
  assert.match(lane,/web_tag=\$\(sed -n '\/\^  web:\$\/,\/\^  \[a-z\]\/s\/\^    image: \/\/p' "\$work\/src\/docker-compose.install.yml"/);
