@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-export type Access = 'viewer' | 'contributor' | 'manager' | 'owner' | 'installOwner' | 'public' | 'signedIn' | 'setupCode' | 'agentKey';
+export type Access = 'viewer' | 'contributor' | 'manager' | 'owner' | 'installOwner' | 'public' | 'signedIn' | 'setupCode' | 'agentKey' | 'outsideAssistant';
 type Entry = Access | Record<string, Access>;
 export const roleOrder: string[];
 export const outsideCompany: string[];

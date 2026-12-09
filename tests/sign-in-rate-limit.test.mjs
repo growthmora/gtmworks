@@ -80,7 +80,10 @@ test('the page after sign-in stays inside gtmworks', async () => {
  const {safeNext}=await import('../lib/navigation.ts');
  assert.equal(safeNext('/c/rs-learning/home'),'/c/rs-learning/home');
  assert.equal(safeNext('/c/aleem/work/board'),'/c/aleem/work/board');
- for(const outside of ['//evil.example/c/x/','https://evil.example/c/x/','/c/x/..\\..\\\\evil.example','/\\evil.example',null,'']) assert.equal(safeNext(outside),'/',String(outside));
+ // An Outside assistant's consent screen is the one other place a sign-in may return to (#2134), with its own id alone.
+ const consent='/oauth/consent?authorization_id=123e4567-e89b-12d3-a456-426614174000';
+ assert.equal(safeNext(consent),consent);
+ for(const outside of ['//evil.example/c/x/','https://evil.example/c/x/','/c/x/..\\..\\\\evil.example','/\\evil.example',null,'',consent.replace('123e4567','123e456'),consent+'&next=//evil.example','/oauth/consent']) assert.equal(safeNext(outside),'/',String(outside));
 });
 
 test('on an install the browser auth client is given the public origin the gateway serves, not the address inside', async () => {

@@ -1,0 +1,13 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export function publicOrigin(request: Request): string;
+export function protectedResourceMetadata(origin: string): {
+  resource: string;
+  authorization_servers: string[];
+  bearer_methods_supported: string[];
+  scopes_supported: string[];
+};
+export function clientIdOf(token: string): string | null;
+export function outsideAssistantGrants(db: SupabaseClient): Promise<{ client: { id: string; name: string }; granted_at: string }[] | null>;
+export function outsideAssistantUses(db: SupabaseClient, person: string): Promise<Map<string, string> | null>;
+export function outsideAssistantRoles(db: SupabaseClient, person: string): Promise<{ role: string; company: string }[] | null>;

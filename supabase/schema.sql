@@ -13853,6 +13853,18 @@ CREATE TABLE public.note_runs (
 ALTER TABLE public.note_runs OWNER TO postgres;
 
 --
+-- Name: outside_assistant_uses; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.outside_assistant_uses (
+    person_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    last_used_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.outside_assistant_uses OWNER TO postgres;
+
+--
 -- Name: plan_board_acts; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15041,6 +15053,13 @@ ALTER TABLE ONLY public.note_runs
 
 ALTER TABLE ONLY public.note_runs
     ADD CONSTRAINT note_runs_run_id_key UNIQUE (run_id);
+
+--
+-- Name: outside_assistant_uses outside_assistant_uses_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.outside_assistant_uses
+    ADD CONSTRAINT outside_assistant_uses_pkey PRIMARY KEY (person_id, client_id);
 
 --
 -- Name: people people_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -17086,6 +17105,13 @@ ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
 
 --
+-- Name: outside_assistant_uses outside_assistant_uses_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.outside_assistant_uses
+    ADD CONSTRAINT outside_assistant_uses_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: people people_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18173,6 +18199,18 @@ ALTER TABLE public.note_runs ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY note_runs_read ON public.note_runs FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
+
+--
+-- Name: outside_assistant_uses; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.outside_assistant_uses ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outside_assistant_uses outside_assistant_uses_own; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY outside_assistant_uses_own ON public.outside_assistant_uses TO authenticated USING ((person_id = auth.uid())) WITH CHECK ((person_id = auth.uid()));
 
 --
 -- Name: people; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22742,6 +22780,12 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
+
+--
+-- Name: TABLE outside_assistant_uses; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.outside_assistant_uses TO authenticated;
 
 --
 -- Name: TABLE plan_board_acts; Type: ACL; Schema: public; Owner: postgres

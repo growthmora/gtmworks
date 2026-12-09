@@ -1,0 +1,8 @@
+| `outside-assistant-mcp.spec.ts` | A real MCP client with an Outside assistant's own token lists the Member's Companies and the Agents picked for them in one Company, an Agent not picked for them is absent, a Company they left is gone on the next call, the connection renews through its refresh token and lives 30 days, and a revoked grant refuses the next call with the OAuth error that makes a client sign in again. | 25 s | outside-assistant.spec.ts (the sign-in seam) | new (#2134) |
+
+## Cases
+
+| `outside-assistant-mcp.spec.ts` "the tools list the Member's Companies and the Agents picked for them, and one not picked is absent" | stays | The discovery of the two tools and the first acceptance: the Member's Companies are exactly RS Learning and Aleem, the Agents in RS Learning are the main Agent and the one picked for them, and the unpicked Agent is absent. |
+| `outside-assistant-mcp.spec.ts` "a Company the Member left is gone on the next call" | stays | Leaving a Company takes effect on the next call: the row is marked removed and the next `list_companies` omits it, and `list_agents` for it is refused. |
+| `outside-assistant-mcp.spec.ts` "the connection renews itself through its refresh token and lives 30 days" | stays | The refresh token issues a new access token that still lists the Companies, and the OAuth session's `not_after` is the install's 30-day timebox. |
+| `outside-assistant-mcp.spec.ts` "a revoked token is refused with the OAuth error that makes a client sign in again" | stays | Revoking the grant deletes its session, so the next `/mcp` call is 401 with `error="invalid_token"` and the SDK client refuses to connect. |
