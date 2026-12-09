@@ -1,8 +1,8 @@
 -- #2193: a Turn's read of an App sign-in keeps this Turn's only while the open sign-in it observed is still the open
 -- one. The observation and the replace are one step here, under the same transaction lock the Apps screen's own start
--- takes, so a sign-in started in between is never replaced by an older answer, and a refusal opens no row. The
--- 4-argument start keeps its behaviour and its callers: a sign-in a person starts by hand still replaces their earlier
--- open one. Nothing existing is rewritten; the previous app version runs unchanged.
+-- and the previous release's take, so a sign-in started in between is never replaced by an older answer, and a refusal
+-- opens no row. The 4- and 3-argument starts keep their signatures, validation and behaviour: a sign-in a person starts
+-- by hand still replaces their earlier open one.
 create function public.start_app_sign_in(c uuid, app_key text, flow text, agent uuid, observed_flow text, observed_at timestamptz) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare current public.company_app_sign_ins;
@@ -41,14 +41,14 @@ begin
  insert into public.company_app_sign_ins(company_id,app,flow_id,started_by,agent_id) values (c,app_key,flow,auth.uid(),start_app_sign_in.agent);
 end $$;
 
--- The previous release's own start, kept for a previous app version that still calls it: its three arguments and its
--- replacement behaviour stay; it takes the same lock so it cannot write between a Turn's observed check and its replace
--- either.
+-- The previous release's own start, kept for a previous app version that still calls it: its three arguments, its
+-- app-key check and its replacement behaviour stay; it takes the same lock so it cannot write between a Turn's observed
+-- check and its replace either.
 create or replace function public.start_app_sign_in(c uuid, app_key text, flow text) returns void
 language plpgsql security definer set search_path='' as $$
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
- if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
  perform pg_advisory_xact_lock(hashtextextended('app_sign_in:'||auth.uid()::text||':'||app_key,0));
  delete from public.company_app_sign_ins s where s.started_by=auth.uid() and s.app=app_key and s.finished_at is null;
  insert into public.company_app_sign_ins(company_id,app,flow_id,started_by) values (c,app_key,flow,auth.uid());

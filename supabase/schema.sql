@@ -11552,7 +11552,7 @@ CREATE FUNCTION public.start_app_sign_in(c uuid, app_key text, flow text) RETURN
     AS $_$
 begin
  if not public.is_company_owner(c) then raise exception 'appsNotAllowed' using errcode='42501'; end if;
- if coalesce(app_key,'') !~ '^[a-z][a-z0-9_-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
+ if coalesce(app_key,'') !~ '^[a-z][a-z0-9-]{0,63}$' or coalesce(flow,'') !~ '^[A-Za-z0-9_-]{8,128}$' then raise exception 'appsInvalid' using errcode='22023'; end if;
  perform pg_advisory_xact_lock(hashtextextended('app_sign_in:'||auth.uid()::text||':'||app_key,0));
  delete from public.company_app_sign_ins s where s.started_by=auth.uid() and s.app=app_key and s.finished_at is null;
  insert into public.company_app_sign_ins(company_id,app,flow_id,started_by) values (c,app_key,flow,auth.uid());

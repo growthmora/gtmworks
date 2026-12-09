@@ -20,5 +20,7 @@ select json_build_object(
  'old_starts_kept',to_regprocedure('public.start_app_sign_in(uuid,text,text,uuid)') is not null
   and has_function_privilege('authenticated','public.start_app_sign_in(uuid,text,text,uuid)','execute')
   and to_regprocedure('public.start_app_sign_in(uuid,text,text)') is not null
-  and has_function_privilege('authenticated','public.start_app_sign_in(uuid,text,text)','execute')
+  and has_function_privilege('authenticated','public.start_app_sign_in(uuid,text,text)','execute'),
+ 'old_check_kept',position('^[a-z][a-z0-9-]{0,63}$' in pg_get_functiondef('public.start_app_sign_in(uuid,text,text)'::regprocedure))>0
+  and position('^[a-z][a-z0-9_-]{0,63}$' in pg_get_functiondef('public.start_app_sign_in(uuid,text,text)'::regprocedure))=0
 );
