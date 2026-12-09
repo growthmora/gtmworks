@@ -2385,6 +2385,8 @@
   "searchKeysClose": "اقفل",
   "searchKeysAnywhere": "بيفتح البحث ده من أي مكان",
   "searchAgentPage": "وكيل",
+  "searchAgentTools": "الأدوات والمهارات بتاعة {0}",
+  "searchAgentToolsWords": "مهارة مهارات المهارات أدوات الأدوات",
   "searchMainAgentPage": "الوكيل الرئيسي",
   "searchInviteMember": "ادعي عضو",
   "searchSettingIn": "الإعدادات · {0}",
