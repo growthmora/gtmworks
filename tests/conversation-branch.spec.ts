@@ -65,7 +65,18 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  const branch=randomUUID();
  const first=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
  const firstBody=await first.text();
- expect(first.ok(),`${first.status()} ${firstBody}`).toBe(true);
+ // TEMP (#2302): a refused press names exactly what the route saw, so the flake is read from its own words.
+ let firstWhy='';
+ if(!first.ok()) {
+  const [kept]=await list(`select agent_id,hermes_session_id from public.conversations where id='${original}'`);
+  const named=String(kept?.hermes_session_id??'');
+  const stored=fake.settings.sessions.get(named);
+  const assistants=(stored?.messages??[]).filter((message:{role?:string})=>message.role==='assistant').map((message:{id?:number,message_uid?:string})=>`${message.id}:${message.message_uid??''}`);
+  const read=await (await page.request.get(`/api/conversations?company=${company}&conversation=${original}&intent=read`)).json() as {state?:string,messages?:{id?:number}[]};
+  const drawn=(read.messages??[]).some(message=>message.id===reply);
+  firstWhy=`; row=${JSON.stringify(kept)}; held=${!!stored}; assistants=[${assistants}] read=${read.state} drawn=${drawn} polled=${parentSession} reply=${reply}`;
+ }
+ expect(first.ok(),`${first.status()} ${firstBody}${firstWhy}`).toBe(true);
  expect(JSON.parse(firstBody).conversation).toBe(branch);
  // The row is lost, as when the server stopped between the Engine's branch and the row's write; the worker adopts the
  // branch's Engine session under another id (#1694). The original row still holds the parent's session.
