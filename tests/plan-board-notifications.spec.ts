@@ -257,10 +257,10 @@ test('the database keeps each Company to its own notifications and browsers (row
 });
 
 /**
- * The reader's service worker, with its own showNotification calls noted as they settle. Chrome writes a notification and
- * then displays it; a read of the registration's notifications that arrives in between makes Chrome treat the notification
- * as obsolete and delete it, so no later read finds it (#1833). Waiting for the worker's own call keeps the read after the
- * display, which the worker's promise settles on.
+ * The reader's service worker, with the calls it makes to show a notification noted as they settle. Chrome writes a
+ * notification to its database and then displays it; a read of the registration's notifications that arrives in between
+ * makes Chrome treat the notification as obsolete and delete it, so no later read finds it (#1833). Chrome's own promise
+ * settles with the display, so a read made after it is safe.
  */
 async function watchingShown(context:BrowserContext,scope:string) {
  const worker=context.serviceWorkers().find(one=>one.url().endsWith(`${scope}/sw.js`));
@@ -472,43 +472,5 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await deliver(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([theirs]);
- } finally { await reader.context.close(); }
-});
-
-// TEMPORARY (#1833 diagnosis): the read this file made before the fix, which the browser can lose the pushed notification
-// to, reporting what the worker and the page did then. Deleted before the pull request.
-test('TEMPORARY #1833 diagnosis: a pushed notification read at once',async({browser})=>{
- query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
- query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
- const reader=await signedIn(browser,'manager@example.com');
- await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
- await reader.context.addInitScript(pushService);
- try {
-  await reader.page.goto(frame);
-  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
-  const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
-  await panel.getByRole('button',{name:en.desktopOn}).click();
-  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const cdp=await reader.context.newCDPSession(reader.page);
-  const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
-  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
-  await cdp.send('ServiceWorker.enable');
-  await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
-  const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
-  const shown=await watchingShown(reader.context,addon);
-  const card='71000000-0000-4000-8000-000000000001';
-  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
-   data:JSON.stringify({title:'Plan en',body:'مراجع commented on Brief',path:`c/${card}`,tag:`card-${card}`,lang:'en',for:people.manager,neutral:en.pushNeutral})});
-  const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
-  try {
-   await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.tag,one.dir])),{timeout:10000})
-    .toEqual([['Plan en','مراجع commented on Brief',`card-${card}`,'ltr']]);
-  } catch(error) {
-   const state=await shown();
-   const page=await addonFrame.evaluate(async()=>{ const read=await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href); return {scope:read?.scope??null,active:read?.active?.state??null,permission:Notification.permission,count:(await navigator.serviceWorker.getRegistrations()).length}; });
-   const said=`#1833 diagnosis: the read found no notification; worker=${JSON.stringify(state)} page=${JSON.stringify(page)}`;
-   console.log(said);
-   throw new Error(`${said} (${(error as Error).message.split('\n')[0]})`);
-  }
  } finally { await reader.context.close(); }
 });
