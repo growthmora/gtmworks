@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { commentsPage } from '../addons/plan-board/store/comments.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -41,6 +42,12 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 const kinds=(board:string)=>laneRows(`select kind from plan_board.activity where board_id='${board}' order by id`).map(row=>row.kind as string);
 const inside=(page:Page)=>page.frameLocator('iframe');
+/** Writes comments on a card, oldest first, each its own second: enough of them to need more than one page (#1718). */
+function manyComments(board:string,card:string,count:number) {
+ query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,made_at)
+  select company_id,'${board}','${card}','${people.reviewer}','Comment '||n,'2026-12-09T10:00:00Z'::timestamptz+(n||' seconds')::interval
+  from generate_series(1,${count}) n cross join plan_board.boards where id='${board}'`);
+}
 
 test('through the gate, comments are written, mentioned, reacted to, edited and deleted by whom the board lets, and watching is each person\'s own',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
@@ -172,6 +179,31 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
    .toEqual([{people:[],watchers:[people.reviewer]}]);
  } finally { for(const one of [admin,member,observer,viewer]) await one.context.close(); }
+});
+
+test('a card\'s history gives its comments a page at a time, newest first, with a cursor for the older ones (#1718)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Comments in pages'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Many comments'})).body.id as string;
+  const count=commentsPage+7;
+  manyComments(board,card,count);
+  // A read gives the newest comments, at most a page of them, and a cursor for the older ones.
+  const first=(await call(admin.request,'GET',`cards/${card}/history`)).body;
+  const bodies=(read:{comments:Array<{body:string}>})=>read.comments.map(one=>one.body);
+  expect(bodies(first)).toEqual(Array.from({length:commentsPage},(_,at)=>`Comment ${count-at}`));
+  expect(first.cursor).toEqual(expect.any(String));
+  // The cursor reads the comments older than the last of the page, oldest last, and says none is left.
+  const older=(await call(admin.request,'GET',`cards/${card}/history?before=${encodeURIComponent(first.cursor)}`)).body;
+  expect(bodies(older)).toEqual(['Comment 7','Comment 6','Comment 5','Comment 4','Comment 3','Comment 2','Comment 1']);
+  expect(older.cursor).toBeNull();
+  // One page alone says there are no older ones, and what is no cursor is the first page.
+  const small=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'One page of comments'})).body.id as string;
+  manyComments(board,small,commentsPage);
+  expect((await call(admin.request,'GET',`cards/${small}/history`)).body).toMatchObject({cursor:null});
+  expect(bodies((await call(admin.request,'GET',`cards/${card}/history?before=nonsense`)).body)).toEqual(bodies(first));
+ } finally { await admin.context.close(); }
 });
 
 test('the database keeps each Company to its own comments, reactions and watchers (row-level security)',async()=>{
@@ -318,6 +350,27 @@ for(const language of ['en','ar'] as const) {
    await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
    expect(laneRows(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`))
     .toEqual([{cards:1,lists:1}]);
+
+   // A card with more comments than a page shows its newest, and offers the older ones a page at a time (#1718).
+   manyComments(board,card,commentsPage+7);
+   const total=laneRows(`select count(*)::int as n from plan_board.comments where card_id='${card}'`)[0].n as number;
+   await author.page.goto(`${frame}/c/${card}`);
+   const many=inside(author.page).getByRole('dialog',{name:'Launch post'});
+   const page1=many.locator('.history-item.comment');
+   await expect(page1).toHaveCount(commentsPage);
+   const more=many.getByRole('button',{name:t.loadOlderComments});
+   await expect(more).toBeVisible();
+   await more.click();
+   await expect(page1).toHaveCount(total);
+   await expect(more).toHaveCount(0);
+   // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
+   const oldest=laneRows(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`)[0].id;
+   const deepLink=await author.context.newPage();
+   await deepLink.goto(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${oldest}`);
+   const atComment=inside(deepLink).locator(`[data-comment="${oldest}"]`);
+   await expect(atComment).toHaveClass(/linked/);
+   await expect(atComment).toBeInViewport();
+   await deepLink.close();
    await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-${language}.png`)});
   } finally { await author.context.close(); await reader.context.close(); }
  });

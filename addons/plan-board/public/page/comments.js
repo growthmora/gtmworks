@@ -16,7 +16,7 @@ export const starts = { when: 'board' };
 const reactionSet = JSON.parse(document.getElementById('reactions')?.textContent || '[]');
 const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /** The open card's history as last read, and what its comments' controls hold. */
-let cardHistory = null, historyFailed = false, historyTurn = 0, details = false;
+let cardHistory = null, historyFailed = false, historyTurn = 0, details = false, readingOlder = false;
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
 let composerEditor = null, editEditor = null;
 export const historyBox = el('section', { class: 'card-history', 'aria-labelledby': 'card-activity' });
@@ -37,7 +37,7 @@ let runTimer = null;
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
   historyTurn++;
-  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null;
+  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(id, text) }) : null;
   scrollToComment = Boolean(linkedComment());
@@ -61,6 +61,29 @@ export function readHistory() {
     clearTimeout(runTimer);
     if (held.opened === id && cardHistory?.runs?.some(run => run.state === 'waiting' || run.state === 'working')) runTimer = setTimeout(() => { if (held.opened === id) readHistory(); }, runPoll);
   });
+}
+/**
+ * The comments older than the page held, read with the cursor it gave, and put below it (#1718). With `untilLinked`, the
+ * pages are read until the comment the card's address names is in, or none is left to say it is gone.
+ */
+async function readOlder(untilLinked = false) {
+  const id = held.opened, from = cardHistory?.cursor;
+  if (!id || !from || readingOlder) return;
+  const turn = historyTurn;
+  readingOlder = true;
+  try {
+    const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
+    // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
+    if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
+      cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
+      cardHistory.cursor = read.cursor;
+    }
+  } catch { say(t('loadFailed')); return; }
+  finally { readingOlder = false; }
+  drawHistory();
+  if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
+    if (cardHistory.cursor) readOlder(true); else say(t('linkedCommentGone'));
+  }
 }
 
 /** What an entry of the card's activity says, after its author's name. */
@@ -119,16 +142,20 @@ function drawHistory() {
     for (const one of shown) items.append(one.comment ? drawComment(one.comment) : one.run ? drawRun(one.run) : drawEntry(one.entry));
     if (!shown.length) items.append(el('li', { class: 'empty', text: t(details ? 'noCardActivity' : 'noComments') }));
   }
+  // The comments older than the page held, offered a page at a time (#1718).
   historyBox.replaceChildren(head, composerEditor?.element ?? (visiting ? null : el('p', { class: 'note', text: t('commentsClosed') })), items);
+  if (cardHistory?.cursor) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
+    text: t('loadOlderComments'), onclick: () => readOlder() }));
   // Focus stays where it was: in the same box being typed in, or on the control drawn in the place of the one pressed.
   if (focusedIn?.isConnected) { focusedIn.focus(); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
   else if (focusedIn) (focusKey && historyBox.querySelector(`[data-focus="${focusKey}"]`) || historyBox.querySelector('.details'))?.focus();
-  // A comment's address opens the card at that comment.
+  // A comment's address opens the card at that comment, reading the older pages until it is in (#1718).
   const linked = linkedComment();
   if (cardHistory && linked && scrollToComment) {
-    scrollToComment = false;
     const item = historyBox.querySelector(`[data-comment="${linked}"]`);
-    if (item) item.scrollIntoView({ block: 'center' }); else say(t('linkedCommentGone'));
+    if (item) { scrollToComment = false; item.scrollIntoView({ block: 'center' }); }
+    else if (cardHistory.cursor) readOlder(true);
+    else { scrollToComment = false; say(t('linkedCommentGone')); }
   }
 }
 
