@@ -243,7 +243,7 @@ test('selected language controls formatting with Western digits and catalogues p
  const {checkI18n}=await import('../scripts/check-i18n.mjs');
  assert.deepEqual(checkI18n(),[]);
  assert.equal(i18n().language,'en');
- assert.equal(i18n('ar').t('movedTheCardFromTo','كتابة','مراجعة'),'نقل البطاقة من كتابة إلى مراجعة');
+ assert.equal(i18n('ar').t('movedTheCardFromTo','كتابة','مراجعة'),'نقل المهمة من كتابة إلى مراجعة');
  assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12');
  assert.equal(workDate(null),'No date');
  const {metricValue}=await import('../lib/home-data.mjs');

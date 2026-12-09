@@ -60,10 +60,12 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   for (const [id, name] of [[9, 'supabase-images'], [10, 'flaky-record'], [11, 'install-measure'], [12, 'budgets'], [13, 'review'], [14, 'compare']]) {
     assert.equal(run([...green, job(id, name, 'completed', 'failure')]).status, 0, name);
   }
-  // The install proof's areas and the integration matrix's legs are judged one by one.
+  // The install proof's areas, the integration matrix's legs and the repeated specs stage are judged one by one.
   assert.equal(run([...green, job(15, 'install-companies', 'completed', 'success')]).status, 0);
   assert.equal(run([...green, job(15, 'install-companies', 'completed', 'cancelled')]).status, 1);
   assert.equal(run([...green, job(16, 'integration (7)', 'in_progress', null)]).status, 1);
+  assert.equal(run([...green, job(17, 'specs', 'completed', 'success')]).status, 0);
+  assert.equal(run([...green, job(17, 'specs', 'completed', 'failure')]).status, 1);
 });
 
 test('check reads the commit\'s check runs on an edit alone, before the verdict, with checks read', () => {
