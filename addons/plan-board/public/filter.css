@@ -21,6 +21,16 @@
 .filter-option:hover { background: var(--pb-hover); }
 .filter-option .face { width: 24px; height: 24px; }
 .filter-option .chip { flex: 1; }
+.filter-select { display: grid; gap: var(--pb-space-xs); }
+.filter-select-button { justify-self: start; padding: 4px var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md);
+  background: var(--pb-pane); color: inherit; font: inherit; font-size: var(--pb-fs-sm); text-align: start; }
+.filter-select-button::after { content: '▾'; margin-inline-start: var(--pb-space-xs); }
+.filter-select-button[aria-expanded="true"]::after { content: '▴'; }
+.filter-select-menu { display: grid; gap: var(--pb-space-xs); padding: var(--pb-space-xs); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); background: var(--pb-pane); }
+.filter-select-menu[hidden] { display: none; }
+.filter-select-menu ul { max-height: 180px; overflow-y: auto; }
+.filter-select-empty { margin: 0; padding: 4px var(--pb-space-xs); font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
+.filter-collapse { padding-inline: 0; }
 .due-mark { padding: 0 6px; border-radius: var(--pb-radius-sm); }
 .due-mark.overdue { background: color-mix(in oklch, var(--pb-danger) 20%, transparent); }
 .due-mark.soon { background: color-mix(in oklch, var(--pb-colour-amber) 20%, transparent); }

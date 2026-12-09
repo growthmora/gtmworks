@@ -41,7 +41,24 @@ const commentOf=comment=>({...comment,madeAt:iso(comment.madeAt),editedAt:iso(co
 const notInHistory=Object.freeze(['comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched']);
 /** A card's comments as its history reads them, newest first (#1376). @param {Connection} db @param {string} card */
 export const commentsOn=async(db,card)=>(await db.query(`select ${commentColumns} from plan_board.comments c where c.card_id=$1
- order by c.made_at desc,c.copied_order desc nulls last,c.id desc`,[card])).map(commentOf);
+ order by c.made_at desc,coalesce(c.copied_order,0) desc,c.id desc`,[card])).map(commentOf);
+/** The most comments a card's history gives at once (#1718), as many as a page of a board's activity. */
+export const commentsPage=50;
+/**
+ * A page of a card's comments, newest first (#1718): at most `commentsPage` of them, the ones older than `before` when
+ * given, with the cursor of the older comments that follow (null when there are none). The cursor names the page's last
+ * comment, at the microsecond it was written, where it stood among the comments its card was copied with (0 when it is no
+ * copy, #1788) and its id, as the order is that of all three.
+ * @param {Connection} db @param {string} card @param {{before?:{at:string,order:number,id:string}}} [page]
+ */
+const commentsPageOn=async(db,card,{before}={})=>{
+ const rows=await db.query(`select ${commentColumns},to_char(c.made_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "atCursor",coalesce(c.copied_order,0) as "orderCursor"
+  from plan_board.comments c where c.card_id=$1 and ($2::timestamptz is null or (c.made_at,coalesce(c.copied_order,0),c.id)<($2::timestamptz,$3::integer,$4::uuid))
+  order by c.made_at desc,coalesce(c.copied_order,0) desc,c.id desc limit $5`,[card,before?.at??null,before?.order??0,before?.id??null,commentsPage+1]);
+ const last=rows[commentsPage-1];
+ const comments=rows.slice(0,commentsPage).map(row=>{ const comment={...row}; delete comment.atCursor; delete comment.orderCursor; return commentOf(comment); });
+ return {comments,cursor:rows.length>commentsPage?`${last.atCursor}|${last.orderCursor}|${last.id}`:null};
+};
 /** A comment as the card's history reads it (#1376). @param {Connection} db @param {string} id */
 export const commentRead=async(db,id)=>commentOf((await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1`,[id]))[0]);
 /**
@@ -175,13 +192,6 @@ export const commentsStore=({inCompany})=>({
   // ---------- a Plan card's comments, its history, and watching (#1376) ----------
 
   /**
-   * A Plan card's history (spec #1365 story 51), for whoever reads its board: its comments, newest first, each with its
-   * author, its mentions and its reactions; and its other activity on this board (what it did on a board it was moved
-   * from stays that board's, which its reader may not read), newest first, the last 200 entries, which the page
-   * interleaves with the comments when Show details is on. Who watches the card is no one's history but their own.
-   * @param {Asker} by @param {string} cardId
-   */
-  /**
    * How many comments each Plan card of a board has, for whoever reads the board (its CSV export, #1382).
    * @param {Asker} by @param {string} boardId @returns {Promise<Map<string,number>>}
    */
@@ -190,15 +200,26 @@ export const commentsStore=({inCompany})=>({
    const rows=await db.query('select card_id as card,count(*)::int as n from plan_board.comments where board_id=$1 group by card_id',[access.id]);
    return new Map(rows.map(row=>[row.card,row.n]));
   },{snapshot:true}),
-  history:(by,cardId)=>inCompany(by,async db=>{
+  /**
+   * A Plan card's history (spec #1365 story 51), for whoever reads its board: its comments, newest first, at most
+   * `commentsPage` of them with the cursor of the older ones (#1718), each with its author, its mentions and its
+   * reactions; and its other activity on this board (what it did on a board it was moved from stays that board's, which
+   * its reader may not read), newest first, the last 200 entries, which the page interleaves with the comments when Show
+   * details is on. A page of older comments is those alone: the Runs and the activity come with the first. Who watches the
+   * card is no one's history but their own.
+   * @param {Asker} by @param {string} cardId @param {{before?:{at:string,order:number,id:string}}} [page]
+   */
+  history:(by,cardId,{before}={})=>inCompany(by,async db=>{
    const [card]=await db.query('select id,board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
    await readBoard(db,by,card.board);
-   const comments=await commentsOn(db,card.id);
+   const {comments,cursor}=await commentsPageOn(db,card.id,{before});
+   // A page of older comments is read while the person scrolls to one: the Runs and the activity are the first page's.
+   if(before) return {card:card.id,comments,cursor,runs:[],activity:[]};
    const runs=by.role===guest?[]:await runsOn(db,card.id);
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
     order by a.id desc limit 200`,[card.id,card.board,notInHistory]);
-   return {card:card.id,comments,runs,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
+   return {card:card.id,comments,cursor,runs,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
   },{snapshot:true}),
   /**
    * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.

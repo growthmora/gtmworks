@@ -193,12 +193,13 @@ test('an Owner\'s own Company only: a code file asked for from another Company\'
 });
 
 // #915 (decision 0081): every setting is drawn in gtmworks, and the Engine's own dashboard is the install owner's alone.
-// An Administrator who is not the install owner sees gtmworks's own settings and no row, and their own Company's
-// dashboard is the missing page to them, on its page, its code, its API and its socket.
-test('an Administrator who is not the install owner has no row and gets the missing page on their own Company\'s dashboard',async({page})=>{
+// #917 (decision 0156): so is Backup. An Administrator who is not the install owner sees gtmworks's own settings, no row
+// and no Backup, and their own Company's dashboard is the missing page to them, on its page, its code, its API and its
+// socket.
+test('an Administrator who is not the install owner has no row and no Backup, and gets the missing page on their own Company\'s dashboard',async({page})=>{
  await signIn(page,'multi@example.com','/c/aleem/settings');
  await expect(page.locator('#sov-nav')).toBeVisible();
- await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toBeVisible();
+ await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toHaveCount(0);
  await expect(page.locator('#sov-nav').getByRole('link',{name:row,exact:true})).toHaveCount(0);
  await page.locator('#sov-find').fill('advanced');
  await expect(page.locator('#sov-nav').getByRole('link',{name:row,exact:true})).toHaveCount(0);

@@ -15,6 +15,7 @@
   "commentLinkCopied": "Link to the comment copied.",
   "copiedCommentBy": "copied a comment by {0}",
   "linkedCommentGone": "That comment has been deleted.",
+  "loadOlderComments": "Show older comments",
   "reply": "Reply",
   "deleteComment": "Delete comment",
   "deleteCommentSaid": "Delete this comment? Deleting a comment is forever: there is no undo.",

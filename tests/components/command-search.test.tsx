@@ -21,9 +21,9 @@ const conversations = async () => [
 const messages = async () => ({ items: [], failed: false });
 
 const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
-const drawn = (role: string, writer: boolean) => render(<LanguageProvider language="en">
+const drawn = (role: string, writer: boolean, installOwner = false) => render(<LanguageProvider language="en">
  <button type="button">Before</button><SearchBoxButton/>
- <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} agents={agents} conversations={conversations} messages={messages}/>
+ <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} installOwner={installOwner} agents={agents} conversations={conversations} messages={messages}/>
 </LanguageProvider>);
 // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
 const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
@@ -115,12 +115,30 @@ test('a Contributor is offered no Administrator setting or action', async () => 
 });
 
 test('an Administrator is offered the Administrator settings, and Enter opens one in the settings overlay', async () => {
- const owner = await drawn('owner', true);
+ const owner = await drawn('owner', true, true);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(owner.getByRole('combobox'), 'backup');
  await expect.element(owner.getByRole('option', { name: /Backup/ })).toBeVisible();
  await userEvent.keyboard('{Enter}');
  expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
+});
+
+// #917: Backup is the install owner's alone, whatever their Role, so a Contributor who is the install owner is offered
+// it, while an Administrator who is not the install owner is offered none.
+test('Backup is offered to the install owner alone, whatever their Role', async () => {
+ const owner = await drawn('contributor', true, true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(owner.getByRole('combobox'), 'backup');
+ await expect.element(owner.getByRole('option', { name: /Backup/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
+});
+
+test('an Administrator who is not the install owner is offered no Backup', async () => {
+ const owner = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(owner.getByRole('combobox'), 'backup');
+ await expect.element(owner.getByRole('status')).toHaveTextContent('Nothing matches “backup”');
 });
 
 test('a Viewer is offered no writing action, and nothing to ask when nothing matches', async () => {
