@@ -87,18 +87,29 @@ test('a workbook is read as its first sheet\'s rows, counted, with its date cell
  const book=zip({
   'xl/workbook.xml':'<workbook><sheets><sheet name="Plan" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/></sheets></workbook>',
   'xl/_rels/workbook.xml.rels':'<Relationships><Relationship Id="rId1" Target="worksheets/first.xml"/><Relationship Id="rId2" Target="worksheets/second.xml"/></Relationships>',
-  'xl/styles.xml':'<styleSheet><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs><numFmts count="1"><numFmt numFmtId="164" formatCode="0 &quot;days&quot;"/></numFmts></styleSheet>',
-  'xl/worksheets/first.xml':'<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Price</t></is></c></row><row r="2"><c r="A2" s="1"><v>46026</v></c><c r="B2"><v>299</v></c></row><row r="3"><c r="A3" s="2"><v>46027</v></c></row></sheetData></worksheet>',
+  'xl/styles.xml':'<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="0 &quot;days&quot;"/><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>',
+  'xl/worksheets/first.xml':'<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Price</t></is></c></row><row r="2"><c r="A2" s="1"><v>46026</v></c><c r="B2"><v>299</v></c></row><row r="3"><c r="A3" s="2"><v>46027</v></c></row><row r="4"><c r="A4" s="3"><v>1.5</v></c></row><row r="5"><c r="A5" s="1"><v>46026.9999</v></c></row><row r="6"><c r="A6" t="inlineStr"><is><t>ok</t></is></c><c r="ZZZZZZ6"><v>1</v></c><c r="XFE6"><v>2</v></c></row></sheetData></worksheet>',
   'xl/worksheets/second.xml':'<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>',
  });
  const plan=await sheetPreview(new Uint8Array(book),8);
  assert.deepEqual(plan?.rows[1],['2026-01-04','299']);
  // The custom format's own quoted word is no date letter: its cell keeps the number.
  assert.deepEqual(plan?.rows[2],['46027']);
+ // An elapsed-hour format is a duration, not the day 1899-12-30, and a date-only cell keeps its whole day when the
+ // fraction would round into the next one.
+ assert.deepEqual(plan?.rows[3],['1.5']);
+ assert.deepEqual(plan?.rows[4],['2026-01-04']);
+ // A cell past a sheet's own last column (XFD) is never made into an index of the row, so no name can grow the array.
+ assert.deepEqual(plan?.rows[5],['ok']);
  assert.equal(plan?.sheets,2);
  // Bytes that are not a workbook, and a workbook with no sheet part, are not a sheet at all.
  assert.equal(await sheetPreview(new Uint8Array(Buffer.from('not a zip')),8),null);
  assert.equal(await sheetPreview(new Uint8Array(zip({'xl/workbook.xml':'<workbook/>'})),8),null);
+ // A sheet whose part is larger than a preview reads, and one whose first rows hold more text than a preview draws, are
+ // its icon and Download rather than a count of half of them.
+ const huge='<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>';
+ assert.equal(await sheetPreview(new Uint8Array(zip({'xl/workbook.xml':'<workbook><sheets><sheet r:id="rId1"/></sheets></workbook>','xl/worksheets/sheet1.xml':`${huge}${'a'.repeat(4*1024*1024+1)}</t></is></c></row></sheetData></worksheet>`})),8),null);
+ assert.equal(await sheetPreview(new Uint8Array(zip({'xl/workbook.xml':'<workbook><sheets><sheet r:id="rId1"/></sheets></workbook>','xl/worksheets/sheet1.xml':`${huge}${'a'.repeat(512*1024+1)}</t></is></c></row></sheetData></worksheet>`})),8),null);
 });
 
 test('a CSV is read as its rows, quotes and all, and only its first rows are kept', () => {
