@@ -1,9 +1,10 @@
 import { drawPopoverAct } from './acts.js';
-import { api, canChange, el, failedWith, say, t } from './shared.js';
+import { api, boardPage, canChange, el, failedWith, say, t } from './shared.js';
 import { write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
 import { imageTypes } from './description.js';
+import { photoLibrary } from './photo-library.js';
 import { held } from './state.js';
 
 // A Plan card's attachments, cover and stickers (#1375, #1701).
@@ -17,6 +18,7 @@ export const stickerWords = name => t(`sticker${name[0].toUpperCase()}${name.sli
 /** The person's own uploaded stickers, read when the Stickers popover first opens. */
 Object.assign(held, { myStickers: null });
 const largestFile = 10 * 1024 * 1024;
+const photosOffered = boardPage.dataset.photos === 'true';
 const isImage = attachment => imageTypes.includes(attachment.type);
 const inViewer = attachment => attachment.file && (isImage(attachment) || attachment.type === 'application/pdf');
 const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
@@ -172,18 +174,37 @@ export function drawAttachmentPopover(card, shell, close) {
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: save }), el('button', { type: 'button', text: t('cancel'), onclick: close })));
 }
 
-/** The card's cover set (an image attachment, a colour, a size) or taken off, at once on the page. */
+/**
+ * The card's cover set (an image attachment, a colour, a photo of the library, a size) or taken off, at once on the
+ * page. A photo is sent by its id alone, which the gate reads from the library before the Add-on keeps it.
+ */
 function setCover(card, cover) {
-  if (cover === null) { card.cover = null; saveCard(card, '/cover', 'DELETE'); }
+  let saving;
+  if (cover === null) { card.cover = null; saving = saveCard(card, '/cover', 'DELETE'); }
   else {
+    const photo = cover.photo ?? null;
     const size = cover.size ?? card.cover?.size ?? 'half';
-    card.cover = cover.size && !cover.attachment && !cover.colour ? { ...card.cover, size } : { attachment: cover.attachment ?? null, colour: cover.colour ?? null, size };
-    saveCard(card, '/cover', 'PUT', cover);
+    card.cover = cover.size && !cover.attachment && !cover.colour && !photo ? { ...card.cover, size }
+      : { attachment: cover.attachment ?? null, colour: cover.colour ?? null, ...(photo ? { photo } : {}), size };
+    saving = saveCard(card, '/cover', 'PUT', photo ? undefined : cover, photo ? { headers: { 'X-Plan-Board-Photo': photo.id } } : undefined);
   }
   redrawFront(card);
+  return saving;
 }
 const coverColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
+/** The card the Cover popover is drawn for, whose chosen photo the library marks. */
+let coverCard = null;
+/** The library's photos, chosen as the card's cover (#1775): the gate reads the photo from the library first. */
+const coverPhotos = photoLibrary({
+  id: 'cover-photo',
+  redraw: () => drawCard(),
+  chosen: () => coverCard?.cover?.photo?.id ?? null,
+  choose: photo => { if (coverCard) setCover(coverCard, { photo }).then(made => { if (made) say(t('coverPhotoChosen', photo.by)); }); },
+});
+/** The Cover popover opened: the library's newest photos are shown before anything is searched. */
+export function openCoverPhotos() { if (photosOffered) coverPhotos.open(); }
 export function drawCoverPopover(card, shell) {
+  coverCard = card;
   const images = card.attachments.filter(isImage);
   const sizes = el('div', { class: 'cover-sizes', role: 'radiogroup', 'aria-label': t('coverSize') }, ['half', 'full'].map(size => el('button', { type: 'button', role: 'radio',
     class: `cover-size ${size}`, 'data-focus': `size-${size}`, 'aria-checked': String(card.cover?.size === size), disabled: !card.cover,
@@ -201,6 +222,7 @@ export function drawCoverPopover(card, shell) {
     el('p', { class: 'field-name', text: t('coverColours') }), swatches,
     pictures && el('p', { class: 'field-name', text: t('coverAttachments') }), pictures,
     picker(t('uploadCover'), 'upload-cover', files => { if (files[0]) upload(card, files[0], { cover: true }); }, imageTypes.join(',')),
+    photosOffered ? coverPhotos.draw() : null,
     drawPopoverAct(card, 'cover', () => { held.popover = null; held.popoverFor = null; drawCard(); }));
 }
 
