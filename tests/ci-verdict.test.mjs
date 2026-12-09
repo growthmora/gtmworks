@@ -156,10 +156,14 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
   assert.match(arm, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
   assert.match(arm, /npx playwright test --only-changed="\$tested" --repeat-each=10 --retries=0/);
-  // #2432: a helper every spec imports selects the whole suite, more than the job's hour of repeats. Then only the
-  // spec files the pull request itself changed repeat; the whole suite still runs once in `integration`.
+  // #2432/#2441: an app/lib change no spec imports, or a helper every spec imports, selects the whole suite, more than
+  // the job's hour of repeats. Then the changed specs and the specs importing a changed test file repeat, never a
+  // deleted spec; the whole suite still runs once in `integration`.
   assert.match(arm, /--only-changed="\$tested" --list --reporter=json/);
-  assert.match(arm, /npx playwright test "\$\{changed\[@\]\}" --repeat-each=10 --retries=0/);
+  assert.match(arm, /--diff-filter=d --name-only "\$tested"/);
+  assert.match(arm, /scripts\/browser-shards\.mjs affected/);
+  assert.match(arm, /selected == 0/);
+  assert.match(arm, /npx playwright test "\$\{repeat\[@\]\}" --repeat-each=10 --retries=0/);
   // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
   // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);
