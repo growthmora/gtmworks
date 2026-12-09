@@ -1,0 +1,6 @@
+{
+ "issue": 2396,
+ "date": "2026-12-09",
+ "en": { "title": "An image or video your agent makes opens from its work folder", "body": "The image or video an agent generates is now copied into the agent’s own folder of the company’s work folder, so its terminal, files and apps can open it, and it can be uploaded from there." },
+ "ar": { "title": "الصورة أو الفيديو اللي وكيلك بيعمله بيتفتح من فولدر شغله", "body": "الصورة أو الفيديو اللي الوكيل بيعملهم بقوا بيتنسخوا في فولدر الوكيل جوّه فولدر شغل الشركة، فتيرمنال الوكيل وملفاته وتطبيقاته بقت تفتحهم، ويقدر يرفعهم من هناك." }
+}

@@ -12,7 +12,7 @@ import type { Language } from '@/lib/i18n.mjs';
 // #906: a Card its Agent scheduled for later is not stopped. Its tile names it scheduled, in English and in Arabic, and
 // its window offers no Continue, so nothing a person presses cancels the Agent's own schedule. A Card a person stopped
 // keeps its Start.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
 
 const agent = { id: '3b000000-0000-0000-0000-000000000011', name: 'Ads' };
 const tile = (symbol: CardSymbol): BoardCard => ({ id: 't_post', title: 'Post on Friday', column: 'planned', symbol, agent, comments: 0 });

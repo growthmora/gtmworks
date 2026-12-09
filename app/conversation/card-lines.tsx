@@ -35,7 +35,7 @@ export function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:str
  const {cb,c}=useConversationText();
  return <li className={`note note--icon${rise}`} data-kind="card"><ShellIcon name="board" className="note__icon"/>
   <span><bdi>{card.agent?cb('chatCardMade',card.agent.name):c('chatCardMadeAlone')}</bdi> · <bdi dir="auto">{card.title}</bdi></span>
-  <Link className="link-btn note__link" href={`/c/${slug}/work/board?card=${encodeURIComponent(card.id)}`}>{c('chatCardOpen')}</Link></li>;
+  <Link className="link-btn note__link" href={`/c/${slug}/work/kanban?card=${encodeURIComponent(card.id)}`}>{c('chatCardOpen')}</Link></li>;
 }
 
 // Under a reply in which the main Agent gave an Agent an App with a browser sign-in (#1135, spec #1124): the App waits

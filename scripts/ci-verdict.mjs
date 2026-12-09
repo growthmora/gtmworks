@@ -11,13 +11,15 @@
 // stage the same way (#1221, vault decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) runs in
 // its own job whenever the full browser suite is asked for, and asked for and not green is red. A pull request's light
 // check (#2364) asks only for one browser job, so the image, the chat's open time and the cloud walk pass skipped there.
-// A draft pull request
+// The repeated specs stage is one stage too (#2342): it runs only on a pull request that changes a browser spec or a test
+// helper, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs. A draft
+// pull request
 // runs what a ready one runs (#405, replacing the draft rule
 // of #333), so there is no draft state to read: a suite a draft's files need must succeed like any other. A failed or
 // cancelled stage is always red.
 const env = process.env;
 // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
 console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
 const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

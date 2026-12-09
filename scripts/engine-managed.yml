@@ -18,6 +18,8 @@ terminal:
   # The switch is `SSHEnvironment(sync_files=False)`, which the pinned release has no config key for; the cont-init hook
   # scripts/engine-ssh-sync-files.sh adds `terminal.ssh_sync_files` and passes it there (default true, so an install that
   # sets nothing behaves as the release does). With it false nothing is copied in and nothing back; Agents see /work only.
+  # The one file copied is the image or video an Agent generates, by the plugin after the tool call, into its own folder
+  # of the work folder (#2396, lib/engine/gtmworks-plugin/generated.py); nothing else of the Engine's disk is.
   ssh_sync_files: false
 # The tools every Agent gets, held once (ADR 0040): the Run API's platform, `cli`, the platform a board worker and a team
 # chat turn use, and `cron`, a Routine's run (#1355), name the same fixed list (lib/agent-toolsets.mjs, managedPlatforms

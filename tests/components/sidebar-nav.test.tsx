@@ -13,7 +13,7 @@ import ar from '@/lib/messages/ar.json';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-// #1826, #2062: Routines and Company knowledge are main entries of the sidebar, after Marketing board and after
+// #1826, #2062: Routines and Company knowledge are main entries of the sidebar, after Kanban board and after
 // Activity log, for every Role that may open their Settings pages; it draws the same sidebar app/shell.tsx does, and each
 // entry is marked current while its Settings page is open.
 const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home', search: '' }));
@@ -33,14 +33,7 @@ const sidebar = (role: string, language: 'en' | 'ar' = 'en') => <LanguageProvide
  </Frame>
 </ShellPlace></LanguageProvider>;
 const names = () => [...document.querySelectorAll('.sb-nav .sb-item')].map(link => link.textContent);
-const entries = [
- 'Chats',
- 'Marketing board',
- 'Routines',
- 'Numbers',
- 'Activity log',
- 'Company knowledge',
-];
+const entries = ['Chats', 'Kanban board', 'Routines', 'Numbers', 'Activity log', 'Company knowledge'];
 
 test('Routines and Company knowledge sit in the sidebar, at 1440 and in the 390 drawer', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';

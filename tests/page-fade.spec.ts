@@ -82,7 +82,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await watch(page);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/work/board');
+  await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban');
   await expect(page.locator('.board')).toBeVisible();
   await settle(page);
   // The first screen after sign-in faded in as it was drawn.
@@ -105,10 +105,10 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   };
   await open('.nav a.sb-item[href$="/numbers"]', '.numbers-page');
   await open('.nav a.sb-item[href$="/log"]', '.log-page');
-  await open('.nav a.sb-item[href$="/work/board"]', '.board');
+  await open('.nav a.sb-item[href$="/work/kanban"]', '.board');
   // The current row and the current tile fade to their fill like any other change of their background.
   const current = page.locator('.nav .sb-item[aria-current="page"]');
-  await expect(current).toHaveAttribute('href', /\/work\/board$/);
+  await expect(current).toHaveAttribute('href', /\/work\/kanban$/);
   expect(await current.evaluate(pressFade)).toEqual(shared);
   await open(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`, '.chat');
   const tile = page.locator(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`);
