@@ -32,25 +32,26 @@ export function planBoardLabels() {
 export function planBoardTokens() {
  /** @type {[string,string][]} */
  const values=[
-  ['pane',colour('pb-card-bg')],['surface',colour('pb-card-bg')],['hover',colour('pb-hover')],['hairline',colour('pb-divider')],
-  ['text-1',colour('pb-list-fg')],['text-2',colour('pb-list-fg-subtle')],['text-3',colour('pb-text-subtlest')],['focus-ring',colour('pb-focus')],
-  // The board's lists, its Plan cards and its buttons (#1368), as Trello draws them (#2351).
-  ['column',colour('pb-list-bg')],['active',colour('pb-hover')],['border-1',colour('pb-input-border')],['border-2',colour('pb-divider')],
-  ['primary',colour('pb-primary-bg')],['primary-hover',colour('pb-primary-hover')],['on-primary',colour('pb-primary-fg')],
-  ['btn2',colour('pb-btn-bg')],['btn2-hover',colour('pb-btn-hover')],['focus',colour('pb-focus')],['danger',colour('pb-danger-bg')],
+  ['pane',colour('gw-bg-pane')],['surface',colour('surface')],['hover',colour('gw-bg-hover')],['hairline',colour('hairline')],
+  ['text-1',colour('gw-text-1')],['text-2',colour('gw-text-2')],['text-3',colour('gw-text-3')],['focus-ring',colour('focus-ring')],
+  // The screens that keep gtmworks's own look (Home, the card dialog, the menus) take their old values; the board's Trello
+  // look has its own tokens below (#2351).
+  ['column',colour('gw-bg-sidebar')],['active',colour('gw-bg-active')],['border-1',colour('gw-border-1')],['border-2',colour('gw-border-2')],
+  ['primary',colour('gw-primary')],['primary-hover',colour('gw-primary-hover')],['on-primary',colour('gw-on-primary')],
+  ['btn2',colour('gw-btn2-bg')],['btn2-hover',colour('gw-btn2-hover')],['focus',colour('gw-focus')],['danger',colour('gw-danger-text')],
   ['fs-xs',fontSize('gw-fs-xs')],['fs-sm',fontSize('gw-fs-sm')],['fs-base',fontSize('gw-fs-base')],['fs-msg',fontSize('gw-fs-msg')],['fs-xl',fontSize('gw-fs-xl')],
   ['fw-regular',fontWeight('gw-fw-regular')],['fw-medium',fontWeight('gw-fw-medium')],['fw-semibold',fontWeight('gw-fw-semibold')],
-  ['space-xs',space('xs')],['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('pb-list-w')],
-  ['radius-sm',radius('pb-r-4')],['radius-md',radius('pb-r-6')],['radius-lg',radius('pb-r-8')],['radius-full',radius('pb-r-full')],
+  ['space-xs',space('xs')],['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('board-column')],
+  ['radius-sm',radius('sm')],['radius-md',radius('md')],['radius-lg',radius('lg')],['radius-full',radius('full')],
   // A list's colour (#1380) is chosen by people, as a label's is: each from Trello's accents (#2351).
   ['colour-green',colour('pb-acc-green-2')],['colour-amber',colour('pb-acc-yellow-2')],['colour-red',colour('pb-acc-red-2')],
   ['colour-violet',colour('pb-acc-purple-2')],['colour-blue',colour('pb-acc-blue-2')],['colour-sky',colour('pb-acc-sky-2')],
   ['colour-teal',colour('pb-acc-sky-3')],['colour-rose',colour('pb-acc-pink-2')],['colour-indigo',colour('pb-acc-blue-3')],['colour-slate',colour('pb-acc-black-2')],
   // An Agent's face (#1384), in its own colour as gtmworks draws it (#2351 changes the board's look, not the Agents').
   ...['indigo','violet','sky','teal','jade','rose','dusk','slate'].map(hue=>/** @type {[string,string]} */([`agent-${hue}`,colour(`agent-${hue}`)])),
-  ['shadow',shadowOf('pb-shadow-overlay')],['shadow-dark',shadowDark('pb-shadow-overlay')],
-  ['shadow-card',shadowOf('pb-shadow-raised')],['shadow-card-dark',shadowDark('pb-shadow-raised')],
-  ['shadow-modal',shadowOf('pb-shadow-overlay')],['shadow-modal-dark',shadowDark('pb-shadow-overlay')],
+  ['shadow',shadowOf('gw-shadow-popover')],['shadow-dark',shadowDark('gw-shadow-popover')],
+  ['shadow-card',shadowOf('gw-shadow-card')],['shadow-card-dark',shadowDark('gw-shadow-card')],
+  ['shadow-modal',shadowOf('gw-shadow-modal')],['shadow-modal-dark',shadowDark('gw-shadow-modal')],
   ['shadow-overlay',shadowOf('pb-shadow-overlay')],['shadow-overlay-dark',shadowDark('pb-shadow-overlay')],
   ['shadow-raised',shadowOf('pb-shadow-raised')],['shadow-raised-dark',shadowDark('pb-shadow-raised')],
   // The Plan board's Trello look (#2351): the semantic values, sizes, radii, type and shadows of the board's screens.
