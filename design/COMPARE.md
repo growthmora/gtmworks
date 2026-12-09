@@ -59,10 +59,9 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `card-chat` | Board, the card of Omar's chat with Ads (`c-meta`): its sheet on Chat, with that chat and its composer (#145) | `/c/rs-learning/work/board?card=640006` (needs the fixture: the card of Omar's chat with Ads) |
 | `card-chat-empty` | Board, an idea with Ads and no chat (`c-idea2`): its sheet on Chat, "No chat on this card yet" (#145) | `/c/rs-learning/work/board?card=640001` (needs the fixture: its idea with Ads) |
 | `card-chat-locked` | Viewing as Youssef, a new chat to @Ads puts its card on the board; back as Omar, that card's sheet, Chat: the lock (#145) | `/c/rs-learning/work/board?card=640007`, Chat picked (needs the fixture: the card of the first Contributor's chat with Ads) |
-| `chat-loading` | The chat as it opens, its transcript still loading: the three grey blocks under the title (skeletonHTML, held on screen) (#172) | `/c/rs-learning/home`, then Omar's chat with Ads about the Meta campaign opened while its usage reads are slow (the workflow slows its read first: below) |
 | `numbers-loading` | Sidebar, Numbers, while it loads: the header and the period switch over four grey tiles and two rows of panels (renderDashboard's loading branch, held on screen) (#172) | `/c/rs-learning/home`, then Numbers opened while its log reads are slow (the workflow slows its read first: below) |
 | `agent-chat` | The Ads Agent's tile in the sidebar: a Conversation with an Agent other than Lead, with the private line of a team at its top (#25) | none |
-| `agent-files` | That chat's details, Files tab: the files Ads works from (#21) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002?tab=files` (the fixture's Ads; its files are the ones of its Cards and of the signed-in person's own Conversations with it) |
+| `agent-files` | That chat's details, Files tab: the files Ads works from (#21) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002?tab=files` (the fixture's Ads; its Files tab lists a Conversation's files only when opened from that Conversation, which needs an Engine) |
 | `agent-screen` | The SEO Agent's chat, details on Activity: its screen card, asleep (#21). The product always shows the empty frame: the pinned Engine shows no Agent's screen | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
 | `agent-tools` | The Ads Agent's details, Activity: "Connected tools", Meta Ads and Google Ads connected and GA4 not (#204) | none (needs an Agent with apps in its own Engine profile; pass `--built-path /c/rs-learning/chat/<its id>`) |
 | `agent-tools-manage` | The same, with Manage pressed: each connected row ends in Disconnect and the heading reads Done (#204) | none (as `agent-tools`) |
@@ -81,24 +80,16 @@ The prototype has no URL routes. Its sidebar switches between four views (`data-
 | `ready-roles` | New agent, then the hint line's "or pick a ready-made one": the ready-made gallery (#14) | `/c/rs-learning/chat?new=ready` (needs the fixture's Lead) |
 | `main-empty` | New chat: the main Agent's empty chat with its paragraph and suggestions (#170) | `/c/rs-learning/chat` (needs the fixture's Agents) |
 | `new-agent-empty` | The ready-made SEO content writer added from the gallery: a new Agent's empty chat with its sentence to try (#170) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000003` (needs the fixture's SEO & Content) |
-| `made-card` | Sidebar, the chat in which Lead made Ads (`th-made-ads`), with the new Agent's card | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000002`) |
-| `draft-card` | Sidebar, the Meta campaign chat (`th-meta`), then the first angle: Ads's reply with the campaign plan's draft card under it (#136) | none (no built fixture: its set-up was a state of the compared screens removed by #257; set it up by hand before comparing) |
-| `review-card` | Sidebar, the team chat (`th-team`): Critic's reply with the review card of the December ad texts under it (#137) | none (no built fixture: its set-up was a state of the compared screens removed by #257; set it up by hand before comparing) |
-| `question-card` | Sidebar, the Meta campaign chat (`th-meta`): Ads's question card, the angle to take, open (#138) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000005`) |
-| `hand-card` | Sidebar, the team chat (`th-team`), message `t10`: the hand card, the article to publish on WordPress, open, built in the fixture's chat with Ads (SEO & Content keeps no chat for `new-agent-empty`) (#139) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000006`) |
-| `connect-card` | Sidebar, the weekly report chat (`th-report`), message `r1`: the card asking to connect an app, open, built in the fixture's chat with Analyst, which asks for Amplitude since GA4 is not on gtmworks's list (#203) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000009`) |
-| `permission-card` | Sidebar, the SEO article chat (`th-seo`): the approval card to publish the article on the academy website, waiting, built in the fixture's chat with Ads (#163) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000008`) |
-| `permission-waiting` | Sidebar, Marketing board, scrolled to the SEO article's card waiting on Omar's OK to publish (`c-seo`): the reference's "Waiting on you" for a request an Agent's Run waits on (#165) | `/c/rs-learning/approvals`, scrolled to its permission item (needs the fixture's waiting request, #163) |
+| `permission-waiting` | Sidebar, Marketing board, scrolled to the SEO article's card waiting on Omar's OK to publish (`c-seo`): the reference's "Waiting on you" for a request an Agent's Run waits on (#165) | `/c/rs-learning/approvals`, scrolled to its permission item (needs a live Run waiting on the request, #163) |
 | `standing-activity` | Always allow on the SEO article chat's approval (`th-seo`), then SEO's details on Activity: its standing permission at the end (#166) | none (pass `--built-path /c/rs-learning/chat/<agent>` of an Agent whose own profile keeps an entry an Always allow put there) |
 | `standing-settings` | The same Always allow, then Settings, Agents, SEO: its standing permission after Tools (#166) | none (pass `--built-path /c/rs-learning/settings?section=agents&agent=<agent>` of that Agent) |
-| `run-steps` | Sidebar, the Meta campaign chat (`th-meta`): Ads's reply with "Used 4 tools · 41 sec" pressed open, its four steps, one skipped (#141) | none (a uuid path; with the fixture pass `--built-path /c/rs-learning/conversations/62000000-0000-0000-0000-000000000007`; the steps are pressed open on both) |
 | `made-agent` | Settings, Agents, Ads: the page of an Agent Lead made, with when and at whose request (#13). The reference also lists the rules it was told; the product has no Rules list (#929) | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
 | `chat-on-board` | Sidebar, the chat with Ads about the Meta campaign (`th-meta`), with the corner pill "On the board" (#144) | none (a uuid path; pass `--built-path /c/rs-learning/conversations/<id>` of a chat with an Agent other than the main one whose first reply put its Card on the board) |
 | `plus-menu` | The Conversation with Lead, the composer's "+" pressed: "Call an agent" and "Commands" (#153) | `/c/rs-learning/chat`, its "+" pressed |
 | `plus-apps` | The Conversation with Lead, the composer's "+" pressed, then Connect apps: the apps sheet over the chat, the keyboard in its search (#202) | `/c/rs-learning/chat`, its "+" pressed, then Connect apps (needs a Company profile in the Engine for the apps; without one the sheet says they can't be read) |
 | `learning` | Settings, Learning: the learning mode (#28). The reference also lists Youssef's rule for Ads as a learning suggestion; the product has no rule or lesson (#929) | `/c/rs-learning/settings?section=learning` |
 
-The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-card`, `made-agent` and `ready-roles` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
+The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-agent` and `ready-roles` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
 
 Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens and by `card-chat-locked`. The request, access and change screens left with the request queues (#930), and `ask-agent` with the Member's tile (#1012). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
 
@@ -113,7 +104,7 @@ A screen's built steps may also take two actions the reference never has:
 
 `builtSettle: false` takes the picture right after the steps, without waiting for the network to go quiet, which would outlast a slowed read.
 
-`chat-loading` and `numbers-loading` use them. Before the capture, the workflow applies the screen's own `scripts/design-compare-<screen>.sql` into the run's own fresh database, as it loads the fixture: the page's rows and a policy that slows the one table its waiting part reads for 7s (under the signed-in role's 8s statement timeout). The file refuses any database without the seed's Omar and its test-only agent key, so it cannot touch a real installation; the tool itself never writes. The page is then opened as a document: a sidebar link prefetches its page whole and keeps it for five minutes, so a click would show the page as read before the table was slowed.
+`numbers-loading` uses them. Before the capture, the workflow applies the screen's own `scripts/design-compare-<screen>.sql` into the run's own fresh database, as it loads the fixture: the page's rows and a policy that slows the one table its waiting part reads for 7s (under the signed-in role's 8s statement timeout). The file refuses any database without the seed's Omar and its test-only agent key, so it cannot touch a real installation; the tool itself never writes. The page is then opened as a document: a sidebar link prefetches its page whole and keeps it for five minutes, so a click would show the page as read before the table was slowed.
 
 ### Where the database exists
 
@@ -126,31 +117,19 @@ gh run download <run-id> -n design-compare -R growthmora/gtmworks
 
 ### Representative captures
 
-The seed has no real Agents and no Conversations, so the default captures show an empty agent grid and a chat with no Agent attached. For a capture with the reference's five Agents (Lead the main one), a real main Agent and a populated Conversation, run the workflow with `fixture` checked. That loads `scripts/design-compare-fixture.sql` into the run's own fresh database before the capture. The tool itself never writes to a database. The fixture and the loading screens' files refuse any database without the seed's Omar and test-only agent key, so neither can touch a real installation. Pull request runs never load the fixture.
+The seed has no real Agents, so the default captures show an empty agent grid and a chat with no Agent attached. For a capture with the reference's five Agents (Lead the main one), run the workflow with `fixture` checked. That loads `scripts/design-compare-fixture.sql` into the run's own fresh database before the capture. The tool itself never writes to a database. The fixture and the loading screen's file refuse any database without the seed's Omar and test-only agent key, so neither can touch a real installation. Pull request runs never load the fixture.
+
+A chat screen is not compared: its messages are its Engine session's (ADR 0033), and the compare tool runs no Engine. Its cards, Steps and loading placeholder are held by the Conversation's own browser specs; to compare one by hand, add its row back in `scripts/design-compare-lib.mjs` and pass the Conversation's address with `--built-path` against an Engine that holds the session.
 
 ```sh
-# Lead's populated Conversation against the reference's main screen
-gh workflow run design-compare.yml --ref <branch> -f screen=home -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000001
 # The main Agent's empty chat, with the full agent grid in the sidebar
 gh workflow run design-compare.yml --ref <branch> -f screen=home -f fixture=true
 # Another Agent's empty chat (Ads)
 gh workflow run design-compare.yml --ref <branch> -f screen=agent-chat -f fixture=true -f built_path=/c/rs-learning/chat/61000000-0000-0000-0000-000000000002
-# The chat in which Lead made Ads, with its card (#13)
-gh workflow run design-compare.yml --ref <branch> -f screen=made-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000002
 # The ready-made gallery over Lead's New agent chat (#14)
 gh workflow run design-compare.yml --ref <branch> -f screen=ready-roles -f fixture=true
 # Settings, Learning: the learning mode (#28, #929)
 gh workflow run design-compare.yml --ref <branch> -f screen=learning
-# Ads's open question card, the angle of the Meta campaign, waiting on Omar's answer (#138)
-gh workflow run design-compare.yml --ref <branch> -f screen=question-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000005
-# Ads's hand card, the article to publish on WordPress, waiting on Omar's Done it (#139)
-gh workflow run design-compare.yml --ref <branch> -f screen=hand-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000006
-# The request Ads's Run waits on, to publish the article, waiting on Omar's OK (#163)
-gh workflow run design-compare.yml --ref <branch> -f screen=permission-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000008
-# The same request as an item in Omar's "Waiting on you", against the reference's board card waiting on his OK (#165)
-gh workflow run design-compare.yml --ref <branch> -f screen=permission-waiting -f fixture=true
-# Analyst's card asking Omar to connect an app for the weekly report (#203)
-gh workflow run design-compare.yml --ref <branch> -f screen=connect-card -f fixture=true -f built_path=/c/rs-learning/conversations/62000000-0000-0000-0000-000000000009
 ```
 
 Add `-f lang=en`, `-f theme=light` and `-f width=390` for the other variants; both sides always use the same width, language and theme.
