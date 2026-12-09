@@ -391,8 +391,11 @@ test('the archive shows, chooses and confirms only the current search\'s results
   const held=new Promise<void>(resolve=>{ release=resolve; }), asked=new Promise<void>(resolve=>{ reached=resolve; });
   let holding=true;
   await admin.page.route(`**/api/boards/${board}/archived*`,async route=>{
-   if(holding&&route.request().url().includes('q=reel')) { holding=false; reached(); await held; }
-   await route.continue();
+   if(!holding||!route.request().url().includes('q=reel')) { await route.continue(); return; }
+   holding=false; reached();
+   const stale=await route.fetch();
+   await held;
+   await route.fulfill({response:stale});
   });
   await search.fill('reel');
   await asked;
@@ -401,10 +404,12 @@ test('the archive shows, chooses and confirms only the current search\'s results
   await expect(inner.locator('#archive-all')).toHaveCount(0);
   await search.fill('story');
   await expect(items).toHaveCount(1);
-  const stale=admin.page.waitForResponse(answer=>answer.url().includes('q=reel'));
+  const arrived=admin.page.waitForEvent('requestfinished',request=>request.url().includes('q=reel'));
   release();
-  await stale;
-  await admin.page.waitForTimeout(200);
+  await arrived;
+  // Drawn again from what the page kept: the answer for the search before is not part of this one's results.
+  await inner.locator('#archive-lists').click();
+  await inner.locator('#archive-cards').click();
   await expect(items).toHaveCount(1);
   await expect(items).toContainText('Story');
   await expect(items).not.toContainText('Reel');
