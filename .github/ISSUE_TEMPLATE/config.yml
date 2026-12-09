@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea, not sure yet
+    url: https://github.com/growthmora/gtmworks/discussions
+    about: Ask here first if you are not sure it is a bug or a spec.
+  - name: Report a security problem
+    url: https://github.com/growthmora/gtmworks/security/advisories/new
+    about: Please do not open a public issue for a vulnerability.
