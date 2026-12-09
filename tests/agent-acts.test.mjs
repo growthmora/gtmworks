@@ -167,7 +167,7 @@ test('an acts read the Engine does not answer says it cannot tell which make act
 
 // #1352: asked for an Agent for recurring work, one Run of the main Agent makes the Agent and puts the Routine on the new
 // Agent's own profile with the plugin's routine tool. The new Agent's profile holds the job, the main Agent's holds none,
-// the job is listed under the new Agent as Settings › Recurring tasks reads it, the tool's answer names where the result
+// the job is listed under the new Agent as Settings › Routines reads it, the tool's answer names where the result
 // goes, and the act is written to the Activity log as Settings' routine_created row, naming the Administrator.
 test('a Routine the main Agent put on an Agent is written as Settings\' routine_created row, and a malformed one is passed over (#1352)', async () => {
  const act=(seq,setting,schedule,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'d'.repeat(30)}`,tool:agentRoutineTool,session:'routine-1',person:owner,

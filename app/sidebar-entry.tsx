@@ -11,7 +11,7 @@ import { rememberOpener } from './settings-opener';
 const entryOpen=(place:Place,entry:string)=>entry==='chat'?place.chat:entry.startsWith('team/')?place.section==='team'&&place.agent===entry.slice(5):entry==='work/board'?place.section.startsWith('work/'):place.section===entry;
 
 // One of the sidebar's entries, marked as the current page while its page is the one shown under the Shell. Settings ›
-// Recurring tasks is the entry's page while its overlay is open (#1826), which the address says and the place does not:
+// Routines is the entry's page while its overlay is open (#1826), which the address says and the place does not:
 // the overlay keeps the page under it in the segments. Its link remembers the page it was opened from, so closing
 // Settings returns there rather than to the chat fallback (app/settings-opener).
 export function SidebarEntry({entry,onClick,...props}:ComponentProps<typeof Link>&{entry:string}) {

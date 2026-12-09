@@ -1,9 +1,9 @@
 import { overlayHref, visibleSections } from './settings-overlay.mjs';
-// Settings › Recurring tasks' own address, which its sidebar entry opens (#1826): overlayHref(slug, 'routines') without
+// Settings › Routines' own address, which its sidebar entry opens (#1826): overlayHref(slug, 'routines') without
 // the Company's part, as every shellNav path is.
 export const routinesPath = 'settings?section=routines';
-// The sidebar's entries, as the approved reference lists them: Chats, Marketing board, Numbers, Activity log. Recurring
-// tasks (#1826) sits after the board for every Role that may open its Settings section, and opens that section: no second
+// The sidebar's entries, as the approved reference lists them: Chats, Marketing board, Numbers, Activity log. Routines
+// (#1826) sits after the board for every Role that may open its Settings section, and opens that section: no second
 // page. Numbers and Activity log open their own pages (#35, #11); the board entry's count opens the Inbox.
 const shellNavAll = [['chat','chats','chat'], ['work/board','marketingBoard','board'], [routinesPath,'settingsRoutines','repeat'], ['numbers','numbers','chart'], ['log','activityLog','history']] as const;
 export const shellNav = (role: string) => shellNavAll.filter(([path]) => path !== routinesPath || visibleSections(role).some(([key]) => key === 'routines'));

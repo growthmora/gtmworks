@@ -4,7 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
-// #31: Recurring tasks lists every Routine of every Agent the reader sees, read from each Agent's own Engine profile,
+// #31: Routines in Settings lists every Routine of every Agent the reader sees, read from each Agent's own Engine profile,
 // with its schedule, next run and last result. The Owner pauses and resumes one, runs one now, changes when it runs,
 // adds one and deletes one, each a request to that Agent's profile and one row of the Company log; a Contributor reads
 // them and changes nothing; and a Routine the main Agent makes in chat with the Engine's own scheduling tool, which every
@@ -59,7 +59,7 @@ const row=(page:Page,name:string)=>section(page).locator('.rt-row').filter({hasT
 test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, reschedules, adds and deletes one, each logged',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
  const overlay=section(page);
- await expect(overlay.getByRole('heading',{name:'Recurring tasks',level:3})).toBeVisible();
+ await expect(overlay.getByRole('heading',{name:'Routines',level:3})).toBeVisible();
  await expect(overlay.locator('.sov-h-meta')).toHaveText('2 on out of 2 · across two agents.');
  await expect(overlay.locator('.dp-sec .dp-label')).toHaveText([/Lead\s*1/,/Ads\s*1/]);
  await expect(row(page,'Morning brief').locator('.panel-row__d')).toHaveText(/^Every day · 8:00 AM · Last run (Today|Yesterday) /);
@@ -94,12 +94,12 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  const changes=fake.settings.managementRequests.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/cron/jobs/bb00000000b1'));
  expect(changes.map(request=>new URL(String(request.path),'http://m').searchParams.get('profile'))).toEqual(Array(changes.length).fill(own(ads)));
 
- // Add a task for Ads, with an empty sentence refused first.
+ // Add a routine for Ads, with an empty sentence refused first.
  // Every Agent has a Routine, so each adds from its own section, and the head offers no second way.
  await expect(overlay.locator('#rt-add')).toHaveCount(0);
- await overlay.locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:'Ads'})}).getByRole('button',{name:'Add a task'}).click();
+ await overlay.locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:'Ads'})}).getByRole('button',{name:'Add a routine'}).click();
  await overlay.getByRole('button',{name:'Add',exact:true}).click();
- await expect(overlay.locator('#rt-err')).toHaveText('Write the task first, even a short sentence.');
+ await expect(overlay.locator('#rt-err')).toHaveText('Write the routine first, even a short sentence.');
  await overlay.getByLabel('Agent',{exact:true}).selectOption({label:'Ads'});
  await overlay.getByLabel('What to do').fill('Send me the cost per lead');
  await overlay.locator('#rt-n-time').fill('08:15');
@@ -126,23 +126,23 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
   expect(logRows(act),act).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine,...(schedule?{schedule}:{}),change:expect.stringMatching(/^[0-9a-f-]{36}$/)}}]);
  // The log reads them in words, the Routine as the object.
  await page.goto('/c/rs-learning/log');
- await expect(page.getByText('paused a recurring task of Ads').first()).toBeVisible();
+ await expect(page.getByText('paused a routine of Ads').first()).toBeVisible();
 });
 
 test('a Contributor reads the Routines of the Agents shown to them, On or Off, with nothing to change, and the route refuses them',async({page})=>{
- // #1826: Recurring tasks is the sidebar's own entry after Marketing board, and pressing it opens Settings on its section.
+ // #1826: Routines is the sidebar's own entry after Marketing board, and pressing it opens Settings on its section.
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  const nav=page.locator('.sidebar .sb-nav');
- await expect(nav.getByRole('link',{name:'Recurring tasks'})).toBeVisible();
- await nav.getByRole('link',{name:'Recurring tasks'}).click();
+ await expect(nav.getByRole('link',{name:'Routines'})).toBeVisible();
+ await nav.getByRole('link',{name:'Routines'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
  const overlay=section(page);
- await expect(overlay.getByRole('heading',{name:'Recurring tasks',level:3})).toBeVisible();
+ await expect(overlay.getByRole('heading',{name:'Routines',level:3})).toBeVisible();
  await expect(page.locator('.sidebar .sb-nav a[href$="/settings?section=routines"]')).toHaveAttribute('aria-current','page');
  await expect(row(page,'Ads summary')).toBeVisible();
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
- await expect(overlay.getByRole('button',{name:/Run|Change|Add a task|Edit/})).toHaveCount(0);
+ await expect(overlay.getByRole('button',{name:/Run|Change|Add a routine|Edit/})).toHaveCount(0);
  // Closing returns to the page the entry was pressed from, not the chat fallback.
  await page.keyboard.press('Escape');
  await expect(page.locator('.sov-root')).toHaveCount(0);
@@ -158,12 +158,12 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  // A Viewer is not shown the Company's sections at all: the address opens their first section instead.
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
- await expect(section(page).getByRole('heading',{name:'Recurring tasks',level:3})).toHaveCount(0);
+ await expect(section(page).getByRole('heading',{name:'Routines',level:3})).toHaveCount(0);
  // Nor is the sidebar entry, which opens the section a Viewer may not read (#1826).
- await expect(page.locator('.sidebar').getByRole('link',{name:'Recurring tasks'})).toHaveCount(0);
+ await expect(page.locator('.sidebar').getByRole('link',{name:'Routines'})).toHaveCount(0);
 });
 
-test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Recurring tasks',async({page})=>{
+test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Routines',async({page})=>{
  test.setTimeout(90000);
  // The Engine's own scheduling tool, as a Turn calls it (#1511): the job is made in the profile of the session the Turn
  // runs on, as tools/cronjob_tools.py makes it in the calling profile.
@@ -260,7 +260,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  expect(logRows('routine_skills_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'meta-ads',change}},
   {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change}}]);
  await page.goto('/c/rs-learning/log');
- await expect(page.getByText('changed the model of a recurring task of Ads').first()).toBeVisible();
+ await expect(page.getByText('changed the model of a routine of Ads').first()).toBeVisible();
 });
 
 // #1825: a Routine's run opens from its last result as its steps and final text, drawn by the Conversation's own steps
@@ -345,14 +345,14 @@ test('Run now on a long run says Running at once, follows the run to its end and
  } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); }
 });
 
-// #1782: a Recurring task added to an Agent whose group is far down the list is found at once: the row is brought into
+// #1782: a Routine added to an Agent whose group is far down the list is found at once: the row is brought into
 // view, marked by the one flash and its switch takes the focus, so it is one press away instead of a scroll and a search.
-test.describe('a task added to an Agent far down the list', () => {
+test.describe('a routine added to an Agent far down the list', () => {
  test.use({ viewport: { width: 390, height: 844 } });
  const addForAds=async(page:Page,title:string)=>{
   const overlay=section(page);
   const ads=overlay.locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:'Ads'})});
-  await ads.getByRole('button',{name:'Add a task'}).click();
+  await ads.getByRole('button',{name:'Add a routine'}).click();
   await overlay.getByLabel('What to do').fill(title);
   await overlay.getByRole('button',{name:'Add',exact:true}).click();
  };
@@ -380,4 +380,18 @@ test.describe('a task added to an Agent far down the list', () => {
   await expect(added).toBeInViewport();
   await expect(added.getByRole('switch',{name:'Send me the cost per lead too',exact:true})).toBeFocused();
  });
+});
+
+// #2164: the screen's words are Routine in both catalogues, and the Arabic screen reads right to left.
+test('the Owner reads Routines in Egyptian Arabic, right to left',async({page})=>{
+ const omar='20000000-0000-0000-0000-000000000001';
+ query(`update public.people set language='ar' where id='${omar}'`);
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  const overlay=page.getByRole('dialog',{name:'الإعدادات'});
+  await expect(overlay.getByRole('heading',{name:'الروتينات',level:3})).toBeVisible();
+  await expect(page.locator('.sidebar .sb-nav').getByRole('link',{name:'الروتينات'})).toBeVisible();
+  await expect(overlay.getByRole('button',{name:'ضيف روتين'}).first()).toBeVisible();
+ } finally { query(`update public.people set language='en' where id='${omar}'`); }
 });

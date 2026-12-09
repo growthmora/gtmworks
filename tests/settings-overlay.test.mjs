@@ -5,7 +5,7 @@ import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSect
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
-// knowledge and Business lines (#1157); Agents holds Agents, Learning, Recurring tasks and Apps; Engine holds Providers and Usage; Backups, Your
+// knowledge and Business lines (#1157); Agents holds Agents, Learning, Routines and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account, Your voice and About on their own at the end', () => {
   assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'your-voice', 'about']);
@@ -229,8 +229,8 @@ test('a search finds the sections the Role sees by their name in the interface l
   assert.deepEqual(findSections('  ', 'viewer', en).map(([key]) => key), ['members', 'lines', 'agents', 'account', 'about']);
   assert.deepEqual(findSections('back', 'owner', en, true).map(([key]) => key), ['backup']);
   assert.deepEqual(findSections('  ACCOUNT ', 'owner', en).map(([key]) => key), ['account']);
-  // Every word of the name counts, not only its first: "Recurring tasks" for "tasks".
-  assert.deepEqual(findSections('tasks', 'owner', en).map(([key]) => key), ['routines']);
+  // The section's own name finds it.
+  assert.deepEqual(findSections('routines', 'owner', en).map(([key]) => key), ['routines']);
   // Backup is the install owner's (#917), whatever their Role, Usage the Owner's and Managers': a Role that may not open
   // them is never told they exist.
   assert.deepEqual(findSections('back', 'manager', en), []);

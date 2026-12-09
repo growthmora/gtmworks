@@ -9,7 +9,7 @@ mirror of the same digest). It makes a main Agent's profile and another Agent's 
 Hermes's own `cronjob` tool acts on the caller's profile only (`tools/cronjob_tools.py`), so the main Agent's Run cannot
 schedule work on another profile with it. The plugin's routine tool (`gtmworks_add_routine`) calls the Engine's own create
 path for a named profile instead: `hermes_cli.web_server_cron._create_cron_job_sync(CronJobCreate(...), profile)`, the
-function `POST /api/cron/jobs?profile=` runs (`hermes_cli/web_routers/cron.py` 750), which Settings › Recurring tasks
+function `POST /api/cron/jobs?profile=` runs (`hermes_cli/web_routers/cron.py` 750), which Settings › Routines
 calls to add a task (`lib/engine/routines.mjs` `createRoutine`). It scopes the Engine's home and cron store to that
 profile for the call (`_cron_store_scope`) and leaves every other profile's store as it is.
 
@@ -35,7 +35,7 @@ What gtmworks does with it:
 
 - The tool sends what Settings sends: a name, a text, a five-field schedule of numbers, the zone when one is named and
   delivery `local`, checked before the Engine is asked (`lib/engine/gtmworks-plugin/routines.py`). Its answer names where
-  the result goes: kept with the Routine, read in Settings › Recurring tasks, and in no chat until an Administrator turns
+  the result goes: kept with the Routine, read in Settings › Routines, and in no chat until an Administrator turns
   on "Send the result to the team chat". With `to_team_chat` (#1547) it sends `bot-chat` instead, below.
 - The main Agent's read-team tool (`gtmworks_read_team`, #1886) reads every Agent of the team and each profile's jobs through
   the Engine's own repair-free read, `web_server_cron._cron_profile_home` and `_cron_store_scope` around
@@ -66,7 +66,7 @@ the Run API, and its own call to that API is answered: the Run completed in abou
 | T1 the tool's answer | success, `delivered_to: bot-chat`, the note naming the Agent's team chat |
 | T2 the job on the Agent's profile | `deliver: bot-chat`, its schedule `0 10 * * 2` and zone `Africa/Cairo` kept |
 | T3 the Agent's team chat | none before; its `Bot Chat` session (`local-…`) after |
-| T4 gtmworks's `readRoutines`, what Settings › Recurring tasks draws | `toTeamChat: true`: the switch reads on |
+| T4 gtmworks's `readRoutines`, what Settings › Routines draws | `toTeamChat: true`: the switch reads on |
 | T5 a run of the Routine (`POST …/trigger`) | its result is a turn in the team chat: `[Cronjob "Reels ideas" output — …]` |
 
 A team chat that cannot be opened (a listener that does not answer, a refusal) leaves the job made with `local`, and the

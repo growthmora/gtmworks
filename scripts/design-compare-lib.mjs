@@ -94,7 +94,7 @@ export const screens = {
   apps: { reference: { steps: [...settingsSection('apps'), { waitFor: '#sov-apps .app-card' }] }, builtPath: '/c/rs-learning/settings?section=apps' },
   account: { reference: { steps: settingsSection('account') }, builtPath: '/c/rs-learning/settings?section=account' },
   knowledge: { reference: { steps: settingsSection('knowledge') }, builtPath: '/c/rs-learning/settings?section=knowledge' },
-  // Recurring tasks (#31): every Agent's Routines. Built: the Routines are the Engine's, so they need an Engine that holds
+  // Routines (#31): every Agent's Routines. Built: the Routines are the Engine's, so they need an Engine that holds
   // some (`npm run cloud:up`'s fake Engine with Routines made there).
   routines: { reference: { steps: settingsSection('routines') }, builtPath: '/c/rs-learning/settings?section=routines' },
   'home-alone': { reference: { steps: alone }, builtPath: '/c/rs-consultations/chat' },

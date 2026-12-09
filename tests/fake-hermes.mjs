@@ -1101,9 +1101,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const target=named.length===1?named[0]:null;
   const main=[...settings.profiles].some(([profile,one])=>!profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
   let answer;
-  if(!mark) answer={success:false,error:'Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.'};
+  if(!mark) answer={success:false,error:'Only an Administrator of this Company can put a routine on an Agent. An Administrator asks for this in a private Conversation with the main Agent, or adds it in Settings › Routines.'};
   else if(named.length>1) answer={success:false,error:`Several Agents are called ${asked.agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.`};
-  else if(!target) answer={success:false,error:main?'This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that does it: name that Agent, or make one with gtmworks_make_agent first.':`No Agent named ${asked.agent} is on the team.`};
+  else if(!target) answer={success:false,error:main?'This tool puts a routine on another Agent of the team. Work that repeats belongs to the Agent that does it: name that Agent, or make one with gtmworks_make_agent first.':`No Agent named ${asked.agent} is on the team.`};
   else {
    const [profile,one]=target;
    const job=cronJob({name:asked.name,prompt:asked.prompt,schedule:asked.schedule,timezone:asked.timezone??null});
@@ -1111,7 +1111,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_add_routine',session:run.sessionId,
     person:mark.person,agent_profile:profile,agent_name:one.display_name,setting:asked.name,old:null,new:asked.schedule,old_chars:null,new_chars:null,at});
    answer={success:true,agent:one.display_name,profile,routine:{id:job.id,name:job.name,schedule:job.schedule_display,timezone:job.timezone??null,next_run_at:job.next_run_at},
-    delivered_to:'local',note:`The result of each run is kept with the task: anyone on the team sees its last result under ${one.display_name} in Settings › Recurring tasks. It reaches no chat by itself, this one included.`};
+    delivered_to:'local',note:`The result of each run is kept with the routine: anyone on the team sees its last result under ${one.display_name} in Settings › Routines. It reaches no chat by itself, this one included.`};
   }
   run.told=[...(run.told??[]),answer];
   push(run.id,{event:'tool.completed',tool:'gtmworks_add_routine',tool_call_id:call,error:answer.success!==true});

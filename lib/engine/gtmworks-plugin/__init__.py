@@ -19,7 +19,7 @@ instructions, through the same shape gtmworks's settings screens write, and answ
 learning mode is written (#1483): every Agent learns by itself, and the managed configuration holds both write approvals
 off. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
 a new Agent every one the same way. The routine tool puts a Routine on another Agent's own profile by the Engine's own
-create path, as Settings › Recurring tasks adds one (routines.py), and when the person asked for its result in the chat
+create path, as Settings › Routines adds one (routines.py), and when the person asked for its result in the chat
 it opens that Agent's team chat and sends the result there, as Settings' switch does (teamchat.py, #1547). None of it is written or checked again by gtmworks. The removal tool deletes another
 Agent's profile with the Engine's own delete_profile, only in a later turn than the one it was first asked in, which its
 ``pre_llm_call`` hook tells it (removals.py); gtmworks then removes the Agent's own rows.
@@ -116,7 +116,7 @@ TEAM_RULE = ("## Managing the team\n"
              "making another, and never add a Routine an Agent already runs. A Card the person asked for never waits "
              "on the read: when the tool refuses, make the Card as they asked. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
              "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. "
-             "Recurring work belongs to the Agent that does it: put its Routine on that Agent with the "
+             "Work that repeats belongs to the Agent that does it: put its Routine on that Agent with the "
              "gtmworks_add_routine tool, the Agent you have just made included, and never schedule another Agent's "
              "work on yourself with your own cron tool. Before you add it, know where the person wants each run's result: "
              "a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the "
@@ -856,43 +856,43 @@ def give_apps(args: dict, **kwargs) -> str:
 # a cron job of that Agent's own profile (routines.py). Hermes's own cron tool acts on the caller's profile only, so
 # without this the main Agent put the new Agent's recurring work on itself, and the new Agent never ran.
 ROUTINE_TOOL = "gtmworks_add_routine"
-NOT_OWNER_ROUTINE = ("Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks "
-                     "for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.")
-MAIN_ROUTINE = ("This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that "
+NOT_OWNER_ROUTINE = ("Only an Administrator of this Company can put a routine on an Agent. An Administrator asks "
+                     "for this in a private Conversation with the main Agent, or adds it in Settings › Routines.")
+MAIN_ROUTINE = ("This tool puts a routine on another Agent of the team. Work that repeats belongs to the Agent that "
                 "does it: name that Agent, or make one with gtmworks_make_agent first.")
 # What the answer tells the main Agent to say about the result (#1352, #1547): where it is kept, and whether it reaches the
 # Agent's team chat, never this private Conversation, which is no Bot Chat and so receives no Routine's result.
-ASK_WHERE = ("A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true. "
-             "When the person did not say where the result goes, ask them before adding the task.")
-# After a task is made with its result kept with it: the rule for the next task, never a reason to add this one again.
-ASK_WHERE_NEXT = (" For a task added later: " + ASK_WHERE + " Never add this task again: it is made.")
-DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the team sees its last result under {agent} in "
-                 "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
-                 "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
+ASK_WHERE = ("A result asked for in the chat goes to the Agent's team chat: add the routine with to_team_chat set to true. "
+             "When the person did not say where the result goes, ask them before adding the routine.")
+# After a routine is made with its result kept with it: the rule for the next one, never a reason to add this one again.
+ASK_WHERE_NEXT = (" For a routine added later: " + ASK_WHERE + " Never add this routine again: it is made.")
+DELIVERY_NOTE = ("The result of each run is kept with the routine: anyone on the team sees its last result under {agent} in "
+                 "Settings › Routines. It reaches no chat by itself, this one included: for it to reach {agent}'s "
+                 "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the routine there. Tell the "
                  "person exactly this, and never that the result reaches this chat or any other channel." + ASK_WHERE_NEXT)
 TEAM_CHAT_NOTE = ("The result of each run arrives in {agent}'s team chat, where everyone who works with {agent} reads it "
                   "and {agent} answers it: in the menu, under Team chat, \"Team chat with {agent}\". Its last result is also "
-                  "kept with the task under {agent} in Settings › Recurring tasks. It never arrives in this private "
+                  "kept with the routine under {agent} in Settings › Routines. It never arrives in this private "
                   "conversation. Tell the person exactly this, naming the place as their menu shows it in their language.")
-UNOPENED_NOTE = ("{agent}'s team chat could not be opened, so the task sends its result to no chat: the result of each run "
-                 "stays with the task, and anyone on the team sees its last result under {agent} in Settings › Recurring "
-                 "tasks. An Administrator or a Manager can turn on \"Send the result to the team chat\" on the task there "
+UNOPENED_NOTE = ("{agent}'s team chat could not be opened, so the routine sends its result to no chat: the result of each run "
+                 "stays with the routine, and anyone on the team sees its last result under {agent} in Settings › Routines. "
+                 "An Administrator or a Manager can turn on \"Send the result to the team chat\" on the routine there "
                  "later. Tell the person exactly this, and never that the result reaches this chat or any other channel.")
 WHERE_REFUSED = ("Say where each run's result goes: to_team_chat true for the Agent's team chat, false to keep it with the "
-                 "task in Settings › Recurring tasks. " + ASK_WHERE)
+                 "routine in Settings › Routines. " + ASK_WHERE)
 ROUTINE_SCHEMA = {
     "name": ROUTINE_TOOL,
-    "description": ("Put a recurring task on another Agent of the Company's team, the one you have just made included: the "
-                    "Agent does the work on its own schedule, in its own runs. Use it for every recurring job that "
+    "description": ("Put a routine on another Agent of the Company's team, the one you have just made included: the "
+                    "Agent does the work on its own schedule, in its own runs. Use it for every routine that "
                     "belongs to another Agent, never your own cron tool, which schedules work on you. Only an "
                     "Administrator of the Company may ask for this in a private Conversation with the main Agent; for "
-                    "anyone else the tool refuses and says why. It answers the task as the Engine keeps it and where its "
+                    "anyone else the tool refuses and says why. It answers the routine as the Engine keeps it and where its "
                     "result goes."),
     "parameters": {
         "type": "object",
         "properties": {
             "agent": {"type": "string", "description": "The Agent's name, as people call it."},
-            "name": {"type": "string", "description": "The task's short name, as people will see it in Settings."},
+            "name": {"type": "string", "description": "The routine's short name, as people will see it in Settings."},
             "prompt": {"type": "string", "description": "What the Agent does at each run, written for that Agent."},
             "schedule": {"type": "string",
                          "description": ("When it runs, as a five-field cron expression of numbers: minute hour "
@@ -902,8 +902,8 @@ ROUTINE_SCHEMA = {
             "to_team_chat": {"type": "boolean",
                              "description": ("Where each run's result goes. true: it arrives in the Agent's team chat, "
                                              "where everyone who works with that Agent reads it; use it when the person "
-                                             "asked for the result in the chat. false: it is kept with the task in "
-                                             "Settings › Recurring tasks and reaches no chat. When the person did not "
+                                             "asked for the result in the chat. false: it is kept with the routine in "
+                                             "Settings › Routines and reaches no chat. When the person did not "
                                              "say where, ask them before calling.")},
         },
         "required": ["agent", "name", "prompt", "schedule", "to_team_chat"],
@@ -925,13 +925,13 @@ def add_routine(args: dict, **kwargs) -> str:
     timezone = str(args.get("timezone") or "").strip() or None
     to_team_chat = args.get("to_team_chat")
     if not agent:
-        return _refused("Say which Agent the recurring task is for, by its name.")
+        return _refused("Say which Agent the routine is for, by its name.")
     if not name or len(name) > routines.NAME_LIMIT:
-        return _refused(f"Give the task a short name, of {routines.NAME_LIMIT} characters at most.")
+        return _refused(f"Give the routine a short name, of {routines.NAME_LIMIT} characters at most.")
     # A name the Activity log would refuse, as Settings refuses it before the Engine is asked (check_routine_change):
-    # never a task that runs with no entry naming who asked.
+    # never a routine that runs with no entry naming who asked.
     if routines.secret_like(name):
-        return _refused("The task's name looks like a password or a key. Give it a plain name, with no secret in it.")
+        return _refused("The routine's name looks like a password or a key. Give it a plain name, with no secret in it.")
     if not prompt or len(prompt) > routines.PROMPT_LIMIT:
         return _refused(f"Say what the Agent does at each run, in {routines.PROMPT_LIMIT} characters at most.")
     if not routines.SCHEDULE.match(schedule):
@@ -959,12 +959,12 @@ def add_routine(args: dict, **kwargs) -> str:
         job = routines.create(found.name, name, prompt, schedule, timezone,
                               routines.TEAM_CHAT if opened else routines.DELIVER)
     except routines.Refused as refusal:
-        return _refused(f"The Engine did not make the task: {refusal}.")
+        return _refused(f"The Engine did not make the routine: {refusal}.")
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
-        return _refused(f"The Engine could not make the task ({type(exc).__name__}).")
-    # The record gtmworks writes the Activity log from, as a task added in Settings: the task's name and schedule, then,
+        return _refused(f"The Engine could not make the routine ({type(exc).__name__}).")
+    # The record gtmworks writes the Activity log from, as a routine added in Settings: its name and schedule, then,
     # for one sent to the team chat, its delivery moved from `local` to `bot-chat`, as Settings' switch is logged when
-    # turned on. The task is made already; a record that could not be kept is said in the answer, so the reply never
+    # turned on. The routine is made already; a record that could not be kept is said in the answer, so the reply never
     # hides it.
     delivered = job.get("deliver") or routines.DELIVER
     unlogged = {}
@@ -974,7 +974,7 @@ def add_routine(args: dict, **kwargs) -> str:
             acts.add(ROUTINE_TOOL, session, mark["person"], found.name, found.display_name, name,
                      old=routines.DELIVER, new=routines.TEAM_CHAT)
     except Exception:  # noqa: BLE001 - said below, never dropped silently
-        unlogged = _unlogged("The task is made", " An Administrator sees the task in Settings › Recurring tasks and can "
+        unlogged = _unlogged("The routine is made", " An Administrator sees the routine in Settings › Routines and can "
                                                  "remove it there and add it again.")
     shown = job.get("schedule_display") or (job.get("schedule") or {}).get("display") or schedule
     return _answer(True, agent=found.display_name, profile=found.name,

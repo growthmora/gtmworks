@@ -1,5 +1,5 @@
 """A Routine put on another Agent of the team by the main Agent (#1352): one cron job of that Agent's own profile, made by
-the Engine's own code for a named profile, the one its cron route runs when Settings › Recurring tasks adds a task
+the Engine's own code for a named profile, the one its cron route runs when Settings › Routines adds one
 (POST /api/cron/jobs?profile=, hermes_cli/web_server_cron.py ``_create_cron_job_sync``, lib/engine/routines.mjs
 createRoutine). Hermes keeps the job; gtmworks keeps no copy of it.
 

@@ -34,7 +34,7 @@ export function revealRoutine(row:HTMLElement|null,focus=false) {
  if(focus) (row.querySelector<HTMLElement>(':scope > .switch')??row).focus({preventScroll:true});
 }
 
-// Recurring tasks (#31; design-reference/app.js: sovRoutinesHTML, routineRowHTML). Every Routine of every Agent the
+// Routines (#31; design-reference/app.js: sovRoutinesHTML, routineRowHTML). Every Routine of every Agent the
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
 // or Off. Every change goes through /api/agent-routines, which the database checks and logs.
