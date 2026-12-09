@@ -15,6 +15,7 @@ function Harness() {
  return <div>
   <button type="button" onClick={() => { asked.push(engine.refresh()); }}>Refresh</button>
   <button type="button" onClick={() => { asked.push(engine.cut()); }}>Cut</button>
+  <button type="button" onClick={() => { asked.push(engine.more()); }}>Older</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
  </div>;
 }
@@ -206,4 +207,36 @@ test('a read left pending by an earlier mount cannot restore what a cut forgot',
  earlier(found([person, reply]));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(sessionStorage.getItem(kept)).toBeNull();
+});
+
+// #2208: a person scrolling back asks for the page before the one drawn. A newest page that cannot be joined to it can
+// land while that read is out (the sidebar's catch-up read, or a tab's refresh): it must not replace the window, or the
+// older page lands before a window the person never saw and the page before theirs is still missing.
+test('a newest page that shares nothing with the drawn one does not replace it while an older page is read', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: [person, reply], nextOffset: 2, hasMore: true }));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ // The scroll back asks for the page before what is drawn, and its answer is still out.
+ await screen.getByRole('button', { name: 'Older' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ // A read of the newest page finds more than a page of new messages: nothing of it is drawn here.
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(2);
+ const [older, newest] = answers.splice(0);
+ newest(found([{ ...person, id: 3, body: 'Newer' }, { ...reply, id: 4, body: 'Newer, answered' }]));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(page()).toBe('Hello | Hi, Omar.');
+ // The older page is drawn before the window the person was reading; the newest page waits for a later read.
+ older(Response.json({ state: 'found', messages: [
+  { ...person, id: 5, body: 'Before', created_at: '2026-06-10T09:40:00Z' },
+  { ...reply, id: 6, body: 'Before, answered', created_at: '2026-06-10T09:40:00Z' }], nextOffset: 4, hasMore: true }));
+ await expect.poll(page, { timeout: 4000 }).toBe('Before | Before, answered | Hello | Hi, Omar.');
 });

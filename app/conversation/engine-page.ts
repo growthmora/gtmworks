@@ -162,6 +162,11 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // More than a page can arrive while the tab is away: with nothing in common the newest page replaces what was drawn,
     // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
+    // A person scrolling back asks for the page before the one drawn (#875): that read answers from the window it was
+    // asked for, so a newest page that cannot be joined to it must not replace it while the read is out, or the page
+    // drawn before them is one they never saw and the page before theirs is still missing (#2208). A cut takes the
+    // window as it comes; the read asks again once the scroll's own read has landed, and draws the newest page then.
+    if(current&&!overlaps&&!cut&&olderRef.current) { setFailed(false); setMode('engine'); return 'again'; }
     // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id while its turn is not in the
     // fresh page. Once the turn is there, the reader itself says whether it still asks it — a stopped turn moves its
     // words onto the stopped row (#1637) — so a copy the newest page no longer asks is not kept.
