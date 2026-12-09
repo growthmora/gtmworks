@@ -335,8 +335,11 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  test.setTimeout(180000);
  const conversation=fresh();
  await opening(page,conversation);
- await send(page,'Plan the webinar invite.\nCALL skills_list {}\nHOLD\nREPLY The webinar invite is planned.');
- await working(page,conversation);
+ // The Turn is held before its first model call (`DELAY`): Nour leaves before the Agent's Step lands, so the Step is
+ // newer than all she read, and the row says unread on its own (#2050).
+ await send(page,'Plan the webinar invite.\nDELAY 60\nCALL skills_list {}\nHOLD\nREPLY The webinar invite is planned.');
+ await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
+ await expect(stop(page)).toBeVisible({timeout:20000});
  // Renamed and pinned from the list, away from the Conversation, while its Turn runs.
  await page.goto('/c/rs-learning/home');
  const row=page.locator('#sb-recent .thread-row').filter({has:page.locator(`a[href="${address(conversation)}"]`)});
@@ -349,7 +352,8 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect(row).toContainText('Webinar invite',{timeout:20000});
  await menu(/^Pin/);
  await expect(page.locator('.thread-group--pin')).toContainText('Webinar invite',{timeout:20000});
- // The Agent worked since Nour last looked: the row says so on its own.
+ // The Agent's Step lands now, after Nour left: the row says so on its own.
+ await release(conversation);
  await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});
  // A reload while the Turn runs keeps the name and the pin.
  expect(await running(conversation)).toBe(true);
