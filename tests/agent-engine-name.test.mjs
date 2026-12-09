@@ -36,6 +36,28 @@ test('an Agent made on the worker path carries its name, so the team tools list 
  } finally { await fake.close(); }
 });
 
+test('a make that stops before it finishes names nothing, and a refused name fails the make the next one finishes',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.bundledPlugin=true;
+  fake.settings.seedModel={provider:'openai-codex',model:'gpt-5.5'};
+  fake.settings.defaultCredentials['openai-codex']='root-codex-token';
+  // A profile whose settings did not finish is never named: the team tools cannot list a half-made Agent.
+  fake.settings.failStep='config';
+  assert.deepEqual(await provideAgent(connection(fake),{name:own,instructions:'Write the weekly post.',displayName:named}),{state:'failed'});
+  assert.equal(fake.settings.profiles.get(own).display_name??null,null,'a half-made profile has no name');
+  // The profile is made now; a name write the Engine refuses fails the make rather than reporting it provided.
+  fake.settings.failStep='';
+  fake.settings.agentRenameFail=true;
+  assert.deepEqual(await provideAgent(connection(fake),{name:own,instructions:'Write the weekly post.',displayName:named}),{state:'failed'});
+  assert.equal(fake.settings.profiles.get(own).display_name??null,null,'a refused name leaves the Agent unnamed');
+  // The next make finishes it through the profile already there.
+  fake.settings.agentRenameFail=false;
+  assert.deepEqual(await provideAgent(connection(fake),{name:own,instructions:'Write the weekly post.',displayName:named}),{state:'provided'});
+  assert.equal(fake.settings.profiles.get(own).display_name,named,'the next make writes the name');
+ } finally { await fake.close(); }
+});
+
 const script=String.raw`
 import importlib.util, json, os, pathlib, sys, tempfile, types
 from contextlib import contextmanager

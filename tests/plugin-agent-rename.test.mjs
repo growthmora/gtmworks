@@ -104,7 +104,8 @@ test('an empty, too long or secret-like name, or a profile that is not an Agent\
 test('the plugin\'s route answers each refusal with its code', () => {
  const api=readFileSync(join(plugin,'dashboard/plugin_api.py'),'utf8');
  assert.match(api,/names = _beside\("names"\)/);
- assert.match(api,/@router\.post\("\/agent-names"\)\ndef agent_name\(body: AgentName\):\n    try:\n        return \{"ok": True, \*\*names\.rename\(body\.target, body\.name, body\.only_if_empty\)\}/);
+ assert.match(api,/@router\.post\("\/agent-names"\)\ndef agent_name\(body: AgentName\):\n    try:\n        return \{"ok": True, \*\*names\.rename\(body\.target, body\.name\)\}/);
+ assert.match(api,/@router\.post\("\/agent-names\/if-empty"\)\ndef agent_name_if_empty\(body: AgentName\):\n    try:\n        return \{"ok": True, \*\*names\.rename\(body\.target, body\.name, only_if_empty=True\)\}/);
  assert.match(api,/except names\.Invalid as error:\n        raise HTTPException\(status_code=422, detail=\{"code": error\.code/);
  assert.doesNotMatch(api,/names\.Taken/);
  assert.match(api,/except names\.Unknown:\n        raise HTTPException\(status_code=404, detail=\{"code": "missing"\}\)/);

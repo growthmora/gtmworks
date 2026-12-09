@@ -85,17 +85,27 @@ def forget(person: str = Query(min_length=1, max_length=200)):
 class AgentName(BaseModel):
     target: str = Field(min_length=1, max_length=64)
     name: str = Field(max_length=1000)
-    only_if_empty: bool = False
 
 
-# An Agent renamed from its page in Settings (#1569): Hermes's own set_profile_display_name, the profile id kept. With
-# `only_if_empty` a profile that shows a name is left as it is, as the install's pass over Agents writes a name to a
-# profile gtmworks made without one (#2391). A refusal says which in `detail.code`: empty, tooLong, secret or profile
-# (422), missing (404).
+# An Agent renamed from its page in Settings (#1569): Hermes's own set_profile_display_name, the profile id kept. A refusal
+# says which in `detail.code`: empty, tooLong, secret or profile (422), missing (404).
 @router.post("/agent-names")
 def agent_name(body: AgentName):
     try:
-        return {"ok": True, **names.rename(body.target, body.name, body.only_if_empty)}
+        return {"ok": True, **names.rename(body.target, body.name)}
+    except names.Invalid as error:
+        raise HTTPException(status_code=422, detail={"code": error.code, "message": str(error)}) from None
+    except names.Unknown:
+        raise HTTPException(status_code=404, detail={"code": "missing"}) from None
+
+
+# A profile that shows no name given one, as the install's pass over Agents names a profile gtmworks made without one
+# (#2391); a profile that shows a name keeps it. Its own path, so an Engine whose plugin predates it answers 404 and no
+# unconditional rename is ever mistaken for this one. The same checks and refusals as a rename.
+@router.post("/agent-names/if-empty")
+def agent_name_if_empty(body: AgentName):
+    try:
+        return {"ok": True, **names.rename(body.target, body.name, only_if_empty=True)}
     except names.Invalid as error:
         raise HTTPException(status_code=422, detail={"code": error.code, "message": str(error)}) from None
     except names.Unknown:
