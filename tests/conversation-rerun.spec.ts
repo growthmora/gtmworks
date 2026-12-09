@@ -61,9 +61,10 @@ const comeBack=async(page:Page,asked:()=>boolean)=>{
 };
 // The page has handled an answer it was given once its next frames are drawn.
 const drawn=(page:Page)=>page.evaluate(()=>new Promise<void>(resolve=>{ let frames=3; const next=()=>--frames?requestAnimationFrame(next):resolve(); requestAnimationFrame(next); }));
-// The page follows each Turn it sends and reads the session once the last of them ends. A test that takes the reads over
-// starts once that read is in: Regenerate is offered under the last reply only on the session's own row of the person's
-// last message, which a copy this page drew as it sent lacks (#2316).
+// The page reads the session when a Turn ends, and again for the follow it starts after it, which finds no Turn, so the
+// page asks no read of its own once both are in. Regenerate is offered under the last reply only on the session's own row
+// of the person's last message, which a copy this page drew as it sent lacks; the follow's read is waited for after it
+// (#2316).
 async function threeTurns(page:Page,conversation:string) {
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -72,7 +73,9 @@ async function threeTurns(page:Page,conversation:string) {
   await expect(replies(page)).toHaveCount(at+1,{timeout:20000});
   await expect(replies(page).nth(at)).toContainText(words);
  }
+ const follow=page.waitForEvent('request',{predicate:request=>reads(new URL(request.url())),timeout:5000});
  await expect(replies(page).nth(2).getByRole('button',{name:'Regenerate'})).toHaveCount(1,{timeout:20000});
+ await follow.catch(()=>{}); // a page whose follow asked nothing has asked no read for it either
 }
 
 test('Regenerate under the latest reply asks again: one reply to the message, after a reload as before it',async({page})=>{
@@ -322,8 +325,6 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
 test('a refused Regenerate still reads the session once and starts no new generation',async({page})=>{
  test.setTimeout(150000);
  const conversation=fresh();
- const probe=Date.now(); const log=(...words:unknown[])=>console.log(`[file ${Date.now()-probe}]`,...words);
- page.on('console',message=>{ if(message.text().startsWith('#2316')) log('PAGE',message.text()); });
  // The sidebar's poll is held for this test: while the press's send is on its way it names that send as an open Turn, and
  // the page then reads the session for it (#1947) — the sidebar's read, asked beside the refusal's (#2316).
  await page.route(url=>url.pathname==='/api/sidebar',route=>route.abort());
@@ -340,29 +341,17 @@ test('a refused Regenerate still reads the session once and starts no new genera
   return route.continue();
  });
  await comeBack(page,()=>held>0);
- log('COMEBACK held',held,'read',heldRead);
- // Every read the page itself asks, as the page asks it, beside the requests the browser sent.
- await page.evaluate(()=>{
-  const real=window.fetch;
-  (window as unknown as {__gwReads:number[]}).__gwReads=[];
-  window.fetch=((input:RequestInfo|URL,init?:RequestInit)=>{
-   try { const url=new URL(typeof input==='string'?input:(input as Request).url,location.href); if(url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read') (window as unknown as {__gwReads:number[]}).__gwReads.push(Date.now()); } catch { /* not a read */ }
-   return real(input,init);
-  }) as typeof window.fetch;
- });
  await expect.poll(()=>heldRead,{timeout:20000}).toBeGreaterThan(0);
  // The Engine refuses the cut: nothing is cut or sent, and the page reads the session once.
  fake.settings.chat.refuseCut=-32603;
  await replies(page).nth(2).hover();
  // Counted from the press: a read the page asked before it (a Turn's end, the sidebar's catch-up) is not the refusal's.
  refusing=true;
- let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) { asked+=1; log('READ',asked); } });
- log('PRESS');
+ let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked+=1; });
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
  await expect(page.locator('.toast')).toContainText('The run again could not be confirmed',{timeout:20000});
  await expect.poll(()=>failed,{timeout:20000}).toBe(true);
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
- log('ASSERT',asked,'fetches',await page.evaluate(()=>(window as unknown as {__gwReads:number[]}).__gwReads));
  expect(asked,'a refused rerun reads the session once').toBe(1);
  // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));

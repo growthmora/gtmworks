@@ -56,7 +56,6 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
   setRerunning({row:asked.row});
   const {failure,answer}=await postMessageAnswer({company,conversation,intent:words===undefined?'regenerate':'edit',row:asked.row,sendKey,...(words!==undefined?{message:words}:{})});
   if(failure||(answer as {state?:string}|null)?.state==='nothing') {
-   console.info('#2316 refusal',failure,Date.now());
    setRerunning(null);
    failed(failure??'conversationRerunMoved');
    refresh();

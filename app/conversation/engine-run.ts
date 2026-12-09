@@ -209,7 +209,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         const card=line.asking;
         // A new question replaces the card the Run asked before (#1328): the session then holds that one with its answer,
         // and is read again, so it stays in the thread where it was asked.
-        if(heldRef.current&&heldRef.current.card.id!==card.id) { console.info('#2316 asking end',Date.now()); void endedRef.current(); }
+        if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
         setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null});
        }
        else if('settled' in line) settle(line.settled);
@@ -260,7 +260,6 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // The transcript read, asked again a few times in the background when it may answer later.
     const catchUp=async(lostRun:string|null)=>{
      for(let tries=0;;tries++) {
-      console.info('#2316 catchUp',tries,Date.now());
       const outcome=stopped.signal.aborted?'stop':await endedRef.current();
       // A read that landed is the one that decides a lost send: it holds the message if the Engine stored it, and the
       // drawn one goes then; no row of it makes it not sent. A read that failed offers nothing (CodeRabbit on #2033).
@@ -283,7 +282,6 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     }
     // The live words stay until a read of the session holds the reply: a read that may answer later is asked again, one
     // that never will lets them go.
-    console.info('#2316 end',Date.now());
     let outcome=await endedRef.current();
     for(let tries=0;outcome==='again';tries++) {
      await rest(Math.min(1000*2**tries,15000));
