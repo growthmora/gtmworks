@@ -118,14 +118,8 @@ test('every screen says how to reach it in the reference and which built page it
     if (screen.builtSettle !== undefined) assert.equal(screen.builtSettle, false, `${name}: builtSettle is only ever false`);
     assert.ok(screen.builtPath === null || /^\/c\/rs-(learning|consultations)\/[a-z/]+(\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\/[1-9][0-9]*)?(\?[a-z]+=[a-z0-9-]+)?$/.test(screen.builtPath), `${name} built path`);
     assert.ok(Array.isArray(screen.reference.steps), `${name} steps`);
-    // The alone screens (#10) start by viewing the prototype as Omar working alone; the lock on another Member's Card
-    // chat (#145) has Youssef start the chat, then views it as Omar in the team again. Every other screen never touches it.
-    const youssef = '[data-action="set-as"][data-person="youssef"][data-world="team"]';
-    const omarInTeam = '[data-action="set-as"][data-person="omar"][data-world="team"]';
-    const asYoussef = name === 'card-chat-locked';
-    if (asYoussef) assert.ok(screen.reference.steps.some(step => step.click === youssef), `${name} views as Youssef`);
-    const switches = name === 'card-chat-locked' ? [youssef, omarInTeam] : [youssef];
-    const steps = [...(name.endsWith('-alone') ? screen.reference.steps.slice(3) : asYoussef ? screen.reference.steps.filter(step => !switches.includes(step.click)) : screen.reference.steps), ...(screen.builtSteps ?? [])];
+    // The alone screens (#10) start by viewing the prototype as Omar working alone; every other screen never touches it.
+    const steps = [...(name.endsWith('-alone') ? screen.reference.steps.slice(3) : screen.reference.steps), ...(screen.builtSteps ?? [])];
     for (const step of steps) {
       assert.equal(Object.keys(step).length, 1, `${name}: one action per step`);
       const [[action, value]] = Object.entries(step);
@@ -164,6 +158,10 @@ test('every screen says how to reach it in the reference and which built page it
   // #986. A chat screen's messages are its Engine session's, and the compare tool runs no Engine: the screens that
   // needed the old record's seeded Conversations are gone, and the fixture seeds none of them.
   for (const screen of ['made-card', 'question-card', 'permission-card', 'run-steps', 'chat-loading']) assert.ok(!Object.hasOwn(screens, screen), screen);
+  // #2218. No fixture makes the old board's Cards (a Card's id is the Engine's, and the board is the Engine's own,
+  // ADR 0050), and the Files tab lists a Conversation's files only when opened from that Conversation (#1331): the
+  // compare tool runs no Engine, so the screens that could not show their reference's state are gone.
+  for (const screen of ['card-chat', 'card-chat-empty', 'card-chat-locked', 'agent-files']) assert.ok(!Object.hasOwn(screens, screen), screen);
   // gtmworks's own cards are gone (#1059): no screen compares a draft, a review, a handed step or a connect card.
   for (const screen of ['draft-card', 'review-card', 'hand-card', 'connect-card']) assert.ok(!Object.hasOwn(screens, screen), screen);
   assert.equal(screens['made-agent'].builtPath, `/c/rs-learning/settings?agent=${fixture.agent}`);
