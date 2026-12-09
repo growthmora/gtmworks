@@ -14,6 +14,8 @@ import { held } from './state.js';
 // made, once nothing of this page's own is under way, and what a write saved puts back on the page.
 export const inbox = [], largestInbox = 1000;
 export const received = message => {
+  // The Drawer panel beside its own board follows every change of it, this page's own writes included (#1815).
+  if (held.board?.drawer) held.drawerChanged?.();
   if (!(message.id > held.lastChange)) return;
   // Waiting to read the board again after a read failed: that read will hold this change.
   if (behind && !held.loading) return;

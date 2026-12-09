@@ -314,6 +314,80 @@ test('a Drawer card\'s page offers only its cards\' acts on the list menu, and t
  } finally { await context.close(); }
 });
 
+test('a Drawer panel open on a Drawer card\'s page follows the board beside it: a card renamed, sorted, archived or added there shows without reopening the panel (#1815)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1400,height:900});
+ const request=page.request;
+ try {
+  // Its panel open beside its card's page, with three cards in a known order, and a board to move one to.
+  expect((await call(request,'PUT','me/layout',{open:['drawer','board'],widths:{drawer:320,planner:360}})).status).toBe(200);
+  const drawer=await drawerOf(request);
+  for(const card of drawer.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
+  for(const name of ['Cherry','apple','Banana']) await call(request,'POST',`lists/${drawer.list}/cards`,{name,at:'top'});
+  const cards=(await drawerOf(request)).cards;
+  const target=(await call(request,'POST','boards',{name:'Target'})).body.id as string;
+  const inbox=(await call(request,'POST',`boards/${target}/lists`,{name:'Inbox'})).body.id as string;
+  // The panel's wait for a burst of changes runs on the test's clock, so the test never sleeps for it.
+  await page.clock.install();
+  await page.goto(`${frame}/c/${cards[0].id}`);
+  const inner=inside(page);
+  const panel=inner.locator('#drawer-panel');
+  const shown=()=>panel.locator('.drawer-card-name');
+  await expect(panel).toBeVisible();
+  await expect(shown()).toHaveText(['Banana','apple','Cherry']);
+  // Renamed on the open card's page: the panel shows the new name with the card still open.
+  const title=inner.getByRole('textbox',{name:en.cardTitle});
+  await title.fill('Zucchini');
+  await title.press('Enter');
+  await expect(shown()).toHaveText(['Zucchini','apple','Cherry']);
+  await expect(inner.getByRole('dialog',{name:'Zucchini'})).toBeVisible();
+  // The open card covers the split with its backdrop: close it to reach the panel's move form.
+  await inner.getByRole('button',{name:en.closeCard}).click();
+  // A change beside a move form open keeps it and what was chosen; the panel catches up once it closes.
+  const moving=fill(en.drawerMoveNamed,'apple');
+  await panel.getByRole('button',{name:moving}).click();
+  const form=panel.getByRole('form',{name:moving});
+  await form.getByLabel(en.drawerMoveBoard).selectOption({label:'Target'});
+  await expect(form.getByLabel(en.list)).toHaveValue(inbox);
+  await form.getByLabel(en.position).selectOption('bottom');
+  await call(request,'PATCH',`cards/${cards[1].id}`,{name:'apricot'});
+  await expect(inner.locator(`#canvas [data-card="${cards[1].id}"] .card-title-text`)).toHaveText('apricot');
+  // Past the panel's own wait for a burst of changes, on the test's clock: without keeping the form, it would be drawn
+  // again by now with its choices lost.
+  await page.clock.fastForward(500);
+  await expect(form.getByLabel(en.drawerMoveBoard)).toHaveValue(target);
+  await expect(form.getByLabel(en.list)).toHaveValue(inbox);
+  await expect(form.getByLabel(en.position)).toHaveValue('bottom');
+  await form.getByRole('button',{name:en.cancel}).click();
+  await page.clock.fastForward(500);
+  await expect(shown()).toHaveText(['Zucchini','apricot','Cherry']);
+  // Sorted from the list menu on the page: the panel follows the order.
+  await inner.locator('.list-menu-button').click();
+  await inner.getByRole('menu').getByRole('menuitem',{name:en.sortBy}).click();
+  await inner.getByRole('dialog',{name:en.sortBy.replace(/…$/,'')}).getByRole('button',{name:en.sortName}).click();
+  await expect(shown()).toHaveText(['apricot','Cherry','Zucchini']);
+  // Archived from the list menu: they leave the panel too.
+  await inner.locator('.list-menu-button').click();
+  await inner.getByRole('menu').getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await inner.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  await expect(panel.getByText(en.drawerEmpty)).toBeVisible();
+  await expect(shown()).toHaveCount(0);
+  // Added from the board's composer: in the panel at once.
+  const list=inner.locator('#canvas .list').first();
+  await list.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await list.getByRole('textbox',{name:en.cardName}).fill('Delta');
+  await list.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await list.getByRole('textbox',{name:en.cardName}).press('Escape');
+  await expect(shown()).toHaveText(['Delta']);
+  // The panel was never closed and opened again.
+  await expect(panel).toBeVisible();
+ } finally {
+  const left=await drawerOf(request);
+  for(const card of left.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
+  await context.close();
+ }
+});
+
 test('a Drawer card\'s page shows its name and no Share, Join board, role or visibility, in English and in Arabic (#1810)',async({browser})=>{
  // A layout left by a test before it may keep the board's panel closed, which hides the shared board's own tools.
  query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
