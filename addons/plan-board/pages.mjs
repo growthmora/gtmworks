@@ -28,7 +28,10 @@ export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} 
  * area's own in name order, so a new area's look is a file of its own and no line here. The split screen's own (#1394) is
  * linked only on a page drawn in it, and the bell's (#1377) only on a person's page, beside its script.
  */
-const stylesheets=['tokens.css','app.css',...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','app.css','bell.css'].includes(name)).sort()];
+// The board's own look, one part per area under public/styles/ (#2402), in the order app.css held them, so its cascade is
+// unchanged.
+const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
+const stylesheets=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
 const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
@@ -398,7 +401,7 @@ export function cardEmbedPage(at,card) {
  const faces=members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
-  +`<link rel="stylesheet" href="${assetsPath}/tokens.css"><link rel="stylesheet" href="${assetsPath}/app.css"><link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
+  +`<link rel="stylesheet" href="${assetsPath}/tokens.css">${styleParts.map(area=>`<link rel="stylesheet" href="${assetsPath}/styles/${area}.css">`).join('')}<link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
   +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
   +labelsAt+`<h1 class="card-title" dir="auto"><bdi>${escape(name)}</bdi></h1>`
   +`<div class="badges">${dates()}${description?`<span class="badge-description" role="img" aria-label="${escape(t('hasDescription'))}" title="${escape(t('hasDescription'))}"></span>`:''}${faces}</div>`

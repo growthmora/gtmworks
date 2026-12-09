@@ -1,6 +1,6 @@
 /* A Plan card's front, its quick editor and cards selected together (#1378, spec #1365 stories 32 to 36): the labels as
    bars or names, the complete box, the badges and faces, the edit button, separator and link cards, the selection and
-   its bar. gtmworks's values only (tokens.css); app.css holds the rest of the board. */
+   its bar. gtmworks's values only (tokens.css); public/styles/ holds the rest of the board. */
 
 /* Labels: bars of their colours, or chips with their names (`;`). */
 .front-labels { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }

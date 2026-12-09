@@ -1,6 +1,6 @@
 /* Board features and Custom Fields (#1386, spec #1365 stories 20 and 48): the board features panel, the Custom Fields
-   panel, the open card's Custom Fields and their badges on a card's front. gtmworks's values only (tokens.css); app.css
-   holds the rest of the board. */
+   panel, the open card's Custom Fields and their badges on a card's front. gtmworks's values only (tokens.css);
+   public/styles/ holds the rest of the board. */
 
 /* The board features panel: each feature with what it does, and its switch. */
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-sm); }

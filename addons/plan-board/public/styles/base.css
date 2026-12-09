@@ -1,0 +1,40 @@
+/* The Plan board's look (#1366, #1368): gtmworks's own values, from tokens.css (scripts/plan-board-tokens.mjs), with
+   logical properties so the page reads right to left in Arabic. The board's lists and Plan cards are drawn as gtmworks's
+   own board draws its columns and Cards (DESIGN.md, "Card"; app/board.css). */
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--pb-pane); color: var(--pb-text-1); font: var(--pb-fw-regular) var(--pb-fs-msg)/1.5 system-ui, sans-serif; padding: var(--pb-space-lg); }
+h1 { font-size: var(--pb-fs-xl); font-weight: var(--pb-fw-semibold); margin: 0 0 var(--pb-space-sm); }
+h2 { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); margin: 0 0 var(--pb-space-sm); }
+a { color: inherit; }
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
+.note, .role, .empty, .hint, .back { color: var(--pb-text-2); }
+.note, .role { margin: 0 0 var(--pb-space-md); }
+.back { display: inline-block; margin-block-end: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
+.boards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--pb-space-sm); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.boards a { display: block; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); text-decoration: none; font-weight: var(--pb-fw-medium); overflow-wrap: anywhere; }
+.boards a:hover { background: var(--pb-hover); }
+.empty { margin: 0; font-size: var(--pb-fs-sm); }
+.live { display: inline-block; margin: 0 0 var(--pb-space-md); padding: 2px var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-full); font-size: var(--pb-fs-sm); }
+.live:empty { display: none; }
+.hint { font-size: var(--pb-fs-sm); margin-block-start: var(--pb-space-lg); }
+.status { margin: var(--pb-space-sm) 0 0; font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
+.status:empty { display: none; }
+.shortcuts { position: fixed; z-index: 8; inset-block-start: var(--pb-space-lg); inset-inline-end: var(--pb-space-lg); max-width: calc(100vw - 2 * var(--pb-space-lg)); max-height: calc(100vh - 2 * var(--pb-space-lg)); overflow-y: auto; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
+.shortcuts[hidden] { display: none; }
+.shortcuts dl { display: grid; grid-template-columns: auto 1fr; gap: var(--pb-space-sm); margin: 0 0 var(--pb-space-md); }
+.shortcuts dd { margin: 0; }
+kbd { font: inherit; padding: 0 6px; border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-sm); }
+button { font: inherit; color: inherit; background: var(--pb-surface); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); padding: 4px var(--pb-space-md); cursor: pointer; }
+button:hover { background: var(--pb-hover); }
+button.primary { background: var(--pb-primary); color: var(--pb-on-primary); border-color: transparent; font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
+button.primary:hover { background: var(--pb-primary-hover); }
+input, textarea { font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); width: 100%; }
+textarea { resize: none; display: block; }
+.row { display: flex; align-items: center; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-sm); }
+
+/* Making a board */
+.make { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); margin: 0 0 var(--pb-space-lg); }
+.make input { background: var(--pb-surface); border-color: var(--pb-hairline); padding: 4px var(--pb-space-sm); width: auto; min-width: 0; flex: 1 1 200px; max-width: 360px; }
+.error { flex-basis: 100%; margin: 0; color: var(--pb-danger); font-size: var(--pb-fs-sm); }
+

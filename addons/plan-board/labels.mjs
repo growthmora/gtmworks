@@ -1,7 +1,7 @@
 // The colours a Plan board's label takes (#1372, spec #1365 story 40): ten hues, each subtle, plain and bold, thirty in
 // all, in the order the colour picker shows them (a row per shade, a column per hue). Each is named by its hue and
 // shade; its value and the ink written on it are the Add-on's own, taken from no other product. In colour-blind mode
-// each hue also carries its own pattern (public/app.css, `.pattern-<hue>`), so no label is told apart by colour alone.
+// each hue also carries its own pattern (public/styles/card.css, `.pattern-<hue>`), so no label is told apart by colour alone.
 // This file imports nothing: the server checks a label's colour against it and the page is given it to draw with.
 
 /** The hues, in the picker's order. */
