@@ -227,7 +227,8 @@ test('through the gate, a board is starred, watched, copied with or without its 
   expect(copyEntries.at(-1)).toEqual(['board.created',board]);
   expect(copyEntries.filter(([kind])=>kind==='list.created').map(([,from])=>from)).toEqual([done.id,ideas.id]);
   expect(copyEntries.filter(([kind])=>kind==='card.created')).toHaveLength(2);
-  expect(activityCount(bare.id)).toBe(3);
+  // Its labels are entries of their own on the bare copy too (#1683): its creation, its two lists, and each label.
+  expect(activityCount(bare.id)).toBe(3+copy.labels.length);
 
   // Closed by its Admin: read by everyone as it was, changed by no one, out of the boards list and in the closed ones.
   const link=(await call(admin.request,'PUT',`boards/${board}/link`,{role:'member'})).body.token as string;
