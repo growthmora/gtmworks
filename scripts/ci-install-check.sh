@@ -2902,7 +2902,7 @@ publish_releases
 sandbox_release() {
   docker build -q -t "localhost:5000/gtmworks-sandbox:$1" - > /dev/null <<DOCKERFILE || return 1
 FROM $sandbox
-RUN echo "$1" > /sandbox-release
+LABEL gtmworks.sandbox-release="$1"
 DOCKERFILE
   publish_sandbox "$1"
 }
