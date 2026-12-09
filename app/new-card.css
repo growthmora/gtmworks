@@ -25,7 +25,6 @@
 .gw.nc-dlg .set-input[aria-invalid="true"] { border-color: var(--gw-danger-text); }
 .gw.nc-dlg .nc-title { height: 44px; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
 .gw.nc-dlg .nc-desc { height: auto; min-height: 96px; padding-block: 8px; line-height: 1.6; resize: vertical; }
-.gw.nc-dlg .nc-date { width: auto; height: 36px; flex: none; }
 .gw.nc-dlg .set-err { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw.nc-dlg .set-err[hidden] { display: none; }
 .gw.nc-dlg .nc-row { position: relative; display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
@@ -51,11 +50,6 @@
 .gw.nc-dlg .btn--primary:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); box-shadow: none; }
 .gw.nc-dlg .circle-btn::before { content: ""; position: absolute; inset: -4px; }
 .gw.nc-dlg .circle-btn { position: relative; }
-/* A person's initial where an Agent shows its face. */
-.gw.nc-dlg .lg-av {
-  width: var(--av, 20px); height: var(--av, 20px); border-radius: 50%; flex: none; background: var(--gw-bg-active); box-sizing: border-box; border: 0.5px solid var(--gw-border-3);
-  color: var(--gw-text-2); display: inline-flex; align-items: center; justify-content: center; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1;
-}
 @media (hover: hover) {
   .gw.nc-dlg .nc-pick:hover { background: var(--gw-bg-secondary-hover); }
   .gw.nc-dlg .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); }

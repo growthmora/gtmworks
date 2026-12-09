@@ -13780,8 +13780,6 @@ ALTER TABLE public.invitation_agent_access OWNER TO postgres;
 CREATE TABLE public.kanban_cards (
     company_id uuid NOT NULL,
     task_id text NOT NULL,
-    assignee uuid,
-    publish_on date,
     made_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT kanban_cards_task_id_check CHECK ((task_id ~ '^[A-Za-z0-9_-]{1,64}$'::text))
@@ -17100,13 +17098,6 @@ ALTER TABLE ONLY public.invitation_agent_access
     ADD CONSTRAINT invitation_agent_access_invitation_id_fkey FOREIGN KEY (invitation_id) REFERENCES public.member_invitations(id) ON DELETE CASCADE;
 
 --
--- Name: kanban_cards kanban_cards_assignee_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.kanban_cards
-    ADD CONSTRAINT kanban_cards_assignee_fkey FOREIGN KEY (assignee) REFERENCES public.people(id) ON DELETE SET NULL;
-
---
 -- Name: kanban_cards kanban_cards_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18200,23 +18191,13 @@ ALTER TABLE public.kanban_cards ENABLE ROW LEVEL SECURITY;
 -- Name: kanban_cards kanban_cards_insert; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY kanban_cards_insert ON public.kanban_cards FOR INSERT TO authenticated WITH CHECK ((public.work_can_edit(company_id) AND ((made_by IS NULL) OR (made_by = auth.uid())) AND ((assignee IS NULL) OR (EXISTS ( SELECT 1
-   FROM public.members m
-  WHERE ((m.company_id = kanban_cards.company_id) AND (m.person_id = kanban_cards.assignee) AND (m.removed_at IS NULL)))))));
+CREATE POLICY kanban_cards_insert ON public.kanban_cards FOR INSERT TO authenticated WITH CHECK ((public.work_can_edit(company_id) AND ((made_by IS NULL) OR (made_by = auth.uid()))));
 
 --
 -- Name: kanban_cards kanban_cards_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY kanban_cards_read ON public.kanban_cards FOR SELECT TO authenticated USING (public.is_member(company_id));
-
---
--- Name: kanban_cards kanban_cards_update; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY kanban_cards_update ON public.kanban_cards FOR UPDATE TO authenticated USING (public.work_can_edit(company_id)) WITH CHECK ((public.work_can_edit(company_id) AND ((assignee IS NULL) OR (EXISTS ( SELECT 1
-   FROM public.members m
-  WHERE ((m.company_id = kanban_cards.company_id) AND (m.person_id = kanban_cards.assignee) AND (m.removed_at IS NULL)))))));
 
 --
 -- Name: lead_agent_requests; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22835,18 +22816,6 @@ GRANT SELECT ON TABLE public.invitation_agent_access TO authenticated;
 --
 
 GRANT SELECT,INSERT ON TABLE public.kanban_cards TO authenticated;
-
---
--- Name: COLUMN kanban_cards.assignee; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT UPDATE(assignee) ON TABLE public.kanban_cards TO authenticated;
-
---
--- Name: COLUMN kanban_cards.publish_on; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT UPDATE(publish_on) ON TABLE public.kanban_cards TO authenticated;
 
 --
 -- Name: TABLE lead_agent_requests; Type: ACL; Schema: public; Owner: postgres

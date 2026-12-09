@@ -1,15 +1,15 @@
-import { test, expect, freshSeed, laneRows, type Page, type Response } from './fresh-seed';
+import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// Spec #831 (#837): a person changes a Card after it is made, on the Company's fake Engine: its title and description,
-// one to-do ticked in place, its publishing date, the Card it waits for and its column, carried on the board or chosen
-// in the Card window's status, with Undo; and the board filters by Assignee (its line filter is kanban-lines.spec.ts). In
-// progress and Waiting on you are the work's own, and a move the Engine does not take leaves the Card where it was with
-// its reason in one line. A Viewer is offered none of this and is refused on the server.
+// Spec #831 (#837, #2155): a person changes a Task after it is made, on the Company's fake Engine: its title and
+// description, one to-do ticked in place, the Task it waits for and its column, carried on the board or chosen in the
+// Task window's status, with Undo; and the board filters by Assignee, an Agent only (its line filter is
+// kanban-lines.spec.ts). In progress and Review are the work's own, and a move the Engine does not take leaves the Task
+// where it was with its reason in one line. A Viewer is offered none of this and is refused on the server.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -41,9 +41,6 @@ const windowOf=(page:Page)=>page.getByRole('dialog');
 const cardOn=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const inColumn=(page:Page,column:string,id:string)=>page.locator(`#board-cols .col[data-column="${column}"] .kcard[data-card="${id}"]`);
 const toast=(page:Page)=>page.locator('.toast');
-// The Card window's save of a publishing date (app/card-move.ts changeCard: one change a request).
-const datingSave=(response:Response)=>new URL(response.url()).pathname==='/api/board/card/edit'&&response.request().method()==='PATCH'
- &&'publishOn' in (response.request().postDataJSON()?.change??{});
 // Carry a Card with the mouse into a column (design-reference-card: pointerdown, dragMove, pointerup).
 // The board is wide enough for all eight columns, so neither end scrolls the other out of view.
 async function carry(page:Page,id:string,column:string) {
@@ -61,7 +58,7 @@ async function carry(page:Page,id:string,column:string) {
  await page.mouse.up();
 }
 
-test('a Member renames a Card, edits its description, ticks one to-do and sets its date: each changes the Engine, the to-do only its own line',async({page})=>{
+test('a Member renames a Task, edits its description and ticks one to-do: each changes the Engine, the to-do only its own line',async({page})=>{
  const id=put({title:'December ads',status:'todo',body:'## Steps\n- [ ] Draft three ads\n- [ ] Send them for review'});
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
@@ -99,18 +96,11 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  await expect.poll(()=>task(id).body).toBe('## Steps\n- [x] Draft three ads\n- [ ] Send them for review\n- [x] Post the winner\nAds: drafts are in.');
  await expect(description.getByRole('checkbox',{name:'Draft three ads'})).toHaveAttribute('aria-checked','true');
  await expect(description.locator('.de-prog')).toHaveText('2/3 done');
- // The publishing date is gtmworks's, in the row beside the Card. A blocking read polled while the save is open would
- // stop the fake Engine, which answers from this worker's process, so the test waits on the save's answer and then reads
- // the row once (#1229).
+ // No publishing date is read or written: it left the board (ADR 0050 item 4).
  const details=sheet.getByRole('complementary',{name:'Task details'});
- await expect(details.getByRole('button',{name:'Publishing date: None'})).toBeVisible();
- const dated=page.waitForResponse(datingSave);
- // The field the button's picker writes; a native picker cannot be driven from the test itself.
- await details.locator('#cw-date').fill('2026-12-24');
- expect((await dated).status()).toBe(200);
- expect(laneRows(`select publish_on::text as day from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.day).toBe('2026-12-24');
- await expect(details.getByRole('button',{name:'Publishing date: Dec 24'})).toBeVisible();
- // The Card window as a person sees it while writing, and the board's filters, kept as screenshots of the run.
+ await expect(details.getByRole('button',{name:/^Publishing date/})).toHaveCount(0);
+ await expect(details.locator('#cw-date')).toHaveCount(0);
+ // The Task window as a person sees it while writing, and the board's filters, kept as screenshots of the run.
  await mkdir('test-results/screenshots',{recursive:true});
  for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/card-edit-${width}.png`}); }
  await page.setViewportSize({width:1280,height:720});
@@ -297,7 +287,7 @@ test('the board\'s Assignee filter offers a Member the Agents they see only, and
  await signIn(page,'omar@example.com',board);
  await page.getByRole('button',{name:'Assignee',exact:true}).click();
  const offered=page.getByRole('menu',{name:'Assignee'}).getByRole('menuitemradio');
- await expect(offered).toContainText(['Everyone','Me','No one','Ads','Seo']);
+ await expect(offered).toContainText(['Everyone','No one','Ads','Seo']);
  await page.keyboard.press('Escape');
  await expect(page.getByRole('button',{name:'Assignee',exact:true})).toBeFocused();
  const context=await browser.newContext(); const member=await context.newPage();
@@ -322,18 +312,12 @@ test('the board\'s Assignee filter offers a Member the Agents they see only, and
 // clipped inside it. At a wide and a phone width it shows every choice, each filters the board, and the account menu
 // still opens upwards. The shared rule no longer carries that place (#1995), so the menu keeps only its own `top`.
 test('the board\'s Assignee filter opens a menu that shows every choice, at 1440 and 390 wide, and each one filters the board',async({page})=>{
- const owner='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
  const adsCard=put({title:'Ads plans the spring sale',status:'todo',assignee:adsProfile});
  const seoCard=put({title:'Seo writes the guide',status:'todo',assignee:seoProfile});
  const nobodys=put({title:'Nobody has the newsletter yet',status:'todo'});
- const mine=put({title:'Omar checks the prices',status:'todo'});
- const managers=put({title:'The manager books the venue',status:'todo'});
  await signIn(page,'omar@example.com',board);
- for(const [card,person] of [[mine,owner],[managers,manager]]) {
-  expect((await page.request.patch('/api/board/cards',{data:{company:rs,card,assignee:`member:${person}`}})).status()).toBe(200);
- }
- const ours=[adsCard,seoCard,nobodys,mine,managers];
- const picks:[string,string[]][]=[['Me',[mine]],['No one',[nobodys]],['Ads',[adsCard]],['مدير',[managers]],['Everyone',ours]];
+ const ours=[adsCard,seoCard,nobodys];
+ const picks:[string,string[]][]=[['No one',[nobodys]],['Ads',[adsCard]],['Seo',[seoCard]],['Everyone',ours]];
  // On a phone the Assignee choices are the first group of the board's one Filter menu (#1780), which shares the
  // Assignee menu's `.bf-menu` and so its place; it holds more than the Assignee choices, so it may stop at its max-height.
  for(const [width,button,name] of [[1440,'#bf-who','Assignee'],[390,'#bf-all','Filter']] as const) {
@@ -376,7 +360,7 @@ test('a Viewer is offered none of these changes and is refused each on the serve
  await expect(sheet.getByRole('button',{name:'Wait for another task'})).toHaveCount(0);
  await expect(sheet.locator('input, textarea')).toHaveCount(0);
  const asked=fake.settings.managementRequests.length;
- for(const change of [{title:'Mine',was:'Webinar invite'},{description:'x',was:'- [ ] Write it'},{tick:{index:0,text:'Write it',done:true}},{column:'done'},{waitFor:other},{publishOn:'2026-12-01'}]) {
+ for(const change of [{title:'Mine',was:'Webinar invite'},{description:'x',was:'- [ ] Write it'},{tick:{index:0,text:'Write it',done:true}},{column:'done'},{waitFor:other}]) {
   const answer=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:id,change}});
   expect(answer.status()).toBe(403);
  }

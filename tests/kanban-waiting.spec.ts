@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// "Waiting on you" (/approvals; ADR 0013, ADR 0050, #2154): its own page, never the board's first column. It lists the
-// reader's waiting rows: the Tasks of the Company's Engine board that wait on them (a question, a Review they may
-// decide, or a Task given to them until it is done), worked out from the board read after the page's first content, and
-// their other rows as waiting_list returns them. The Inbox's count is that list. The board draws the Engine's eight
-// columns and no Waiting on you column. A Task's window opens over the waiting page and a decision there takes the row
-// away, with no reload. With the Engine stopped the bell keeps its last count.
+// "Waiting on you" (/approvals; ADR 0013, ADR 0050, #2154, #2155): its own page, never the board's first column. It lists
+// the reader's waiting rows: the Tasks of the Company's Engine board that wait on them (a question, or a Review they may
+// decide; never a Task given to them, as a Task is given to an Agent only), worked out from the board read after the
+// page's first content, and their other rows as waiting_list returns them. The Inbox's count is that list. The board
+// draws the Engine's eight columns and no Waiting on you column. A Task's window opens over the waiting page and a
+// decision there takes the row away, with no reload. With the Engine stopped the bell keeps its last count.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const rs='10000000-0000-0000-0000-000000000001';
@@ -29,8 +29,9 @@ const titles={
  given:'Shoot the course reel',agentAsks:'Google Ads numbers for October',makerAsks:'Plan the December ads',review:'SEO article: online accounting course',
  hiddenReview:'Seo keywords for the diploma',planned:'Write the alumni email',passed:'Spring offer copy',
 };
-// Who each Task waits on, by the rules above (the Manager does not see Seo, so its review is not theirs).
-const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['agentAsks','review','hiddenReview'],manager:['agentAsks','review'],reviewer:['given','makerAsks','planned'],viewer:[]};
+// Who each Task waits on, by the rules above (the Manager does not see Seo, so its review is not theirs). A Task given to
+// nobody and moving by itself waits on no one.
+const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','review','hiddenReview'],manager:['agentAsks','review'],reviewer:['makerAsks'],viewer:[]};
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -56,10 +57,10 @@ test.beforeAll(async({},testInfo)=>{
  kanban.requestReview(cards.review,'Wrote the article, 1,850 words.');
  put('hiddenReview',{status:'review',assignee:seoProfile});
  put('planned',{status:'todo'});
- // The rows gtmworks keeps beside the Tasks (#836): the Member a Task is given to and the person who made it.
- query(`insert into public.kanban_cards(company_id,task_id,assignee,made_by) values
-  ('${rs}','${cards.given}','${reviewer}','${omar}'),('${rs}','${cards.makerAsks}',null,'${reviewer}'),('${rs}','${cards.review}',null,'${reviewer}'),
-  ('${rs}','${cards.planned}','${reviewer}','${omar}')`);
+ // The rows gtmworks keeps beside the Tasks (#836, #2155): who made each, and no Member Assignee.
+ query(`insert into public.kanban_cards(company_id,task_id,made_by) values
+  ('${rs}','${cards.given}','${omar}'),('${rs}','${cards.makerAsks}','${reviewer}'),('${rs}','${cards.review}','${reviewer}'),
+  ('${rs}','${cards.planned}','${omar}')`);
  // A question the Agent asked on its Task (#838), which the Task's window shows with its answer box.
  const asked=kanban.run(cards.agentAsks,{profile:adsProfile,status:'blocked',outcome:'blocked',summary:'Which month do the numbers cover?',ended_at:Math.floor(Date.now()/1000)});
  kanban.event(cards.agentAsks,'blocked',{reason:'Which month do the numbers cover?'},asked.id);
@@ -166,10 +167,6 @@ test('answering, finishing and passing take the row away for everyone it was sho
   // The Manager, who was shown it too, loses the row and one from the bell, with no reload.
   await expect(lead.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);
   await expect(bell(lead).locator('.sb-count__n')).toHaveText(String(counts[1]-1));
-  // The Task given to Mona is done: it leaves her list.
-  fake.settings.kanban.move(cards.planned,'done');
-  await expect(mona.locator(`.waiting-list .kcard[data-card="${cards.planned}"]`)).toHaveCount(0);
-  await expect(bell(mona).locator('.sb-count__n')).toHaveText(String(counts[2]-1));
   // The Manager passes the review in the Task's window, opened from their list: it leaves the Owner's list and bell too.
   await lead.locator(`.waiting-list .kcard[data-card="${cards.review}"] a`).click();
   await lead.getByRole('dialog').getByRole('region',{name:'Needs review'}).getByRole('button',{name:'Pass'}).click();
@@ -181,23 +178,19 @@ test('answering, finishing and passing take the row away for everyone it was sho
  } finally { await Promise.all([owner,lead,mona].map(page=>page.close())); }
 });
 
-test('a Task given to a Member waits on them until it is given to someone else',async({browser})=>{
- const card=fake.settings.kanban.task({title:titles.passed,status:'todo'}).id;
- query(`insert into public.kanban_cards(company_id,task_id,assignee,made_by) values ('${rs}','${card}','${reviewer}','${omar}')`);
+test('a Task is given to an Agent only: nobody\'s list or bell holds it until a question waits on them (#2155)',async({browser})=>{
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:titles.passed,status:'todo',assignee:adsProfile}).id;
+ query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${card}','${reviewer}')`);
  const mona=await as(browser,'reviewer');
  try {
-  await expect(list(mona).locator(`.kcard[data-card="${card}"]`)).toHaveCount(1);
-  // Omar gives it to the Manager.
-  const owner=await as(browser,'omar','/c/rs-learning/work/kanban');
-  try {
-   const answer=await owner.request.patch('/api/board/cards',{data:{company:rs,card,assignee:`member:${manager}`}});
-   expect(answer.status()).toBe(200);
-  } finally { await owner.close(); }
-  await mona.reload();
-  await expect(listed(mona).first()).toBeVisible();
   await expect(list(mona).locator(`.kcard[data-card="${card}"]`)).toHaveCount(0);
-  const lead=await as(browser,'manager');
-  try { await expect(list(lead).locator(`.kcard[data-card="${card}"] [data-sym="onYou"]`)).toHaveCount(1); } finally { await lead.close(); }
+  const before=await bellCount(mona);
+  // The Agent asks a question on it: now it waits on the person who made it, and shows until it is answered.
+  const asked=kanban.run(card,{profile:adsProfile,status:'blocked',outcome:'blocked',summary:'Which headline?',ended_at:Math.floor(Date.now()/1000)});
+  kanban.event(card,'blocked',{reason:'Which headline?'},asked.id);
+  await expect(list(mona).locator(`.kcard[data-card="${card}"] [data-sym="onYou"]`)).toHaveCount(1);
+  await expect(bell(mona).locator('.sb-count__n')).toHaveText(String(before+1));
  } finally { await mona.close(); }
 });
 

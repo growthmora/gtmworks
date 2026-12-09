@@ -20,7 +20,7 @@ test.beforeAll(async ({}, testInfo) => {
   freshSeed(testInfo);
   fake = await laneHermes();
   const card = fake.settings.kanban.task({ title: 'Weekly report for the team', status: 'ready' });
-  asAdmin(`insert into public.kanban_cards(company_id,task_id,assignee) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
+  asAdmin(`insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
 });
 test.afterAll(async () => {
   asAdmin(`update public.people set language='en' where id='${omar}'`);
