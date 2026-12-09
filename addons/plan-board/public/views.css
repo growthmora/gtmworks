@@ -1,6 +1,6 @@
 /* A board's views (#1387, spec #1365 stories 68 to 70): the switcher after the board's tools, the Table view and the
    Calendar view, drawn in the board's place. gtmworks's values only (tokens.css), with logical properties so each reads
-   right to left in Arabic; app.css holds the rest of the board. */
+   right to left in Arabic; public/styles/ holds the rest of the board. */
 
 /* The switcher: the board's views, the one shown pressed. */
 .view-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--pb-radius-md); background: var(--pb-btn2); }

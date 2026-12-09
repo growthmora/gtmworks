@@ -163,5 +163,13 @@ test('the light answer for this repository\'s suite: the seed and #2404\'s chang
   // lib/addons.mjs alone is placed: lib/activity-log.mjs imports it and tests/activity-log.spec.ts drives that, so the
   // light check runs the one spec and cannot time out.
   assert.equal(light('lib/addons.mjs'), 'light');
+  // #2408 routes the Plan board Add-on's own files to its browser specs; they are under half the suite, so it stays light.
+  assert.equal(light('addons/plan-board/pages.mjs'), 'light');
   assert.equal(light('tests/board.spec.ts'), 'light');
+});
+
+test('a change under addons/plan-board runs the Add-on\'s browser specs, not the whole suite (#2402)', () => {
+  const specs = ['addons.spec.ts', 'board.spec.ts', 'frame.spec.ts', 'framing.spec.ts', 'plan-board-board.spec.ts', 'plan-board-card-actions.spec.ts'];
+  for (const path of ['addons/plan-board/public/styles/card.css', 'addons/plan-board/pages.mjs', 'addons/plan-board/messages/card.en.json'])
+    assert.deepEqual(affectedSpecs([path], specs), ['addons.spec.ts', 'frame.spec.ts', 'framing.spec.ts', 'plan-board-board.spec.ts', 'plan-board-card-actions.spec.ts'], path);
 });
