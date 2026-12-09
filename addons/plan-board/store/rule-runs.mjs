@@ -77,7 +77,7 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard,who=by.person) {
    const zone=/** @type {string} */(action.zone);
    const set=(action.on==='later'||!action.on?later(new Date(),/** @type {number} */(action.amount),/** @type {string} */(action.unit),zone):dateOn(/** @type {any} */(action),new Date())).toISOString();
    const start=action.which==='start'?set:iso(card.start_at), dueAt=action.which==='due'?set:due??null;
-   return changeOne(db,by,card.id,{dates:{start,due:dueAt,repeat:dueAt?card.repeat:null,reminder:dueAt?card.reminder:null,zone:card.repeat_zone??'UTC'}});
+   return changeOne(db,by,card.id,{dates:{start,due:dueAt,repeat:dueAt?card.repeat:null,reminder:dueAt?card.reminder:null,zone:card.repeat_zone??'UTC'},due:due??null});
   }
   case 'sort': return sortList(db,by,card.list,sortAsked(action));
   case 'label': return labelOn(db,by,card.id,{label:action.label});
@@ -128,7 +128,7 @@ async function removeFrom(db,by,card,action) {
    const start=action.what==='start'||action.what==='dates'?null:iso(card.start_at);
    const due=action.what==='due'||action.what==='dates'?null:card.due_at?iso(card.due_at):null;
    if(start===iso(card.start_at)&&due===(card.due_at?iso(card.due_at):null)) return null;
-   return changeOne(db,by,card.id,{dates:{start,due,repeat:due?card.repeat:null,reminder:due?card.reminder:null,...due&&card.repeat?{zone:card.repeat_zone??'UTC'}:{}}});
+   return changeOne(db,by,card.id,{dates:{start,due,repeat:due?card.repeat:null,reminder:due?card.reminder:null,...due&&card.repeat?{zone:card.repeat_zone??'UTC'}:{}},due:card.due_at?iso(card.due_at):null});
   }
  }
 }

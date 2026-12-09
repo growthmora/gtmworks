@@ -320,18 +320,28 @@ test('through the gate, a mirror shows its card live to whoever reads the card\'
   const mirror=await call(request,'POST',`cards/${card}/mirror`,{board:shared,list:wall,position:1});
   expect(mirror.status).toBe(201);
   expect(mirror.body).toMatchObject({name:null,mirrorOf:card,number:1,mirror:{hidden:false,id:card,board:ours,boardName:'Ours',name:'Secret plan',labels:[{name:'',colour:'green'}]}});
-  expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',card:mirror.body.id,after:{list:wall,position:1,mirrorOf:card}});
-  // The manager reads the shared board, not ours: the mirror tells them nothing of the card.
+  // Its card.created entry names no card (#1688): the entry is read by everyone on the shared board.
+  expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',card:mirror.body.id,after:{list:wall,position:1,mirrorOf:true}});
+  expect(JSON.stringify(await activity(request,shared))).not.toContain(card);
+  // An entry an earlier install wrote with the card's id is read without it.
+  query(`update plan_board.activity set after=jsonb_set(after,'{mirrorOf}',to_jsonb('${card}'::text)) where board_id='${shared}' and kind='card.created'`);
+  expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',after:{mirrorOf:true}});
+  expect(JSON.stringify(await activity(request,shared))).not.toContain(card);
+  // The manager reads the shared board, not ours: the mirror tells them nothing of the card, not even its id.
   const theirs=await call(other.page.request,'GET',`boards/${shared}`);
   expect(cardIn(theirs.body,mirror.body.id)?.mirror).toEqual({hidden:true});
+  expect(cardIn(theirs.body,mirror.body.id)?.mirrorOf).toBe(true);
   expect(JSON.stringify(theirs.body)).not.toContain('Secret plan');
-  expect((await call(other.page.request,'GET',`cards/${mirror.body.id}`)).body.mirror).toEqual({hidden:true});
+  expect(JSON.stringify(theirs.body)).not.toContain(card);
+  const hiddenRead=(await call(other.page.request,'GET',`cards/${mirror.body.id}`)).body;
+  expect(hiddenRead.mirrorOf).toBe(true);
+  expect(hiddenRead.mirror).toEqual({hidden:true});
   // Live: the card renamed is the name its mirror shows.
   await call(request,'PATCH',`cards/${card}`,{name:'Open plan'});
   expect(cardIn(await contents(request,shared),mirror.body.id)?.mirror?.name).toBe('Open plan');
   // Made a member of ours, the manager sees it.
   await call(request,'POST',`boards/${ours}/members`,{person:manager,role:'member'});
-  expect(cardIn((await call(other.page.request,'GET',`boards/${shared}`)).body,mirror.body.id)?.mirror).toMatchObject({hidden:false,name:'Open plan'});
+  expect(cardIn((await call(other.page.request,'GET',`boards/${shared}`)).body,mirror.body.id)).toMatchObject({mirrorOf:card,mirror:{hidden:false,name:'Open plan'}});
   // A mirror has nothing of its own to change, and is not mirrored itself; it moves and is archived as any card.
   for(const [method,path,body] of [['PATCH',`cards/${mirror.body.id}`,{name:'X'}],['PATCH',`cards/${mirror.body.id}`,{template:true}],
    ['POST',`cards/${mirror.body.id}/members`,{person:reviewer}],['PUT',`cards/${mirror.body.id}/vote`,undefined],
@@ -560,6 +570,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     await other.page.goto(`${frame}/b/${elsewhere}`);
     await expect(inside(other.page).locator('#canvas .card.mirror .card-name')).toHaveText(t.mirrorHidden);
     await expect(inside(other.page).locator('#canvas .card.mirror')).not.toContainText('Brief');
+    // Made a member of the private board, the manager sees the card there at once; taken off it, the mirror is hidden
+    // again at once, their page reading the mirror's board again when who reads the card's board changes (#1688).
+    expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+    await other.page.reload();
+    await expect(inside(other.page).locator('#canvas .card.mirror .card-name')).toHaveText('Brief');
+    expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
+    await expect(inside(other.page).locator('#canvas .card.mirror .card-name')).toHaveText(t.mirrorHidden);
     // The card renamed here: its mirror there shows the new name, without a reload.
     await open.getByRole('textbox',{name:t.cardTitle}).fill('Brief v2');
     await open.getByRole('textbox',{name:t.cardTitle}).press('Enter');

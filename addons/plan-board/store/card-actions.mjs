@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
+import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { copyCommentsByCopier, withdrawMentions } from './comments.mjs';
@@ -8,7 +8,7 @@ import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
-import { aboutCard, cardColumns, cardOf, cardRead, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
 // it, votes, and its JSON export.
@@ -189,14 +189,22 @@ export const cardActionsStore=({inCompany,pool})=>({
    * @param {Asker} by @param {string} cardId @param {{board?:unknown,list?:unknown,position?:unknown}} body
    */
   mirrorCard:(by,cardId,body)=>inCompany(by,async db=>{
+   // Both boards are locked before the mirror is read and made, in their ids' order as a card's move takes them (#1688):
+   // a member taken off the card's board, or a change of its visibility, either comes first and wakes this new mirror,
+   // or comes after and is read by it. The two never wait on each other in turn.
+   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(cardId),by.company]);
+   if(!found) throw notFound();
+   const to=body.board===undefined||body.board===null?found.board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
+   if(!to) throw new Refused(400,'boardInvalid');
+   for(const one of [...new Set([found.board,to])].sort()) await accessOf(db,by,one,{lock:true});
    const {source,board,list,position}=await placeFrom(db,by,cardId,body);
    if(source.mirror_of) throw new Refused(400,'mirrorCard');
    if(source.archived_at) throw notFound();
    const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,mirror_of,created_by) values ($1,$2,$3,null,$4,$5,$6) returning id`,
     [by.company,board,list,position,source.id,by.person]);
-   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{list,position,mirrorOf:source.id}});
+   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{list,position,mirrorOf:true}});
    const spreadOut=await spreadAfter(db,change,'cards',list);
-   const [mirror]=await mirrored(db,by,[await cardRead(db,made.id)]);
+   const [mirror]=await mirrored(db,by,[await cardRow(db,made.id)]);
    return spreadOut?{...mirror,spreadOut}:mirror;
   }),
 
@@ -259,7 +267,7 @@ export const cardActionsStore=({inCompany,pool})=>({
     where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
    if(!found) throw notFound();
    const board=await readBoard(db,by,found.board);
-   const [card]=await mirrored(db,by,[await cardRead(db,idOf(cardId))]);
+   const [card]=await mirrored(db,by,[await cardRow(db,idOf(cardId))]);
    const [list]=await db.query('select id,name from plan_board.lists where id=$1',[card.list]);
    const labels=await db.query(`select l.id,l.name,l.colour from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=$1 order by l.created_at,l.id`,[card.id]);
    // Its members who read its board now (#1698).
