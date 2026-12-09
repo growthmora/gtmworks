@@ -326,6 +326,8 @@ test('a Drawer panel open on a Drawer card\'s page follows the board beside it: 
   const cards=(await drawerOf(request)).cards;
   const target=(await call(request,'POST','boards',{name:'Target'})).body.id as string;
   const inbox=(await call(request,'POST',`boards/${target}/lists`,{name:'Inbox'})).body.id as string;
+  // The panel's wait for a burst of changes runs on the test's clock, so the test never sleeps for it.
+  await page.clock.install();
   await page.goto(`${frame}/c/${cards[0].id}`);
   const inner=inside(page);
   const panel=inner.locator('#drawer-panel');
@@ -347,12 +349,14 @@ test('a Drawer panel open on a Drawer card\'s page follows the board beside it: 
   await form.getByLabel(en.position).selectOption('bottom');
   await call(request,'PATCH',`cards/${cards[1].id}`,{name:'apricot'});
   await expect(inner.locator(`#canvas [data-card="${cards[1].id}"] .card-title-text`)).toHaveText('apricot');
-  // Past the panel's own wait for a burst of changes: without keeping the form, it would have been drawn again by now.
-  await page.waitForTimeout(500);
+  // Past the panel's own wait for a burst of changes, on the test's clock: without keeping the form, it would be drawn
+  // again by now with its choices lost.
+  await page.clock.fastForward(500);
   await expect(form.getByLabel(en.drawerMoveBoard)).toHaveValue(target);
   await expect(form.getByLabel(en.list)).toHaveValue(inbox);
   await expect(form.getByLabel(en.position)).toHaveValue('bottom');
   await form.getByRole('button',{name:en.cancel}).click();
+  await page.clock.fastForward(500);
   await expect(shown()).toHaveText(['Zucchini','apricot','Cherry']);
   // Sorted from the list menu on the page: the panel follows the order.
   await inner.getByRole('button',{name:en.closeCard}).click();
