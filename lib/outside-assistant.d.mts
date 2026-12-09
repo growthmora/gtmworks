@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export function publicOrigin(request: Request): string;
+export function publicOrigin(): string;
 export function protectedResourceMetadata(origin: string): {
   resource: string;
   authorization_servers: string[];

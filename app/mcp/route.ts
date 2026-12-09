@@ -63,7 +63,7 @@ function bearer(request: NextRequest) {
 
 /** The OAuth refusal a client reads to sign in again: RFC 9728's metadata names where the sign-in lives. */
 function challenge(request: NextRequest, invalid = false) {
- const metadata = `${publicOrigin(request)}/.well-known/oauth-protected-resource`;
+ const metadata = `${publicOrigin()}/.well-known/oauth-protected-resource`;
  const value = `Bearer ${invalid ? 'error="invalid_token", ' : ''}resource_metadata="${metadata}"`;
  return new Response(JSON.stringify({ error: invalid ? 'invalid_token' : 'unauthorized' }), {
   status: 401,
