@@ -23,6 +23,8 @@ const changes = ci.jobs.changes;
 const classify = changes.steps.find(step => step.id === 'classify');
 const allAreasLine = classify.run.split('\n').map(line => line.trim()).find(line => line.startsWith('all_areas=('));
 const matrix = allAreasLine.slice('all_areas=('.length, -1).split(' ');
+// The matrix's own fallback, used when the first job never wrote its answer (#2368).
+const fallback = job.strategy.matrix.area.match(/install-areas \|\| '(.+)'\) \}\}$/)?.[1];
 // The areas the proof's own dispatch names, in the order it runs them when all are asked for.
 const cases = [...script.matchAll(/^ ([\w-]+)\) (.*);;$/gm)].map(([, name, commands]) => ({ name, commands }));
 // The areas that update from a fixed commit of main, and which commit of the lib's (#423, #1446).
@@ -30,9 +32,13 @@ const fixedAreas = { update: 'previous', 'previous-archive': 'previous', 'sandbo
 
 test('the proof is one job with one matrix entry per area, every entry left to its end', () => {
   assert.equal(job.name, 'install-${{ matrix.area }}', 'the name says which area failed');
-  assert.deepEqual(job.strategy, { 'fail-fast': false, matrix: { area: '${{ fromJSON(needs.changes.outputs.install-areas) }}' } });
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.match(job.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
   assert.equal(changes.outputs['install-areas'], '${{ steps.classify.outputs.install-areas }}');
   assert.deepEqual(matrix, ['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater']);
+  // A first job that never wrote its answer still starts every area, as its condition allows: the proof is a diagnostic
+  // on a run the required check fails anyway (#2368).
+  assert.deepEqual(JSON.parse(fallback), matrix);
   assert.equal(job.permissions.contents, 'read');
   // Its time limit is tests/ci-budgets.test.mjs's, one table for every job of the full check (#410).
 });
