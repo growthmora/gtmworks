@@ -18,14 +18,15 @@ const areas = (files, main) => Object.fromEntries(
 );
 
 // GitHub's expression syntax, for the operators ci.yml's job conditions use, read as JavaScript: no job fails here, and
-// a missing property reads as null, as GitHub reads it.
+// a missing property reads as null, as GitHub reads it. A property name may carry a dash (`edit-only`), so every step
+// of a dot path is read as a key.
 const evaluate = (expression, context) => new Function(
   'github', 'needs', 'inputs', 'always', 'cancelled', 'success', 'failure',
-  `return (${expression.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\b(github|needs|inputs)((?:\.\w+)+)/g, (path) => path.replaceAll('.', '?.'))});`,
+  `return (${expression.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/\b(github|needs|inputs)((?:\.\w[\w-]*)+)/g, (path) => path.split('.').map((part, index) => (index === 0 ? part : `?.[${JSON.stringify(part)}]`)).join(''))});`,
 )(context.github, context.needs, {}, () => true, () => false, () => true, () => false);
 
-function started({ event, draft, files }) {
-  const outputs = areas(files, event === 'push' || event === 'merge_group');
+function started({ event, draft, files, answers }) {
+  const outputs = answers ?? areas(files, event === 'push' || event === 'merge_group');
   const github = { event_name: event, event: event === 'pull_request' ? { pull_request: { draft } } : {} };
   const run = new Set();
   // A job that names no condition is skipped unless each of its needs ran; one that names a status function is judged
@@ -63,6 +64,20 @@ test('the image answer check reads agrees with the image job for every event, a 
   }
   const manual = { github: { event_name: 'workflow_dispatch' }, needs: { changes: { result: 'success', outputs: { integration: 'false', install: 'false' } } } };
   assert.equal(evaluate(env.IMAGE_RUN, manual), true, 'a manual run asks for the image the measurement loads');
+});
+
+// #2342: the repeated specs stage is a pull request's own, so a push or a merge group that falls back to `specs=true`
+// must not ask `check` for it; a pull request with an unknown change list still does.
+test('a push never asks check for the specs stage, even when classification falls back to true', () => {
+  const env = ci.jobs.check.steps.at(-1).env;
+  for (const event of ['push', 'merge_group', 'workflow_dispatch']) {
+    const context = { github: { event_name: event }, needs: { changes: { result: 'success', outputs: { specs: 'true' } } } };
+    assert.equal(evaluate(env.SPECS_RUN, context), false, event);
+  }
+  const pull = { github: { event_name: 'pull_request' }, needs: { changes: { result: 'success', outputs: { specs: 'true' } } } };
+  assert.equal(evaluate(env.SPECS_RUN, pull), true);
+  const none = { github: { event_name: 'pull_request' }, needs: { changes: { result: 'success', outputs: { specs: 'false' } } } };
+  assert.equal(evaluate(env.SPECS_RUN, none), false);
 });
 
 // next.config.mjs reads NEXT_SKIP_CHECKS when it loads, as Next does inside the image build (#403): each case loads it
@@ -109,6 +124,35 @@ test('a draft that changes only documents starts no heavy suite', () => {
   assert.deepEqual(started({ event: 'pull_request', draft: true, files: documentFiles }), ['changes', 'check', 'fast']);
 });
 
+// #2407: a title or body edited to fix it re-reads `check` alone. An edit starts the workflow; the first job asks for
+// no suite, because no file changed; the fast job and every heavy suite skip; and `check` reads the text again. An
+// edit that retargets the pull request moves the diff, so it classifies as a push does.
+test('a pull request edited alone runs check and no suite, and a retarget classifies as a push', () => {
+  assert.ok(ci.on.pull_request.types.includes('edited'), 'an edit starts a run');
+  const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
+  assert.equal(step.env.EVENT_ACTION, '${{ github.event.action }}');
+  assert.equal(step.env.BASE_FROM, '${{ github.event.changes.base.ref.from }}');
+  const answers = classify('pull_request', heavyFiles, 'edited');
+  assert.deepEqual(answers, { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', 'edit-only': 'true', 'install-areas': '[]' });
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: heavyFiles, answers }), ['changes', 'check']);
+  const retarget = classify('pull_request', heavyFiles, 'edited', 'release');
+  assert.equal(retarget['edit-only'], 'false');
+  for (const suite of heavy) assert.equal(retarget[suite], 'true', suite);
+});
+
+// #2407: an edit alone runs in a concurrency group of its own, so its quick check never cancels a running suite, and a
+// bot's body edit (CodeRabbit writes its summary there) cannot cancel one either. A retarget keeps the branch's group.
+test('an edit alone runs in a concurrency group of its own, and a retarget keeps the branch\'s', () => {
+  const group = (event, action, changes = {}) => ci.concurrency.group.replace(/\$\{\{([\s\S]+?)\}\}/g,
+    (_, expression) => String(evaluate(`\${{${expression}}}`, { github: { ref: 'refs/pull/2411/head', event_name: event, event: { action, changes } }, needs: {} })));
+  assert.equal(group('pull_request', 'synchronize'), 'ci-refs/pull/2411/head');
+  assert.equal(group('pull_request', 'opened'), 'ci-refs/pull/2411/head');
+  assert.equal(group('pull_request', 'edited', { title: { from: 'a title' } }), 'ci-refs/pull/2411/head-edit');
+  assert.equal(group('pull_request', 'edited', { body: { from: 'a body' } }), 'ci-refs/pull/2411/head-edit');
+  assert.equal(group('pull_request', 'edited', { base: { ref: { from: 'release' } } }), 'ci-refs/pull/2411/head');
+  assert.equal(group('push'), 'ci-refs/pull/2411/head');
+});
+
 test('a draft and a ready pull request start the same jobs for the same files', () => {
   for (const files of [heavyFiles, screenFiles, documentFiles]) {
     assert.deepEqual(
@@ -117,6 +161,17 @@ test('a draft and a ready pull request start the same jobs for the same files', 
       files.join(', '),
     );
   }
+});
+
+// #2342: a pull request that adds or changes a browser spec starts the repeated specs stage; the merge queue and main
+// never do, where the whole suite already runs.
+test('a pull request that changes a browser spec starts the repeated specs stage, and the merge queue and main never do', () => {
+  const pull = started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] });
+  assert.ok(pull.includes('specs'), 'the pull request starts the repeated specs stage');
+  assert.equal(started({ event: 'merge_group', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
+  assert.equal(started({ event: 'push', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
+  // A pull request with no browser spec or helper does not start it.
+  assert.equal(started({ event: 'pull_request', draft: false, files: heavyFiles }).includes('specs'), false);
 });
 
 test('a push to main runs every suite for a code change, and none of the heavy ones for documents only', () => {
@@ -128,7 +183,7 @@ test('a push to main runs every suite for a code change, and none of the heavy o
 // #1219, #1071: main takes pull requests through the merge queue, so the workflow runs for a group of it, by a push's
 // rule: every suite unless every file of the group's change is a document. The first job's real step is run here, over
 // a throwaway repository whose main is the group's base, with the event GitHub sends for a group.
-function classify(event, files) {
+function classify(event, files, action = '', baseFrom = '') {
   const dir = mkdtempSync(join(tmpdir(), 'ci-group-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -147,7 +202,7 @@ function classify(event, files) {
     const head = git('rev-parse', 'HEAD');
     const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
     const output = join(dir, 'output');
-    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, E2E: '', INSTALL: '' };
+    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, RUNNER_TEMP: dir, EVENT_NAME: event, EVENT_ACTION: action, BASE_FROM: baseFrom, E2E: '', INSTALL: '' };
     // The step's environment as GitHub fills it for this event: a group gives its base and head, and a pull request its
     // own, so both diff the change between the two commits.
     const context = event === 'pull_request'
@@ -165,13 +220,14 @@ test('the workflow runs for a group of the merge queue', () => {
   assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');
 });
 
-test('a group of the merge queue runs every suite for a code change, as a push to main does, and none for documents only', () => {
-  const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
-  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas'));
+test('a group of the merge queue runs every long suite for a code change, as a push to main does, and none for documents only', () => {
+  const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
+  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas' && key !== 'edit-only'));
   const group = classify('merge_group', ['app/page.tsx']);
   assert.deepEqual(suites(group), all, 'a screen alone runs every suite in the queue');
+  assert.equal(group['edit-only'], 'false', 'a group is no edit alone');
   assert.equal(JSON.parse(group['install-areas']).length, 20, 'and every install area');
-  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false', 'install-areas': '[]' });
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', 'edit-only': 'false', 'install-areas': '[]' });
   const code = started({ event: 'merge_group', files: ['app/page.tsx'] });
   for (const job of ['changes', 'fast', 'check', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
   // Only main measures: the budgets and the profile size stay on a push and a manual run.
@@ -230,8 +286,8 @@ test('the image job runs when the full browser suite or the install proof is ask
 
 // #2364: the light check is one browser job, on the specs the change touches or imports, and no image, chat, cloud or
 // install job. A change that breaks everything keeps the full check on the pull request.
-test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job and check', () => {
-  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration']);
+test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job, the repeated specs stage and check', () => {
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration', 'specs']);
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['app/api/health/route.ts'] }), ['changes', 'check', 'fast', 'integration']);
   // The CI definition and scripts/ run every suite, so the full browser job and the image wait for no queue.
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['scripts/register.mjs'] }),
