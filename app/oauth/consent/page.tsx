@@ -28,8 +28,12 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
   outsideAssistantRoles(db, user.id),
  ]);
  const name = person?.name || user.email || '';
+ const redirectHost = hostOf(data.redirect_uri);
+ const clientSite = hostOf(data.client.uri);
  return <Auth wordmark={wordmark} title={t('consentTitle', data.client.name)} description={t('consentBody', data.client.name, name)}>
   <div className="mt-6 space-y-4">
+   {redirectHost && <p className="text-sm text-muted-foreground">{t('consentSendsBackTo', redirectHost)}</p>}
+   {clientSite && <p className="text-sm text-muted-foreground">{t('consentClientSite', clientSite)}</p>}
    {roles === null
     ? <p role="alert">{t('consentRolesUnread')}</p>
     : roles.length === 0
@@ -44,6 +48,8 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
   </div>
  </Auth>;
 }
+
+const hostOf = (value: string) => { try { return new URL(value).host; } catch { return ''; } };
 
 function Message({ title, body }: { title: string; body: string }) {
  return <Auth wordmark={wordmark} title={title} description={body}><></></Auth>;

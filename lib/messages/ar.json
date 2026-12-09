@@ -185,6 +185,8 @@
   "deny": "رفض",
   "consentTitle": "اربط {0}",
   "consentBody": "{0} هيتصرف بدالك، {1}، بدورك في كل شركة انت عضو فيها.",
+  "consentSendsBackTo": "بعد ما توافق، هيرجعك على {0}.",
+  "consentClientSite": "موقعه {0}.",
   "consentNoRoles": "انت لسه مش عضو في أي شركة، فمش هيشوف حاجة لحد ما تنضم لواحدة.",
   "consentRolesUnread": "معرفناش نقرا شركاتك. جرّب تاني.",
   "consentInvalidTitle": "طلب تسجيل الدخول ده انتهى",

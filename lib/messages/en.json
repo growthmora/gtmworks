@@ -185,6 +185,8 @@
   "deny": "Deny",
   "consentTitle": "Connect {0}",
   "consentBody": "{0} will act as you, {1}, with your Role in every Company you belong to.",
+  "consentSendsBackTo": "After you approve, it sends you back to {0}.",
+  "consentClientSite": "Its website is {0}.",
   "consentNoRoles": "You are not a Member of any Company yet, so it will see nothing until you join one.",
   "consentRolesUnread": "Your Companies could not be read. Try again.",
   "consentInvalidTitle": "This sign-in request has ended",
