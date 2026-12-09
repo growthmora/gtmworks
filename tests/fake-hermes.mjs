@@ -82,8 +82,34 @@ export function screenFrame(grab) {
 // A Card an Agent made in a Run with kanban_create (#844) subscribes the Run's session (`subscribe`, the Engine's
 // _maybe_auto_subscribe): once the Card is done, `told` is given the task, that session and its summary, as the Engine's
 // notifier wakes the session that made it (docs/engine-probes/kanban-board.md, section 5).
-export const kanbanStatuses=['triage','todo','scheduled','ready','running','blocked','review','done'];
+// The Engine's own workflow (hermes_cli/kanban_workflow.py DEFAULT_WORKFLOW, #2154): the board columns in their order with
+// their labels, icons and drag targets, and the manual move allow-list. GET /workflow answers it; a test may change it.
+const defaultKanbanWorkflow=()=>({
+ columns:[
+  {key:'triage',label:'Triage',icon:'◇',drag_target:true},
+  {key:'todo',label:'Todo',icon:'◻',drag_target:true},
+  {key:'scheduled',label:'Scheduled',icon:'⏱',drag_target:false},
+  {key:'ready',label:'Ready',icon:'▶',drag_target:true},
+  {key:'running',label:'Running',icon:'●',drag_target:false},
+  {key:'blocked',label:'Blocked',icon:'⊘',drag_target:true},
+  {key:'review',label:'Review',icon:'◎',drag_target:false},
+  {key:'done',label:'Done',icon:'✓',drag_target:true},
+ ],
+ manual:{
+  triage:['todo','ready'],
+  todo:['triage','scheduled','ready'],
+  scheduled:['triage','todo','ready'],
+  ready:['triage','todo','scheduled','blocked','review','done'],
+  running:['triage','todo','scheduled','ready','blocked','review','done'],
+  blocked:['triage','todo','scheduled','ready','done'],
+  review:['triage','todo','ready','done'],
+  done:['triage','todo','ready'],
+  archived:['triage','todo','ready'],
+ },
+ archived:'archived',
+});
 function kanbanBoard() {
+ const workflow=defaultKanbanWorkflow();
  const tasks=/** @type {any[]} */([]);
  const links=/** @type {{parent_id:string,child_id:string}[]} */([]);
  const comments=/** @type {{id:number,task_id:string,author:string,body:string,created_at:number}[]} */([]);
@@ -97,7 +123,7 @@ function kanbanBoard() {
  const event=(task,kind,payload=null,run=null)=>{ events.push({id:events.length+1,task_id:task,run_id:run,kind,payload,created_at:++clock}); };
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
  const subscriptions=/** @type {Map<string,string>} */(new Map());
- return {tasks,links,comments,events,event,runs,attachments,
+ return {tasks,links,comments,events,event,runs,attachments,workflow,
   // The Engine's one cap for a Card's file, the dashboard's, the tools' and the CLI's (KANBAN_ATTACHMENT_MAX_BYTES).
   attachmentLimit:25*1024*1024,
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
@@ -389,7 +415,8 @@ function kanbanBoard() {
    const progress=id=>{ const children=links.filter(link=>link.parent_id===id).map(link=>tasks.find(task=>task.id===link.child_id)).filter(Boolean);
     return children.length?{done:children.filter(child=>child.status==='done').length,total:children.length}:null; };
    const now=Math.floor(Date.now()/1000);
-   const columns=[...kanbanStatuses,...archived?['archived']:[]].map(name=>{
+   const shape=this.workflow??workflow;
+   const columns=[...shape.columns.map(column=>column.key),...archived?[shape.archived]:[]].map(name=>{
     const listed=tasks.filter(task=>task.status===name).map(task=>({...task,age:{created_age_seconds:now-task.created_at,started_age_seconds:task.started_at==null?null:now-task.started_at,
      time_to_complete_seconds:task.completed_at==null?null:task.completed_at-(task.started_at??task.created_at)},latest_summary:summaryOf(task.id)?.slice(0,200)??null,current_run_started_at:null,
      link_counts:counts(task.id),comment_count:comments.filter(comment=>comment.task_id===task.id).length,progress:progress(task.id),warnings:null}));
@@ -2957,7 +2984,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
    }
    // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban), the default
-   // board when no ?board= is named.
+   // board when no ?board= is named. Its workflow (#2154) is the one definition of the columns and the manual moves.
+   if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,settings.kanban.workflow);
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,settings.kanban.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A one-use ticket for a socket upgrade, 30 seconds (dashboard_auth/routes.py api_auth_ws_ticket), which the board's
    // event socket takes as `?ticket=` (#840).

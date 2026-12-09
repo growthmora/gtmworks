@@ -215,7 +215,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(await call(guest,'GET','guests')).toEqual({status:403,body:{error:'adminOnly'}});
 
   // Every other page of gtmworks is the missing page to a Guest: Conversations, Agents, the Agents' board, settings.
-  for(const path of ['/c/rs-learning/home','/c/rs-learning/conversations','/c/rs-learning/agents','/c/rs-learning/work/board','/c/rs-learning/settings','/c/rs-learning/team','/c/rs-learning/log','/c/rs-learning/hermes']) {
+  for(const path of ['/c/rs-learning/home','/c/rs-learning/conversations','/c/rs-learning/agents','/c/rs-learning/work/kanban','/c/rs-learning/settings','/c/rs-learning/team','/c/rs-learning/log','/c/rs-learning/hermes']) {
    expect((await guest.get(path,{maxRedirects:0})).status(),path).toBe(404);
   }
   // Its API routes refuse them, and the Agents never reach them: no Agent of the Company is listed or opened.

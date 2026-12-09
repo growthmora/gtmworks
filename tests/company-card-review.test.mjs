@@ -42,7 +42,7 @@ test('a Card its Agent handed in waits on a review, with what the Agent handed i
  try {
   const id=handedIn(fake.settings.kanban);
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.equal(card.column,'waiting');
+  assert.equal(card.column,'review');
   assert.deepEqual(card.symbol,{kind:'review'});
   assert.deepEqual(card.review,{state:'requested',by:{agent:Ads},text:'Wrote the article, 1,850 words.',at:card.review.at});
  } finally { await fake.close(); }
@@ -79,7 +79,7 @@ test('a Card the Company\'s own Agent (the seeded Lead) hands in with kanban_req
   kanban.dispatch();
   kanban.requestReview(id,'Draft post is ready: check the price before it goes out.');
   const {card:waiting}=await readCompanyCard(reader(),{company,card:id});
-  assert.equal(waiting.column,'waiting');
+  assert.equal(waiting.column,'review');
   assert.deepEqual(waiting.symbol,{kind:'review'});
   assert.deepEqual(waiting.review.by,{agent:Lead});
   assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
@@ -162,7 +162,7 @@ test('a reviewing Agent that returns or passes the work is named the same way, a
   kanban.claimReview(id,companyProfile);
   kanban.reviewerReturns(id,'The price in paragraph two is wrong.');
   let {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.equal(card.column,'planned');
+  assert.equal(card.column,'ready');
   assert.deepEqual(card.symbol,{kind:'sentBack'});
   assert.deepEqual(card.review,{state:'sentBack',by:{agent:Lead},text:'The price in paragraph two is wrong.',at:card.review.at});
   assert.deepEqual(card.agent,Ads);

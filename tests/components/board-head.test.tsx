@@ -12,23 +12,30 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/board', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The board's head (#1780; design-reference-card: renderBoard's one .board-tools row): the board names itself once, in
 // the top bar's heading on a phone and in its own heading for a screen reader wider (where the top bar is not drawn); it
 // has no subtitle, and puts the Board / Calendar / List switch at the
-// start of its one row of tools. On a phone that row stays one row ("New card" shows only its plus there) and the first
+// start of its one row of tools. On a phone that row stays one row ("New task" shows only its plus there) and the first
 // Card starts near the top. The Calendar and List views have the same head.
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 let company = '';
 let companies = 0;
+const columns = [
+ { key: 'triage', label: 'Triage', icon: '◇', dragTarget: true }, { key: 'todo', label: 'Todo', icon: '◻', dragTarget: true },
+ { key: 'scheduled', label: 'Scheduled', icon: '⏱', dragTarget: false }, { key: 'ready', label: 'Ready', icon: '▶', dragTarget: true },
+ { key: 'running', label: 'Running', icon: '●', dragTarget: false }, { key: 'blocked', label: 'Blocked', icon: '⊘', dragTarget: true },
+ { key: 'review', label: 'Review', icon: '◎', dragTarget: false }, { key: 'done', label: 'Done', icon: '✓', dragTarget: true },
+];
+const manual = { triage: ['todo', 'ready'], todo: ['triage', 'scheduled', 'ready'], scheduled: ['triage', 'todo', 'ready'], ready: ['triage', 'todo', 'scheduled', 'blocked', 'review', 'done'], blocked: ['triage', 'todo', 'scheduled', 'ready', 'done'], review: ['triage', 'todo', 'ready', 'done'], done: ['triage', 'todo', 'ready'] };
 const card = (more: Partial<BoardCard> & { id: string, title: string }): BoardCard =>
- ({ column: 'planned', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
+ ({ column: 'ready', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
 const ads = { id: '3b000000-0000-0000-0000-000000000011', name: 'Ads' };
 const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', name: 'Offline courses' }];
 const cards = [
- card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'ideas', agent: ads, line: { kind: 'line', slug: 'rs-learning', name: 'RS Learning' } }),
+ card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'triage', agent: ads, line: { kind: 'line', slug: 'rs-learning', name: 'RS Learning' } }),
  card({ id: 't_copy', title: 'December ad copy', agent: ads, line: { kind: 'whole' }, publishOn: '2026-12-24' }),
 ];
 beforeEach(() => {
@@ -36,7 +43,7 @@ beforeEach(() => {
  vi.stubGlobal('WebSocket', Socket);
  // The Calendar opens on this month, which holds "December ad copy".
  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T10:00:00Z') });
- vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === `/api/board?company=${company}` ? { cards, main: null, lines } : {}),
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === `/api/board?company=${company}` ? { cards, main: null, lines, columns, manual } : {}),
   { status: url === `/api/board?company=${company}` ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
 });
 afterEach(async () => { vi.unstubAllGlobals(); vi.useRealTimers(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
@@ -81,7 +88,7 @@ for (const language of ['en', 'ar'] as const) test(`in ${language} at 390×844 t
  head(language);
  expect(oneRow()).toBeLessThanOrEqual(2);
  expect(first.element().getBoundingClientRect().top).toBeLessThan(200);
- // "New card" shows only its plus, keeping its name and its tooltip.
+ // "New task" shows only its plus, keeping its name and its tooltip.
  const make = screen.getByRole('button', { name: i18n(language).t('newCard') });
  await expect.element(make).toBeVisible();
  expect(make.element().getAttribute('title')).toBe(i18n(language).t('newCard'));
@@ -89,7 +96,7 @@ for (const language of ['en', 'ar'] as const) test(`in ${language} at 390×844 t
  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });
 
-test('on a phone the Filter menu holds Assignee, Business line, Archived and "Select several cards", and counts what is on', async () => {
+test('on a phone the Filter menu holds Assignee, Business line, Archived and "Select several tasks", and counts what is on', async () => {
  await page.viewport(390, 844);
  const screen = await showBoard('en');
  await expect.element(screen.getByRole('article').first()).toBeVisible();
@@ -101,7 +108,7 @@ test('on a phone the Filter menu holds Assignee, Business line, Archived and "Se
  await expect.element(menu.getByRole('menuitemradio', { name: 'Everyone' })).toHaveAttribute('aria-checked', 'true');
  await expect.element(menu.getByRole('menuitemradio', { name: 'RS Learning' })).toBeVisible();
  await expect.element(menu.getByRole('menuitemcheckbox', { name: /Archived/ })).toHaveAttribute('aria-checked', 'false');
- await expect.element(menu.getByRole('menuitem', { name: 'Select several cards' })).toBeVisible();
+ await expect.element(menu.getByRole('menuitem', { name: 'Select several tasks' })).toBeVisible();
  const box = menu.element().getBoundingClientRect();
  expect(box.left).toBeGreaterThanOrEqual(0); expect(box.right).toBeLessThanOrEqual(390); expect(box.height).toBeGreaterThan(200);
  await menu.getByRole('menuitemradio', { name: 'No one' }).click();
@@ -111,8 +118,8 @@ test('on a phone the Filter menu holds Assignee, Business line, Archived and "Se
  await screen.getByRole('menuitem', { name: 'Clear filters' }).click();
  await expect.element(screen.getByRole('article').first()).toBeVisible();
  await screen.getByRole('button', { name: 'Filter' }).click();
- await screen.getByRole('menuitem', { name: 'Select several cards' }).click();
- await expect.element(screen.getByRole('region', { name: 'Selecting cards' })).toBeVisible();
+ await screen.getByRole('menuitem', { name: 'Select several tasks' }).click();
+ await expect.element(screen.getByRole('region', { name: 'Selecting tasks' })).toBeVisible();
  await screen.getByRole('button', { name: 'Cancel' }).click();
  await expect.element(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
 });
@@ -140,7 +147,7 @@ test('a modified press on a Card\'s link leaves it to the browser and opens no C
   expect(document.querySelector('.cw'), 'no Card window over the board').toBeNull();
   // The same link with no modifier is the board's to open.
   link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-  expect(push).toHaveBeenCalledWith(null, '', '/c/rs-learning/work/board?card=t_copy');
+  expect(push).toHaveBeenCalledWith(null, '', '/c/rs-learning/work/kanban?card=t_copy');
  } finally {
   window.removeEventListener('click', stay);
   push.mockRestore();
@@ -153,7 +160,7 @@ test('at 1440 the views switch is in the board\'s one row of tools, and "New car
  await expect.element(screen.getByRole('article').first()).toBeVisible();
  head('en');
  expect(oneRow()).toBeLessThanOrEqual(2);
- await expect.element(screen.getByRole('button', { name: 'New card' })).toHaveTextContent('New card');
+ await expect.element(screen.getByRole('button', { name: 'New task' })).toHaveTextContent('New task');
 });
 
 // On a phone the Calendar's and the List's own filters take the line under the switch and New card.

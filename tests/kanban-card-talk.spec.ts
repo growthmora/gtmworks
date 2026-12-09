@@ -15,7 +15,7 @@ const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', manager='20000000-0000-0000-0000-000000000002';
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -94,7 +94,7 @@ test('a Card stopped on a question shows it at the top with an answer box, and t
  await callout.getByRole('button',{name:'Send answer'}).click();
  // One button: the comment, the move to ready and the tick. The Card now shows "working now", on the window and the board.
  await expect(sheet.locator('.cw-status [data-sym="working"]')).toHaveAttribute('title','Working on it now');
- await expect(sheet.locator('.cw-status')).toContainText('In progress');
+ await expect(sheet.locator('.cw-status')).toContainText('Running');
  await expect(sheet.getByRole('region',{name:'Has a question'})).toHaveCount(0);
  await expect(boardCard(page,card).locator('[data-sym="working"]')).toBeVisible();
  expect(kanban.ticks).toBe(ticks+1);

@@ -19,7 +19,7 @@ const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const critic=randomUUID(), criticProfile=`ag-${critic.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', manager='20000000-0000-0000-0000-000000000002', contributor='20000000-0000-0000-0000-000000000003';
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -57,10 +57,10 @@ test('a Card its Agent sends for review waits under Waiting on you with the revi
  const id=kanban.task({title:'SEO article: online accounting course',status:'ready',assignee:adsProfile}).id;
  kanban.dispatch();
  await signIn(page,'omar@example.com',board);
- await expect(column(page,'progress').locator(`.kcard[data-card="${id}"]`)).toBeVisible();
+ await expect(column(page,'running').locator(`.kcard[data-card="${id}"]`)).toBeVisible();
  // The Agent hands it in while the board is open: the board follows the Engine.
  kanban.requestReview(id,'Wrote the article, 1,850 words.');
- const card=column(page,'waiting').locator(`.kcard[data-card="${id}"]`);
+ const card=column(page,'review').locator(`.kcard[data-card="${id}"]`);
  await expect(card.getByRole('img',{name:'Needs review'})).toBeVisible();
  await expect(card.locator('[data-sym="review"]')).toHaveAttribute('title','Needs review');
  await card.getByRole('link').click();

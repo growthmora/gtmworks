@@ -81,22 +81,22 @@ test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversa
  const [made]=madeBy('Plan the March ads');
  expect(made).toMatchObject({assignee:adsProfile,created_by:profile,status:'ready'});
  // One row under the reply, from the step the Engine reported: the Card and its Agent, and no Handover.
- await expect(cardRow(page)).toHaveText('Card made for Ads · Plan the March adsOpen the card',{timeout:15000});
+ await expect(cardRow(page)).toHaveText('Task made for Ads · Plan the March adsOpen the task',{timeout:15000});
  await expect(page.locator('.turns [data-handover]')).toHaveCount(0);
  expect(handovers()).toBe(0);
  // Nothing the browser holds names a profile, but for the person's own words, whose call names it.
  expect(await page.evaluate(()=>{ const copy=document.documentElement.cloneNode(true) as HTMLElement; copy.querySelectorAll('.msg[data-author=person]').forEach(each=>each.remove()); return copy.outerHTML; })).not.toContain(adsProfile);
  await page.screenshot({path:test.info().outputPath('card-row.png')});
  // The row opens the Card over the board.
- await cardRow(page).getByRole('link',{name:'Open the card'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/board\\?card=${made.id}$`));
+ await cardRow(page).getByRole('link',{name:'Open the task'}).click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${made.id}$`));
  await expect(page.getByRole('dialog').getByRole('heading',{level:2})).toHaveText('Plan the March ads');
  // A Card made from a Contributor's Conversation is on the board for every Member, under Planned.
  for(const email of ['omar@example.com','manager@example.com','viewer@example.com']) {
   const other=await browser.newPage();
   try {
-   await signIn(other,email,'/c/rs-learning/work/board');
-   await expect(other.locator(`#board-cols .col[data-column="planned"] [data-card="${made.id}"]`),email).toHaveCount(1);
+   await signIn(other,email,'/c/rs-learning/work/kanban');
+   await expect(other.locator(`#board-cols .col[data-column="ready"] [data-card="${made.id}"]`),email).toHaveCount(1);
   } finally { await other.close(); }
  }
 });

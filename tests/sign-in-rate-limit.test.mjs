@@ -79,7 +79,7 @@ registerHooks({resolve(specifier,context,next) {
 test('the page after sign-in stays inside gtmworks', async () => {
  const {safeNext}=await import('../lib/navigation.ts');
  assert.equal(safeNext('/c/rs-learning/home'),'/c/rs-learning/home');
- assert.equal(safeNext('/c/aleem/work/board'),'/c/aleem/work/board');
+ assert.equal(safeNext('/c/aleem/work/kanban'),'/c/aleem/work/kanban');
  // An Outside assistant's consent screen is the one other place a sign-in may return to (#2134), with its own id alone.
  // Auth makes that id from 32 letters and digits (not a uuid).
  const consent='/oauth/consent?authorization_id=dhbwoizniw635t6f4z7qh32nqqvoqtkc';
