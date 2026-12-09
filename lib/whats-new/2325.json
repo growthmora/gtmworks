@@ -1,0 +1,6 @@
+{
+ "issue": 2325,
+ "date": "2026-12-09",
+ "en": { "title": "A Conversation keeps its end as a long answer folds while you type", "body": "A long answer folding as it is measured, while the box takes the height of what you type, no longer leaves the chat reading a little above its newest words." },
+ "ar": { "title": "المحادثة بتفضل عند آخرها لو الردّ الطويل اتطبق وإنت بتكتب", "body": "الردّ الطويل لما بيتطبق وهو بيتقاس، وإنت بتكتب في الصندوق، بقى ما يسيبش الشات واقف فوق آخر الكلام بشويّة." }
+}

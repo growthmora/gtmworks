@@ -374,6 +374,7 @@
   "conversationUsageTwo": "Two tokens used ({1} in, {2} out)",
   "conversationUsageFew": "{0} tokens used ({1} in, {2} out)",
   "conversationUsageMany": "{0} tokens used ({1} in, {2} out)",
+  "conversationUsageCached": "Read from cache: {0} input tokens",
   "navigation": "Navigation",
   "mainMenu": "Main menu",
   "openMenu": "Open menu",

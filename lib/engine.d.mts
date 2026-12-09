@@ -20,7 +20,7 @@ export type BotChatOpened={state:'found',session:string,created:boolean}|{state:
 // given to, which only the server reads.
 export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string,profile?:string},card?:{id:string,title:string,profile:string},signIns?:{app:string,profile:string}[],made?:{profile:string,apps:string[]}};
 export type SessionTurn={at:number,seconds:number,steps:RunStep[]};
-export type SessionUsage={input:number,output:number};
+export type SessionUsage={input:number,output:number,cached?:number};
 export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|null}|{state:'missing'|'refused'|'unreachable',turns:null,usage:null};
 // One session of a profile as the Engine's list gives it (#881): its title (null until the Engine titles it), its
 // preview, its last activity (ISO) and its archived mark.

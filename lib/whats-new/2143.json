@@ -1,0 +1,6 @@
+{
+ "issue": 2143,
+ "date": "2026-12-09",
+ "en": { "title": "A Conversation's usage line counts everything the Agent read", "body": "The line now shows the Engine's full total, cached input included, and hovering it says how much of the input came from the cache." },
+ "ar": { "title": "سطر استهلاك المحادثة بيحسب كل اللي الوكيل قراه", "body": "السطر بقى يعرض إجمالي المحرّك كامل، بالإدخال اللي اتقرا من الكاش، ولما تقف عليه بيقول قد إيه من الإدخال جه من الكاش." }
+}

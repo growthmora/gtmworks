@@ -256,6 +256,9 @@ test('what\'s new after an update: the entries this person has not seen, or, wit
  assert.deepEqual(unseenEntries(list, null, '2026-11-05T12:00:00Z'), [list[0], list[1]]);
  // Joined the day of the newest entry, as a fresh install's first Owner does: nothing arrived after them.
  assert.deepEqual(unseenEntries(list, null, '2026-11-20T08:00:00Z'), []);
+ // #2235: entries are dated by their Cairo day, and the join is read in that same day. At 23:30Z on the 19th the Owner
+ // is already on the 20th in Cairo, so the entry dated the 20th did not arrive after them.
+ assert.deepEqual(unseenEntries(list, null, '2026-11-19T23:30:00Z'), []);
  assert.deepEqual(unseenEntries(list, null, undefined), []);
 });
 
