@@ -110,7 +110,9 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
 
  const {days,undated}=calendarMonth(filterCards(cards??[],{line}),month);
  const dated=[...days].sort(([a],[b])=>a-b).flatMap(([,found])=>found);
- const today=new Date().toISOString().slice(0,10);
+ // Today is the reader's own calendar day, and only once the browser has it: the server's day may be another (#1781).
+ const todayDate=new Date();
+ const today=hydrated?`${todayDate.getFullYear()}-${String(todayDate.getMonth()+1).padStart(2,'0')}-${String(todayDate.getDate()).padStart(2,'0')}`:'';
  const dayLabel=(date:string)=>new Date(`${date}T00:00:00Z`).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
  // Beside the grid, where the grid already links a dated Card, its row names it and holds its date.
  const sideRow=(card:BoardCard)=><li key={card.id} className="view-side__row">{card.publishOn?<AuthoredTitle as="span">{card.title}</AuthoredTitle>:<AuthoredTitle href={cardHref(card)}>{card.title}</AuthoredTitle>}{dateOf(card)}</li>;
