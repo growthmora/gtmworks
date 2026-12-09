@@ -26,9 +26,10 @@ export const locationColumns='location_name,location_address,location_lat,locati
 const locationRead="case when c.location_lat is null then null else json_build_object('name',c.location_name,'address',c.location_address,'lat',c.location_lat,'lng',c.location_lng) end as location";
 // A Plan card as the page draws it: its place, its name, its dates, the people and labels on it (#1372), its
 // description (#1373), its checklists in their order, each with its items in theirs, ticked or not, with an item's own
-// member and due date (#1374), and its attachments, newest first, its cover and the stickers on its front, in the order
-// they were placed (#1375). With its number on the board, whether it is a template, the card it mirrors and who voted on
-// it (#1379). With how many comments it has, for its front's badge (#1378). With its value of each of its board's Custom
+// member and due date (#1374), and its attachments, newest first, its cover (an attachment, a colour or a library photo,
+// #1775) and the stickers on its front, in the order they were placed (#1375). With its number on the board, whether it
+// is a template, the card it mirrors and who voted on it (#1379). With how many comments it has, for its front's badge
+// (#1378). With its value of each of its board's Custom
 // Fields, by the field's id (#1386): a text, a number written as text, a date, true for a ticked checkbox, or an option's id.
 // With its location, or null (#1389, store/map.mjs). Its members are those who read its board now (#1698, memberReads).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
@@ -46,8 +47,9 @@ export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at 
   from plan_board.checklists k where k.card_id=c.id),'[]'::json) as checklists,
  coalesce((select json_agg(json_build_object('id',a.id,'name',a.name,'file',a.file,'type',a.type,'size',a.size,'url',a.url,'by',a.created_by,'at',a.created_at)
   order by a.created_at desc,a.id) from plan_board.attachments a where a.card_id=c.id),'[]') as attachments,
- case when c.cover_attachment is null and c.cover_colour is null then null
-  else json_build_object('attachment',c.cover_attachment,'colour',c.cover_colour,'size',c.cover_size) end as cover,
+ case when c.cover_attachment is null and c.cover_colour is null and c.cover_photo is null then null
+  else jsonb_build_object('attachment',c.cover_attachment,'colour',c.cover_colour,'size',c.cover_size)
+   || case when c.cover_photo is null then '{}'::jsonb else jsonb_build_object('photo',c.cover_photo) end end as cover,
  coalesce((select json_agg(json_build_object('id',s.id,'sticker',s.sticker,'file',(select u.file from plan_board.sticker_uploads u where u.id=s.upload),
   'x',s.x,'y',s.y,'rotate',s.rotate) order by s.placed_at,s.id) from plan_board.card_stickers s where s.card_id=c.id),'[]') as stickers`;
 export const labelColumns='id,name,colour';

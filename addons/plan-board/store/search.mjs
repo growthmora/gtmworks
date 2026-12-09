@@ -38,7 +38,7 @@ const inPart=/** @type {Record<string,(at:string)=>string>} */({
 const hasSql=/** @type {Record<string,string>} */({
  attachments:'exists(select 1 from plan_board.attachments x where x.card_id=c.id)',
  description:"coalesce(c.description,'')<>''",
- cover:'(c.cover_attachment is not null or c.cover_colour is not null)',
+ cover:'(c.cover_attachment is not null or c.cover_colour is not null or c.cover_photo is not null)',
  // A card's members are those who read its board now (#1698), as the card shows them.
  members:`exists(select 1 from plan_board.card_members m where m.card_id=c.id and ${memberReads('c')})`,
  stickers:'exists(select 1 from plan_board.card_stickers s where s.card_id=c.id)',

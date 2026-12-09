@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { clockOf, useZone } from '@/app/agent-made';
+import { ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { counted } from '@/lib/i18n.mjs';
 import { useConversationText } from '@/app/conversation/text';
 
@@ -37,6 +37,22 @@ export function LimitLine({agent,resets,again}:{agent:string,resets?:string,agai
  return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb('conversationRateLimited',agent)}
   {when&&!Number.isNaN(when.getTime())&&<> {cb('conversationRateLimitResets',<time dateTime={when.toISOString()} data-utc={zone}>{clockOf(when,language,zone,'2-digit')}</time>)}</>}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</p>;
+}
+
+// The Engine's compaction summary (#875) is written for the model, not for a person (#2142): the thread draws one folded
+// line — the words it kept, and the time — that opens to the summary's own text for whoever wants it. Folded on every
+// load; opening it is this view's and is not remembered.
+export function SummaryNote({at,text}:{at:string,text:string}) {
+ const {c}=useConversationText();
+ const [open,setOpen]=useState(false);
+ const id=useId();
+ const body=text.trim();
+ return <div className="sumfold">
+  <button type="button" className="note note--icon sumfold__line" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
+   <ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b> <ReaderTime at={at} className="sumfold__time"/></span>
+   {!!body&&<ShellIcon name="chevronDown" className="chev sumfold__chev"/>}</button>
+  {!!body&&open&&<p className="sumfold__body" id={id} dir="auto">{body}</p>}
+ </div>;
 }
 
 // A turn cut off before it replied (#1408): it ended with steps and no reply, as when its Engine restarted, and Try again

@@ -32,6 +32,7 @@ import { PartsReader } from './settings-part-read';
 import { MadeLine, OpenedMark } from './agent-made';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
+import { AgentAboutLine, AgentAboutPrefix, AgentAboutValue } from './agent-about-text';
 import { isolate } from '@/lib/bidi';
 import { roleAtLeast, roleDescription, orderMembers } from '@/lib/member-roles.mjs';
 import AppsSection from './settings-apps';
@@ -50,7 +51,7 @@ import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
 import { counted } from '@/lib/i18n.mjs';
 
-type Agent={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
+type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
 type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
 type T=Awaited<ReturnType<typeof getI18n>>['t'];
@@ -75,7 +76,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
  const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons]=await Promise.all([
-  needAgents?db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
+  needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
   section==='company'&&workMode!=='alone'?db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company.id).is('removed_at',null).then(({count})=>count??0):0,
@@ -222,7 +223,7 @@ function AgentsSection({t,rtl,slug,company,agents,stateOf,readAt,canManage,canWr
   <div className="panel-card sov-ags">{agents.length?agents.map(agent=><Link key={agent.id} className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={overlayHref(slug,'agents',{agent:agent.id})}>
    <AgentFace agent={agent.id} size={36} state={stateOf(agent.id)} dot/>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi>{agent.is_default&&<> <span className="badge sov-badge">{t('mainAgent')}</span></>}</span>
-    {agent.speciality&&<span className="panel-row__d"><bdi>{agent.speciality}</bdi></span>}</span>
+    <AgentAboutLine agent={agent.id}/></span>
    <AgentMissingMeta company={company} agent={agent.id} asked={readAt}><span className="panel-row__meta">{t(faceStateWords[stateOf(agent.id)])}</span></AgentMissingMeta>
    <span className="panel-row__icon sov-chev"><SettingsIcon name="forward" rtl={rtl}/></span></Link>)
    :<p className="panel-empty">{t('noAgentsYet')}</p>}</div><FocusReturn/></>;
@@ -245,7 +246,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
   <BackLink className="link-btn sov-back" id="sov-back" slug={slug} agent={agent.id}><SettingsIcon name="back" rtl={rtl}/><span>{t('settingsAllAgents')}</span></BackLink>
   <div className="sov-agent-id"><AgentFace agent={agent.id} size={48} state={status} dot/><div className="od-fill">
    <div className="dp-id__name"><bdi>{agent.name}</bdi>{isMain&&<span className="badge dp-id__badge">{t('mainAgent')}</span>}</div>
-   <div className="dp-id__role"><span>{agent.speciality&&<><bdi>{agent.speciality}</bdi> · </>}</span>{t(faceStateWords[status])}</div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
+   <div className="dp-id__role"><span><AgentAboutPrefix agent={agent.id}/></span>{t(faceStateWords[status])}</div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
   <AgentMissingNote company={company} agent={agent.id} asked={readAt}/>
   <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name} owner={owner}/>
   <div id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>
@@ -271,7 +272,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
      <ul className="panel-card">
       <NamePart company={company} agent={agent.id} name={agent.name} handle={handle} canManage={canManage} asked={readAt}/>
       <LookRow agent={{id:agent.id,name:agent.name}}/>
-      <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsRole')}</span><span className="panel-row__d ro-val" id="set-role-val">{agent.speciality?<bdi>{agent.speciality}</bdi>:'—'}</span></span></li>
+      <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsRole')}</span><span className="panel-row__d ro-val" id="set-role-val"><AgentAboutValue agent={agent.id}/></span></span></li>
       {mainRow}
      </ul>
      {/* About is the Agent's profile description (#161). */}

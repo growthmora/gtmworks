@@ -31,6 +31,7 @@
   "coverAttachments": "Attachments",
   "uploadCover": "Upload a cover image",
   "coverNeedsOne": "Pick a colour or an image first.",
+  "coverPhotoChosen": "Cover changed to the photo by {0}.",
   "ownStickers": "gtmworks stickers",
   "yourStickers": "Your stickers",
   "noOwnUploads": "Upload an image to use it as a sticker.",

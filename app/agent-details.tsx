@@ -8,6 +8,7 @@ import { AgentFace } from '@/components/agent-face';
 import { MadeLine } from '@/app/agent-made';
 import type { Made } from '@/lib/agent-made';
 import { onComposerFocus } from '@/lib/composer-focus';
+import { useAgentAbout } from '@/app/agent-abouts';
 import { pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
 import { faceStateWords } from '@/lib/agent-face-states';
 import { useAgentState } from '@/app/sidebar-live';
@@ -17,7 +18,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
 
-export type DetailsAgent={id:string,connection_id:string,name:string,speciality:string,main:boolean,made?:Made|null};
+export type DetailsAgent={id:string,connection_id:string,name:string,speciality?:string,main:boolean,made?:Made|null};
 // The reference keeps the details beside the chat from 1024px up; below that they slide over it (design-reference:
 // overlayDetails, @media (max-width: 1023px) .details).
 const overlayQuery='(max-width: 1023px)';
@@ -87,7 +88,7 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
 // missing for a reader who may not write.
 export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
- const {t,language}=useI18n();
+ const {t,language}=useI18n(); const about=useAgentAbout(agent.id)??agent.speciality;
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
  // Back from the Agent's settings the gear takes the focus again (reference: the overlay's close); over the chat the
  // panel starts closed, so it opens first. This runs after the panel's own focus on its close button. The first
@@ -121,7 +122,7 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
    <DetailsFace agent={agent}><Later details={details} part="face" agent={agent.id}/></DetailsFace>
    <div>
     <div className="dp-id__name"><bdi>{agent.name}</bdi>{agent.main&&<span className="badge dp-id__badge">{t('mainAgent')}</span>}</div>
-    <div className="dp-id__role">{agent.speciality&&<><bdi>{agent.speciality}</bdi>{'\u00a0'}</>}<span className="dp-id__state">{agent.speciality&&'·\u00a0'}<Later details={details} part="state" agent={agent.id}/></span></div>
+    <div className="dp-id__role">{about&&<><bdi>{about}</bdi>{'\u00a0'}</>}<span className="dp-id__state">{about&&'·\u00a0'}<Later details={details} part="state" agent={agent.id}/></span></div>
     {agent.made&&<MadeLine made={agent.made} where="panel"/>}
    </div>
   </div>
