@@ -1,0 +1,6 @@
+{
+ "issue": 1690,
+ "date": "2026-12-09",
+ "en": { "title": "A copied board keeps its own audience, and the archive deletes only what you searched", "body": "Copying a board without choosing who sees it takes the board's own audience at the moment you copy, so a board made private while the form was open keeps its copy private; and changing the archive's search clears the old results, choices and confirmation, so Delete never reaches a card the search no longer shows." },
+ "ar": { "title": "البورد المنسوخ بياخد جمهوره، والأرشيف بيمسح اللي بحثت عنه بس", "body": "نسخ بورد من غير ما تختار مين يشوفه بقى بياخد جمهور البورد نفسه وقت النسخ، فبورد اتعمل خاص والاستمارة مفتوحة بتفضل نسخته خاصة؛ وتغيير البحث في الأرشيف بيمسح نتايجه واختياراته وتأكيده القديمين، فالمسح مش بيوصل لحاجة البحث مش بيوريها." }
+}

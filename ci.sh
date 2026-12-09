@@ -259,7 +259,18 @@ case "${1:-check}" in
   # steps (#562), and never inside the machine, whose nested network stalls.
   web_tag=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
   bash scripts/docker-build.sh -q -t "$web_tag" "$work/src" > /dev/null
+  # The Plan board Add-on's image (#1817), for the areas that install it on a source install, `backup` and `proxy` (the
+  # whole proof, without an area): a cloud session's CA cannot reach a `compose build` inside the machine, so it is
+  # built here through scripts/docker-build.sh and loaded under the compose file's tag, and install.sh uses it instead
+  # of that build. The release areas publish the Add-on in the machine through the same helper, which hands it the CA
+  # itself, so a build failure stays in the area that needs the image.
   images="$images $sandbox_tag $web_tag"
+  case "${1:-}" in
+    '' | backup | proxy)
+      addon_tag=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
+      bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board" > /dev/null
+      images="$images $addon_tag" ;;
+  esac
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1

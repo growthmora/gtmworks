@@ -60,23 +60,21 @@ type T=Awaited<ReturnType<typeof getI18n>>['t'];
 // account menu, links and tests all reach the same screen. It covers the whole window like the reference's dialog,
 // so no page is drawn behind it; closing returns to the page it was opened from. Data is read with the signed-in
 // person's session (RLS); every change goes through an existing server action or route that checks the role again.
-export default async function SettingsOverlay({slug,company,userId,role,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string}}) {
+export default async function SettingsOverlay({slug,company,userId,role,installOwner,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,installOwner:boolean,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string}}) {
  const {t,language,locale,theme}=await getI18n(); const rtl=language==='ar';
  const readAt=pageReadAt();
  const db=await supabase();
  // ?agent=<id> alone opens that Agent's page.
- const section=pickSection(query.section??(query.agent?'agents':undefined),role);
+ const section=pickSection(query.section??(query.agent?'agents':undefined),role,installOwner);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const needAgents=['members','agents'].includes(section);
  // A read that fails leaves its part of Settings empty, and says so in the server's log.
  const failed=<T,>(what:string,fallback:T)=>(failure:unknown):T=>{ console.error(`Settings: ${what} not read:`,company.id,(failure as {message?:string})?.message||'unknown error'); return fallback; };
  // Every read this page awaits is the database's (ADR 0030), and none of them needs another's answer: they all start
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
- // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second).
- const [installOwner,agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons]=await Promise.all([
-  // The Engine dashboard's row is the install owner's alone (#915), by the rule its routes ask (an Owner here who owns
-  // the install); a failed read is no. The Role is the layout's read of this request, so only the install is asked.
-  owner&&db.rpc('is_install_owner').then(({data,error})=>!error&&data===true),
+ // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
+ // owner's flag is the reader's own read (lib/company-reader, #915, #917).
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -147,10 +145,11 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   :section==='lines'?<><Head title={t('settingsLines')} info={t('settingsLinesSub')}/><BusinessLines company={company.id} owner={owner} asked={readAt}/></>
   // The tools' keys are an Administrator's alone (#1132): pickSection opens them for no other Role.
   :section==='tools'&&owner?<><Head title={t('settingsToolKeys')} info={t('settingsToolKeysSub')}/><ToolKeys company={company.id} asked={readAt}/></>
-  // Backup is the Owner's alone (#33): pickSection never opens it for another Role, and the server renders it only here.
+  // Backup is the install owner's alone (#33, #917): pickSection never opens it for anyone else, and the server renders it
+  // only here.
   // The Add-ons are an Administrator's alone (#1367): pickSection opens them for no other Role.
   :section==='addons'&&owner?<><Head title={t('settingsAddons')} info={t('settingsAddonsSub')}/><AddonsSection company={company.id} companyName={company.name} initial={addons} available={planBoardRuns()} bySource={addonsBySource(process.env.GTMWORKS_VERSION)}/></>
-  :section==='backup'&&owner?<BackupSection t={t}/>
+  :section==='backup'&&installOwner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
   :section==='about'?<AboutSection t={t} language={language} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()}/>
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;

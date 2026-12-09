@@ -3,7 +3,8 @@ import { noteSaid } from './public/page/note-words.js';
 import { pushRequest, pushSend } from './push.mjs';
 
 // Each notification sent on to the browsers its person allowed to show it (#1377): written in the language they allowed
-// it in, encrypted to each browser and sent to its push service (push.mjs). A browser its push service says is gone
+// it in, encrypted to each browser and sent to its push service (push.mjs). A Company the Plan board is off for is sent
+// nothing (#1798). A browser its push service says is gone
 // (404, 410) shows nothing more; any other failure is written to the log, and the bell still has the notification. A push
 // service is connected to only at an address on the public internet, and its redirects are not followed (pushSend). A
 // person who no longer reads the board is sent nothing of it. Each push names its person: the service worker shows what
@@ -28,13 +29,14 @@ export function fittedMessage(message) {
  return JSON.stringify(fitted);
 }
 /**
- * @param {{store:Pick<import('./routes/requests.mjs').BoardStore,'noticeAll'|'browsersOf'|'browserGone'>,install:ReturnType<typeof import('./push.mjs').pushKeys>,
+ * @param {{store:Pick<import('./routes/requests.mjs').BoardStore,'noticeAll'|'browsersOf'|'browserGone'|'companyOn'>,install:ReturnType<typeof import('./push.mjs').pushKeys>,
  *  send?:(url:string,message:ReturnType<typeof pushRequest>&{signal:AbortSignal})=>Promise<{status:number}>}} options
  * @returns {()=>void} stops sending
  */
 export function pushOut({store,install,send=pushSend}) {
  /** @param {Note} note */
  async function deliver(note) {
+  if(!(await store.companyOn(note.company))) return;
   for(const browser of await store.browsersOf(note.company,note.person,note.board.id)) {
    const t=wordsOf(browser.language);
    const {text,path}=noteSaid(note,t);

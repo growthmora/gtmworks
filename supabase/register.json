@@ -141,7 +141,7 @@
   },
   "install_updates": {
    "group": "install",
-   "why": "Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443)."
+   "why": "Update now: that the install owner asked for an update, what the host's updater did, and the install owner's two switches (#443, #917)."
   },
   "install_addons": {
    "group": "install",

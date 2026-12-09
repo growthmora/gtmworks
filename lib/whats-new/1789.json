@@ -1,0 +1,6 @@
+{
+ "issue": 1789,
+ "date": "2026-12-08",
+ "en": { "title": "A Plan card's embed code", "body": "Share a Plan card to copy its embed code, a frame of the card's front and description that another page shows read-only, and that opens into the card." },
+ "ar": { "title": "كود تضمين عنصر من بورد الخطة", "body": "شارك عنصر من بورد الخطة عشان تنسخ كود تضمينه، إطار بيعرض واجهته ووصفه للقراية بس في أي صفحة تانية، وبيفتح عليه." }
+}

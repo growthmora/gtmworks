@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, el, failedWith, rtl, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, drawerBoard, el, failedWith, rtl, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList } from './list-menu.js';
@@ -76,13 +76,21 @@ const starButton = el('button', { type: 'button', class: 'star-button', id: 'sta
 const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher', text: t('boardsSwitcher'),
   onclick: () => toggleSwitcher() });
 const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'menu', 'aria-label': t('boardsSwitcher'), hidden: true });
+// The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
+// save is answered lists it last, unstarred (#2056, #2177).
+let starSave = Promise.resolve();
 async function toggleStar() {
   if (!held.board) return;
   const starred = !held.board.you.starred;
   held.board.you.starred = starred;
   drawHead();
-  try { await api('PUT', `boards/${boardId}/star`, { starred }); }
-  catch (error) { held.board.you.starred = !starred; drawHead(); say(failedWith(error)); }
+  starSave = starSave.then(() => api('PUT', `boards/${boardId}/star`, { starred }))
+    .catch(error => {
+      // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
+      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
+      say(failedWith(error));
+    });
+  await starSave;
 }
 async function toggleSwitcher() {
   const open = switcher.hidden;
@@ -91,6 +99,7 @@ async function toggleSwitcher() {
   if (!open) return;
   switcher.replaceChildren(el('p', { class: 'empty', text: '…' }));
   try {
+    await starSave;
     const boards = await api('GET', 'boards');
     switcher.replaceChildren(...boards.map(one => el('a', { role: 'menuitem', href: `b/${one.id}`, class: one.starred ? 'starred' : undefined, 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) }, el('bdi', { text: one.name }), one.starred ? el('span', { class: 'star-mark', 'aria-hidden': 'true', text: '★' }) : null)));
@@ -118,8 +127,9 @@ export function drawHead() {
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
   starButton.textContent = held.board.you?.starred ? '★' : '☆';
-  // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask.
-  if (!visiting && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
+  // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask. A Drawer
+  // (#1810) is its owner's alone: nobody joins it.
+  if (!visiting && !drawerBoard && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
   canvas.dataset.covers = held.board.settings?.covers === false ? 'off' : 'on';
   canvas.dataset.aging = held.board.settings?.cardAging ?? 'off';
   closedBanner.hidden = !closed;
@@ -180,7 +190,8 @@ function drawMenuItems(body) {
   const check = (id, text, on, onclick) => el('button', { type: 'button', id, class: 'check', role: 'switch', 'aria-checked': String(on), text, onclick });
   body.append(el('div', { class: 'board-menu-items' },
     item('menu-about', t('aboutBoard'), () => showPanel('about')),
-    item('menu-visibility', t('visibilityIs', visibilityWord(held.visibility)), () => showPanel('visibility')),
+    // A Drawer (#1810) is its owner's alone and always private: it offers no visibility.
+    !drawerBoard ? item('menu-visibility', t('visibilityIs', visibilityWord(held.visibility)), () => showPanel('visibility')) : null,
     item('menu-settings', t('boardSettings'), () => showPanel('settings')),
     item('menu-labels', t('labels'), () => showPanel('labels')),
     item('menu-activity', t('activityTitle'), () => showPanel('activity')),
@@ -294,15 +305,16 @@ function drawSettings(body) {
 
 // Activity: All, or its Comments alone; newest first, fifty at a time.
 export async function readArchived() {
-  const turn = ++archiveTurn;
+  const turn = ++archiveTurn, asked = archiveQuery;
   try {
-    const read = await api('GET', `boards/${boardId}/archived${archiveQuery.trim() ? `?q=${encodeURIComponent(archiveQuery)}` : ''}`);
-    if (turn !== archiveTurn) return;
+    const read = await api('GET', `boards/${boardId}/archived${asked.trim() ? `?q=${encodeURIComponent(asked)}` : ''}`);
+    // An answer to a search the person has changed meanwhile is not taken for the one they search now (#1690).
+    if (turn !== archiveTurn || asked !== archiveQuery) return;
     archive = read;
     // What was chosen and is no longer there is no longer chosen.
     for (const id of chosen.cards) if (!read.cards.some(one => one.id === id)) chosen.cards.delete(id);
     for (const id of chosen.lists) if (!held.board?.archivedLists.some(one => one.id === id)) chosen.lists.delete(id);
-  } catch { if (turn === archiveTurn) held.menuSaid = t('loadFailed'); }
+  } catch { if (turn === archiveTurn && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'archived') drawBoardMenu();
 }
 async function archiveAct(act, cards, lists) {
@@ -320,7 +332,14 @@ async function archiveAct(act, cards, lists) {
 }
 function drawArchive(body) {
   const search = el('input', { type: 'search', id: 'archive-search', dir: 'auto', value: archiveQuery, placeholder: t('searchArchive'), 'aria-label': t('searchArchive') });
-  search.addEventListener('input', () => { archiveQuery = search.value; clearTimeout(archiveSearch); archiveSearch = setTimeout(readArchived, 200); });
+  search.addEventListener('input', () => {
+    if (search.value === archiveQuery) return;
+    // Results, choices and a confirmation belong to the search that asked for them alone (#1690): another search takes
+    // none of them, and the results it shows are none until its own arrive.
+    archiveQuery = search.value; archive = null; chosen.cards.clear(); chosen.lists.clear(); confirmDelete = null;
+    clearTimeout(archiveSearch); archiveSearch = setTimeout(readArchived, 200);
+    drawBoardMenu();
+  });
   body.append(search, el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('archivedItems') }, ['cards', 'lists'].map(one => el('button', { type: 'button', role: 'tab', id: `archive-${one}`,
     'aria-selected': String(archiveTab === one), 'aria-controls': 'archive-list', text: t(one === 'cards' ? 'archivedCards' : 'archivedLists'),
     onclick: () => { archiveTab = one; confirmDelete = null; drawBoardMenu(); document.getElementById(`archive-${one}`)?.focus(); } }))));
@@ -372,12 +391,16 @@ function drawCopy(body) {
   const name = el('input', { type: 'text', id: 'copy-board-name', dir: 'auto', maxlength: '200', value: held.board.name });
   // The copy is first offered to whom this board is seen by: a private board's copy is shared only by a choice.
   const seen = el('select', { id: 'copy-board-visibility' }, ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one), selected: one === held.visibility })));
+  // Only a Visibility the person chose is sent; untouched, the store takes the source's audience as it reads it under its
+  // lock when the copy is made, so a board made private while this form is open keeps its copy private (#1690).
+  let chose = null;
+  seen.addEventListener('change', () => { chose = seen.value; });
   const keep = el('input', { type: 'checkbox', id: 'copy-board-cards', checked: true });
   const go = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
     held.menuSaid = '';
-    try { const made = await api('POST', `boards/${boardId}/copy`, { name: named, visibility: seen.value, cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
+    try { const made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
     catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });

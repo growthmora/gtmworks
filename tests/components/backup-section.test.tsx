@@ -12,7 +12,7 @@ import '@/app/shell.css';
 import '@/app/settings.css';
 
 // #33: Settings › Backup is read-only. It says what a backup holds and leaves out, and shows the commands; only the
-// copy button does anything. The server decides the Owner-only rule (pickSection, tested in tests/settings-overlay).
+// copy button does anything. The server decides the install owner rule (#917; pickSection, tested in tests/settings-overlay).
 const writeText = vi.fn<(text: string) => Promise<void>>();
 beforeEach(() => {
   writeText.mockReset();
@@ -27,23 +27,27 @@ const backup = (language: Language = 'en') => render(<LanguageProvider language=
   <BackupSection t={i18n(language).t}/>
 </LanguageProvider>);
 
-// The overlay as the server draws it for this Role: the section the request opens, and its navigation.
-const overlay = (role: string) => {
-  const section = pickSection('backup', role);
+// The overlay as the server draws it for this Role and whether they are the install owner (#917).
+const overlay = (role: string, installOwner = false) => {
+  const section = pickSection('backup', role, installOwner);
   return render(<LanguageProvider language="en">
-    <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role={role} readOnly={role !== 'owner'} section={section}>
+    <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section={section}>
       {section === 'backup' ? <BackupSection t={i18n('en').t}/> : <p>{section}</p>}
     </OverlayChrome>
   </LanguageProvider>);
 };
 
-test('the Owner sees Backup in Settings; no other Role does, and the server opens another section for them', async () => {
-  const owner = await overlay('owner');
-  await expect.element(owner.getByRole('link', { name: 'Backups' })).toBeVisible();
-  await expect.element(owner.getByRole('heading', { name: 'What a backup holds' })).toBeVisible();
-  await owner.unmount();
+test('the install owner sees Backup in Settings, whatever their Role; no one else does, and the server opens another section for them', async () => {
+  // The install owner, as this Company's Owner, a Manager, a Contributor and a Viewer (#917): the flag alone.
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
+    const screen = await overlay(role, true);
+    await expect.element(screen.getByRole('link', { name: 'Backups' })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'What a backup holds' })).toBeVisible();
+    await screen.unmount();
+  }
 
-  for (const role of ['manager', 'contributor', 'viewer']) {
+  // Everyone else, an Administrator of this Company who is not the install owner included.
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
     expect(pickSection('backup', role)).not.toBe('backup');
     const screen = await overlay(role);
     expect(screen.getByRole('link', { name: 'Backups' }).elements()).toHaveLength(0);
