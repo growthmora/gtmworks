@@ -1,0 +1,6 @@
+{
+ "issue": 1790,
+ "date": "2026-12-09",
+ "en": { "title": "Going back across a Plan board update asks for the backup", "body": "When the data has a Plan board migration the older gtmworks you name does not carry, gtmworks update now refuses before changing anything and tells you to restore the backup made before the update, instead of running the older Add-on on the newer schema." },
+ "ar": { "title": "الرجوع لنسخة أقدم من تحديث بورد الخطة بيطلب الباكب", "body": "لما البيانات يكون فيها تحديث لبورد الخطة مش موجود في نسخة gtmworks الأقدم اللي بتحددها، أمر gtmworks update بقى بيرفض قبل ما يغيّر أي حاجة وبيقلك رجّع الباكب اللي اتعمل قبل التحديث، بدل ما يشغّل الإضافة الأقدم على قاعدة أحدث." }
+}
