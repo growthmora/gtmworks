@@ -14,6 +14,9 @@ export const steps = [
   { name: 'discovery', command: 'node scripts/check-test-discovery.mjs', gate: true },
   { name: 'docs', command: 'python3 scripts/check-design-adr.py' },
   { name: 'i18n', command: 'node scripts/check-i18n.mjs' },
+  // Every Engine probe parses (#2209): a duplicate `const` in one is a red step here, not a probe that cannot run. pipefail
+  // keeps a `find` that cannot read a folder red, not a pass over the files it did list.
+  { name: 'probes', command: "set -o pipefail; find docs/engine-probes -name '*.mjs' -print0 | xargs -0 -r -n 1 node --check" },
   { name: 'openapi', command: 'npm_config_cache="${NPX_CACHE:-$HOME/.npm}" npx --prefer-offline --yes @redocly/cli@2.76.0 lint docs/api/openapi.yaml --extends=spec' },
   { name: 'lint', command: 'npm run lint' },
   { name: 'typecheck', command: 'npm run typecheck' },

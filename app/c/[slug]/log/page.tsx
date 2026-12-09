@@ -24,7 +24,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  // Signing in comes back to the same filters.
  const filters=new URLSearchParams(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/log${filters.size?`?${filters}`:''}`)}`);
- const {user,company}=reader;
+ const {user,company,role}=reader;
  if(!company) notFound();
  const who=parseWho(query.who); const before=parseBefore(query.before);
  const matching=(head:boolean)=>{
@@ -57,7 +57,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
     <header className="page-head"><div className="od-field"><h1 className="page-title">{t('activityLog')}</h1><p className="page-sub"><bdi>{t('logSub',company.name)}</bdi></p></div></header>
     <LogFilters slug={slug} who={whoValue} people={peopleOptions} agents={agentOptions} count={n}/>
     <div className="lgp-body">
-     {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} language={language}/>}))}/>
+     {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} language={language} slug={slug} role={role}/>}))}/>
       :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}
      {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
       <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>

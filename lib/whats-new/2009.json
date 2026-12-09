@@ -1,0 +1,6 @@
+{
+ "issue": 2009,
+ "date": "2026-12-09",
+ "en": { "title": "A chat brought from another app never draws another chat's image", "body": "A line in a chat you bring from Claude Code or Codex that names an image from another chat stays as words, so it never draws that picture; an image you attach to a later message of the same chat still shows." },
+ "ar": { "title": "محادثة جايّة من تطبيق تاني مش بترسم صورة محادثة تانية", "body": "السطر اللي في محادثة جايّة من Claude Code أو Codex وبيسمّي صورة من محادثة تانية بيفضل كلام، فمش بيرسم الصورة دي؛ وصورة بتحطها على رسالة بعد كده في نفس المحادثة لسه بتظهر." }
+}

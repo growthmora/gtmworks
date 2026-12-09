@@ -444,6 +444,45 @@ test('a list menu act made by someone else reaches an open board: a pinned list 
  } finally { await Promise.all([context.close(),other.context.close()]); }
 });
 
+// #1908: a list added on the page is on the board at once, and a list moved from its menu while that add waits may take
+// it as a neighbour. Its add refused, the moved list stands among the saved lists in the order the person made.
+test('a list moved from its menu beside a list whose add is then refused is saved among the saved lists, in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const boardId=(await call(request,'POST','boards',{name:'Refused beside lists'})).body.id;
+  for(const name of ['A','B']) await call(request,'POST',`boards/${boardId}/lists`,{name});
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect.poll(()=>listNames(board)).toEqual(['A','B']);
+  // P is added from the page's own composer: on the board at once, its add held, then refused.
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/boards/${boardId}/lists`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await board.getByRole('button',{name:`+ ${en.addAnotherList}`}).click();
+  const name=board.getByRole('textbox',{name:en.listName});
+  await name.fill('P');
+  await name.press('Enter');
+  await expect.poll(()=>listNames(board)).toEqual(['A','B','P']);
+  await name.press('Escape');
+  // A moved from its menu to the board's end, after P, while P's add waits. The position is chosen by value: an
+  // option's label is its place, so "2" is also the label of the second option.
+  await board.getByRole('button',{name:fill(en.listActions,'A'),exact:true}).click();
+  await board.getByRole('menuitem',{name:en.moveList}).click();
+  const panel=board.getByRole('dialog',{name:en.moveList.replace(/…$/,'')});
+  await panel.getByRole('combobox',{name:en.positionLabel}).selectOption({value:'2'});
+  await expect(panel.getByRole('combobox',{name:en.positionLabel})).toHaveValue('2');
+  await panel.getByRole('button',{name:en.moveListButton}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['B','P','A']);
+  // The add refused: A stands after B, the nearest saved list, not at the board's start.
+  release();
+  const saved=async()=>(await contents(request,boardId)).lists.map(list=>list.name);
+  await expect.poll(saved,{timeout:15000}).toEqual(['B','A']);
+  await expect.poll(()=>listNames(board)).toEqual(['B','A']);
+ } finally { await context.close(); }
+});
+
 // #1818: a bulk archive the store makes only in part cannot be undone on the page (the card may be on another board
 // now), so the board is read again; Archived items, open meanwhile, is read again once the archive is saved.
 test('a bulk archive whose card moved away in another tab first reads the board again and leaves the card where the store has it',async({browser})=>{
