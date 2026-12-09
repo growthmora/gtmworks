@@ -191,11 +191,14 @@ test('through the gate, a Plan card\'s cover is a photo of the install\'s librar
   expect((await entries()).length).toBe(kept);
   // A photo the library has not, a photo a page writes in the body, and a Viewer's choice are refused; the library is
   // not asked for the Viewer, who changes nothing.
-  expect(await call(request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'nothere'})).toEqual({status:400,body:{error:'photoInvalid'}});
+  const notFoundPhoto=await call(request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'nothere'});
+  expect([notFoundPhoto.status,notFoundPhoto.body]).toEqual([400,{error:'photoInvalid'}]);
   const forged={id:'x',image:'https://evil.example/x.png',thumb:'https://evil.example/x.png',link:'https://evil.example',by:'Evil',byLink:'https://evil.example'};
-  expect(await call(request,'PUT',`cards/${card}/cover`,{photo:forged})).toEqual({status:400,body:{error:'photoInvalid'}});
+  const pagePhoto=await call(request,'PUT',`cards/${card}/cover`,{photo:forged});
+  expect([pagePhoto.status,pagePhoto.body]).toEqual([400,{error:'photoInvalid'}]);
   const before=asked.length;
-  expect(await call(viewer.page.request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'sea1'})).toEqual({status:403,body:{error:'readOnly'}});
+  const viewerPhoto=await call(viewer.page.request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'sea1'});
+  expect([viewerPhoto.status,viewerPhoto.body]).toEqual([403,{error:'readOnly'}]);
   expect(asked.length).toBe(before);
   // Another Company gets the missing page, and so does a visitor, who reads the public board alone.
   theirGateOn();

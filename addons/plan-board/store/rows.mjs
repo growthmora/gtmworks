@@ -48,8 +48,8 @@ export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at 
  coalesce((select json_agg(json_build_object('id',a.id,'name',a.name,'file',a.file,'type',a.type,'size',a.size,'url',a.url,'by',a.created_by,'at',a.created_at)
   order by a.created_at desc,a.id) from plan_board.attachments a where a.card_id=c.id),'[]') as attachments,
  case when c.cover_attachment is null and c.cover_colour is null and c.cover_photo is null then null
-  else json_build_object('attachment',c.cover_attachment,'colour',c.cover_colour,'size',c.cover_size)
-   || case when c.cover_photo is null then '{}'::json else json_build_object('photo',c.cover_photo) end end as cover,
+  else jsonb_build_object('attachment',c.cover_attachment,'colour',c.cover_colour,'size',c.cover_size)
+   || case when c.cover_photo is null then '{}'::jsonb else jsonb_build_object('photo',c.cover_photo) end end as cover,
  coalesce((select json_agg(json_build_object('id',s.id,'sticker',s.sticker,'file',(select u.file from plan_board.sticker_uploads u where u.id=s.upload),
   'x',s.x,'y',s.y,'rotate',s.rotate) order by s.placed_at,s.id) from plan_board.card_stickers s where s.card_id=c.id),'[]') as stickers`;
 export const labelColumns='id,name,colour';
