@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { hydrated } from './hydrated';
 import { inbox, mail } from './lane.mjs';
 // The password every seeded person has on the local database (supabase/seed.sql).
 export const seededPassword='local-seed-password';
@@ -34,12 +35,16 @@ export async function emailLink(page:Page,email:string) {
 }
 
 export async function openNavigation(page:Page) {
- // Below 768px the sidebar is a drawer behind the menu button; it is open while it carries is-open.
- if(await page.locator('.mobile-menu').isVisible()&&!await page.locator('.sidebar.is-open').count()) {
-  await page.locator('.mobile-menu').click(); await expect(page.locator('.sidebar.is-open')).toBeVisible();
-  // It slides in (200ms): measure it only once the slide has ended.
-  await expect.poll(()=>page.locator('.sidebar').evaluate(node=>node.getAnimations().length)).toBe(0);
- }
+ // Below 768px the sidebar is a drawer behind the menu button, open while it carries is-open; above it the sidebar is
+ // beside the page. The menu button is drawn with the page, which can arrive after sign-in with its top bar still on its
+ // way (#2051): the width says which layout this is, never a read that finds no button, and a phone waits for the button
+ // and for React to give it its handlers before pressing it.
+ if((page.viewportSize()?.width??1280)>=768||await page.locator('.sidebar.is-open').count()) return;
+ const menu=page.locator('.mobile-menu');
+ await hydrated(menu);
+ await menu.click(); await expect(page.locator('.sidebar.is-open')).toBeVisible();
+ // It slides in (200ms): measure it only once the slide has ended.
+ await expect.poll(()=>page.locator('.sidebar').evaluate(node=>node.getAnimations().length)).toBe(0);
 }
 export async function closeNavigation(page:Page) {
  if(await page.locator('.sidebar.is-open').count()) { await page.keyboard.press('Escape'); await expect(page.locator('.sidebar.is-open')).toHaveCount(0); }

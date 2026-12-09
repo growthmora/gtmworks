@@ -18,14 +18,14 @@ const agent = (id:string, name:string, routines:Routine[]):AgentRoutines => ({ a
 const one = [agent('a1', 'Lead', [routine('1', false), routine('2', false), routine('3', false)])];
 const two = [agent('a1', 'Lead', [routine('1', true), routine('2', false)]), agent('a2', 'Writer', [routine('3', true)])];
 
-// Settings › Recurring tasks counts the tasks that are on, all of them, and the Agents that have one, each count in its
+// Settings › Routines counts the routines that are on, all of them, and the Agents that have one, each count in its
 // own number's form (#1415).
 for (const [language, agents, said] of [
  ['en', one, '0 on out of 3 · across one agent.'],
  ['en', two, '2 on out of 3 · across two agents.'],
  ['ar', one, '0 شغالة من 3 · عند وكيل واحد.'],
  ['ar', two, '2 شغالة من 3 · عند وكيلين.'],
-] as const) test(`Recurring tasks reads “${said}” with ${agents.length} agent(s) in ${language}`, async () => {
+] as const) test(`Routines reads “${said}” with ${agents.length} agent(s) in ${language}`, async () => {
  const screen = await render(<LanguageProvider language={language}><RoutinesSection company="co" state="found" agents={[...agents]} canManage={false} now={new Date().toISOString()}/></LanguageProvider>);
  await expect.element(screen.getByText(said, { exact: true })).toBeVisible();
 });

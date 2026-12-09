@@ -104,8 +104,10 @@ export function drawPopover(card, list) {
     let sending = false;
     const name = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'data-focus': 'copy-name' });
     name.value = fromTemplate ? '' : card.name;
-    const parts = [['labels', t('keepLabels', String(card.labels.length))], ['members', t('keepMembers', String(card.members.length))], ['dates', t('keepDates')],
-      ['checklists', t('keepChecklists', String((card.checklists ?? []).length))]]
+    const parts = [['checklists', t('keepChecklists', String((card.checklists ?? []).length))],
+      ['labels', t('keepLabels', String(card.labels.length))], ['members', t('keepMembers', String(card.members.length))],
+      ['attachments', t('keepAttachments', String((card.attachments ?? []).length))], ['comments', t('keepComments', String(card.comments ?? 0))],
+      ['stickers', t('keepStickers', String((card.stickers ?? []).length))]]
       .map(([part, text]) => ({ part, box: el('input', { type: 'checkbox', checked: true, 'data-focus': `keep-${part}` }), text }));
     const place = drawPlace(card, list, 'copy');
     const go = () => {

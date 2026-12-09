@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { measuredTimes, shardFiles, shardSeconds } from '../scripts/browser-shards.mjs';
+import { affectedSpecs, measuredTimes, shardFiles, shardSeconds } from '../scripts/browser-shards.mjs';
 
 // The browser shards split the suite by measured time, not by test count (#653): Playwright's own --shard cuts the
 // suite into runs of equal test counts in file order, so the slow conversation and Engine files, side by side in that
@@ -68,4 +68,25 @@ test('the measured times name only spec files the suite has', () => {
     assert.doesNotThrow(() => readFileSync(`tests/${file}`), `tests/${file} exists`);
     assert.ok(Number.isInteger(seconds) && seconds > 0, `${file}: whole seconds`);
   }
+});
+
+// #2364: a pull request's light check runs one browser job on the specs the change touches or that import a changed file,
+// directly or through another module: the suite list is the same one the shards use, so no second map exists.
+test('a changed spec runs alone, and a changed helper runs the specs that import it, directly or through another module', () => {
+  const specs = ['board.spec.ts', 'password.spec.ts', 'password-link.spec.ts', 'app.spec.ts'];
+  assert.deepEqual(affectedSpecs(['tests/board.spec.ts'], specs), ['board.spec.ts']);
+  // tests/totp.ts is imported by the two password specs alone.
+  assert.deepEqual(affectedSpecs(['tests/totp.ts'], specs), ['password-link.spec.ts', 'password.spec.ts']);
+  // tests/fresh-seed.ts imports the repository module, and every spec reads the seed through it.
+  assert.ok(affectedSpecs(['lib/repository.mjs'], specs).includes('board.spec.ts'));
+});
+
+test('a changed browser-area file no spec imports runs every spec, and so does an empty list; a file outside the area runs none', () => {
+  const specs = ['board.spec.ts'];
+  // A route handler, the motion table and the seed are the journeys' area but no spec imports them: nothing says which
+  // of them a spec drives, so the whole suite runs.
+  for (const path of ['app/api/health/route.ts', 'tests/motion-table.mjs', 'supabase/seed.sql']) assert.equal(affectedSpecs([path], specs), null, path);
+  assert.equal(affectedSpecs([], specs), null);
+  // A component or a document starts no browser spec, and is not the light check's to place.
+  assert.deepEqual(affectedSpecs(['docs/testing.md', 'components/shell/sidebar.tsx'], specs), []);
 });

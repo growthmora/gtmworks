@@ -17,8 +17,20 @@ test('design, docs and Markdown run no suite', () => {
 });
 
 test('the register of tables and worker loops runs no long suite: its node test reads it (#1033)', () => {
-  assert.deepEqual(areas('supabase/register.json', 'scripts/register.mjs', 'tests/register.test.mjs'), none);
+  assert.deepEqual(areas('supabase/register.json', 'tests/register.test.mjs'), none);
   assert.deepEqual(areas('supabase/register.json', 'supabase/schema.sql').database, 'true');
+});
+
+// #2364: the CI definition, ci.sh, anything under scripts/, the Dockerfile, the install's own path (its compose files,
+// env examples, work sandbox image and CI machine) and the proxy suite break everything, so a pull request that touches
+// one runs the full check, as the merge queue and main do.
+test('a change to the CI definition, ci.sh, scripts/, the Dockerfile or the install path runs every suite on a pull request', () => {
+  for (const path of [
+    '.github/workflows/ci.yml', 'ci.sh', 'scripts/ci-areas.mjs', 'scripts/register.mjs', 'scripts/install.sh',
+    'scripts/local-db.sh', 'scripts/browser-shards.mjs', 'scripts/web-server.mjs', 'playwright.proxy.config.ts',
+    'tests/proxy/production-shape.spec.ts', 'Dockerfile', '.dockerignore', 'docker-compose.install.yml', '.env.install.example',
+    'sandbox/Dockerfile', '.github/actions/install-machine/action.yml', 'package.json', 'package-lock.json',
+  ]) assert.deepEqual(areas(path), all, path);
 });
 
 test('unit test and brand file changes run no long suite: static covers them on every PR', () => {
@@ -43,20 +55,20 @@ test('screens together run the component tests only', () => {
   assert.deepEqual(areas(...Object.keys(screens)), { components: 'true', database: 'false', integration: 'false', install: 'false' });
 });
 
-test('a screen together with a file of the journeys\' area runs the whole browser suite', () => {
+test('a screen together with a file of the journeys\' area runs the light browser check', () => {
   for (const path of ['tests/frame.spec.ts', 'app/api/health/route.ts', 'lib/engine.mjs']) {
-    assert.equal(areas('app/page.tsx', 'lib/messages/en.json', path).integration, 'true', path);
+    assert.equal(areas('app/page.tsx', 'lib/messages/en.json', path).integration, 'light', path);
   }
 });
 
 // The request layer and server code under app/ (route handlers and server actions, where the server checks
-// permissions) run the whole browser suite: its journeys drive them and no component test does. They need no install.
+// permissions) run the light browser check: its journeys drive them and no component test does. They need no install.
 for (const [path, components] of [
   ['middleware.ts', 'false'], ['instrumentation.ts', 'false'], ['postcss.config.mjs', 'true'],
   ['app/api/health/route.ts', 'true'], ['app/sign-in/actions.ts', 'true'],
 ]) {
-  test(`${path} runs the whole browser suite and neither the database nor the install`, () => {
-    assert.deepEqual(areas(path), { components, database: 'false', integration: 'true', install: 'false' });
+  test(`${path} runs the light browser check and neither the database nor the install`, () => {
+    assert.deepEqual(areas(path), { components, database: 'false', integration: 'light', install: 'false' });
   });
 }
 
@@ -69,8 +81,8 @@ for (const path of [
   test(`${path} runs the component tests`, () => assert.equal(areas(path).components, 'true'));
 }
 // The motion table feeds the motion component test and the shell's button sweep in tests/frame.spec.ts (#127, #271).
-test('tests/motion-table.mjs runs the component tests and the browser suite, and neither the database nor the install', () => {
-  assert.deepEqual(areas('tests/motion-table.mjs'), { ...none, components: 'true', integration: 'true' });
+test('tests/motion-table.mjs runs the component tests and the light browser check, and neither the database nor the install', () => {
+  assert.deepEqual(areas('tests/motion-table.mjs'), { ...none, components: 'true', integration: 'light' });
 });
 // The frozen design reference is read only by the comparison tool (#271): a change to it runs no CI suite.
 test('design-reference/index.html runs no long suite', () => assert.deepEqual(areas('design-reference/index.html'), none));
@@ -83,20 +95,20 @@ for (const path of ['worker/index.mjs', 'supabase/seed.sql', 'tests/frame.spec.t
 // engines) meets them in a group of the merge queue and on main, where every suite runs: no commit reaches main
 // without every install area (#1219). Running them on the pull request too made each change pay for them twice.
 const mainAreas = (...paths) => Object.fromEntries(run(['--main', ...paths]).trim().split('\n').map(line => line.split('=')));
-for (const path of ['lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index.mjs', 'next.config.mjs', 'server.js', 'scripts/web-server.mjs']) {
-  test(`${path} runs the browser suite and, on a pull request, no install area`, () => {
-    assert.deepEqual(areas(path), { components: /^lib\//.test(path) ? 'true' : 'false', database: 'false', integration: 'true', install: 'false' });
+for (const path of ['lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index.mjs', 'next.config.mjs', 'server.js']) {
+  test(`${path} runs the light browser check and, on a pull request, no install area`, () => {
+    assert.deepEqual(areas(path), { components: /^lib\//.test(path) ? 'true' : 'false', database: 'false', integration: 'light', install: 'false' });
   });
   test(`${path} meets every install area in the merge queue and on main`, () => assert.equal(mainAreas(path).install, 'true'));
 }
 
-test('a migration runs the database tests and the browser suite on a pull request, and the install areas in the merge queue and on main', () => {
+test('a migration runs the database tests and the light browser check on a pull request, and the install areas in the merge queue and on main', () => {
   for (const path of ['supabase/migrations/20260101000000_x.sql', 'supabase/schema.sql', 'supabase/config.toml']) {
     assert.equal(areas(path).database, 'true', path);
     assert.equal(areas(path).install, 'false', path);
     assert.equal(mainAreas(path).install, 'true', path);
   }
-  assert.equal(areas('supabase/migrations/20260101000000_x.sql').integration, 'true');
+  assert.equal(areas('supabase/migrations/20260101000000_x.sql').integration, 'light');
 });
 
 test('a pull request that changes the library and one of the install\'s own files runs every install area', () => {
@@ -108,7 +120,7 @@ test('a pull request that changes the library and one of the install\'s own file
 // #2368: the code that starts an Agent's Turn runs the two install areas that start one on a real install, agents and
 // companies. A Turn it breaks otherwise meets them first in a group of the merge queue, where one entry held the whole
 // queue for hours (#2318, 2026-12-09); the other install areas still wait for the queue and main.
-const turnAreas = { components: 'true', database: 'false', integration: 'true', install: 'agents,companies' };
+const turnAreas = { components: 'true', database: 'false', integration: 'light', install: 'agents,companies' };
 for (const path of [
   'lib/engine/turns/send.mjs', 'lib/engine/model-failure.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs',
 ]) {
@@ -120,9 +132,9 @@ for (const path of [
 test('a catalogue file alone runs no install area', () => {
   assert.deepEqual(areas('lib/messages/en.json'), { components: 'true', database: 'false', integration: 'false', install: 'false' });
 });
-// The image and its build inputs are the install's own files: every area runs.
-test('a Dockerfile change runs every install area', () => {
-  assert.deepEqual(areas('Dockerfile'), { ...none, integration: 'true', install: 'true' });
+// The image and its build inputs are the install's own files: every area runs, and every suite (#2364).
+test('a Dockerfile change runs every install area and every suite', () => {
+  assert.deepEqual(areas('Dockerfile'), all);
 });
 
 for (const path of [
@@ -159,7 +171,7 @@ for (const path of [
   // The cloud walk runs with the browser suite's area (#1221): the stack it brings up, its fake Engine and the walk.
   'scripts/cloud-up.sh', 'scripts/cloud-verify.mjs', 'scripts/cloud-hermes.mjs', 'scripts/cloud-session-setup.sh',
 ]) {
-  test(`${path} runs the browser suite`, () => assert.equal(areas('docs/testing.md', path).integration, 'true'));
+  test(`${path} starts the browser check`, () => assert.notEqual(areas('docs/testing.md', path).integration, 'false'));
 }
 
 // A name that only looks like the fake Engine's chat socket, and the note about it under tests/rows/, run no suite (#1819).
@@ -186,9 +198,8 @@ test('the install browser check is not a browser suite file, and a browser spec 
 });
 
 test('the install job\'s profile proof and its unit test run the install suite', () => {
-  for (const path of ['scripts/check-install-profiles.mjs', 'tests/check-install-profiles.test.mjs']) {
-    assert.deepEqual(areas(path), { components: 'false', database: 'false', integration: 'false', install: 'true' }, path);
-  }
+  assert.deepEqual(areas('scripts/check-install-profiles.mjs'), all, 'a scripts/ path runs every suite (#2364)');
+  assert.deepEqual(areas('tests/check-install-profiles.test.mjs'), { components: 'false', database: 'false', integration: 'false', install: 'true' });
 });
 
 // The work sandbox image (#392, ADR 0020): its one build file and the files it adds, the module that reads its pin, and
@@ -222,7 +233,7 @@ test('on main every suite runs unless every file is a document', () => {
 
 test('stdin accepts NUL-separated git paths without splitting spaces or newlines', () => {
   assert.equal(run([], 'docs/a page.md\0docs/a\npage.md\0'), 'components=false\ndatabase=false\nintegration=false\ninstall=false\n');
-  assert.equal(run([], 'docs/a page.md\0docker-compose.install.yml\0'), 'components=false\ndatabase=false\nintegration=false\ninstall=true\n');
+  assert.equal(run([], 'docs/a page.md\0tests/install/rate-limit.install.ts\0'), 'components=false\ndatabase=false\nintegration=false\ninstall=true\n');
   assert.equal(run(['--main'], 'app/a page.tsx\0'), 'components=true\ndatabase=true\nintegration=true\ninstall=true\n');
 });
 
