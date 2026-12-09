@@ -55,10 +55,12 @@ function talks(list:Talk[]) {
   clock+=10;
   fake.settings.sessions.set(session,{profile:on,messages:[{role:'user',content:words,timestamp:clock},{role:'assistant',content:'Done.',timestamp:clock+1}]});
   if(title) fake.settings.sessionTitles.set(`${on}:${session}`,title);
-  return {conversation,session,person,agent};
+  return {conversation,session,person,agent,at:clock};
  });
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ${made.map(({conversation,session,person,agent})=>
-  `('${conversation}','${company}','${person}','${agent}','${agent===lead?'Lead':'Faye'}','${session}',now()-interval '1 day')`).join(',')}`);
+ // Each row is made when its session's first turn is, so a list drawn before the Engine's session read is ready keeps the
+ // same order as the read's own times (#2124, #2050): a row with no session read is drawn by its own time.
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ${made.map(({conversation,session,person,agent,at})=>
+  `('${conversation}','${company}','${person}','${agent}','${agent===lead?'Lead':'Faye'}','${session}',to_timestamp(${at}))`).join(',')}`);
  return made;
 }
 const talk=(one:Talk)=>talks([one])[0];
