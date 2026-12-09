@@ -491,3 +491,70 @@ test('a list moved from its menu beside a list whose add is then refused is save
   await expect.poll(()=>listNames(board)).toEqual(['B','A']);
  } finally { await context.close(); }
 });
+
+// #1818: a bulk archive the store makes only in part cannot be undone on the page (the card may be on another board
+// now), so the board is read again; Archived items, open meanwhile, is read again once the archive is saved.
+test('a bulk archive whose card moved away in another tab first reads the board again and leaves the card where the store has it',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const request=page.request;
+  const boardId=(await call(request,'POST','boards',{name:'Archived in part'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  const done=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Done'})).body.id;
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'Stays'});
+  const moved=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Moved away'})).body.id;
+  // This page's socket: what another tab changes is held here, so the page still holds the card when it archives.
+  let holding=false;
+  const held:Array<()=>void>=[];
+  await context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{ if(holding) held.push(()=>socket.send(message)); else socket.send(message); });
+  });
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect(board.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Stays','Moved away']);
+  holding=true;
+  // In another tab: the card moved to Done before the archive. This page does not hear of it yet.
+  expect((await call(request,'PATCH',`cards/${moved}`,{list:done,position:1})).status).toBe(200);
+  await board.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+  await board.getByRole('menu',{name:fill(en.listActions,'Ideas'),exact:true}).getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await board.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  // The store archived Stays alone: the page is read again, and Moved away is on Done, not among archived cards.
+  await expect.poll(()=>cardNames(board,'Done')).toEqual(['Moved away']);
+  expect(await cardNames(board,'Ideas')).toEqual([]);
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.locator('#menu-archived').click();
+  await expect(board.locator('.archive-items li')).toHaveCount(1);
+  await expect(board.locator('.archive-items li')).toContainText('Stays');
+  // Opened from its front where the store has it, it is not archived.
+  await board.locator('#board-menu .close').click();
+  await board.locator(`#canvas [data-card="${moved}"]`).click();
+  const opened=board.getByRole('dialog',{name:'Moved away'});
+  await expect(opened).toBeVisible();
+  await expect(opened.getByText(en.cardArchived)).toHaveCount(0);
+ } finally { await context.close(); }
+});
+
+test('Archived items open during a bulk archive shows the cards it archived once it is saved',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const request=page.request;
+  const boardId=(await call(request,'POST','boards',{name:'Archived while open'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  for(const name of ['One','Two']) await call(request,'POST',`lists/${ideas}/cards`,{name});
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['One','Two']);
+  // Archived items open and empty, while the list's cards are archived from its menu, which keeps the panel open.
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.locator('#menu-archived').click();
+  await expect(board.locator('#archive-list')).toContainText(en.noArchivedCards);
+  await board.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+  await board.getByRole('menu',{name:fill(en.listActions,'Ideas'),exact:true}).getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await board.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  // Saved, the panel is read again by itself: the cards it archived are offered for restore without opening it again.
+  await expect(board.locator('.archive-items li')).toHaveCount(2);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual([]);
+ } finally { await context.close(); }
+});

@@ -64,11 +64,13 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
   try {
    const response=await fetch('/api/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,intent:'branch',conversation,reply:asked.reply.id,branch:asked.branch})});
    const body=await response.json().catch(()=>({})) as {state?:string,conversation?:string,error?:string};
-   if(!response.ok||body.state!=='branched'||body.conversation!==asked.branch) { setFailed(typeof body.error==='string'?body.error:'conversationBranchFailed'); setBusy(false); return; }
+   // The id answered may be another than the one asked (#1694): the worker adopted this branch after a lost row write,
+   // and the person opens what was adopted rather than a second Conversation or a refusal.
+   if(!response.ok||body.state!=='branched'||typeof body.conversation!=='string'||!body.conversation) { setFailed(typeof body.error==='string'?body.error:'conversationBranchFailed'); setBusy(false); return; }
+   toast(own('conversationBranched'),{icon:'branch',opensPage:true});
+   refreshList?.();
+   router.push(`/c/${slug}/conversations/${body.conversation}`);
   } catch { setFailed('conversationBranchFailed'); setBusy(false); return; }
-  toast(own('conversationBranched'),{icon:'branch',opensPage:true});
-  refreshList?.();
-  router.push(`/c/${slug}/conversations/${asked.branch}`);
  };
  return <dialog ref={box} className="gw modal modal--sm cf-dlg branch-dlg" aria-labelledby="branch-title" aria-describedby="branch-body"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}

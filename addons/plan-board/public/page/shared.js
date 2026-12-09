@@ -6,6 +6,8 @@ export const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g
 export const canChange = document.body.dataset.canChange === 'true';
 // A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
 export const visitor = document.getElementById('board')?.dataset.visitor === 'true';
+// A Drawer's own board (#1810) is its owner's alone: no Share, Join board, role or visibility is drawn there.
+export const drawerBoard = document.getElementById('board')?.dataset.drawer === 'true';
 export const rtl = document.documentElement.dir === 'rtl';
 /** The locale dates and times are written in: Egyptian Arabic, or English. */
 export const locale = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';

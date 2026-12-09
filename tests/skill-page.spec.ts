@@ -63,7 +63,8 @@ test('the Agent page\'s learned Skill opens its page, and Back returns to Learni
  await expect(skillScreen.getByRole('heading',{name:skill})).toBeVisible();
  await expect(skillScreen.getByText('A skill of Lead',{exact:true})).toBeVisible();
  await expect(skillScreen.getByRole('heading',{name:'Steps'})).toBeVisible();
- await expect(skillScreen.locator('.sk-col ol li')).toHaveText(['---',`name: ${skill}`,'description: Writes the Friday recap.','---','Send the Friday recap to the team.','Do not use emojis.']);
+ await expect(skillScreen.getByText('Writes the Friday recap.',{exact:true})).toBeVisible();
+ await expect(skillScreen.locator('.sk-col ol li')).toHaveText(['Send the Friday recap to the team.','Do not use emojis.']);
  // One column: the reference's Before/After, its version and its Why are not read, and no restore is drawn.
  await expect(skillScreen.locator('.sk-col')).toHaveCount(1);
  await expect(skillScreen.locator('.sk-diff--one')).toHaveCount(1);
