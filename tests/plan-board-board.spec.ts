@@ -540,6 +540,18 @@ async function drag(page:Page,from:{x:number,y:number},to:{x:number,y:number}) {
  for(let step=1;step<=12;step++) await page.mouse.move(from.x+(to.x-from.x)*step/12,from.y+(to.y-from.y)*step/12);
  await page.mouse.up();
 }
+/**
+ * A card carried with the mouse in two moves: down its own list to the height wanted, then across at that height. The
+ * place it is dropped at is read once, at the end, so cards that shift under the pointer on the way do not move it.
+ */
+async function carry(page:Page,from:ReturnType<FrameLocator['locator']>,to:{x:number,y:number}) {
+ const box=(await from.boundingBox())!;
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await page.mouse.down();
+ await page.mouse.move(box.x+box.width/2,to.y);
+ await page.mouse.move(to.x,to.y);
+ await page.mouse.up();
+}
 const middle=async(locator:ReturnType<FrameLocator['locator']>)=>{ const box=(await locator.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,box}; };
 const listNames=(board:FrameLocator)=>board.locator('.list .list-name').allTextContents();
 const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-title-text').allTextContents();
@@ -645,6 +657,165 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+// #1908: a card typed in a composer is on the list at once, and a card dropped beside it while its add waits may take it
+// as a neighbour. Its add refused, the dropped card stands among the saved cards in the order the person made.
+test('a card dropped beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Refused beside'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  for(const name of ['A','B']) await call(request,'POST',`lists/${ideas}/cards`,{name});
+  await page.goto(`${frame}/b/${boardId}`);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B']);
+  const list=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+  // X is typed in the list's composer: on the page at once, its add held, then refused.
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/lists/${ideas}/cards`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await list.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await list.getByRole('textbox',{name:en.cardName}).fill('X');
+  await list.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B','X']);
+  await list.getByRole('textbox',{name:en.cardName}).press('Escape');
+  // B dropped below X, at the end, while X's add waits.
+  const x=await middle(list.locator('.card',{hasText:'X'}));
+  await drag(page,await middle(list.locator('.card',{hasText:'B'})),{x:x.x,y:x.box.y+x.box.height-4});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','X','B']);
+  // The add refused: B stands after A, the nearest saved card, not at the list's start.
+  release();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${boardId}`)).body.lists[0].cards.map((one:{name:string})=>one.name),{timeout:15000}).toEqual(['A','B']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B']);
+ } finally { await context.close(); }
+});
+
+// #1908: a neighbour whose own move was refused kept the place the page gave it, its saved position elsewhere, so a move
+// made after it could land between two positions no longer next to each other. A refused move puts the card back where
+// its saved position places it, and a card that left the list anchors nothing.
+test('a card move refused puts the card back by its saved position, and a move made after it is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Refused moves'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  const doing=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Doing'})).body.id;
+  const a=(await call(request,'POST',`lists/${ideas}/cards`,{name:'A'})).body.id;
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'B'});
+  const first=(await call(request,'POST',`lists/${doing}/cards`,{name:'X'})).body;
+  const far=(await call(request,'POST',`lists/${doing}/cards`,{name:'Y'})).body;
+  // Y stands far past X, so a card dropped at Doing's end cannot land between them by accident.
+  await call(request,'PATCH',`cards/${far.id}`,{position:first.position+5*16384});
+  await page.goto(`${frame}/b/${boardId}`);
+  const ideasList=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+  const doingList=board.locator('.list',{has:board.locator('.list-name:text-is("Doing")')});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y']);
+  // P typed in Doing's composer, its add held; A dropped before it, its move held; B dropped at Doing's end.
+  let releaseAdd=()=>{},releaseMove=()=>{};
+  const addHeld=new Promise<void>(resolve=>{ releaseAdd=resolve; });
+  const moveHeld=new Promise<void>(resolve=>{ releaseMove=resolve; });
+  await context.route(`**/plan/addon/api/lists/${doing}/cards`,async route=>{ await addHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await context.route(`**/plan/addon/api/cards/${a}`,async route=>{ await moveHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await doingList.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await doingList.getByRole('textbox',{name:en.cardName}).fill('P');
+  await doingList.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','P']);
+  await doingList.getByRole('textbox',{name:en.cardName}).press('Escape');
+  const p=await middle(doingList.locator('.card',{hasText:'P'}));
+  await carry(page,ideasList.locator('.card',{hasText:'A'}),{x:p.x,y:p.box.y+4});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','A','P']);
+  const below=await middle(doingList.locator('.card',{hasText:'P'}));
+  await carry(page,ideasList.locator('.card',{hasText:'B'}),{x:below.x,y:below.box.y+below.box.height-4});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','A','P','B']);
+  // Both refused: A goes back to Ideas and B stands after Y, Doing's saved cards, not after A's old position.
+  releaseAdd(); releaseMove();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${boardId}`)).body.lists.map((list:{name:string,cards:{name:string}[]})=>[list.name,list.cards.map(card=>card.name)]),{timeout:15000})
+   .toEqual([['Ideas',['A']],['Doing',['X','Y','B']]]);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A']);
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','B']);
+ } finally { await context.close(); }
+});
+
+// #1908, the same-list case: a neighbour whose own move was refused is put back, and a later move does not take its old
+// place as an anchor; it uses the saved card the neighbour now stands after.
+test('a card moved after one whose own move was refused is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Refused within'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  const cards:Record<string,string>={};
+  for(const name of ['A','B','C','D']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  await page.goto(`${frame}/b/${boardId}`);
+  const list=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B','C','D']);
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/cards/${cards.A}`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  // A dropped between C and D, its move held and refused; then B dropped between A and D.
+  const d=await middle(list.locator('.card',{hasText:'D'}));
+  await drag(page,await middle(list.locator('.card',{hasText:'A'})),{x:d.x,y:d.box.y+4});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['B','C','A','D']);
+  const end=await middle(list.locator('.card',{hasText:'D'}));
+  await drag(page,await middle(list.locator('.card',{hasText:'B'})),{x:end.x,y:end.box.y+4});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['C','A','B','D']);
+  // A's move refused: A is back where it was saved, and B stands after C, where the person sees it, not between A and D.
+  release();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${boardId}`)).body.lists[0].cards.map((one:{name:string})=>one.name),{timeout:15000}).toEqual(['A','C','B','D']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','C','B','D']);
+ } finally { await context.close(); }
+});
+
+// #1908: an older move refused after a newer one of the same card must not put the card back over the newer placement, or
+// the page shows it in two lists until the board is read again.
+test('an older refused move does not put a card back over a newer move of it, and the page shows the card once (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Older refused move'})).body.id;
+  const lists:Record<string,string>={};
+  for(const name of ['Ideas','Doing','Later']) lists[name]=(await call(request,'POST',`boards/${boardId}/lists`,{name})).body.id;
+  const card=(await call(request,'POST',`lists/${lists.Doing}/cards`,{name:'Y'})).body.id;
+  await page.goto(`${frame}/b/${boardId}`);
+  const listNamed=(name:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${name}")`)});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['Y']);
+  let releaseMove=()=>{}, releaseNext=()=>{};
+  const moveHeld=new Promise<void>(resolve=>{ releaseMove=resolve; });
+  const nextHeld=new Promise<void>(resolve=>{ releaseNext=resolve; });
+  let asked=0;
+  await context.route(`**/plan/addon/api/cards/${card}`,async route=>{
+   asked++;
+   if(asked===1) { await moveHeld; await route.fulfill({status:500,json:{error:'failed'}}); }
+   else { await nextHeld; await route.continue(); }
+  });
+  // Y moved Doing to Ideas, its answer held; then Ideas to Later.
+  const ideas=await middle(listNamed('Ideas').locator('.cards'));
+  await drag(page,await middle(listNamed('Doing').locator('.card',{hasText:'Y'})),{x:ideas.x,y:ideas.y});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Y']);
+  const later=await middle(listNamed('Later').locator('.cards'));
+  await drag(page,await middle(listNamed('Ideas').locator('.card',{hasText:'Y'})),{x:later.x,y:later.y});
+  await expect.poll(()=>cardNames(board,'Later')).toEqual(['Y']);
+  // The older move refused: Y stays where the newer move shows it, once, and does not come back to Doing.
+  releaseMove();
+  await expect(board.locator('#status')).toHaveText(en.saveFailed);
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual([]);
+  await expect.poll(()=>cardNames(board,'Later')).toEqual(['Y']);
+  // The newer move saved: Y is in Later, on the store and on the page read again.
+  releaseNext();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${boardId}`)).body.lists.map((list:{name:string,cards:{name:string}[]})=>[list.name,list.cards.map(one=>one.name)]),{timeout:15000})
+   .toEqual([['Ideas',[]],['Doing',[]],['Later',['Y']]]);
+  await expect.poll(()=>cardNames(board,'Later')).toEqual(['Y']);
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual([]);
+ } finally { await context.close(); }
+});
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member opens a Plan card at its own address and sets its title, list, members, labels and dates, in ${language==='en'?'English':'Arabic'} (#1372)`,async({browser})=>{

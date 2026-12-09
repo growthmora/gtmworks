@@ -8,6 +8,7 @@ import { commandList, insertToken, referenceAtCaret, tokenAtCaret } from '@/lib/
 import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
+import { useAgentAbouts } from '@/app/agent-abouts';
 import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
@@ -206,7 +207,7 @@ function marked(code:string,q:string) {
 // After a command (#1509; design-reference-conversation: .menu__syn): the command over what can follow it, and a foot
 // that says one can be picked or other words written.
 function MentionPop({listId,label,items,index,pick,slash,references,after}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void,slash?:{q:string},references?:boolean,after?:string}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const abouts=useAgentAbouts();
  // Each Agent's state as the sidebar last read it (app/sidebar-live), else the one it was listed with.
  const stateOf=useAgentStates();
  // The option the keys moved to stays in sight in a list that scrolls.
@@ -216,10 +217,11 @@ function MentionPop({listId,label,items,index,pick,slash,references,after}:{list
   if(item.kind!==section&&item.kind!=='args') rows.push(<div key={`label-${at}`} className="menu__label">{t(sectionLabels[item.kind])}</div>);
   section=item.kind;
   const status=item.agent&&(stateOf(item.agent.id)??item.agent.status);
+  const about=item.agent?(abouts[item.agent.id]??item.agent.speciality):undefined;
   rows.push(<button key={`${item.kind}-${at}`} type="button" className="menu__item" role="option" id={`${listId}-${at}`} aria-selected={at===index} tabIndex={-1}
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
-    <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||item.agent.speciality)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&item.agent.speciality&&' · '}{item.agent.speciality&&<bdi>{item.agent.speciality}</bdi>}</span>}</span></>}
+    <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||about)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
    {item.command&&<><ShellIcon name="slash"/><span className="menu__t">{t(item.command.label,item.command.agent)}</span><span className="menu__hint menu__code">{item.command.command}</span></>}
    {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
     <span className="menu__t"><span dir="auto">{item.entry.description||item.entry.name}</span></span><span className="menu__hint menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></>}
@@ -662,6 +664,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The next "/" reads the list again.
   slashRead.current=false;
   put(next.value,next.caret);
+  // A command written whole asks for what can follow it, as typing its space does; a Skill's chip asks for none (#1918).
+  if(chosen.command||chosen.entry&&!chosen.entry.skill) updateList(next.value,next.caret);
  }
  function closeList() {
   argumentReads.current++; argumentAsking.current=null; clearTimeout(argumentTimer.current);
@@ -955,9 +959,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   <input ref={picker} type="file" className="composer__file-input" accept={attachAny?undefined:imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)} after={list.after}/>}
   {helping&&!list&&!dictation.recording&&<QuickHelp id={`${listId}-help`} commands={slashList?[...commands.map(entry=>({name:entry.command,description:t(entry.label)})),...slashList.commands]:null} close={()=>{ setHelpShut(true); field.current?.focus(); }}
-   pick={name=>{ put(`${name} `,name.length+1); }}/>}
+   pick={name=>{ const next=`${name} `; put(next,next.length); updateList(next,next.length); }}/>}
   <div className="composer__row">
-   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { setList(null); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
+   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { closeList(); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
     link={attachAny&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined}/>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()} onPaste={pasted}/>

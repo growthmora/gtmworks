@@ -1,7 +1,8 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
+import { holdErasure } from './plan-board-erasure';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -197,33 +198,23 @@ test('a list does not cross between a board an Administrator asked to delete and
  query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true)
   on conflict (company_id,addon) do update set turned_on=true`);
  const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
- // The Add-on deletes a waiting request's boards within seconds. Its eraser (store/erase.mjs) takes a request with
- // `for update skip locked`, so a request held here `for key share` is passed by while the store still reads it as pending
- // (#1738, as #1807's case does): it is made done, held, then made pending; let go, the eraser takes it.
- const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
- let erasure='';
+ // Held pending, then let go: the eraser takes the request and deletes the board asked for (#1738).
+ let hold: Awaited<ReturnType<typeof holdErasure>>|undefined;
  try {
   const old=(await call(page.request,'POST','boards',{name:'Going'},aleem)).body.id;
   const oldList=(await call(page.request,'POST',`boards/${old}/lists`,{name:'Old list'},aleem)).body.id;
   const kept=(await call(page.request,'POST','boards',{name:'Staying'},aleem)).body.id;
   const newList=(await call(page.request,'POST',`boards/${kept}/lists`,{name:'New list'},aleem)).body.id;
   // The request's cutoff falls between the two boards: the first goes, the second stays.
-  erasure=query(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at) select '${aleemId}','plan-board',made_at-interval '1 microsecond',now()
-   from plan_board.boards where id='${kept}' returning id`).trim().split('\n')[0];
-  holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
-  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
-  query(`update public.addon_erasures set erased_at=null where id=${erasure}`);
+  hold=await holdErasure(aleemId,`(select made_at-interval '1 microsecond' from plan_board.boards where id='${kept}')`);
   expect(await call(page.request,'PATCH',`lists/${oldList}`,{board:kept,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
   expect(await call(page.request,'PATCH',`lists/${newList}`,{board:old,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
-  holding.stdin.end('rollback;\n');
+  await hold.release();
   // Once let go, the Add-on deletes the board asked for, and the list made after the request stays where it was.
   await expect.poll(()=>query(`select count(*) from plan_board.boards where id='${old}'`).trim(),{timeout:15000}).toBe('0');
   expect((await call(page.request,'GET',`boards/${kept}`,undefined,aleem)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
  } finally {
-  if(!holding.stdin.writableEnded) holding.stdin.end('rollback;\n');
-  holding.kill();
-  // A request said done (the eraser's, or this case's own before it was made pending) leaves no row behind in the seed.
-  if(erasure) query(`delete from public.addon_erasures where id=${erasure} and erased_at is not null`);
+  await hold?.dispose();
   await context.close();
  }
 });
@@ -451,6 +442,45 @@ test('a list menu act made by someone else reaches an open board: a pinned list 
   await call(other.page.request,'PATCH',`lists/${lists.Second}`,{board:away,position:1});
   await expect.poll(()=>listNames(board),{timeout:2000}).toEqual(['Third','First renamed']);
  } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
+// #1908: a list added on the page is on the board at once, and a list moved from its menu while that add waits may take
+// it as a neighbour. Its add refused, the moved list stands among the saved lists in the order the person made.
+test('a list moved from its menu beside a list whose add is then refused is saved among the saved lists, in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const boardId=(await call(request,'POST','boards',{name:'Refused beside lists'})).body.id;
+  for(const name of ['A','B']) await call(request,'POST',`boards/${boardId}/lists`,{name});
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect.poll(()=>listNames(board)).toEqual(['A','B']);
+  // P is added from the page's own composer: on the board at once, its add held, then refused.
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/boards/${boardId}/lists`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await board.getByRole('button',{name:`+ ${en.addAnotherList}`}).click();
+  const name=board.getByRole('textbox',{name:en.listName});
+  await name.fill('P');
+  await name.press('Enter');
+  await expect.poll(()=>listNames(board)).toEqual(['A','B','P']);
+  await name.press('Escape');
+  // A moved from its menu to the board's end, after P, while P's add waits. The position is chosen by value: an
+  // option's label is its place, so "2" is also the label of the second option.
+  await board.getByRole('button',{name:fill(en.listActions,'A'),exact:true}).click();
+  await board.getByRole('menuitem',{name:en.moveList}).click();
+  const panel=board.getByRole('dialog',{name:en.moveList.replace(/…$/,'')});
+  await panel.getByRole('combobox',{name:en.positionLabel}).selectOption({value:'2'});
+  await expect(panel.getByRole('combobox',{name:en.positionLabel})).toHaveValue('2');
+  await panel.getByRole('button',{name:en.moveListButton}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['B','P','A']);
+  // The add refused: A stands after B, the nearest saved list, not at the board's start.
+  release();
+  const saved=async()=>(await contents(request,boardId)).lists.map(list=>list.name);
+  await expect.poll(saved,{timeout:15000}).toEqual(['B','A']);
+  await expect.poll(()=>listNames(board)).toEqual(['B','A']);
+ } finally { await context.close(); }
 });
 
 // #1818: a bulk archive the store makes only in part cannot be undone on the page (the card may be on another board

@@ -122,6 +122,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  const unknown = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'gone.away', old: 'a', new: 'b' } });
  // A setting only the Engine's description names (#1212, the Advanced settings tab) is named as Hermes names it.
  assert.deepEqual([unknown.act, unknown.from, unknown.to], [['logActSettingChanged', { text: 'gone.away' }, { text: 'Ads' }], { text: 'a' }, { text: 'b' }]);
+ // A value the row left out because it matches what public.secret_like refuses reads as withheld, never as no value;
+ // each side says whether it was the one withheld, so an unset value before a withheld one still reads None (#2020).
+ const withheldOld = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.memory_char_limit', withheld_old: true, new: 3000 } });
+ assert.deepEqual([withheldOld.from, withheldOld.to], [{ key: 'logWithheld' }, { text: '3000' }]);
+ const withheldNew = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.memory_char_limit', withheld_new: true } });
+ assert.deepEqual([withheldNew.from, withheldNew.to], [{ key: 'logNone' }, { key: 'logWithheld' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
  // The main Agent changed an Agent's learning mode for an Administrator (#1134): two approvals, one act, in the words
  // the Learning screen uses, a mixed mode included.
  const learning = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'auto', new: 'ask' } });
@@ -566,6 +573,18 @@ test('with no row shown the log says nothing matches while the Company has rows,
   assert.equal(logEmptyNote({ companyRows: null }), 'empty');
 });
 
+// #2066: a learned or improved Skill's row knows which Skill of which Agent it names, so a reader may open that Skill's
+// page; a removed Skill has no page left, a memory save names none, and a row with no Agent names no page either.
+test('a learned or improved Skill is marked as that Agent\'s Skill, and a removed one is not (#2066)', () => {
+ const row = (action, details = {}) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Lead', ...details } });
+ assert.deepEqual(row('agent_skill_learned', { skill: 'faq-tuesday' }).skill, { agent: lead, name: 'faq-tuesday' });
+ assert.deepEqual(row('agent_skill_improved', { skill: 'weekly-recap' }).skill, { agent: lead, name: 'weekly-recap' });
+ assert.equal(row('agent_skill_removed', { skill: 'old-hashtags' }).skill, undefined);
+ assert.equal(row('agent_memory_saved', { store: 'memory' }).skill, undefined);
+ assert.equal(row('agent_added').skill, undefined);
+ assert.equal(describeEntry({ subject: 'agent', action: 'agent_skill_learned', details: { skill: 'faq-tuesday' } }).skill, undefined);
+});
+
 // #370: a memory or skill change whose Engine answer never confirmed it is logged by the worker's pass, and its row reads
 // as asked for, not done, and says it is not confirmed, in both languages; a confirmed one reads as done.
 test('a memory or skill change nobody confirmed reads as asked for and not confirmed, and a confirmed one as done', () => {
@@ -680,6 +699,9 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  assert.deepEqual([byMainAgent.act, byMainAgent.obj], [['logActRoutineTeamChatOn', { text: 'Reels Ideas' }], 'Reels ideas']);
  const made = describeEntry({ subject: 'agent', action: 'routine_created', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', schedule: '0 10 * * 2', act: '0123456789abcdef0123456789a01547' } });
  assert.deepEqual([made.act, made.obj], [['logActRoutineCreated', { text: 'Reels Ideas' }], 'Reels ideas']);
+ // A title the row left out because it matches what public.secret_like refuses: the Agent is named and no Routine (#2020).
+ const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
+ assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
   ['sent the results of a recurring task of Reels Ideas to the team chat', 'خلّى نتايج مهمة متكررة لـReels Ideas توصل لشات الفريق']);
 });

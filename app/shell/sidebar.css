@@ -119,7 +119,7 @@
 .gw .thread-row:hover .thread-item__time, .gw .thread-row:focus-within .thread-item__time, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__time { visibility: hidden; }
 @media (hover: hover) { .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
 @media (hover: none) { .gw .thread-more { opacity: 1; } .gw .thread-row .thread-item__time { visibility: hidden; } }
-.gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); bottom: auto; min-width: 200px; }
+.gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; }
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }
 .gw .sb-apps { flex: 1 0 100%; }
@@ -142,13 +142,17 @@
 }
 .gw .me__name { text-align: start; font-size: var(--gw-fs-base); line-height: 1.35; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .me__role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Only how a menu looks: where it sits belongs to the menu that opens it, so no menu opens between both edges of its
+   anchor by inheriting another's place (#1995). */
 .gw .menu {
-  position: absolute; z-index: 30; inset-inline: 12px; bottom: calc(100% - 4px); max-height: min(440px, 62vh); overflow-y: auto;
+  position: absolute; z-index: 30; max-height: min(440px, 62vh); overflow-y: auto;
   padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover);
   animation: gw-rise 120ms var(--gw-ease-out);
 }
 /* A menu drawn again for the page it was kept open for has already risen (app/account-menu-view.tsx, #129). */
 .gw .menu.is-kept { animation: none; }
+/* The account menu's place: above its button, in the sidebar's foot (app/account-menu-view.tsx). */
+.gw .me-menu { inset-inline: 12px; bottom: calc(100% - 4px); }
 .gw .me-menu__head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 .gw .me-menu__head .me__av { width: 32px; height: 32px; font-size: var(--gw-fs-sm); }
 .gw .me-menu__head .me__text { gap: 2px; }

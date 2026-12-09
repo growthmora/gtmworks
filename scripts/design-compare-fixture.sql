@@ -1,15 +1,10 @@
 -- Optional data for representative design comparisons (design/COMPARE.md, "Representative captures"): the
--- reference's five Agents in RS Learning, Lead the main one, one Conversation of Omar's with Lead holding a message and
--- a reply, the Conversation in which Lead made Ads at Omar's request on October 10 (#13; the reference's th-made-ads),
--- Ads already opened as in the reference, Omar's Conversation with Ads waiting on his answer to its question (#138;
--- the reference's th-meta), Omar's Conversation with Ads in which it hands him the article to publish (#139; the
--- reference's th-team t10), Omar's Conversation in which Ads's Run waits on his OK to publish the article (#163; the
--- reference's th-seo), Omar's Conversation with Analyst in which it asks him to connect an app for the weekly report (#203;
--- the reference's th-report), and a file Ads works from in Omar's Conversation with it (#21; the reference's ads.files).
--- The old board's Cards and their files left with its tables (#1296). Nothing applies it automatically; load it by hand into a throwaway
--- local database only. The files are named only: their bytes are not in storage, so opening one finds nothing.
--- Fixed ids (scripts/design-compare-lib.mjs, fixture); running it again adds nothing. The connections point nowhere
--- and hold no key: they are never called.
+-- reference's five Agents in RS Learning, Lead the main one, and which Agents each Member sees. No chat is seeded:
+-- a Conversation's messages are its Engine session's (ADR 0033), and the comparison tool runs no Engine, so a chat
+-- screen is set up by hand against an Engine that holds the session instead.
+-- The old board's Cards and their files left with its tables (#1296). Nothing applies it automatically; load it by hand
+-- into a throwaway local database only. Fixed ids (scripts/design-compare-lib.mjs, fixture); running it again adds nothing.
+-- The connections point nowhere and hold no key: they are never called.
 begin;
 
 -- Refuse every database but the seeded local one: it must hold the seed's Omar and its RS Learning, by their fixed ids,
@@ -31,113 +26,11 @@ from (values (1,'Lead','Marketing lead',null::timestamptz,null::text[],null::tex
  (3,'SEO & Content','Content & SEO agent',null,null,'writer'),(4,'Analyst','Analyst',null,null,null),(5,'Critic','Critic',null,null,null)) x(n,name,speciality,made,apps,template)
 on conflict (id) do nothing;
 
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
-values ('62000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000001','Lead')
-on conflict (id) do nothing;
-
--- Messages are append-only and have no natural key: they are added only to an empty Conversation.
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000001',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-'||x.n
-from (values
- (1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','صباح الخير. إيه اللي مستنيني النهارده؟','63000000-0000-0000-0000-000000000001'::uuid),
- (2,'agent',null,'61000000-0000-0000-0000-000000000001'::uuid,'Lead','صباح الخير يا عمر. ده اللي مستنيك النهارده:
-• حملة Meta للمحاسب الشامل مستنية موافقتك على الزاوية
-• مقال SEO عن كورس محاسبة اونلاين جاهز للنشر بعد مراجعة Critic
-• التقرير الأسبوعي هيخلص الخميس',null)
-) x(n,author,person_id,agent_id,author_name,body,send_key)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000001')
-order by x.n;
-
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000001','Lead','2026-10-10T11:02:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000002',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-made-'||x.run,x.at
-from (values
- (1,1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','عايز حد يمسك إعلانات Meta وGoogle','63000000-0000-0000-0000-000000000002'::uuid,'2026-10-10T11:02:00Z'::timestamptz),
- (2,1,'agent',null,'61000000-0000-0000-0000-000000000001','Lead','تمام، عملتلك Ads. هيبدأ يقرا حساباتك على Meta وGoogle، وأي نشر أو صرف أو رسالة لعميل هيرجعلك فيها قبل ما يعملها.',null,'2026-10-10T11:03:00Z'),
- (3,2,'person','20000000-0000-0000-0000-000000000001',null,'عمر','تمام. خليه يبدأ بحملة «المحاسب الشامل»','63000000-0000-0000-0000-000000000003','2026-10-10T11:05:00Z'),
- (4,2,'agent',null,'61000000-0000-0000-0000-000000000001','Lead','سلّمتها لـ Ads في محادثته، وهيرجعلك بالخطة وتوزيع الميزانية قبل ما يطلق أي حاجة.',null,'2026-10-10T11:05:00Z')
-) x(n,run,author,person_id,agent_id,author_name,body,send_key,at)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000002')
-order by x.n;
-
 -- Which Agents each Member sees (#15), as in the reference's ACCESS: the Manager every Agent, the first Contributor Ads
 -- and Analyst, the Viewer SEO & Content, Analyst and Critic.
 insert into public.member_agent_access(company_id,person_id,agent_id)
 select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||x.person)::uuid,('61000000-0000-0000-0000-00000000000'||x.n)::uuid
 from (values (2,2),(2,3),(2,4),(2,5),(3,2),(3,4),(4,3),(4,4),(4,5)) x(person,n)
 on conflict do nothing;
-
--- Omar's Conversation with Ads and the first Contributor's, which a file of the fixture is tied to. A
--- rule told in either left with the rule record (#929): the fixture writes none.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-14T16:39:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000003',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-rule',x.at
-from (values
- (1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها','63000000-0000-0000-0000-000000000004'::uuid,'2026-11-14T16:39:00Z'::timestamptz),
- (2,'agent',null,'61000000-0000-0000-0000-000000000002','Ads','تمام يا عمر. من دلوقتي أي حاجة رايحة لعميل، رسالة أو عرض أو رد على تعليق، هجهّزها وأستناك تشوفها الأول، وانت اللي تبعت.',null,'2026-11-14T16:40:00Z')
-) x(n,author,person_id,agent_id,author_name,body,send_key,at)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000003')
-order by x.n;
-
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','61000000-0000-0000-0000-000000000002','Ads','2026-11-15T07:20:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000004',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-suggestion',x.at
-from (values
- (1,'person','20000000-0000-0000-0000-000000000003'::uuid,null::uuid,'مراجع','أي إعلان للسعودية يتكتب بلهجة سعودية خفيفة، مش مصري','63000000-0000-0000-0000-000000000005'::uuid,'2026-11-15T07:20:00Z'::timestamptz),
- (2,'agent',null,'61000000-0000-0000-0000-000000000002','Ads','تمام، هشتغل كده في شغلي معاك من دلوقتي. وعشان دي حاجة هتمشي على الفريق كله، اقترحتها على عمر ومدير، ولما حد فيهم يوافق هتبقى للكل.',null,'2026-11-15T07:21:00Z')
-) x(n,author,person_id,agent_id,author_name,body,send_key,at)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000004')
-order by x.n;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-insert into public.conversation_attachments(id,company_id,conversation_id,name,content_type,size,path,created_at) overriding system value
-values (640005,'10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000003','audiences-oct.csv','text/csv',18432,'10000000-0000-0000-0000-000000000001/conversations/62000000-0000-0000-0000-000000000003/audiences-oct.csv','2026-11-14T16:40:00Z')
-on conflict do nothing;
-
--- Omar's Conversation with Ads in which Ads asks him, with the Engine's own clarify tool, which angle the Meta campaign
--- takes (#138; the reference's th-meta, message m3): his message. The question card itself is the Run's live turn (#1059);
--- the fixture holds no Run, so the screen is set up by hand.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-16T10:12:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000005','person','20000000-0000-0000-0000-000000000001',null,'عمر',
- '@Ads محتاجين حملة Meta لكورس «المحاسب الشامل». الدفعة الجديدة بتبدأ 1 ديسمبر، والميزانية 15,000 ج للشهر. الهدف ليدز على واتساب.',
- '63000000-0000-0000-0000-000000000006','design-compare-fixture-question','2026-11-16T10:12:00Z'
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000005');
-
--- Omar's Conversation with Ads whose reply shows the tool calls its Run made (#141; the reference's th-meta, message m3,
--- its four steps and their 41 seconds): his message and Ads's reply. Its steps are read from the Agent's Hermes session
--- when the chat opens (#346), and the fixture has no Engine, so this capture shows the reply without them.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000007','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-16T10:12:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000007',x.author,x.person_id,x.agent_id,x.author_name,x.body,x.send_key,'design-compare-fixture-steps',x.at
-from (values
- (1,'person','20000000-0000-0000-0000-000000000001'::uuid,null::uuid,'عمر','@Ads محتاجين حملة Meta لكورس «المحاسب الشامل». الدفعة الجديدة بتبدأ 1 ديسمبر، والميزانية 15,000 ج للشهر. الهدف ليدز على واتساب.','63000000-0000-0000-0000-000000000015'::uuid,'2026-11-16T10:12:00Z'::timestamptz),
- (2,'agent',null,'61000000-0000-0000-0000-000000000002','Ads','قريت نتايج آخر 3 حملات للكورس (من أغسطس لأكتوبر):
-• 412 ليد بمتوسط 34 ج لليد
-• أحسن جمهور: خريجين تجارة من 22 لـ 30 سنة في القاهرة والجيزة والإسكندرية، تكلفة الليد عندهم 27 ج
-• الفيديو القصير جاب ليدز أرخص بـ 22% من الصور',null,'2026-11-16T10:14:00Z')
-) x(n,author,person_id,agent_id,author_name,body,send_key,at)
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000007')
-order by x.n;
-
--- Omar's Conversation with Ads in which its Run stops to ask before it publishes the article (#163; the reference's
--- th-seo, its pending approval card, worded as there): his message. The request is the Run's live turn (#1059); the
--- fixture holds no Run, so the screen is set up by hand.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at)
-values ('62000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000002','Ads','2026-11-16T13:30:00Z')
-on conflict (id) do nothing;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,agent_id,author_name,body,send_key,run_id,created_at)
-select '10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000008','person','20000000-0000-0000-0000-000000000001',null,'عمر',
- 'المقال بتاع «كورس محاسبة اونلاين» خلص؟ لو تمام انشره.','63000000-0000-0000-0000-000000000016','design-compare-fixture-permission','2026-11-16T13:30:00Z'
-where not exists(select 1 from public.conversation_messages where conversation_id='62000000-0000-0000-0000-000000000008');
 
 commit;

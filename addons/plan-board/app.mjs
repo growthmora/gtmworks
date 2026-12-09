@@ -356,7 +356,7 @@ export function planBoardServer({key,store}) {
    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(boards));
   }
   // A file (#1375): read by whoever may read it (db.mjs fileOf), and sent by the gate from storage in this answer's
-  // place; `?download` saves it rather than showing it.
+  // place, or from the file a copied background is still copied from (#1774); `?download` saves it rather than showing it.
   const fileAsked=reading&&new RegExp(`^/api/files/${id}$`,'i').exec(path);
   if(fileAsked&&store.fileOf) {
    try {

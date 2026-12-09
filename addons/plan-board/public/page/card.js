@@ -127,10 +127,11 @@ function showFeatures() {
  * write's turn comes
  * @param options `draw`: false saves without drawing the card again; `front`: the card front is drawn again too (a
  * checklist's change moves its badge); `saved`: given the answer as soon as it comes, before the card's fields are put
- * back (the ids and positions of what the change made); `path`: a function giving a whole path of its own (an
- * attachment's or a sticker's, which answer the card all the same); `headers`: go with a file sent as it is (#1375)
+ * back (the ids and positions of what the change made); `refused`: it is refused, before the card is drawn again (a move
+ * puts back what it moved); `path`: a function giving a whole path of its own (an attachment's or a sticker's, which
+ * answer the card all the same); `headers`: go with a file sent as it is (#1375)
  */
-export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, path: at, headers } = {}) {
+export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, refused, path: at, headers } = {}) {
   if (now) { if (front) draw(); else drawCard(); }
   changing.set(card, (changing.get(card) ?? 0) + 1);
   const where = () => { if (at) return at(); const asked = typeof path === 'function' ? path() : path; return asked === '' || asked.startsWith('/') ? `cards/${card.id}${asked}` : asked; };
@@ -138,7 +139,7 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     const left = changing.get(card) - 1;
     if (left) changing.set(card, left); else changing.delete(card);
     if (made) { saved?.(made); keepPositions(card, made); }
-    if (!made || left) { if (!made) redrawFront(card); return made; }
+    if (!made || left) { if (!made) { refused?.(); redrawFront(card); } return made; }
     const badge = progressOf(card);
     // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
     const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;

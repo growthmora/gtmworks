@@ -16,6 +16,8 @@ const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const agent=randomUUID();
+// The adoption scenario's own Agent, so its Conversation rows never reach the existing test's count under `agent`.
+const designer=randomUUID();
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -25,20 +27,68 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
+   ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}'),
+   ('${designer}','${company}','${randomUUID()}','Designer','Designer',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=()=>{
+const freshWith=(agentId:string,agentName:string)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agentId}','${agentName}',null)`);
  return conversation;
 };
+const fresh=()=>freshWith(agent,'Ads');
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
-const replies=(page:Page)=>page.locator('.msg[data-author=agent]');
+// A stored reply only: the Agent's working live row is a `.msg[data-author=agent]` too, without `data-reply` (#2302).
+const replies=(page:Page)=>page.locator('.msg[data-author=agent][data-reply]');
+
+test('a branch whose row was lost is adopted, and the same press opens the adopted Conversation',async({page})=>{
+ test.setTimeout(150000);
+ // This scenario has its own Agent, so its rows never reach the existing test's count under `agent`.
+ const original=freshWith(designer,'Designer');
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY First answer.');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ // The first send holds the Engine's session on the row; the page can draw its reply before that write lands.
+ const sessionOf=async()=>String((await list(`select hermes_session_id from public.conversations where id='${original}'`))[0]?.hermes_session_id??'');
+ await expect.poll(sessionOf,{timeout:20000}).not.toBe('');
+ const parentSession=await sessionOf();
+ // The page draws a reply by the id branchConversation reads back from the session (idOf), not the Engine's row number.
+ const reply=Number(await replies(page).nth(0).getAttribute('data-reply'));
+ expect(Number.isSafeInteger(reply)).toBe(true);
+ // The page chooses the branch id; the test asks with one of its own and keeps it. The batch answer says the new
+ // Conversation's id, and its row names the Engine's session.
+ const branch=randomUUID();
+ const first=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
+ const firstBody=await first.text();
+ expect(first.ok(),`${first.status()} ${firstBody}`).toBe(true);
+ expect(JSON.parse(firstBody).conversation).toBe(branch);
+ // The row is lost, as when the server stopped between the Engine's branch and the row's write; the worker adopts the
+ // branch's Engine session under another id (#1694). The original row still holds the parent's session.
+ const [branchRow]=await list(`select hermes_session_id from public.conversations where id='${branch}'`);
+ const branchSession=String(branchRow.hermes_session_id);
+ expect(branchSession).not.toBe(parentSession);
+ query(`delete from public.conversations where id='${branch}'`);
+ const adopted=randomUUID();
+ query(`select public.adopt_branch_conversation('${company}','${parentSession}','${branchSession}','${adopted}')`);
+ // The same press with the original branch id answers the adopted Conversation, not a refusal; the Engine answers the
+ // same session, and the database answers the one row.
+ const retried=await page.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply,branch}});
+ const retriedBody=await retried.text();
+ expect(retried.ok(),`${retried.status()} ${retriedBody}`).toBe(true);
+ expect(JSON.parse(retriedBody).conversation).toBe(adopted);
+ const [kept]=await list(`select person_id,agent_id,hermes_session_id from public.conversations where id='${adopted}'`);
+ expect(kept).toMatchObject({person_id:omar,agent_id:designer,hermes_session_id:branchSession});
+ expect((await list(`select count(*)::int as n from public.conversations where hermes_session_id='${branchSession}'`))[0].n).toBe(1);
+ // The adopted Conversation is in the person's list, by the Engine's title for the branch.
+ await page.goto('/c/rs-learning/conversations');
+ await expect(page.locator(`a[href="/c/rs-learning/conversations/${adopted}"]`).first()).toBeVisible({timeout:20000});
+});
 
 test('a reply branches into a new Conversation of the person\'s own that ends at it, and the original stays as it was',async({page,browser})=>{
  test.setTimeout(150000);

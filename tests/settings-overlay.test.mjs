@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -35,6 +35,16 @@ test('a Viewer sees only the Members, the Business lines, the Agents, their acco
   // A group none of whose pages the person may open is not drawn at all.
   assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['account', 'about']]]);
   assert.deepEqual(overlayGroups('contributor').find(({ group }) => group === 'engine').sections.map(([key]) => key), ['models']);
+});
+
+test('a learned Skill opens its page for the Roles that read Learning, and only for a name the page accepts (#2066)', () => {
+ const skill = { agent: 'a-1', name: 'weekly-recap' };
+ for (const role of ['owner', 'manager', 'contributor'])
+  assert.equal(learningSkillHref('rs', role, skill), '/c/rs/settings?section=learning&agent=a-1&skill=weekly-recap', role);
+ assert.equal(learningSkillHref('rs', 'viewer', skill), undefined);
+ // A name the page would not accept, and no Skill at all, link nowhere.
+ assert.equal(learningSkillHref('rs', 'owner', { ...skill, name: 'Weekly Recap' }), undefined);
+ assert.equal(learningSkillHref('rs', 'owner', undefined), undefined);
 });
 
 test('the breadcrumb names the group of the open page, and nothing for a page on its own', () => {
@@ -147,12 +157,13 @@ test('an Agent’s Memory tab has its own address and opens with the focus on it
   assert.equal(agentTabFocus('advanced'), 'sov-tab-advanced');
 });
 
-// #193: Company knowledge links to the memory of the first Agent the reader sees that is not the main one, or to the main
-// Agent when there is no other; a reader who sees no Agent is offered no link.
-test('Company knowledge opens the memory of the first Agent that is not main, else the main one', () => {
+// #193, #2067: Company knowledge links to the memory of the main Agent the reader sees, or to the first Agent they see
+// when the main one is not in their list; a reader who sees no Agent is offered no link.
+test('Company knowledge opens the memory of the main Agent, else the first one', () => {
   const main = { id: 'main', is_default: true }, ads = { id: 'ads', is_default: false }, seo = { id: 'seo', is_default: false };
-  assert.equal(memoryAgent([main, ads, seo]).id, 'ads');
-  assert.equal(memoryAgent([seo, main]).id, 'seo');
+  assert.equal(memoryAgent([main, ads, seo]).id, 'main');
+  assert.equal(memoryAgent([seo, main]).id, 'main');
+  assert.equal(memoryAgent([ads, seo]).id, 'ads');
   assert.equal(memoryAgent([main]).id, 'main');
   assert.equal(memoryAgent([]), null);
 });

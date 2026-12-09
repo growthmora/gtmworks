@@ -1,6 +1,7 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -41,6 +42,10 @@ test.beforeAll(async({browser},testInfo)=>{
     ('${writer}','${company}','${randomUUID()}','Writer','Writing',false,'${writerProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+   -- The row an Agent's own save writes (#1568), so the Activity log has a Skill to open (#2066).
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+    values ('${company}','${lead}','agent','Lead','agent','${lead}','agent_skill_improved',
+     '{"agent_name":"Lead","skill":"${skill}"}','hermes_agent_audit',nextval('public.agent_log_ids'),now()-interval '1 minute');
   end $$;`);
  } finally { await page.close(); }
 });
@@ -63,7 +68,8 @@ test('the Agent page\'s learned Skill opens its page, and Back returns to Learni
  await expect(skillScreen.getByRole('heading',{name:skill})).toBeVisible();
  await expect(skillScreen.getByText('A skill of Lead',{exact:true})).toBeVisible();
  await expect(skillScreen.getByRole('heading',{name:'Steps'})).toBeVisible();
- await expect(skillScreen.locator('.sk-col ol li')).toHaveText(['---',`name: ${skill}`,'description: Writes the Friday recap.','---','Send the Friday recap to the team.','Do not use emojis.']);
+ await expect(skillScreen.getByText('Writes the Friday recap.',{exact:true})).toBeVisible();
+ await expect(skillScreen.locator('.sk-col ol li')).toHaveText(['Send the Friday recap to the team.','Do not use emojis.']);
  // One column: the reference's Before/After, its version and its Why are not read, and no restore is drawn.
  await expect(skillScreen.locator('.sk-col')).toHaveCount(1);
  await expect(skillScreen.locator('.sk-diff--one')).toHaveCount(1);
@@ -110,4 +116,23 @@ test('a Viewer has no Learning section, no link, and cannot open the page\'s add
  await expect(overlay.getByRole('heading',{name:skill})).toHaveCount(0);
  await expect(overlay.getByRole('heading',{name:'Steps'})).toHaveCount(0);
  await expect(overlay.getByText('Send the Friday recap to the team.')).toHaveCount(0);
+});
+
+// #2066: the Activity log row an Agent's own save wrote opens the Skill's page, by the same address the Agent's page and
+// the Learning list use.
+test('an improved Skill row in the Activity log opens that Skill\'s page', async ({page}) => {
+ await signIn(page,'omar@example.com','/c/rs-learning/log');
+ const row=page.locator('.lg-row').filter({hasText:'Lead improved the skill'});
+ const link=row.getByRole('link',{name:`“${skill}”`});
+ const href=`/c/rs-learning/settings?section=learning&agent=${lead}&skill=${skill}`;
+ await expect(link).toHaveAttribute('href',href);
+ await link.click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
+ const skillScreen=skillPage(page);
+ await expect(skillScreen.getByRole('heading',{name:skill})).toBeVisible();
+ await expect(skillScreen.getByText('A skill of Lead',{exact:true})).toBeVisible();
+ await expect(skillScreen.getByRole('heading',{name:'Steps'})).toBeVisible();
+ // The page the row opened, kept with the run as a screenshot.
+ await mkdir('test-results/screenshots',{recursive:true});
+ await page.screenshot({path:'test-results/screenshots/activity-log-skill-link.png'});
 });
