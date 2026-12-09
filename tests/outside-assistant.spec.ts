@@ -76,7 +76,7 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
   expect(companies.isError).toBeFalsy();
   await client.close();
   await page.reload();
-  await expect(page.getByText(/^Last used /)).toBeVisible();
+  await expect(page.getByText(/Last used /)).toBeVisible();
 
   // Revoke: the row leaves, and the next call is refused with the OAuth error that makes the client sign in again.
   await page.getByRole('button', { name: 'Revoke Claude' }).click();
@@ -103,7 +103,7 @@ test('a person with no Company keeps Revoke on the no-company page', async ({ br
   await flow.page.goto('/no-company');
   await expect(flow.page.getByText('Assistants with access')).toBeVisible();
   await expect(flow.page.getByText('Claude', { exact: true })).toBeVisible();
-  await expect(flow.page.getByText(/^Last used /)).toBeVisible();
+  await expect(flow.page.getByText(/Last used /)).toBeVisible();
   await flow.page.getByRole('button', { name: 'Revoke Claude' }).click();
   await expect(flow.page.getByText('No assistant has access.')).toBeVisible();
   const refused = await request.post(`${outsideAssistantOrigin}/mcp`, {

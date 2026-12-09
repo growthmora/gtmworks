@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import { test, expect, freshSeed } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { dbContainerOf } from './lane.mjs';
 import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
@@ -74,9 +74,9 @@ test('the connection renews itself through its refresh token and lives 30 days',
  current = renewed.access_token;
  const client = await connectOutsideAssistant(current);
  try { expect((await call(client, 'list_companies')).companies.map((one: { slug: string }) => one.slug)).toEqual(['rs-learning']); } finally { await client.close(); }
- const [session] = laneRows(`select extract(epoch from not_after-created_at) as seconds from auth.sessions where user_id='${person}' and oauth_client_id='${flow.clientId}' order by created_at desc limit 1`);
- expect(Number(session.seconds)).toBeGreaterThan(29 * 24 * 3600);
- expect(Number(session.seconds)).toBeLessThanOrEqual(30 * 24 * 3600 + 60);
+ // The connection lives 30 days from its OAuth session's start: an older session is refused, so the client signs in again.
+ query(`update auth.sessions set created_at=now()-interval '31 days' where user_id='${person}' and oauth_client_id='${flow.clientId}'`);
+ await expect(connectOutsideAssistant(current)).rejects.toThrow();
 });
 
 test('a revoked token is refused with the OAuth error that makes a client sign in again', async ({ request }) => {

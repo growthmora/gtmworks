@@ -25,6 +25,11 @@ async function handle(request: NextRequest) {
  const clientId = clientIdOf(token);
  if (!clientId) return challenge(request, true);
  if (await routePermission(signer.db, file, request.method, undefined, signer.person) !== 'allowed') return challenge(request, true);
+ // The connection lives 30 days from its OAuth session's start (ADR 0051): an older session signs in again, as a revoked
+ // one does. Auth keeps the session and its start; gtmworks reads it as the person, with no OAuth data of its own.
+ const started = await signer.db.rpc('outside_assistant_started');
+ const began = Date.parse(String(started.data ?? ''));
+ if (started.error || !Number.isFinite(began) || Date.now() - began > 30 * 24 * 60 * 60 * 1000) return challenge(request, true);
  // When this assistant last acted, for the person's account page. A failed write never refuses the call.
  const { error: useError } = await signer.db.from('outside_assistant_uses')
   .upsert({ person_id: signer.person, client_id: clientId, last_used_at: new Date().toISOString() }, { onConflict: 'person_id,client_id' });

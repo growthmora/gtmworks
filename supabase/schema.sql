@@ -7954,6 +7954,21 @@ end $_$;
 ALTER FUNCTION public.order_providers(c uuid, entries jsonb) OWNER TO postgres;
 
 --
+-- Name: outside_assistant_started(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.outside_assistant_started() RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select s.created_at from auth.sessions s
+ where s.user_id=auth.uid()
+  and s.id=nullif(current_setting('request.jwt.claims',true)::jsonb->>'session_id','')::uuid;
+$$;
+
+ALTER FUNCTION public.outside_assistant_started() OWNER TO postgres;
+
+--
 -- Name: conversations; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -21019,6 +21034,13 @@ GRANT ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp w
 
 REVOKE ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION outside_assistant_started(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.outside_assistant_started() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.outside_assistant_started() TO authenticated;
 
 --
 -- Name: TABLE conversations; Type: ACL; Schema: public; Owner: postgres
