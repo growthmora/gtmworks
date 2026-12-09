@@ -9,7 +9,7 @@ import { cn } from './utils';
 export function MobileBottomNav({slug,section,newConversation,count}:{slug:string,section:string,newConversation:ReactNode,count:number}) {
  const {t}=useI18n();
  const visible=useMobileNavVisibility(true,`${slug}/${section}`);
- const links=[{path:'home',label:'home',icon:House},{path:'work/board',label:'work',icon:CircleCheck},{path:'agents',label:'agents',icon:Users},{path:'approvals',label:'inbox',icon:Inbox}];
+ const links=[{path:'home',label:'home',icon:House},{path:'work/kanban',label:'work',icon:CircleCheck},{path:'agents',label:'agents',icon:Users},{path:'approvals',label:'inbox',icon:Inbox}];
  // New sits in the middle, as in the approved prototype; it opens the composer instead of a page.
  const items=newConversation?[...links.slice(0,2),{path:'new',label:'conversationNew',icon:House},...links.slice(2)]:links;
  return <nav className="mobile-bottom-nav fixed bottom-0 start-0 end-0 z-30 bg-muted md:hidden pb-[env(safe-area-inset-bottom)]" data-visible={visible} inert={!visible} aria-label={t('mobileNavigation')}>

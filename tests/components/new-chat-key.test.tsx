@@ -11,11 +11,11 @@ import { askComposerFocus } from '@/lib/composer-focus';
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const push = vi.hoisted(() => vi.fn());
-const address = vi.hoisted(() => ({ pathname: '/c/rs-learning/work/board', search: '' }));
+const address = vi.hoisted(() => ({ pathname: '/c/rs-learning/work/kanban', search: '' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => address.pathname, useSearchParams: () => new URLSearchParams(address.search) }));
 // The test page's own address, put back after a test that stands on the new chat.
 const start = location.href;
-afterEach(() => { push.mockReset(); address.pathname = '/c/rs-learning/work/board'; address.search = ''; history.replaceState(history.state, '', start); });
+afterEach(() => { push.mockReset(); address.pathname = '/c/rs-learning/work/kanban'; address.search = ''; history.replaceState(history.state, '', start); });
 
 const chat = '/c/rs-learning/chat';
 // The "N" key by its place: on an Arabic layout it types «ى».

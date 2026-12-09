@@ -13,7 +13,7 @@ import ar from '@/lib/messages/ar.json';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-// #1826, #2062: Recurring tasks and Company knowledge are main entries of the sidebar, after Marketing board and after
+// #1826, #2062: Routines and Company knowledge are main entries of the sidebar, after Kanban board and after
 // Activity log, for every Role that may open their Settings pages; it draws the same sidebar app/shell.tsx does, and each
 // entry is marked current while its Settings page is open.
 const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home', search: '' }));
@@ -33,14 +33,14 @@ const sidebar = (role: string, language: 'en' | 'ar' = 'en') => <LanguageProvide
  </Frame>
 </ShellPlace></LanguageProvider>;
 const names = () => [...document.querySelectorAll('.sb-nav .sb-item')].map(link => link.textContent);
-const entries = ['Chats', 'Marketing board', 'Recurring tasks', 'Numbers', 'Activity log', 'Company knowledge'];
+const entries = ['Chats', 'Kanban board', 'Routines', 'Numbers', 'Activity log', 'Company knowledge'];
 
-test('Recurring tasks and Company knowledge sit in the sidebar, at 1440 and in the 390 drawer', async () => {
+test('Routines and Company knowledge sit in the sidebar, at 1440 and in the 390 drawer', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';
  await page.viewport(1440, 900);
  const wide = await render(sidebar('contributor'));
  expect(names()).toEqual(entries);
- for (const [name, path] of [['Recurring tasks', routinesPath], ['Company knowledge', knowledgePath]]) {
+ for (const [name, path] of [['Routines', routinesPath], ['Company knowledge', knowledgePath]]) {
   await expect.element(wide.getByRole('link', { name })).toBeVisible();
   await expect.element(wide.getByRole('link', { name })).toHaveAttribute('href', `/c/rs-learning/${path}`);
  }
@@ -49,7 +49,7 @@ test('Recurring tasks and Company knowledge sit in the sidebar, at 1440 and in t
  const narrow = await render(sidebar('contributor'));
  expect(names()).toEqual(entries);
  await narrow.getByRole('button', { name: 'Open menu' }).click();
- await expect.element(narrow.getByRole('link', { name: 'Recurring tasks' })).toBeVisible();
+ await expect.element(narrow.getByRole('link', { name: 'Routines' })).toBeVisible();
  await expect.element(narrow.getByRole('link', { name: 'Company knowledge' })).toBeVisible();
 });
 
@@ -58,15 +58,15 @@ test('only a Role that may open the Settings pages is shown the entries, and the
  for (const role of ['owner', 'manager', 'contributor']) {
   route.pathname = '/c/rs-learning/home';
   const screen = await render(sidebar(role));
-  await expect.element(screen.getByRole('link', { name: 'Recurring tasks' })).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: 'Routines' })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Company knowledge' })).toBeVisible();
   await screen.unmount();
  }
  const viewer = await render(sidebar('viewer'));
- await expect.element(viewer.getByRole('link', { name: 'Recurring tasks' })).not.toBeInTheDocument();
+ await expect.element(viewer.getByRole('link', { name: 'Routines' })).not.toBeInTheDocument();
  await expect.element(viewer.getByRole('link', { name: 'Company knowledge' })).not.toBeInTheDocument();
  await viewer.unmount();
- for (const [path, english, arabic] of [[routinesPath, 'Recurring tasks', 'المهام المتكررة'], [knowledgePath, 'Company knowledge', 'معرفة الشركة']] as const) {
+ for (const [path, english, arabic] of [[routinesPath, 'Routines', 'الروتينات'], [knowledgePath, 'Company knowledge', 'معرفة الشركة']] as const) {
   const label = shellNav('owner').find(([entry]) => entry === path)![1];
   expect((en as Record<string, string>)[label]).toBe(english);
   expect((ar as Record<string, string>)[label]).toBe(arabic);
@@ -76,13 +76,13 @@ test('only a Role that may open the Settings pages is shown the entries, and the
  // Arabic: the entry is drawn with its catalogue words, as its neighbours are.
  const arabic = await render(sidebar('owner', 'ar'));
  await expect.element(arabic.getByRole('link', { name: 'معرفة الشركة' })).toBeVisible();
- await expect.element(arabic.getByRole('link', { name: 'المهام المتكررة' })).toBeVisible();
+ await expect.element(arabic.getByRole('link', { name: 'الروتينات' })).toBeVisible();
 });
 
 test('the entries remember the page they were opened from, so closing Settings returns there', async () => {
  await page.viewport(1440, 900);
  route.pathname = '/c/rs-learning/home'; route.search = '';
- for (const name of ['Recurring tasks', 'Company knowledge']) {
+ for (const name of ['Routines', 'Company knowledge']) {
   sessionStorage.removeItem('gw-settings-from');
   const screen = await render(sidebar('owner'));
   await screen.getByRole('link', { name }).click();
@@ -101,7 +101,7 @@ test('each entry is marked current while its Settings page is open, and on no ot
  const current = () => [...document.querySelectorAll('.sb-nav [aria-current="page"]')].map(link => link.textContent);
  route.pathname = '/c/rs-learning/settings'; route.search = 'section=routines';
  const screen = await render(sidebar('owner'));
- expect(current()).toEqual(['Recurring tasks']);
+ expect(current()).toEqual(['Routines']);
  route.search = 'section=knowledge';
  await screen.rerender(sidebar('owner'));
  expect(current()).toEqual(['Company knowledge']);

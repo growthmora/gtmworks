@@ -2,6 +2,10 @@
 # manual run), is described in one place: docs/testing.md, "What runs when" (#1222). This file sets it, and sets its
 # numbers (the shard count, every job's time limit), which no document copies. A job of the full check has a ceiling for
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
+# A pull request runs the light check, and the merge queue and main run the full one (#2364): the browser suite there is
+# one job on the specs the change touches or imports, and every shard, every chat and cloud job and every install area
+# waits for the queue. A change to this definition, `ci.sh`, `scripts/` or the Dockerfile runs the full check on the pull
+# request too, because it breaks everything.
 name: CI
 
 on:
@@ -39,6 +43,7 @@ jobs:
       components: ${{ steps.classify.outputs.components }}
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
+      specs: ${{ steps.classify.outputs.specs }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
     steps:
@@ -58,13 +63,13 @@ jobs:
           E2E: ${{ inputs.e2e }}
           INSTALL: ${{ inputs.install }}
         run: |
-          areas=$'components=true\ndatabase=true\nintegration=true\ninstall=true'
+          areas=$'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true'
           main=
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
-            areas=$(printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL")
+            areas=$(printf '%s\n' components=true database=true "integration=$E2E" specs=false "install=$INSTALL")
           fi
           # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
           # document. A push compares with main's last green push.
@@ -188,10 +193,11 @@ jobs:
   # change it pulls the images on an empty project and saves them. `database` and `integration` do not wait for it
   # (their own time comes first): each restores the archive when there is one and otherwise pulls for itself, from its
   # own runner. `budgets`, on main only, waits for it. It never fails a run, and it is no part of the full check: its own
-  # limit is longer so a cache-key change finishes and saves (#411).
+  # limit is longer so a cache-key change finishes and saves (#411). A pull request's light check pulls for itself on a
+  # miss and starts no image job (#2364): only the full browser suite and a run outside a pull request warm the archive.
   supabase-images:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.database != 'false' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || (github.event_name != 'pull_request' && (needs.changes.outputs.database != 'false' || needs.changes.outputs.integration != 'false'))) }}
     runs-on: ubuntu-latest
     # 0.1 min measured on run 44636876755, but a cache-key change pulls every Supabase image: 15 minutes lets it finish
     # and save, and the job never fails a run (#411).
@@ -338,12 +344,13 @@ jobs:
   # The app image, built once per run with its own layer cache (#403). The browser suite's shards, the install proof and
   # the measurement load this archive instead of each building the image again, so one run pays for one build; a change
   # that leaves the dependencies alone restores them from the cache. Next's build repeats no lint and no type check the
-  # fast job already ran (NEXT_SKIP_CHECKS, next.config.mjs). It follows the answers of the suites that load it — the
+  # fast job already ran (NEXT_SKIP_CHECKS, next.config.mjs). It follows the answers of the suites that load it — the full
   # browser suite and the install proof, and the measurement on a manual run, which runs even with nothing asked (#408) —
-  # so no job ever waits for an image it did not ask for (#406).
+  # so no job ever waits for an image it did not ask for (#406). A pull request's light check builds the app it serves
+  # with `scripts/web.sh` and loads no image (#2364).
   image:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 44726291691 with a warm work-sandbox layer cache (#392), and 6.5 min on run 44735657345
@@ -439,22 +446,27 @@ jobs:
           cache-from: type=gha,scope=sandbox-browser
           cache-to: type=gha,mode=max,scope=sandbox-browser
 
-  # The rest of the whole-app browser suite: the production-shaped proxy suite in the image and the journeys, in 8
-  # shards at the same time (#335; six since #404, seven since #653, eight since #710, ten since #755), each on a runner and stacks of its own. ci.sh gives each shard its
+  # The whole-app browser suite: the production-shaped proxy suite in the image and the journeys, in ten shards at the
+  # same time (#335; six since #404, seven since #653, eight since #710, ten since #755), each on a runner and stacks of its own. ci.sh gives each shard its
   # spec files split by measured time (scripts/browser-shards.mjs, #653), not Playwright's count-based --shard. The
   # proxy suite runs in shard 1 only (ci.sh). The browser comes from the cache the fast job keeps: a shard never
   # downloads a browser or a system package during a run. The image is the one the image job built (#403): a shard
-  # loads it, and no shard builds it.
+  # loads it, and no shard builds it. A pull request runs one light job instead (#2364): its shard is `light`, its specs
+  # are the ones the change touches or that import a changed file (scripts/browser-shards.mjs), and it loads no image.
   integration:
     needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    # `always()` keeps the light leg alive when the image job was skipped for it; `!cancelled()` still stops a cancelled run.
+    if: ${{ always() && !cancelled() && (needs.changes.outputs.integration == 'light' || needs.image.result == 'success') && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # A shard runs its files in about ten minutes; the light leg runs the whole suite in one job when no spec can be
+    # placed, which is the sum of every file's measured time on its four lanes plus the build, so it gets clear room.
+    timeout-minutes: 60
     strategy:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # The light check is one job; a change the change list cannot classify runs every shard.
+        shard: ${{ fromJSON(needs.changes.outputs.integration == 'light' && '["light"]' || '[1,2,3,4,5,6,7,8,9,10]') }}
     # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
     # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
     # still reached 11.6 min (run 45664486098) and 12.3 min refreshed (run 45673930434): a shard spends about 4 min
@@ -465,6 +477,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The light check reads the change against the pull request's base, which only a full history holds (#2364).
+          fetch-depth: ${{ matrix.shard == 'light' && '0' || '1' }}
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -522,23 +537,26 @@ jobs:
         with:
           path: ${{ runner.temp }}/supabase-images
           key: ${{ steps.images.outputs.key }}
-      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403).
+      # The image the image job built, loaded under the tag scripts/ci-image.sh runs (#403). The light check runs no
+      # proxy suite, so it serves the app `scripts/web.sh` builds and needs no image (#2364).
       - name: download the image
+        if: ${{ matrix.shard != 'light' }}
         uses: actions/download-artifact@v4
         with:
           name: gtmworks-image
           path: ${{ runner.temp }}
       - name: load the image
+        if: ${{ matrix.shard != 'light' }}
         run: docker load --input "$RUNNER_TEMP/gtmworks-image.tar"
       - name: integration
         env:
-          CI_IMAGE_PREBUILT: "true"
+          CI_IMAGE_PREBUILT: ${{ matrix.shard == 'light' && 'false' || 'true' }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
           # Each test's time, from which `node scripts/browser-shards.mjs times` refreshes the split's measured times (#653).
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
-        run: ./ci.sh integration --shard=${{ matrix.shard }}/10
+        run: ./ci.sh integration ${{ matrix.shard == 'light' && format('--light={0}', github.event.pull_request.base.sha) || format('--shard={0}/10', matrix.shard) }}
       # The screenshots the journeys write (card and phone checks) are uploaded so a review can see them.
       - name: upload journey screenshots
         if: always()
@@ -577,10 +595,110 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
+  # in three passes a pull request's one run too often, then fails the merge queue and every pull request behind it.
+  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
+  # --repeat-each=10 and --retries=0 make one failed repeat the pull request's. It runs only on a pull request whose files
+  # include a browser spec or a test helper, and never in the merge queue or on main, where the whole suite already runs.
+  # It starts no image: the main suite builds the app from the checkout, as `chat-open` does.
+  specs:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # --only-changed reads the pull request's base commit, which a shallow checkout does not hold.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404): a miss
+      # installs the browser alone, on the runner image's own system packages and fonts.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: specs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: ./ci.sh specs "$BASE_SHA"
+      - name: upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-specs
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+      # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
+      # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-specs
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # A browser test that failed and then passed on its one retry is recorded in an issue labelled flaky and needs-triage
   # (#1220): each run on main reads every shard's own Playwright JSON report and opens the test's issue, or comments on
   # the open one that already names it, and so does a run for a group of the merge queue (`merge_group`, #1219). A pull request's own run records nothing, so a fault
   # it introduced is not filed as the test's. `check` does not wait for this job, and no step of it fails the run. The retry stays, and nothing is set aside by itself: triage decides (docs/testing.md).
+  # After recording, it closes every open flaky issue in needs-info that no ready label holds and that no run has
+  # updated for 7 days (#2398): one comment and one close each, from the list it already read.
   flaky-record:
     needs: [integration]
     # No step of this job, the download included, turns a run red.
@@ -608,8 +726,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           node scripts/flaky-record.mjs "$RUNNER_TEMP/browser-times" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/flaky.jsonl"
-          if [[ ! -s $RUNNER_TEMP/flaky.jsonl ]]; then echo 'No browser test passed only on its retry.'; exit 0; fi
-          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=flaky&state=open&per_page=100" --paginate --jq '.[] | select(.pull_request == null) | {number, title}')
+          # A run that recorded nothing still reads the list and sweeps the issues that stopped repeating (#2398).
+          if [[ ! -s $RUNNER_TEMP/flaky.jsonl ]]; then echo 'No browser test passed only on its retry.'; fi
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=flaky&state=open&per_page=100" --paginate --jq '.[] | select(.pull_request == null) | {number, title, updated_at, labels: [.labels[].name]}')
           while IFS= read -r line; do
             title=$(jq -r .title <<< "$line")
             issue=$(jq -r --arg title "$title" 'select(.title == $title) | .number' <<< "$open" | head -n 1)
@@ -619,13 +738,28 @@ jobs:
             fi
             gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url || echo "::warning::could not comment on #$issue for $title"
           done < "$RUNNER_TEMP/flaky.jsonl"
+          # The issues that stopped repeating (#2398), from the list read above: a comment and a close each, no read of
+          # its own. One that cannot be closed leaves the others closing, and the step may not turn the run red.
+          # shortcut: a hold or repeat landing after the list is read does not veto a close (GitHub has no conditional
+          # close, and the sweep may not read per issue); upgrade when either is allowed.
+          printf '%s\n' "$open" > "$RUNNER_TEMP/open.json"
+          toclose=$(node scripts/flaky-record.mjs --stale "$RUNNER_TEMP/open.json" "$RUNNER_TEMP/flaky.jsonl")
+          if [[ -z $toclose ]]; then echo 'Nothing to close.'; exit 0; fi
+          while IFS= read -r line; do
+            number=$(jq -r .number <<< "$line")
+            title=$(jq -r .title <<< "$line")
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$(jq -r .comment <<< "$line")" --jq .html_url > /dev/null || { echo "::warning::could not comment on #$number ($title)"; continue; }
+            url=$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f state=closed -f state_reason=completed --jq .html_url) || { echo "::warning::could not close #$number ($title)"; continue; }
+            echo "Closed #$number ($title): $url"
+          done <<< "$toclose"
 
-  # The chat's open time (project `alone`, #346) with a machine to itself (#421), on a pull request too: one browser
+  # The chat's open time (project `alone`, #346) with a machine to itself (#421), with the full browser suite: one browser
   # lane, one build of the app, and the one measured test, in a job no shard shares. The budget is one second
-  # (vault decision 0042) and is never raised.
+  # (vault decision 0042) and is never raised. A pull request's light check leaves it, and the cloud walk, to the queue
+  # (#2364).
   chat-open:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -703,12 +837,12 @@ jobs:
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
   # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
-  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the browser suite's own
-  # answer, as `chat-open` is, and `check` is red when it was asked for and is not green. Its screenshots are kept with
-  # the run, passed or failed.
+  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the full browser suite's
+  # own answer, as `chat-open` is (#2364), and `check` is red when it was asked for and is not green. Its screenshots are
+  # kept with the run, passed or failed.
   cloud-verify:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
@@ -928,7 +1062,7 @@ jobs:
         run: bash scripts/ci-install-machine.sh stop
 
   check:
-    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, install]
+    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -949,15 +1083,17 @@ jobs:
           FAST_RESULT: ${{ needs.fast.result }}
           FAST_STEPS: ${{ needs.fast.outputs.steps }}
           COMPONENTS_RUN: ${{ needs.changes.outputs.components }}
-          IMAGE_RUN: ${{ needs.changes.outputs.integration != 'false' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
+          IMAGE_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
           IMAGE_RESULT: ${{ needs.image.result }}
           DATABASE_RUN: ${{ needs.changes.outputs.database }}
           DATABASE_RESULT: ${{ needs.database.result }}
           INTEGRATION_RUN: ${{ needs.changes.outputs.integration }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
-          CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration }}
+          SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}
+          SPECS_RESULT: ${{ needs.specs.result }}
+          CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
-          CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration }}
+          CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

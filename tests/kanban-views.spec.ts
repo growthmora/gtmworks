@@ -59,12 +59,12 @@ const calendarDay=(page:Page,title:string)=>page.locator('.calendar .day').filte
 const dateOf=(id:string)=>laneRows(`select publish_on::text as publish_on from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.publish_on??null;
 
 test('a Card made on the board is in the list and, with its publishing date, on that day of the calendar',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
- await page.getByRole('button',{name:'New card'}).click();
- const dialog=page.getByRole('dialog',{name:'New card'});
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await page.getByRole('button',{name:'New task'}).click();
+ const dialog=page.getByRole('dialog',{name:'New task'});
  await dialog.getByPlaceholder('Title').fill('December ad copy');
  await dialog.getByLabel('Publishing date').fill(day(24));
- await dialog.getByRole('button',{name:'Add card'}).click();
+ await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(board(page).getByRole('article',{name:/^December ad copy/})).toBeVisible();
  await page.getByRole('navigation',{name:'Board views'}).getByRole('link',{name:'List'}).click();
  await expect(page).toHaveURL(/\/work\/list$/);
@@ -109,17 +109,17 @@ test('changing a Card\'s publishing date moves it on the calendar with no reload
 });
 
 test('the list\'s filters by Assignee, status and line keep the same Cards as the board\'s',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await expect(board(page).getByRole('article',{name:/^Meta campaign for the course/})).toBeVisible();
  const read=(await (await page.request.get(`/api/board?company=${rs}`)).json()).cards as {title:string,column:string,agent:{name:string}|null,person:{name:string}|null,line:{kind:string,name?:string}|null}[];
  const onColumn=async(column:string)=>(await board(page).locator(`.col[data-column="${column}"] .kcard__title`).allInnerTexts()).sort();
  const ofAgent=async(name:string)=>(await board(page).locator(`.kcard:has(.kt-face[title="${name}"]) .kcard__title`).allInnerTexts()).sort();
- const waiting=await onColumn('waiting'); const adsCards=await ofAgent('Ads'); const monaCards=await ofAgent('مدير');
+ const review=await onColumn('review'); const adsCards=await ofAgent('Ads'); const monaCards=await ofAgent('مدير');
  await page.goto('/c/rs-learning/work/list');
  await expect(listTitles(page)).toHaveCount(read.length);
  const listed=async()=>(await listTitles(page).allInnerTexts()).map(title=>title.trim()).sort();
- await page.getByRole('combobox',{name:'Status'}).selectOption({label:'Waiting on you'});
- await expect.poll(listed).toEqual(waiting);
+ await page.getByRole('combobox',{name:'Status'}).selectOption({label:'Review'});
+ await expect.poll(listed).toEqual(review);
  await page.getByRole('combobox',{name:'Status'}).selectOption({label:'All'});
  await page.getByRole('combobox',{name:'Assignee'}).selectOption({label:'Ads'});
  await expect.poll(listed).toEqual(adsCards);
@@ -172,7 +172,7 @@ test('both views draw their frame in the page\'s first answer and keep the last 
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  for(const view of ['list','calendar']) {
   const html=await (await page.request.get(`/c/rs-learning/work/${view}`)).text();
-  expect(html).toContain('>Marketing board</h1>');
+  expect(html).toContain('>Kanban board</h1>');
   expect(html).toContain(view==='list'?'>Publishing date':'class="calendar"');
   expect(html).not.toContain('Meta campaign for the course');
  }

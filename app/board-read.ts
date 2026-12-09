@@ -3,23 +3,25 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { BoardCard } from '@/lib/company-board.mjs';
 import { followBoard } from '@/app/board-live';
 
-// The board's read in the browser (spec #831, #834): the Company's Engine's own Kanban board, asked of gtmworks's own
-// /api/board after the page has drawn (ADR 0030). One read for each Company is shared by everything on the page that
-// shows it: the board, its list and calendar (#845), and what waits on the reader beside the sidebar's Inbox and in
-// Waiting on you (#841), so one change the Engine reports is read once.
+// The board's read in the browser (spec #831, #834; the Kanban board #2154): the Company's Engine's own Kanban board,
+// asked of gtmworks's own /api/board after the page has drawn (ADR 0030). One read for each Company is shared by
+// everything on the page that shows it: the board, its list and calendar (#845), and what waits on the reader beside the
+// sidebar's Inbox and in Waiting on you (#841), so one change the Engine reports is read once.
 //
 // The last good read stays: it is shown while the board reads again and kept when the Engine does not answer. It lives in
 // this browser's memory only, never in storage, and never in a table.
 //
 // The read follows the Engine live (#840): a change the Engine reports, through gtmworks's own web server
 // (app/board-live.ts), reads the board again at once. While the stream is down the board reads again on a slow timer.
-// A Card is what the server's board read answers (lib/company-board.mjs), one type for both.
+// A Task is what the server's board read answers (lib/company-board.mjs), one type for both. The columns, their order,
+// their labels and the moves a person may ask for are the Engine's own workflow, which every read carries.
 export type { BoardCard };
 type Agent={id:string,name:string};
-// The Company's Business lines come with every board read (#1158): the line filter offers each, Cards or none. An answer
+// The Company's Business lines come with every board read (#1158): the line filter offers each, Tasks or none. An answer
 // that carries none (a write's answer drawn before the board read it) keeps the lines last read.
 export type BoardLine={slug:string,name:string};
-export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[]};
+export type BoardColumn={key:string,label:string,icon:string,dragTarget:boolean};
+export type Board={cards:BoardCard[],main:Agent|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>};
 export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 
 // A read that failed is asked again after a pause, longer each time; a good one is read again when the board's live
@@ -37,7 +39,12 @@ function readerOf(company:string):Reader {
  let reader=readers.get(company);
  if(!reader) {
   const made:Reader={read:reading(company),listeners:new Set(),set:given=>{
-   const read=given.board&&!Array.isArray(given.board.lines)?{...given,board:{...given.board,lines:kept.get(company)?.lines??[]}}:given;
+   const before=kept.get(company);
+   const board=given.board?{...given.board,
+    lines:Array.isArray(given.board.lines)?given.board.lines:before?.lines??[],
+    columns:Array.isArray(given.board.columns)?given.board.columns:before?.columns??[],
+    manual:given.board.manual??before?.manual??{}}:null;
+   const read={...given,board};
    if(read.board) kept.set(company,read.board); made.read=read; made.listeners.forEach(listener=>listener()); }};
   readers.set(company,made); reader=made;
  }
@@ -54,12 +61,13 @@ function start(company:string,reader:Reader) {
   asking=true; stale=false;
   void fetch(`/api/board?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
     if(body&&Array.isArray(body.cards)) {
-     tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{}},state:'read'});
+     tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
+      ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      if(stale) ask(); else if(live) clearTimeout(timer); else next(slowRead);
      return;
     }
@@ -112,7 +120,8 @@ export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} 
 export function useWaitingCards(company:string):BoardCard[]|undefined {
  const read=useBoard(company);
  if(!company) return noCards;
- if(read.board) return read.board.cards.filter(card=>card.waits?.mine);
+ // Waiting on you lists the newest first (ADR 0013): the board keeps the Engine's order, this list its own.
+ if(read.board) return read.board.cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
  return read.state==='failed'?noCards:undefined;
 }
 const noCards:BoardCard[]=[];
