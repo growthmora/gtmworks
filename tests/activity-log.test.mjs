@@ -12,8 +12,8 @@ test('Card, Member and Agent rows say who changed what', () => {
  // A message an Outside assistant sent in a Conversation (#2135) names the Agent it went to, not a change to it.
  const sent = describeEntry({ subject: 'agent', action: 'conversation_message', agent_id: lead, details: { agent_name: 'Lead' } },
   { agentName: id => id === lead ? 'Lead' : undefined });
- assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage'), i18n('ar').t('logActConversationMessage')],
-  [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to', 'بعت رسالة لـ'], 'the assistant itself is the row\'s via (#2139)');
+ assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
+  [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so, in both languages.
