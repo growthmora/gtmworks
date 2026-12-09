@@ -1,0 +1,6 @@
+{
+ "issue": 2067,
+ "date": "2026-12-09",
+ "en": { "title": "Company knowledge opens the main Agent’s memory", "body": "The “Open the memory of …” link under Company knowledge now opens the main Agent’s memory, so it lands on what the Company’s Agents already remembered instead of another Agent’s empty page." },
+ "ar": { "title": "معرفة الشركة بتفتح ذاكرة الوكيل الرئيسي", "body": "رابط «افتح ذاكرة …» تحت معرفة الشركة بقى بيفتح ذاكرة الوكيل الرئيسي، فيوصّلك للحاجات اللي وكلاء الشركة افتكروها قبل كده بدل صفحة فاضية لوكيل تاني." }
+}

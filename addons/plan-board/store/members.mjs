@@ -1,7 +1,7 @@
 import { guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, readBoard, roleOf, roleRefused } from './access.mjs';
-import { recordActivity } from './activity.mjs';
+import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 
 // Who is on a board (#1370, #1701): its members, the people a member is invited from, added, given a role and removed.
 /** @typedef {import('./frame.mjs').Asker} Asker */
@@ -140,6 +140,8 @@ export const membersStore=({inCompany})=>({
    if(!leaving&&access.role!=='admin'&&actingRole(member.companyRole,member.role)==='admin') throw new Refused(403,'adminOnly');
    if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
    await db.query('delete from plan_board.members where board_id=$1 and person_id=$2',[access.id,member.id]);
+   // Who reads the board changed: the boards showing a card of it as a mirror read again once this commits (#1688).
+   await mirrorsOfBoard(db,access.id);
    await recordActivity(db,by,leaving?{board:access.id,kind:'member.left',before:{person:member.id,role:member.role}}
     :{board:access.id,kind:'member.removed',before:{person:member.id,role:member.role}});
    return {id:member.id};

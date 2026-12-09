@@ -2,7 +2,7 @@ import type { i18n } from '@/lib/i18n.mjs';
 import type { CompanySkillPage } from '@/lib/company-skill-page.mjs';
 import { Head } from './settings-overlay-parts';
 import { SkillBack } from './settings-overlay-frame';
-import { skillLines } from '@/lib/skill-text.mjs';
+import { skillContent } from '@/lib/skill-text.mjs';
 
 // One learned Skill's page in Settings › Learning (#181; design-reference: sovSkillHTML, 7271-7303). The pinned Engine
 // has no management route over the Skill ledger (engine.md): its own text is all there is, so the page draws one column
@@ -13,16 +13,19 @@ import { skillLines } from '@/lib/skill-text.mjs';
 type T = ReturnType<typeof i18n>['t'];
 
 export function SkillPage({t,slug,rtl,data}:{t:T,slug:string,rtl:boolean,data:CompanySkillPage}) {
- const lines = data.state === 'found' ? skillLines(data.content) : [];
+ const { description, steps } = data.state === 'found' ? skillContent(data.content) : { description: null, steps: [] };
  return <>
   <SkillBack slug={slug} agent={data.agent.id} skill={data.skill} rtl={rtl}/>
   <Head title={data.skill}/>
-  <div className="sk-who"><span>{t('settingsSkillPageOf', data.agent.name)}</span></div>
+  <div className="sk-who">
+   <span>{t('settingsSkillPageOf', data.agent.name)}</span>
+   {description && <p className="sk-desc" dir="auto">{description}</p>}
+  </div>
   {data.state !== 'found'
    ? <div className="panel-card"><p className="panel-empty">{t('settingsSkillPageUnread')}</p></div>
    : <div className="sk-diff sk-diff--one"><section className="sk-col is-cur" aria-labelledby="sk-h-steps">
       <h4 id="sk-h-steps">{t('settingsSkillSteps')}</h4>
-      <ol>{lines.map((line, index) => <li key={index} dir="auto">{line}</li>)}</ol>
+      <ol>{steps.map((line, index) => <li key={index} dir="auto">{line}</li>)}</ol>
      </section></div>}
  </>;
 }

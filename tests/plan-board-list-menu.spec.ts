@@ -1,7 +1,8 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
+import { holdErasure } from './plan-board-erasure';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -197,33 +198,23 @@ test('a list does not cross between a board an Administrator asked to delete and
  query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true)
   on conflict (company_id,addon) do update set turned_on=true`);
  const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
- // The Add-on deletes a waiting request's boards within seconds. Its eraser (store/erase.mjs) takes a request with
- // `for update skip locked`, so a request held here `for key share` is passed by while the store still reads it as pending
- // (#1738, as #1807's case does): it is made done, held, then made pending; let go, the eraser takes it.
- const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
- let erasure='';
+ // Held pending, then let go: the eraser takes the request and deletes the board asked for (#1738).
+ let hold: Awaited<ReturnType<typeof holdErasure>>|undefined;
  try {
   const old=(await call(page.request,'POST','boards',{name:'Going'},aleem)).body.id;
   const oldList=(await call(page.request,'POST',`boards/${old}/lists`,{name:'Old list'},aleem)).body.id;
   const kept=(await call(page.request,'POST','boards',{name:'Staying'},aleem)).body.id;
   const newList=(await call(page.request,'POST',`boards/${kept}/lists`,{name:'New list'},aleem)).body.id;
   // The request's cutoff falls between the two boards: the first goes, the second stays.
-  erasure=query(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at) select '${aleemId}','plan-board',made_at-interval '1 microsecond',now()
-   from plan_board.boards where id='${kept}' returning id`).trim().split('\n')[0];
-  holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
-  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
-  query(`update public.addon_erasures set erased_at=null where id=${erasure}`);
+  hold=await holdErasure(aleemId,`(select made_at-interval '1 microsecond' from plan_board.boards where id='${kept}')`);
   expect(await call(page.request,'PATCH',`lists/${oldList}`,{board:kept,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
   expect(await call(page.request,'PATCH',`lists/${newList}`,{board:old,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
-  holding.stdin.end('rollback;\n');
+  await hold.release();
   // Once let go, the Add-on deletes the board asked for, and the list made after the request stays where it was.
   await expect.poll(()=>query(`select count(*) from plan_board.boards where id='${old}'`).trim(),{timeout:15000}).toBe('0');
   expect((await call(page.request,'GET',`boards/${kept}`,undefined,aleem)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
  } finally {
-  if(!holding.stdin.writableEnded) holding.stdin.end('rollback;\n');
-  holding.kill();
-  // A request said done (the eraser's, or this case's own before it was made pending) leaves no row behind in the seed.
-  if(erasure) query(`delete from public.addon_erasures where id=${erasure} and erased_at is not null`);
+  await hold?.dispose();
   await context.close();
  }
 });
@@ -451,4 +442,71 @@ test('a list menu act made by someone else reaches an open board: a pinned list 
   await call(other.page.request,'PATCH',`lists/${lists.Second}`,{board:away,position:1});
   await expect.poll(()=>listNames(board),{timeout:2000}).toEqual(['Third','First renamed']);
  } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
+// #1818: a bulk archive the store makes only in part cannot be undone on the page (the card may be on another board
+// now), so the board is read again; Archived items, open meanwhile, is read again once the archive is saved.
+test('a bulk archive whose card moved away in another tab first reads the board again and leaves the card where the store has it',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const request=page.request;
+  const boardId=(await call(request,'POST','boards',{name:'Archived in part'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  const done=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Done'})).body.id;
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'Stays'});
+  const moved=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Moved away'})).body.id;
+  // This page's socket: what another tab changes is held here, so the page still holds the card when it archives.
+  let holding=false;
+  const held:Array<()=>void>=[];
+  await context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   const server=socket.connectToServer();
+   server.onMessage(message=>{ if(holding) held.push(()=>socket.send(message)); else socket.send(message); });
+  });
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect(board.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Stays','Moved away']);
+  holding=true;
+  // In another tab: the card moved to Done before the archive. This page does not hear of it yet.
+  expect((await call(request,'PATCH',`cards/${moved}`,{list:done,position:1})).status).toBe(200);
+  await board.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+  await board.getByRole('menu',{name:fill(en.listActions,'Ideas'),exact:true}).getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await board.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  // The store archived Stays alone: the page is read again, and Moved away is on Done, not among archived cards.
+  await expect.poll(()=>cardNames(board,'Done')).toEqual(['Moved away']);
+  expect(await cardNames(board,'Ideas')).toEqual([]);
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.locator('#menu-archived').click();
+  await expect(board.locator('.archive-items li')).toHaveCount(1);
+  await expect(board.locator('.archive-items li')).toContainText('Stays');
+  // Opened from its front where the store has it, it is not archived.
+  await board.locator('#board-menu .close').click();
+  await board.locator(`#canvas [data-card="${moved}"]`).click();
+  const opened=board.getByRole('dialog',{name:'Moved away'});
+  await expect(opened).toBeVisible();
+  await expect(opened.getByText(en.cardArchived)).toHaveCount(0);
+ } finally { await context.close(); }
+});
+
+test('Archived items open during a bulk archive shows the cards it archived once it is saved',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const request=page.request;
+  const boardId=(await call(request,'POST','boards',{name:'Archived while open'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  for(const name of ['One','Two']) await call(request,'POST',`lists/${ideas}/cards`,{name});
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['One','Two']);
+  // Archived items open and empty, while the list's cards are archived from its menu, which keeps the panel open.
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.locator('#menu-archived').click();
+  await expect(board.locator('#archive-list')).toContainText(en.noArchivedCards);
+  await board.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+  await board.getByRole('menu',{name:fill(en.listActions,'Ideas'),exact:true}).getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await board.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  // Saved, the panel is read again by itself: the cards it archived are offered for restore without opening it again.
+  await expect(board.locator('.archive-items li')).toHaveCount(2);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual([]);
+ } finally { await context.close(); }
 });

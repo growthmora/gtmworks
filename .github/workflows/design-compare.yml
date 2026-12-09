@@ -25,7 +25,7 @@ on:
         description: light or dark
         default: dark
       fixture:
-        description: Load scripts/design-compare-fixture.sql (real Agents, a populated Conversation) into this run's fresh database first
+        description: Load scripts/design-compare-fixture.sql (real Agents and their access) into this run's fresh database first
         type: boolean
         default: false
       built_path:
@@ -59,7 +59,7 @@ jobs:
         env:
           SCREEN: ${{ inputs.screen }}
         run: |
-          case "$SCREEN" in chat-loading|numbers-loading) ;; *) exit 0;; esac
+          case "$SCREEN" in numbers-loading) ;; *) exit 0;; esac
           docker exec -i "supabase_db_$(sed -n 's/^project_id = "\([A-Za-z0-9_-]*\)"$/\1/p' supabase/config.toml)" psql -X -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 < "scripts/design-compare-$SCREEN.sql"
       - name: start the production app
         run: |

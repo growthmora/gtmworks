@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
-import { makeSharedSpace as provideCompanySharedSpace, sharedSpace, lockedSkills, sharedSkillNames, noBusinessLines } from '../lib/shared-skills.mjs';
-import { knowledgeSkill, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
+import { makeSharedSpace as provideCompanySharedSpace, completeSharedSpace, sharedSpace, lockedSkills, sharedSkillNames, noBusinessLines } from '../lib/shared-skills.mjs';
+import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill } from '../lib/engine/skills.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
@@ -178,6 +178,42 @@ test('a shared Skill the Engine refuses for its size answers tooLong, and any ot
   assert.deepEqual(await writeSharedSkill(hermes,{space:space(rs),name:'company-knowledge',content:'y'}),{state:'failed'},'any other 400 is failed as before');
   assert.match(skillOf(fake,rs),/Kept\./);
  } finally { await fake.close(); }
+});
+
+// #2060: the head an existing space gets is made from the text the Engine returns just before the write, not from a body
+// the caller read earlier: a save that landed meanwhile keeps its part.
+test('a head upgrade writes the text read at the write, never an older body', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  const oldHead='---\nname: company-knowledge\ndescription: What every agent of the company must know\n---\nThe company keeps the knowledge below for all of its agents. Follow it in all your work for this company. Its people keep it up to date, so do not save it to your memory.\n\n';
+  fake.settings.skills.set(space(rs),new Map([['company-knowledge',`${oldHead}<!-- part: voice -->\n## Brand voice\nSaved meanwhile.\n`]]));
+  const stale=knowledgeSkill({});
+  assert.equal((await writeSharedSkill(hermes,{space:space(rs),name:'company-knowledge',content:stale,update:knowledgeSkillUpdated})).state,'written');
+  assert.equal(skillOf(fake,rs),knowledgeSkill({voice:'Saved meanwhile.'}),'the part saved after the caller read is kept');
+  assert.equal((await writeSharedSkill(hermes,{space:space(rs),name:'company-knowledge',content:stale,update:knowledgeSkillUpdated})).state,'unchanged','a second write changes nothing');
+ } finally { await fake.close(); }
+});
+
+// #2060: a head the Engine refuses for one Skill leaves the Skills this pass gave in `given`, so the first start still
+// locks every profile on them.
+test('a head that cannot be written does not drop the Skills the space was given in the same pass', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  const old='---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept.\n';
+  fake.settings.skills.set(space(rs),new Map([['business-lines',old]]));
+  fake.settings.skillWriteFail.add('business-lines');
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:['company-knowledge']});
+  assert.equal(skillOf(fake,rs),knowledgeSkill({}),'the Company knowledge is given');
+  assert.ok(fake.settings.skillLocks.has(`${space(rs)}:company-knowledge`),'and locked on the space');
+  assert.equal(skillOf(fake,rs,'business-lines'),old,'the Skill it could not write keeps its text');
+  fake.settings.skillWriteFail.clear();
+  assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[]});
+  assert.match(skillOf(fake,rs,'business-lines'),/Settings › Business lines/,'the next start writes the head');
+ } finally { fake.settings.skillWriteFail.clear(); await fake.close(); }
 });
 
 test('the driver asks the Engine about reserved names only, and a refused key is refused', async () => {

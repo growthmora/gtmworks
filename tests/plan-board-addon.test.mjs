@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
+import { createServer } from 'node:net';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
@@ -16,6 +17,8 @@ import { assetsPath } from '../addons/plan-board/assets.mjs';
 import { activityKinds, boardSettings, cameThroughGate, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
+import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
+import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -24,7 +27,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
 // route and a socket.
 const key=randomBytes(32).toString('hex');
-const port=18000+Math.floor(Math.random()*1000);
+// The port the OS hands the server (#2150), so files running at once never take each other's.
+let port;
+/** A port the OS hands out, for a child told its port before it starts (#2150). */
+const freePort=()=>new Promise(resolve=>{ const probe=createServer(); probe.listen(0,'127.0.0.1',()=>{ const {port}=probe.address(); probe.close(()=>resolve(port)); }); });
 const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
@@ -32,6 +38,8 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
+// A person's Drawer (#1394) as its own board: its owner's alone, named in their own words (#1810).
+const ownDrawer={id:'70000000-0000-4000-8000-000000000004',name:'Private',madeAt:'2026-12-05T00:00:00.000Z',drawer:true};
 const shown=({company:_,...board})=>board;
 /** The board each card is on. */
 const openCard='71000000-0000-4000-8000-000000000003', planCard='71000000-0000-4000-8000-000000000001';
@@ -44,6 +52,7 @@ const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
  board:async(by,id)=>{
+  if(id===ownDrawer.id) return {...shown(ownDrawer),visibility:'private',role:'member',member:false,reads:true};
   const found=boards.find(board=>board.company===by.company&&board.id===id);
   const visibility=found?.visibility??'company';
   return found?{...shown(found),visibility,role:by.role==='owner'?'admin':null,member:false,reads:by.role!=='visitor'||visibility==='public'}:null;
@@ -64,7 +73,8 @@ const store={
 let addon;
 before(async()=>{
  addon=planBoardServer({key,store});
- await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve));
+ await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve));
+ port=addon.address().port;
 });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 
@@ -108,6 +118,15 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  // A Company Administrator is Admin of every board (#1370).
  assert.match(arabic,/دورك في البورد ده: أدمن/);
  assert.match(arabic,/data-can-change="true"/);
+ // A Drawer's own board page (#1810): named in the person's words, and no role, Share, Join board or visibility of a
+ // shared board; one that is not a Drawer keeps them.
+ const drawerPage=await (await ask(`/b/${ownDrawer.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
+ assert.match(drawerPage,/<h1 id="board-name"><bdi>Drawer<\/bdi><\/h1>/);
+ assert.match(drawerPage,/<main[^>]*id="board"[^>]*data-drawer="true"/);
+ assert.doesNotMatch(drawerPage,/id="your-role"/);
+ const sharedPage=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
+ assert.match(sharedPage,/<p class="role" id="your-role">[^<]+<\/p>/);
+ assert.doesNotMatch(sharedPage,/<main[^>]*data-drawer="true"/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
  assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
  assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer'})});
@@ -413,7 +432,7 @@ test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeou
 test('the Add-on refuses to start without the install\'s gate key, or with one that is not one, and without its database',async()=>{
  const database='postgresql://plan_board:x@127.0.0.1:1/postgres';
  for(const [given,url] of [['',database],['short',database],['g'.repeat(64),database],[key,''],[key,'http://elsewhere']]) {
-  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(await freePort()),HOST:'127.0.0.1'},stdio:'ignore'});
   assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify([given,url]));
  }
 });
@@ -603,9 +622,9 @@ test('a Plan card\'s export carries its own email address only once the install 
  // The store says whether the person may change the card: a Member or Admin of its board, never a Company Viewer.
  const exporting={...store,card:async(by,id)=>({id,name:'Brief',number:3,changes:id===card&&by.role!=='viewer'})};
  const readOnly='70000000-0000-4000-8000-0000000000bb';
- const exportPort=port+1000;
  const server=planBoardServer({key,store:exporting});
- await new Promise(resolve=>server.listen(exportPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const exportPort=server.address().port;
  try {
   // The gate names the domain the install receives email at once its owner set receiving (contract.mjs gateHeaders.receiving).
   const receiving={'x-gtmworks-receiving':'in.gtm.example.com'};
@@ -654,6 +673,64 @@ test('a board\'s socket tells its page when a card a mirror on the board shows w
  assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
 });
 
+test('a hidden mirror names no card, in the board read, a card read and its card.created entry, and a source board\'s change of who reads it wakes the boards holding its mirrors (#1688)',async()=>{
+ const source='71000000-0000-4000-8000-0000000000a1', mirror='71000000-0000-4000-8000-0000000000a2';
+ const sourceBoard='70000000-0000-4000-8000-0000000000a1', mirrorBoard='70000000-0000-4000-8000-0000000000a2';
+ const boardRow={id:sourceBoard,name:'Ours',visibility:'private',description:'',template:false,drawerOf:null,closedAt:null,
+  madeAt:'2026-12-05T00:00:00.000Z',madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'};
+ /** The store's statements, answered as the database answers them for a person on the mirror's board, not on its source's. */
+ const reader=(/** @type {string|null} */ on)=>{
+  const db={changes:[],mirrors:new Set(),notes:[],mailing:false,took:()=>{},query:async(/** @type {string} */ sql)=>{
+   if(sql.startsWith('select c.id,c.board_id as board,b.name')) return [{id:source,board:sourceBoard,name:'Secret plan',number:1,due:null,complete:false,archived:false,location:null,labels:[]}];
+   if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:sourceBoard}];
+   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [boardRow];
+   if(/^select role from plan_board\.members/.test(sql)) return on?[{role:on}]:[];
+   return [];
+  }};
+  return {db,by:{person,company,role:'contributor'}};
+ };
+ const cardOfMirror=(/** @type {string|null} */ mirrorOf)=>({id:mirror,name:null,position:1,start:null,due:null,complete:false,description:'',number:1,template:false,mirrorOf,
+  comments:0,voters:[],fields:{},members:[],labels:[],checklists:[],attachments:[],cover:null,stickers:[]});
+ // A person who does not read the source board is told the card is a mirror and nothing else of it: no source id.
+ const outside=reader(null);
+ const hidden=await mirrored(outside.db,outside.by,[cardOfMirror(source)]);
+ assert.equal(hidden[0].mirrorOf,true);
+ assert.deepEqual(hidden[0].mirror,{hidden:true});
+ // One who reads the source board is shown it, and told the card it is.
+ const member=reader('observer');
+ const shown=await mirrored(member.db,member.by,[cardOfMirror(source)]);
+ assert.equal(shown[0].mirrorOf,source);
+ assert.equal(shown[0].mirror.hidden,false);
+ assert.equal(shown[0].mirror.name,'Secret plan');
+ // A card's own read names no source, whoever asks.
+ const cardDb={changes:[],mirrors:new Set(),took:()=>{},query:async(/** @type {string} */ sql)=>{
+  if(sql.startsWith('select c.id,c.list_id as "list"')) return [cardOfMirror(source)];
+  return [];
+ }};
+ assert.equal((await cardRead(/** @type {any} */(cardDb),mirror)).mirrorOf,true);
+ // The boards with a mirror of a card of the source board are the ones told once the change commits.
+ const mirrorDb={mirrors:new Set(),query:async(/** @type {string} */ sql)=>sql.startsWith('select distinct m.board_id as board')?[{board:mirrorBoard}]:[]};
+ await mirrorsOfBoard(/** @type {any} */(mirrorDb),sourceBoard);
+ assert.deepEqual([...mirrorDb.mirrors],[mirrorBoard]);
+ // A board made private wakes them; a change to what it already is writes nothing and wakes no one.
+ const menuDb=(/** @type {{changes:unknown[],mirrors:Set<string>,notes:unknown[],mailing:boolean,took:()=>void,query:(sql:string,params?:unknown[])=>Promise<unknown[]>}} */ db)=>boardMenuStore({inCompany:(/** @type {unknown} */ _by,/** @type {(db:unknown)=>unknown} */ work)=>work(db)});
+ let visibility='company';
+ const changeDb={changes:[],mirrors:new Set(),notes:[],mailing:false,took:()=>{},query:async(/** @type {string} */ sql,params=[])=>{
+  if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2 for update/.test(sql)) return [{id:sourceBoard}];
+  if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{...boardRow,visibility}];
+  if(/^select role from plan_board\.members/.test(sql)) return [];
+  if(/^update plan_board\.boards set visibility=\$2/.test(sql)) { visibility=/** @type {string} */(params[1]); return []; }
+  if(sql.startsWith('with a as (insert into plan_board.activity')) return [{id:1,kind:params[5],at:'2026-12-09T00:00:00.000Z',list:params[2],card:params[3],before:null,after:null,undo:null,reverses:null,person:{id:person},agent:null,rule:null,board:params[1]}];
+  if(sql.startsWith('select distinct m.board_id as board')) return [{board:mirrorBoard}];
+  return [];
+ }};
+ assert.deepEqual(await menuDb(changeDb).changeBoard({person,company,role:'owner'},sourceBoard,{visibility:'private'}),{id:sourceBoard,visibility:'private'});
+ assert.deepEqual([...changeDb.mirrors],[mirrorBoard]);
+ changeDb.mirrors.clear();
+ await menuDb(changeDb).changeBoard({person,company,role:'owner'},sourceBoard,{visibility:'private'});
+ assert.deepEqual([...changeDb.mirrors],[]);
+});
+
 test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the database checks (#1376)',()=>{
  const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002';
  const at=(/** @type {string} */ id,name='Sara')=>`[@${name}](mention:${id})`;
@@ -692,8 +769,8 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
   removeGuest:async(by,id)=>{ asked.push(['removed',id]); guests.length=0; return {id}; },
  };
  const own=planBoardServer({key,store:guestStore});
- const ownPort=port+1000;
- await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
+ const ownPort=own.address().port;
  const at=(path,headers,init={})=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual',...init});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
@@ -735,8 +812,8 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
   importedArrived:async by=>{ asked.push(['importedArrived',by.role]); },
  };
  const own=planBoardServer({key,store:arrivingStore});
- const ownPort=port+1500;
- await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
+ const ownPort=own.address().port;
  const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
@@ -948,9 +1025,9 @@ test('a mirror\'s embed shows the card it mirrors, and a hidden one says only th
 });
 
 test('a Guest who reads a board makes no copy of it, and a Member\'s copy is made as before, its maker its Admin (#1768)',async()=>{
- const source='70000000-0000-4000-8000-000000000001', made='70000000-0000-4000-8000-0000000000c1';
+ const source='70000000-0000-4000-8000-000000000001', made='70000000-0000-4000-8000-0000000000c1', copiedFile='70000000-0000-4000-8000-0000000000f1';
  // The store's statements, answered as the database answers them for a board of the Company the person reads and is not on.
- const copier=(/** @type {string|null} */ on=null)=>{
+ const copier=(/** @type {string|null} */ on=null,/** @type {string|null} */ ground=null)=>{
   /** @type {Array<[string,unknown[]]>} */
   const asked=[];
   const db={changes:[],mirrors:new Set(),took:()=>{},query:async(/** @type {string} */ sql,/** @type {unknown[]} */ params=[])=>{
@@ -958,8 +1035,10 @@ test('a Guest who reads a board makes no copy of it, and a Member\'s copy is mad
    if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:source}];
    if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:source,name:'Content plan',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
     madeAt:'2026-12-05T00:00:00.000Z',madeBy:company,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
+   if(/^select background_file as file,background_type as type/.test(sql)) return [{file:ground,type:ground?'image/png':null}];
    if(/^select role from plan_board\.members/.test(sql)) return on?[{role:on}]:[];
    if(/^insert into plan_board\.boards/.test(sql)) return [{id:made,name:params[1],made_at:new Date('2026-12-07T00:00:00Z'),visibility:params[3],template:false}];
+   if(/^update plan_board\.boards set background_file=gen_random_uuid\(\)/.test(sql)) return [{file:copiedFile}];
    if(/insert into plan_board\.activity/.test(sql)) return [{at:'2026-12-07T00:00:00Z'}];
    return [];
   }};
@@ -979,6 +1058,15 @@ test('a Guest who reads a board makes no copy of it, and a Member\'s copy is mad
  assert.ok(membership?.[0].includes("'admin'"));
  assert.deepEqual(membership?.[1],[company,made,person]);
  assert.ok(member.asked.some(([sql,params])=>/insert into plan_board\.activity/.test(sql)&&params[5]==='board.created'));
+ // A board whose background is an uploaded image copies it as a file of the copy's own (#1774), written by gtmworks's
+ // worker from the source's file, so deleting either board deletes only its own.
+ const image='70000000-0000-4000-8000-0000000000f0';
+ const grounded=copier(null,image);
+ await grounded.copy('contributor');
+ const set=grounded.asked.find(([sql])=>sql.startsWith('update plan_board.boards set background_file'));
+ assert.deepEqual(set?.[1],[made,'image/png']);
+ const waiting=grounded.asked.find(([sql])=>sql.startsWith('insert into public.plan_board_file_writes'));
+ assert.deepEqual(waiting?.[1],[company,image,copiedFile]);
 });
 
 test('every answer of the Add-on refuses to be framed by another site: a page, the API, its files and the missing page (#1954)',async()=>{

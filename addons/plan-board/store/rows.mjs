@@ -61,8 +61,9 @@ export const attachmentOf=row=>({...row,size:row.size===null?null:Number(row.siz
 export const cardOf=card=>({...card,start:iso(card.start),due:iso(card.due),attachments:(card.attachments??[]).map(attachmentOf)});
 /**
  * The cards of a board as the person sees them, each mirror card with the card it shows (#1379): that card's name, its
- * labels, its due date, its location (#1389) and where it is, read live, when the person reads that card's board; and nothing of it but that it
- * is hidden when they do not. @param {Connection} db @param {Asker} by @param {any[]} cards
+ * labels, its due date, its location (#1389) and where it is, read live, when the person reads that card's board; and
+ * nothing of it but that it is hidden when they do not. A hidden mirror names no card (#1688): `mirrorOf` is true, so
+ * two of them cannot be told to show one card. @param {Connection} db @param {Asker} by @param {any[]} cards
  */
 export async function mirrored(db,by,cards) {
  const shown=[...new Set(cards.filter(card=>card.mirrorOf).map(card=>card.mirrorOf))];
@@ -75,7 +76,11 @@ export async function mirrored(db,by,cards) {
  const reads=new Map();
  for(const board of new Set(sources.map(source=>source.board))) reads.set(board,(await accessOf(db,by,board)).reads);
  const views=new Map(sources.map(source=>[source.id,reads.get(source.board)?{...source,due:iso(source.due),hidden:false}:{hidden:true}]));
- return cards.map(card=>card.mirrorOf?{...card,mirror:views.get(card.mirrorOf)??{hidden:true}}:card);
+ return cards.map(card=>{
+  if(!card.mirrorOf) return card;
+  const mirror=views.get(card.mirrorOf)??{hidden:true};
+  return {...card,mirrorOf:mirror.hidden?true:card.mirrorOf,mirror};
+ });
 }
 /**
  * The cards of a board as the person sees them, each link to a Plan board of the Company (#1378, card-role.mjs) with
@@ -111,5 +116,13 @@ export function dateOf(value,reason) {
 export const aboutCard=card=>({board:card.board,list:card.list,card:card.id});
 /** Two dates the same instant, or both missing. @param {Date|null} a @param {Date|null} b */
 export const sameDate=(a,b)=>(a?.getTime()??null)===(b?.getTime()??null);
-/** A card as the page draws it. @param {Connection} db @param {string} id */
-export const cardRead=async(db,id)=>cardOf((await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[id]))[0]);
+/** A card row as the database holds it, the card it mirrors named by its id, for `mirrored` alone (#1688). @param {Connection} db @param {string} id */
+export const cardRow=async(db,id)=>cardOf((await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[id]))[0]);
+/**
+ * A card as the page draws it: a mirror names no card it shows (#1688), so a read of a card never tells its source's id
+ * to someone who cannot see it. @param {Connection} db @param {string} id
+ */
+export const cardRead=async(db,id)=>{
+ const card=await cardRow(db,id);
+ return card.mirrorOf?{...card,mirrorOf:true}:card;
+};

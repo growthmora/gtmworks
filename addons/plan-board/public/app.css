@@ -546,6 +546,7 @@ button.watch[aria-pressed="true"], .watch-board[aria-pressed="true"] { backgroun
 .history-head h3 { margin: 0; font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
 .history-head .details { font-size: var(--pb-fs-sm); background: var(--pb-btn2); }
 .history-items { list-style: none; margin: var(--pb-space-md) 0 0; padding: 0; display: grid; gap: var(--pb-space-md); }
+#history-more { margin-block-start: var(--pb-space-md); font-size: var(--pb-fs-sm); }
 .history-item { display: flex; align-items: flex-start; gap: var(--pb-space-sm); }
 .history-item.entry p { margin: 6px 0 0; font-size: var(--pb-fs-sm); overflow-wrap: anywhere; }
 .history-item .who { font-weight: var(--pb-fw-semibold); }

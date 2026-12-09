@@ -215,6 +215,50 @@ test('through the gate, a Plan card\'s cover is a photo of the install\'s librar
  }
 });
 
+test('through the gate, a copied board\'s uploaded background is a file of its own, and deleting either board leaves the other\'s image (#1774)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ /** A board's background image as it reads. */
+ const ground=async(id:string)=>(await call(request,'GET',`boards/${id}`)).body.background.image as string;
+ /** A board closed, then deleted for good. */
+ const erased=async(id:string)=>{
+  expect((await call(request,'PATCH',`boards/${id}`,{closed:true})).status).toBe(200);
+  expect((await call(request,'DELETE',`boards/${id}`)).status).toBe(200);
+ };
+ const file=(id:string)=>request.get(`${addon}/api/files/${id}`).then(answer=>answer.status());
+ try {
+  const source=(await call(request,'POST','boards',{name:'Grounds source'})).body.id as string;
+  const upload=await request.post(`${addon}/api/boards/${source}/background`,{headers:{'content-type':'image/png','x-plan-board-upload':'ground.png'},data:png});
+  expect(upload.status()).toBe(200);
+  const image=(await upload.json()).background.image as string;
+  expect(stored()).toContain(image);
+  // A copy gets a file of its own, in the Company's folder, written by gtmworks's worker: deleting the copy deletes its
+  // file alone, and the board it was copied from keeps its image.
+  const copy=(await call(request,'POST',`boards/${source}/copy`,{name:'Grounds copied'})).body.id as string;
+  const copied=await ground(copy);
+  expect(copied).not.toBe(image);
+  // Read at once, before the worker writes it: answered from the file it is copied from, then from its own (#1774).
+  expect(await file(copied)).toBe(200);
+  await expect.poll(()=>stored().includes(copied),{timeout:15000}).toBe(true);
+  expect(await file(copied)).toBe(200);
+  await erased(copy);
+  await goes(copied);
+  expect(stored()).toContain(image);
+  expect(await file(image)).toBe(200);
+  // And deleting the board a copy was made from deletes its own file, the copy keeping its image.
+  const kept=(await call(request,'POST',`boards/${source}/copy`,{name:'Grounds kept'})).body.id as string;
+  const keptImage=await ground(kept);
+  expect(keptImage).not.toBe(image);
+  expect(await file(keptImage)).toBe(200);
+  await expect.poll(()=>stored().includes(keptImage),{timeout:15000}).toBe(true);
+  await erased(source);
+  await goes(image);
+  expect(stored()).toContain(keptImage);
+  expect(await file(keptImage)).toBe(200);
+  expect(await ground(kept)).toBe(keptImage);
+ } finally { await context.close(); }
+});
+
 test('through the gate, a board is exported as JSON and as CSV by whoever reads it, holding what they may see (#1382)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');

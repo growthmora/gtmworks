@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cameThroughGate, coverPath, photoOf, uploadPath, visitorPath } from '../addons/plan-board/contract.mjs';
 import { boardCsv, boardJson, csvCell, csvColumns, fileNameOf } from '../addons/plan-board/export.mjs';
 import { wordsOf } from '../addons/plan-board/pages.mjs';
+import { attachmentsStore } from '../addons/plan-board/store/attachments.mjs';
 import { backgroundOf } from '../addons/plan-board/store/backgrounds.mjs';
 import { photoById, photoFrom, photoLibrary, photoUsed, searchPhotos } from '../lib/plan-board-photos.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -55,6 +56,32 @@ test('the Add-on keeps a photo only with its id, its addresses and whom it is by
  assert.deepEqual(backgroundOf({colour:null,file:null,photo}),{photo:{...photo,by:'Mona Ali'}});
  assert.equal(backgroundOf({colour:null,file:null,photo:{id:'x'}}),null);
  assert.equal(backgroundOf({colour:null,file:null,photo:null}),null);
+});
+
+test('a copied board\'s background is served from the file it is copied from until the worker writes it (#1774)',async()=>{
+ const board='70000000-0000-4000-8000-000000000001', image='70000000-0000-4000-8000-0000000000f0',
+  source='70000000-0000-4000-8000-0000000000f1', company='10000000-0000-0000-0000-000000000001', person='20000000-0000-0000-0000-000000000003';
+ /** The store's statements, answered as the database answers them for a board of the Company naming the file, with `waiting` the file's pending write. */
+ const reader=(waiting)=>{
+  const db={query:async(/** @type {string} */ sql,/** @type {unknown[]} */ params=[])=>{
+   if(/^select board_id as board,name,type,size from plan_board\.(attachments|comment_files)/.test(sql)) return [];
+   if(/^select id,name,background_type as type from plan_board\.boards where background_file/.test(sql))
+    return params[0]===image?[{id:board,name:'Grounds',type:'image/png'}]:[];
+   if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:board}];
+   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:board,name:'Grounds',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
+    madeAt:'2026-12-05T00:00:00.000Z',madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
+   if(/^select role from plan_board\.members/.test(sql)) return [];
+   if(/^select coalesce\(w\.source,w\.file\) as send from public\.plan_board_file_writes/.test(sql)) return waiting;
+   return [];
+  }};
+  return attachmentsStore(/** @type {any} */({inCompany:(/** @type {unknown} */ _by,/** @type {(db:unknown)=>unknown} */ work)=>work(db)}));
+ };
+ const by={person,company,role:'contributor'};
+ // A background the copy names but the worker has not written yet is sent from the file it is copied from.
+ assert.deepEqual(await reader([{send:source}]).fileOf(by,image),{name:'background.png',type:'image/png',size:null,send:source});
+ // Written, it is sent from its own file; one not of this Company's boards is the missing page.
+ assert.deepEqual(await reader([]).fileOf(by,image),{name:'background.png',type:'image/png',size:null,send:image});
+ await assert.rejects(reader([]).fileOf(by,'70000000-0000-4000-8000-0000000000f2'),error=>/** @type {any} */(error).status===404);
 });
 
 test('the photo library is offered only with the install owner\'s key, which stays out of every answer (#1382)',async()=>{

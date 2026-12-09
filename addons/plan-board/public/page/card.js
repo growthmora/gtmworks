@@ -151,6 +151,11 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     return made;
   });
 }
+/**
+ * A card's dates saved as one change, naming the due date the person saw (#1881): a change worked out for an occurrence
+ * a completion has moved the card on from changes nothing (store/cards.mjs).
+ */
+export const saveDates = (card, dates, seenDue, options) => saveCard(card, '', 'PATCH', { dates, due: seenDue }, options);
 /** The saved positions of a card's checklists and items, from an answer: a later move works its number out from them. */
 function keepPositions(card, made) {
   const at = new Map((made.checklists ?? []).flatMap(checklist => [[checklist.id, checklist.position], ...checklist.items.map(item => [item.id, item.position])]));

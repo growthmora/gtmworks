@@ -62,6 +62,8 @@ export function sessionsOf(ctx) {
   dropOnAnswer:false,dropAnswerSettles:true,
   // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
   dropOnCommand:false,
+  // The next this many commands.catalog are refused, as an Engine that cannot list its commands (#1918).
+  failCatalog:0,
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
@@ -69,6 +71,8 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
+  // How many session.interrupt calls the Engine answered: a test knows a rerun sent no stop.
+  interrupts:0,
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),

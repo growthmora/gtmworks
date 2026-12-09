@@ -107,6 +107,11 @@ test('what follows a command completes only for the commands the person\'s Role 
  const managerPage=await (await browser.newContext()).newPage();
  await signIn(managerPage,'manager@example.com',`/c/rs-learning/conversations/${fresh(manager)}`);
  await commandsReady(managerPage);
+ // A command picked from "/" asks for what can follow it at once, as typing its space does (#1918).
+ await box(managerPage).fill('/perso');
+ await commands(managerPage).getByRole('option',{name:/\/personality$/}).click();
+ await expect(box(managerPage)).toHaveValue('/personality ');
+ await expect(options(managerPage,'/personality').filter({hasText:/^helpful/})).toBeVisible({timeout:20000});
  const managed=await arguments_(managerPage,'/skills ');
  expect(managed.items.map(item=>item.text)).toEqual(['search','browse','inspect','install','audit','pending','approve','reject','diff']);
  await expect(options(managerPage,'/skills')).toHaveCount(9,{timeout:20000});
@@ -116,6 +121,26 @@ test('what follows a command completes only for the commands the person\'s Role 
  expect(personalities.items.map(item=>item.text)).toContain('helpful');
  await options(managerPage,'/personality').filter({hasText:/^helpful/}).click();
  await expect(managerPage.getByLabel('Message',{exact:true})).toHaveValue('/personality helpful ');
+ // Opening "+" while arguments are still being read keeps its menu: the read is dropped, never drawn in its place (#1918).
+ let release=()=>{}; const held=new Promise<void>(resolve=>{ release=resolve; });
+ let asking=false; const commandsRoute=(url:URL)=>url.pathname==='/api/conversation-commands';
+ await managerPage.route(commandsRoute,async route=>{
+  const body=route.request().method()==='POST'?route.request().postDataJSON() as {intent?:string}|null:null;
+  if(body?.intent!=='complete') return route.continue();
+  asking=true; const response=await route.fetch(); await held; await route.fulfill({response});
+ });
+ await box(managerPage).fill('/personality ');
+ await expect.poll(()=>asking,{timeout:20000}).toBe(true);
+ await managerPage.locator('.composer__btn[aria-haspopup="menu"]').click();
+ const menu=managerPage.getByRole('menu',{name:'More'});
+ await expect(menu).toBeVisible({timeout:20000});
+ release();
+ await expect(menu).toBeVisible({timeout:20000});
+ await expect(after(managerPage,'/personality')).toHaveCount(0);
+ await managerPage.unroute(commandsRoute);
+ await menu.getByRole('menuitem').first().focus();
+ await managerPage.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
  // A command no Role here may run completes for none.
  await notOffered(managerPage,'/reasoning ');
 });
@@ -154,7 +179,10 @@ test('a command with an attachment is not sent: the box says why, and the server
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await page.locator('.composer__file-input').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
+ // The "/" list's read is done before the catalogue is made to fail below: it must fail the POST's read alone.
+ const listed=page.waitForResponse(response=>response.url().includes('/api/conversation-commands')&&response.request().method()==='GET');
  await box(page).fill('/version');
+ await listed;
  await expect(page.getByText('A command cannot be sent with an attachment.')).toBeVisible({timeout:20000});
  await expect(page.getByRole('button',{name:'Send',exact:true})).toBeDisabled();
  const before=(fake.settings.chat.ran as unknown[]).length;
@@ -162,6 +190,23 @@ test('a command with an attachment is not sent: the box says why, and the server
  expect(refused.status()).toBe(400);
  expect((await refused.json()).error).toBe('commandWithAttachment');
  expect((fake.settings.chat.ran as unknown[]).length,'the Engine ran nothing').toBe(before);
+ // A catalogue that cannot be read cannot say whether the words name a command: with a link, nothing is sent (#1918).
+ const sentBefore=(fake.settings.chat.submitted as unknown[]).length;
+ fake.settings.chat.failCatalog=1;
+ const unread=await page.request.post('/api/conversations',{data:{company,conversation,agent,sendKey:randomUUID(),message:'/personality helpful',links:['https://example.com/brief']}});
+ expect(unread.status()).toBe(502);
+ expect((await unread.json()).error).toBe('conversationHermesFailed');
+ expect((fake.settings.chat.submitted as unknown[]).length,'nothing reaches the Engine').toBe(sentBefore);
+ // A same-key retry of a send Hermes took answers its Turn, though the live catalogue knows the name now (#1918).
+ const retried={company,conversation,agent,sendKey:randomUUID(),message:'/launch-report for March',links:['https://example.com/brief']};
+ const taken=await page.request.post('/api/conversations',{data:retried});
+ expect(taken.status()).toBe(200);
+ fake.settings.skills.set(profile,new Map([...(fake.settings.skills.get(profile)??[]),['launch-report','---\nname: launch-report\n---\n']]));
+ const again=await page.request.post('/api/conversations',{data:retried});
+ expect(again.status()).toBe(200);
+ expect((await again.json()).again).toBe(true);
+ expect((fake.settings.chat.submitted as {text:string}[]).filter(row=>row.text==='@url:https://example.com/brief\n\n/launch-report for March').length,'the Turn went once').toBe(1);
+ fake.settings.skills.get(profile)?.delete('launch-report');
  // Words that name no command go with the link as words.
  const sent=await page.request.post('/api/conversations',{data:{company,conversation,agent,sendKey:randomUUID(),message:'/brunch ideas REPLY noted',links:['https://example.com/brief']}});
  expect(sent.status()).toBe(200);
@@ -391,5 +436,35 @@ test('a cut whose read failed is drawn by the next read, even when /undo leaves 
  let again=false; page.on('request',request=>{ if(reads(new URL(request.url()))) again=true; });
  await comeBack(page,()=>again);
  await expect(replies(page).filter({hasText:'Answered Only.'})).toHaveCount(0,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+});
+
+// #1914: the page's last good read holds the rows before the cut, and a reload draws it until a read that lands holds
+// the session. A cut asked before the reload forgets it, so a read that has not landed draws none of what the cut took.
+test('after /undo whose read failed, a reload draws none of the rows it took',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await answered(page,conversation,'Only.');
+ // The page's kept read holds the message the cut takes; every read fails from the cut on, the reload's own included.
+ const kept=()=>page.evaluate((key:string)=>sessionStorage.getItem(key)??'',`gw-conversation:${company}:${conversation}`);
+ await expect.poll(async()=>(await kept()).includes('Answered Only.'),{timeout:20000}).toBe(true);
+ await page.route(reads,async route=>{ await route.abort(); });
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
+ await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ await page.reload();
+ // The browser's kept page, if any, is drawn under the placeholder: once the placeholder is gone, what is drawn is
+ // what the page turned it into.
+ await expect(page.locator('.transcript.sk-hold')).toHaveCount(0,{timeout:20000});
+ await drawn(page);
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+ await expect(replies(page)).toHaveCount(0);
+ // A read that lands holds the session as the cut left it: still nothing.
+ await page.unroute(reads);
+ let again=false; page.on('request',request=>{ if(reads(new URL(request.url()))) again=true; });
+ await comeBack(page,()=>again);
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
 });

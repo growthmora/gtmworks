@@ -1,0 +1,6 @@
+{
+ "issue": 1889,
+ "date": "2026-12-09",
+ "en": { "title": "The Plan board's Table and Calendar follow its filter", "body": "With a filter on, the Table's rows and the Calendar's days show only the cards it shows, a checklist item only with its card, and a row you move lands among the rows you see." },
+ "ar": { "title": "جدول بورد الخطة وتقويمه بقوا ماشيين على الفلتر", "body": "والفلتر شغال، صفوف الجدول وأيام التقويم مابيبانش فيها غير الشغل اللي الفلتر بيوريه، والبند مابيبانش غير مع شغلانته، والصف اللي بتحركه بيقع بين الصفوف اللي شايفها." }
+}

@@ -9,7 +9,8 @@ import { calendarLinkOf, calendarPath, calendarText } from '../addons/plan-board
 // with no sign-in, through gtmworks's gate as a visitor, and gets the board's dated cards and checklist items as
 // iCalendar text only while the link's mark is the install's gate key's for its id and the store still answers the id.
 const key=randomBytes(32).toString('hex');
-const port=19000+Math.floor(Math.random()*1000);
+// The port the OS hands the server (#2150), so files running at once never take each other's.
+let port;
 const company='10000000-0000-0000-0000-000000000001';
 const link='72000000-0000-4000-8000-000000000001', gone='72000000-0000-4000-8000-000000000002';
 const feed={board:{id:'70000000-0000-4000-8000-000000000001',name:'Content plan; December, 2026'},
@@ -21,7 +22,7 @@ const asked=[];
 const store={boards:async()=>[],board:async()=>null,make:async()=>{ throw new Error('no'); },
  calendarFeed:async(of,id)=>{ asked.push([of,id]); return id===link?feed:null; }};
 let addon;
-before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve)); });
+before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const visitor={'x-gtmworks-gate':key,'x-gtmworks-person':'','x-gtmworks-company':company,'x-gtmworks-role':'visitor',
  'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'};
