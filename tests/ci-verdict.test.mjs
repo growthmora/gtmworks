@@ -142,6 +142,7 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   const start = ci.indexOf('\n specs)');
   assert.ok(start >= 0, 'ci.sh has a specs arm');
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
+  assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
   assert.match(arm, /npx playwright test --only-changed="\$base" --repeat-each=10 --retries=0/);
   assert.match(arm, /GTMWORKS_HOSTED_ELSEWHERE=true/);
 });

@@ -174,6 +174,7 @@ case "${1:-check}" in
   # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
   # --retries=0 makes every failed repeat count, and its own report names the spec, the line and how many repeats failed.
   # The whole suite runs in `integration`; this stage repeats only what the pull request touched.
+  shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
   load_images
