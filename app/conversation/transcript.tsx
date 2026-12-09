@@ -11,6 +11,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
 import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
+import { keepsEnd, type Asked } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { ConversationTurns } from '@/app/conversation/turns';
@@ -44,10 +45,10 @@ const emptyPage={messages:[],nextOffset:0,hasMore:false};
 // Put a transcript at its end, keeping the position this page asked for: the scroll it causes is the page's, not the
 // person's, and its event is not taken for them leaving the end (#1574). One that moves nothing leaves the request an
 // earlier one made pending, whose scroll event has not come yet.
-function toEnd(view:HTMLElement,asked:{current:number|null}) {
+function toEnd(view:HTMLElement,asked:{current:Asked|null}) {
  const before=view.scrollTop;
  view.scrollTop=view.scrollHeight;
- if(view.scrollTop!==before) asked.current=view.scrollTop;
+ if(view.scrollTop!==before) asked.current={top:view.scrollTop,client:view.clientHeight};
 }
 function placeIn(view:HTMLElement,oldest?:number):Held {
  const top=view.getBoundingClientRect().top;
@@ -391,8 +392,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  if(sent.held.some(each=>!spent.has(each.by))) setSpent(new Map([...spent,...sent.held.map(each=>[each.by,each.id] as const)]));
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
  const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<Held|null>(null);
- // The scrollTop this page set last, until its own scroll event comes: only the person's scroll leaves the end (#1574).
- const asked=useRef<number|null>(null);
+ // The scrollTop this page set last, and the height it set it in, until its own scroll event comes: only the person's
+ // scroll leaves the end (#1574).
+ const asked=useRef<Asked|null>(null);
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -549,9 +551,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; const wanted=asked.current; asked.current=null;
-  // A scroll this page made to the end is not the person leaving it, though content may have grown before its event
-  // came: only a scroll that position does not explain moves them (#1574).
-  if(wanted===null||view.scrollTop!==wanted) stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
+  // A scroll this page made to the end is not the person leaving it, though content may have shrunk or a frame changed
+  // before its event came: only a scroll that neither explains moves them (#1574, #2325).
+  stick.current=keepsEnd(wanted,view);
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();

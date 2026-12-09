@@ -6,7 +6,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { newBelow, placeOf } from '@/lib/conversation-moves';
+import { keepsEnd, newBelow, placeOf } from '@/lib/conversation-moves';
 import { TranscriptMoves } from '@/app/conversation-moves';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -109,6 +109,16 @@ test('only messages drawn below the first one the reader had count, never their 
  // A Run that fails stores no reply: its live turn goes, nothing takes its place, and the next reply is new.
  expect(newBelow(new Set([1, 2]), [m(1, true)], live), 'failed').toBe(0);
  expect(newBelow(new Set([1, 2]), [m(1, true), m(5, true), m(6)], live), 'failed, then a new prompt and its reply').toBe(1);
+});
+
+// #2325: the page put the reader at the end, the answer folded as it was measured, the browser clamped the scroll it
+// asked for to the shorter content, and the composer grew before that scroll's event came.
+test('a scroll the browser clamped from the page\'s own end keeps it, though a frame took 300px before its event came', () => {
+ const view = (scrollTop: number, scrollHeight: number, clientHeight: number) => ({ scrollTop, scrollHeight, clientHeight });
+ expect(keepsEnd({ top: 1863, client: 711 }, view(295, 1006, 411)), 'clamped under a folded answer, then the composer grew').toBe(true);
+ expect(keepsEnd({ top: 595, client: 411 }, view(595, 1006, 211)), 'a frame that shrank after the page put it at the end').toBe(true);
+ expect(keepsEnd({ top: 1863, client: 711 }, view(400, 1006, 411)), 'a person scrolled up from where the page put them').toBe(false);
+ expect(keepsEnd(null, view(400, 1006, 411)), 'a person scrolled up with no page\'s ask pending').toBe(false);
 });
 
 for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
