@@ -222,6 +222,37 @@ test('through the gate, notifications are emailed as each person chose and only 
  }
 });
 
+test('a notification left to be sent when its person turned its event off is not emailed (#2003)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Mail choice'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const brief=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  // Instantly, of every event but Comments, watching the board: a card made there is emailed within moments.
+  expect((await call(member.request,'PUT','email',{frequency:'instantly',events:allEvents.filter(event=>event!=='comments')})).status).toBe(200);
+  expect((await call(member.request,'PUT',`boards/${board}/watch`,{watching:true})).status).toBe(200);
+  // A comment by someone else is of the event they turned off: its notification is made, and not to be sent.
+  expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Second thought'})).status).toBe(201);
+  const [raced]=laneRows(`select id from plan_board.notifications where person_id='${people.manager}' and card_id='${brief}' and kind='commented'`);
+  const note=Number(raced.id);
+  expect(laneRows(`select mail_pending from plan_board.notifications where id=${note}`)).toEqual([{mail_pending:false}]);
+  // The notification a transaction that read their choice before the save and committed after it leaves: still to be sent.
+  query(`update plan_board.notifications set mail_pending=true where id=${note}`);
+  const mails=()=>mailsTo('manager@example.com');
+  const before=mails().length;
+  // A card made on the board they watch is emailed instantly, after that row: that email is the one due next, with every
+  // notification still to be sent. The row above is not in it, nor on its own before it (#2003).
+  expect((await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'After the save'})).status).toBe(201);
+  await expect.poll(()=>mails().filter(mail=>mail.text?.includes('After the save')).length,{timeout:20000}).toBe(1);
+  const sent=mails().slice(before).map(mail=>mail.text??'').join('\n');
+  expect(sent).not.toContain('Second thought');
+ } finally {
+  await Promise.all([admin.context.close(),member.context.close()]);
+ }
+});
+
 test('through the gate, a message\'s files become the card\'s attachments and a comment\'s its card\'s, a file over the limit is left out, and the subject\'s @ and # put a member and a label on it (#1834)',async({browser,request})=>{
  test.setTimeout(120000);
  const admin=await signedIn(browser,'reviewer@example.com');
