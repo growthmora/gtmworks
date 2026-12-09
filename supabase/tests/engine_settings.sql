@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(22);
 -- #125: a setting changed on an Agent's Engine profile is one row in the Company log, written only by an active Owner.
 insert into public.hermes_agents(id,company_id,name,speciality,profile) values
  ('e8000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Settings agent','Writing','co-10000000000000000000000000000001'),
@@ -34,7 +34,7 @@ select is((select count(*)::int from public.company_log where source='hermes_age
 
 -- #2020: an old value that now matches a wider secret list is left out of the row; only a new one is refused above.
 select lives_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','display.personality','"Facebook page password is Safwa#Page2027"'::jsonb,'"warm"'::jsonb)$$,'a clean value replacing an old one that now matches is logged');
-select is((select row(details ? 'old',(details->>'withheld')::boolean,details->>'new')::text from public.company_log
+select is((select row(details ? 'old',(details->>'withheld_old')::boolean,details->>'new')::text from public.company_log
  where source='hermes_agent_audit' and action='agent_setting_changed' order by id desc limit 1),
  row(false,true,'warm')::text,'with the old value kept out and marked withheld');
 
@@ -50,6 +50,14 @@ select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8
 select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2700'::jsonb,'2800'::jsonb);
 select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit'),
  jsonb_build_object('logged','2800'::jsonb,'owed',null),'the row clears what it owed');
+-- #2020 review: a row clears only the mark naming the value it logged, never a newer save's mark.
+select public.mark_agent_setting_row('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit','3000');
+select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2800'::jsonb,'2900'::jsonb);
+select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit'),
+ jsonb_build_object('logged','2900'::jsonb,'owed',to_jsonb('3000'::text)),'an older row leaves a newer save''s mark owed');
+select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2900'::jsonb,'3000'::jsonb);
+select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit'),
+ jsonb_build_object('logged','3000'::jsonb,'owed',null),'and the row naming that value clears it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.mark_agent_setting_row('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit','2900')$$,'42501','settingNotAllowed','a Manager marks no Engine setting row owed');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

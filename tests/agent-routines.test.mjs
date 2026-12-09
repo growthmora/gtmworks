@@ -197,13 +197,15 @@ test('a stored title that now matches secret_like still pauses, resumes, deletes
    assert.equal((await changeAgentRoutine(db,{company,agent:ads,action,routine:routine.id})).state,'done',action);
    assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act,routine:title,schedule:null,stored:true});
   }
+  // Delete acts on the matching stored title too, and writes it withheld.
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'delete',routine:routine.id})).state,'done');
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_deleted',routine:title,schedule:null,stored:true});
   // A rename acts on the stored title first and checks its new name as one written new.
-  const renamed=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly numbers'});
+  const named=await createRoutine(at(fake,adsProfile),{name:title,prompt:'Post the weekly numbers',schedule:'0 9 * * 4'});
+  const renamed=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:named.routine.id,name:'Weekly numbers'});
   assert.equal(renamed.state,'done');
   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly numbers',value:'name',stored:false});
   assert.ok(checked.some(each=>each.act==='routine_text_changed'&&each.routine==='Weekly numbers'&&each.stored!==true),'the new name is checked as new');
-  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'delete',routine:routine.id})).state,'done');
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_deleted',routine:'Weekly numbers',schedule:null,stored:true});
   // A create's title is written new.
   await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Summary',schedule:'0 1 * * *'});
   assert.equal(checked.at(-1).stored,false);

@@ -6434,7 +6434,7 @@ CREATE FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agen
   values(c,actor,public.log_actor_kind(c,actor),coalesce(actor_name,(select name from public.people where id=actor)),
    'agent',agent,public.log_agent_action(act),
    jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'replacement_id',details->'replacement_id','job',details->'job','rule',details->'rule','taught_by',details->'taught_by','asked_for',details->'asked_for','asked_by',details->'asked_by','reason',details->'reason','private',details->'private','teller',details->'teller','skill',details->'skill','setting',details->'setting','old',details->'old','new',details->'new','routine',details->'routine','schedule',details->'schedule','change',details->'change',
-    'proposed',details->'proposed','edited',details->'edited','withheld',details->'withheld')),
+    'proposed',details->'proposed','edited',details->'edited','withheld',details->'withheld','withheld_old',details->'withheld_old','withheld_new',details->'withheld_new')),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
 $$;
 
@@ -6747,10 +6747,13 @@ begin
  perform public.log_agent_event(c,auth.uid(),null,agent,'AGENT_SETTING_CHANGED',
   jsonb_build_object('setting',setting,
    'old',case when public.secret_like(coalesce(old_value#>>'{}','')) then null else old_value end,
-   'withheld',case when public.secret_like(coalesce(old_value#>>'{}','')) then true end,
+   'withheld_old',case when public.secret_like(coalesce(old_value#>>'{}','')) then true end,
    'new',new_value));
- -- The row is in: nothing is owed for this setting any more.
- delete from public.agent_setting_owed o where o.company_id=c and o.agent_id=agent and o.setting=log_engine_setting.setting;
+ -- The row is in: the mark naming this value — and only it — is no longer owed. A newer save's mark, for another value,
+ -- is that save's row to write, so this older row never clears it (#2020 review).
+ delete from public.agent_setting_owed o
+  where o.company_id=c and o.agent_id=agent and o.setting=log_engine_setting.setting
+   and o.value is not distinct from coalesce(new_value#>>'{}','null');
 end $_$;
 
 ALTER FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text, old_value jsonb, new_value jsonb) OWNER TO postgres;
@@ -9371,8 +9374,9 @@ begin
    jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),
     'setting',setting,'field',field,
     'old',case when public.secret_like(coalesce(old_value#>>'{}','')) then null else old_value end,
+    'withheld_old',case when public.secret_like(coalesce(old_value#>>'{}','')) then true end,
     'new',case when public.secret_like(coalesce(new_value#>>'{}','')) then null else new_value end,
-    'withheld',case when public.secret_like(coalesce(old_value#>>'{}','')) or public.secret_like(coalesce(new_value#>>'{}','')) then true end,
+    'withheld_new',case when public.secret_like(coalesce(new_value#>>'{}','')) then true end,
     'act',act)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
  return true;

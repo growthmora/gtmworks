@@ -31,7 +31,7 @@ select is(public.record_main_agent_setting('10000000-0000-0000-0000-000000000001
  '20000000-0000-0000-0000-000000000001','b1340000-0000-0000-0000-000000000001','model',null,'"sk-abcdefghijklmnopqrstuvwx"'::jsonb),
  true,'an act whose value looks like a credential is recorded, as it already happened');
 reset role;
-select is((select row(details ? 'old',details ? 'new',(details->>'withheld')::boolean)::text from public.company_log where details->>'act'='3123456789abcdef0123456789abcdef'),
+select is((select row(details ? 'old',details ? 'new',(details->>'withheld_new')::boolean)::text from public.company_log where details->>'act'='3123456789abcdef0123456789abcdef'),
  row(false,false,true)::text,'with the value kept out of the row and marked withheld');
 set local role service_role;
 select is(public.record_main_agent_setting('10000000-0000-0000-0000-000000000001','4123456789abcdef0123456789abcdef',
