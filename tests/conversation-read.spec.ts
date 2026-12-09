@@ -278,12 +278,12 @@ test('a tab that comes back after more than a page replaces the window, never le
  const {conversation,session}=talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
+ // The tab is away: hidden, so the sidebar's poll and the page's own return read ask nothing for this whole test. A read
+ // asked before the push could otherwise land after it and replace the window with the newest page, and the scroll would
+ // then read the page before a window the person never saw (#2208).
+ await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'}); document.dispatchEvent(new Event('visibilitychange')); });
  await expect(page.locator('.msg')).toHaveCount(50,{timeout:20000});
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 150',{exact:true})).toBeVisible();
- // The tab is away: hidden, so the sidebar's poll and the page's own return read ask nothing while the sixty messages
- // arrive. A read asked before the push could still land after it and replace the window with the newest page, and the
- // scroll would then read the page before a window the person never saw (#2208).
- await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'}); document.dispatchEvent(new Event('visibilitychange')); });
  // Sixty raw messages arrive while the tab is away: the newest page no longer overlaps what was drawn, so that page is
  // replaced rather than joined to it with a gap (ADR 0030's last read still holds when the Engine does not answer).
  for(let n=0;n<30;n++) fake.settings.sessions.get(session)!.messages.push(user(5000+n*2,`New ${n*2}`),replied(5001+n*2,`New ${n*2+1}`));
