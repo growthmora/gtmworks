@@ -29,8 +29,8 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Engine holds the profiles the Agents run on, so the page's presence read finds each one (#1058).
- for(const name of [profileOf(copy),profileOf(ads),profileOf(seo),rsProfile])
-  fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ for(const [name,description] of [[profileOf(copy),'Writes the copy.'],[profileOf(ads),'Runs the Meta ads.'],[profileOf(seo),'Writes the blog.'],[rsProfile,'General']] as const)
+  fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description,description_auto:false});
  for(const [name,status,agent] of [['Retargeting ads','ready',ads],['June campaign','running',ads],['Spring copy','triage',copy]] as const)
   cardIds[name]=fake.settings.kanban.task({title:name,status,assignee:profileOf(agent)}).id;
  // Copy, Lead and SEO are made today, so none of them is asleep (#699: an Agent made over 7 days ago with no work for 7
@@ -41,7 +41,7 @@ test.beforeAll(async({browser},testInfo)=>{
    ('${copy}','${company}','${copyConnection}','Copy','Writes the copy.',false,now(),null,'${profileOf(copy)}'),
    ('${lead}','${company}','${leadConnection}','Lead','General',true,now(),null,'${rsProfile}'),
    ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
-   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,now(),null,'details-seo');
+   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,now(),null,'${profileOf(seo)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${rsProfile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${id(9)}','${company}','${omar}','${lead}','Lead');

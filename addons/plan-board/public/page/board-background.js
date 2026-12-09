@@ -1,10 +1,11 @@
-import { api, boardPage, canChange, el, say, t } from './shared.js';
+import { boardPage, canChange, el, photoCredit, say, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { fileAddress } from './lists.js';
 import { imageTypes } from './description.js';
 import { held } from './state.js';
 import { backgroundGradients, groundWords } from './activity-words.js';
 import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
+import { photoLibrary } from './photo-library.js';
 
 /** When this area starts: its panel is in the board menu before the menu is first drawn (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels' };
@@ -15,26 +16,6 @@ export const starts = { when: 'menu-panels' };
 // A photo is always shown with whom it is by and the library, linked, as the library's terms ask.
 export const backgroundColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const photosOffered = boardPage.dataset.photos === 'true';
-
-// The search of the photo library: what was asked, the photos found, whether more follow, and whether it is under way.
-const photos = { query: '', typed: '', found: [], page: 0, more: false, busy: false, failed: false, turn: 0 };
-
-/**
- * A sentence of the catalogue with its {0}, {1}… put in as elements (a link), each kept apart from the words around it.
- * @param {string} said @param {Node[]} parts
- */
-function sentence(said, parts) {
-  return said.split(/(\{\d+\})/).filter(Boolean).map(piece => {
-    const at = /^\{(\d+)\}$/.exec(piece);
-    return at ? parts[Number(at[1])] : document.createTextNode(piece);
-  });
-}
-const outLink = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
-/** A photo's attribution: "Photo by <its photographer> on <the library>", each linked. */
-export function photoCredit(photo, attributes = {}) {
-  const library = (() => { try { const url = new URL(photo.link); return `${url.origin}/?${url.searchParams}`; } catch { return photo.link; } })();
-  return el('p', { class: 'photo-credit', ...attributes }, ...sentence(t('photoBy', '{0}', '{1}'), [el('bdi', {}, outLink(photo.byLink, photo.by)), outLink(library, t('photoLibraryName'))]));
-}
 
 const credit = el('div', { class: 'board-credit', id: 'board-credit', hidden: true });
 /** The board's background drawn behind it, from its read; a photo's attribution at its foot. */
@@ -63,20 +44,6 @@ function setGround(method, body, headers) {
     return made;
   });
 }
-const searchPhotos = async (more = false) => {
-  const turn = ++photos.turn;
-  photos.busy = true; photos.failed = false;
-  if (!more) { photos.found = []; photos.page = 0; }
-  redrawPanel();
-  try {
-    const read = await api('GET', `photos?q=${encodeURIComponent(photos.query)}&page=${photos.page + 1}`);
-    if (turn !== photos.turn) return;
-    photos.found = [...photos.found, ...read.photos.filter(one => !photos.found.some(known => known.id === one.id))];
-    photos.page += 1; photos.more = read.more;
-  } catch { if (turn === photos.turn) photos.failed = true; }
-  finally { if (turn === photos.turn) { photos.busy = false; redrawPanel(); } }
-};
-
 /** The board menu's Background panel, drawn again when what it shows changes. @param {HTMLElement} body */
 function drawBackgroundPanel(body) {
   body.classList.add('board-background');
@@ -106,30 +73,21 @@ function drawBackgroundPanel(body) {
     el('span', { class: 'picker' }, input, el('button', { type: 'button', class: 'wide', id: 'upload-background', text: t('uploadBackground'), onclick: () => input.click() })));
   // The photo library, once the install owner set its key: a search, the photos it finds, each with its attribution.
   if (!photosOffered) return;
-  // What is typed and not yet searched stays when the panel is drawn again (a change of the board by someone else); the
-  // menu gives the search back its focus and caret (board-menu.js drawBoardMenu).
-  const search = el('input', { type: 'search', id: 'photo-search', value: photos.typed, placeholder: t('searchPhotos'), 'aria-label': t('searchPhotos'), dir: 'auto',
-    oninput: () => { photos.typed = search.value; } });
-  const form = el('form', { class: 'photo-search', role: 'search', onsubmit: event => { event.preventDefault(); photos.query = photos.typed = search.value; searchPhotos(); } },
-    search, el('button', { type: 'submit', id: 'photo-search-button', text: t('search') }));
-  const grid = el('ul', { class: 'photos', id: 'photos', 'aria-label': t('photos') }, photos.found.map(photo => el('li', { class: 'photo' },
-    el('button', { type: 'button', role: 'radio', 'aria-checked': String(Boolean(ground && 'photo' in ground && ground.photo.id === photo.id)), id: `photo-${photo.id}`,
-      'aria-label': t('usePhotoBy', photo.by), onclick: () => { setGround('PUT', undefined, { 'X-Plan-Board-Photo': photo.id }).then(made => { if (made) say(t('photoChosen', photo.by)); }); } },
-      el('img', { src: photo.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
-    el('p', { class: 'photo-by' }, el('bdi', {}, outLink(photo.byLink, photo.by))))));
-  body.append(...[el('p', { class: 'field-name', text: t('photos') }), form,
-    photos.busy && !photos.found.length ? el('p', { class: 'empty', text: t('photosSearching') }) : null,
-    photos.failed ? el('p', { class: 'empty', role: 'status', text: t('photosFailed') }) : null,
-    photos.page && !photos.found.length && !photos.busy && !photos.failed ? el('p', { class: 'empty', text: t('noPhotos') }) : null,
-    photos.found.length ? grid : null,
-    photos.found.length ? el('p', { class: 'photo-credit', text: t('photosFrom') }) : null,
-    photos.more ? el('button', { type: 'button', class: 'wide', id: 'more-photos', disabled: photos.busy, text: t('morePhotos'), onclick: () => searchPhotos(true) }) : null].filter(Boolean));
+  body.append(...photos.draw());
 }
 /** The panel opened: the library's newest photos are shown before anything is searched. */
-function openBackground() { if (photosOffered && canChange && !photos.page && !photos.busy) searchPhotos(); }
+function openBackground() { if (photosOffered) photos.open(); }
 
 /** Drawn again while it is open: it follows the board's background, keeping a photo search being typed. */
 function redrawPanel() { if (held.menuPanel === 'background') drawBoardMenu(); }
+
+/** The library's photos, chosen as the board's background (#1382): the gate reads the photo from the library first. */
+const photos = photoLibrary({
+  id: 'photo',
+  redraw: () => redrawPanel(),
+  chosen: () => { const ground = held.board.background; return ground && 'photo' in ground ? ground.photo.id : null; },
+  choose: photo => { setGround('PUT', undefined, { 'X-Plan-Board-Photo': photo.id }).then(made => { if (made) say(t('photoChosen', photo.by)); }); },
+});
 
 /** The board's background drawn with its head, and the Background panel added to the board menu. */
 export function start() {

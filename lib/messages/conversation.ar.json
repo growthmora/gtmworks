@@ -5,6 +5,7 @@
   "conversationNoReply": "مفيش رد",
   "conversationNoRefresh": "مقدرناش نحدّث. بنعرض آخر حاجة اتقرت.",
   "conversationEngineSummary": "ملخص المحرك للرسايل الأقدم",
+  "conversationKnowledge": "{0} بيقرا معرفة الشركة: {1}",
   "conversationImage": "صورة {0}",
   "conversationTryAgain": "جرّب تاني",
   "conversationNotFinished": "الرد ده مكملش.",

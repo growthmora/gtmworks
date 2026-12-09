@@ -1,9 +1,9 @@
 # The Plan board's photo library
 
-A Plan board's background can be a colour, an image someone uploads, or a photo from a photo library (#1382). The photo
-library is Unsplash's API, reached with **the install owner's own access key**. It is an install-wide setting of the
-install owner, off until set: until the key is there, the Background panel offers colours and uploads alone, and no
-Photos section is shown.
+A Plan board's background or a Plan card's cover can be a colour, an image someone uploads, or a photo from a photo
+library (#1382, #1775). The photo library is Unsplash's API, reached with **the install owner's own access key**. It is
+an install-wide setting of the install owner, off until set: until the key is there, the Background panel and a card's
+Cover popover offer colours and uploads alone, and no Photos section is shown.
 
 ## 1. Get an access key
 
@@ -38,4 +38,6 @@ library off, remove the line and start the web app again (boards that already sh
 ## 3. Use it
 
 A Member of a board opens the board menu, **Change background**, and searches **Photos**. The photo chosen is the board's
-background for everyone on it, with "Photo by <name> on Unsplash" at the foot of the board.
+background for everyone on it, with "Photo by <name> on Unsplash" at the foot of the board. A Plan card's **Cover**
+popover offers the same **Photos**: the photo chosen is the card's cover for everyone on the board, and the open card
+shows the same credit on it.

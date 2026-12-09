@@ -54,6 +54,15 @@ const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', wo
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></LanguageProvider>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
+// #2143: the usage line counts what the Engine counted as input, the cache reads and writes among it, and its hover
+// names the part read from the cache, so a long Conversation that mostly read its cache does not look cheap.
+test('a Conversation whose session read its input from the cache shows the full total, and its detail names the cached part', async () => {
+ const screen = await render(<div className="gw">{view(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'Here is the week.', created_at: at }], { usage: { input: 33878975, output: 626363, cached: 30514502 } }))}</div>);
+ const line = screen.container.querySelector('[data-usage]');
+ await expect.poll(() => line?.textContent).toBe('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ expect(line?.getAttribute('title')).toBe('Read from cache: 30,514,502 input tokens');
+});
+
 // #1133: an App's sign-in link an Agent says in its reply is a link the person can open, in a new tab, the words as the
 // Agent wrote them; a markdown link keeps its own words, and a sentence's punctuation is not the address's.
 test('a link an Agent says in its reply opens, and its words stay the reply\'s', async () => {
@@ -622,4 +631,24 @@ test('the rerun actions keep their identity when the page draws again', async ()
  const second = seen.at(-1)!;
  expect(second.retry).toBe(first.retry);
  expect(second.rerun).toBe(first.rerun);
+});
+
+// #2142: the Engine's compaction summary is written for the model, not for a person, so the thread draws one folded line
+// for it — the words it kept, and the time — and its text shows only once that line is opened, then closes again.
+test('the Engine\'s compaction summary is one folded line that opens to its text and closes again', async () => {
+ const summary = { id: 9, author: 'engine' as const, author_name: '', created_at: at, kind: 'summary' as const,
+  body: '## Pruned Skills\n- writing-hooks\n[STILL IN PROGRESS — this is the active request]' };
+ const screen = await render(inShell(talk([sent, summary])));
+ const line = screen.container.querySelector('[data-kind=summary]')!;
+ const fold = line.querySelector('button')!;
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ expect(fold.textContent).toContain('The Engine’s summary of earlier messages');
+ expect(fold.querySelector('time')?.getAttribute('dateTime')).toBe(at);
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('true');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).toBeVisible();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
 });

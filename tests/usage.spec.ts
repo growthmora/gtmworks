@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -49,17 +50,22 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-test('a chat shows its Engine session\'s token use, and none while the Engine does not know the session',async({page})=>{
+test('a chat shows its Engine session\'s token use, cached input included, and none while the Engine does not know the session',async({page})=>{
  const [known,unknown]=[randomUUID(),randomUUID()]; const session=`session-${known.slice(0,8)}`;
  for(const [conversation,id] of [[known,session],[unknown,`gone-${unknown.slice(0,8)}`]]) query(`do $$ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${rs}','${omar}','${rsLead}','Lead','${id}');
  end $$;`);
- // Started long ago, so the usage screens' periods below do not count it.
- fake.settings.sessions.set(session,{profile:profileOf(rs),messages:[{role:'user',content:'Plan the launch week',timestamp:Date.now()/1000-100*86400},{role:'assistant',content:'Here is the week.',timestamp:Date.now()/1000-100*86400+1}],input_tokens:29000,output_tokens:32,started_at:Date.now()/1000-100*86400});
+ // Started long ago, so the usage screens' periods below do not count it. #2143: the Engine counts almost all input as
+ // cache reads and writes, as the RS Academy content Agent's session on 2026-12-08 did; all of it is what the Agent read.
+ fake.settings.sessions.set(session,{profile:profileOf(rs),messages:[{role:'user',content:'Plan the launch week',timestamp:Date.now()/1000-100*86400},{role:'assistant',content:'Here is the week.',timestamp:Date.now()/1000-100*86400+1}],input_tokens:286,cache_read_tokens:30514502,cache_write_tokens:3364187,output_tokens:626363,started_at:Date.now()/1000-100*86400});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await page.goto(`/c/rs-learning/conversations/${known}`);
  await expect(page.getByText('Here is the week.')).toBeVisible();
- await expect(page.locator('[data-usage]')).toHaveText('29,032 tokens used (29,000 in, 32 out)');
+ const usage=page.locator('[data-usage]');
+ await expect(usage).toHaveText('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ await expect(usage).toHaveAttribute('title','Read from cache: 30,514,502 input tokens');
+ await mkdir('test-results/screenshots',{recursive:true});
+ await page.screenshot({path:'test-results/screenshots/conversation-usage-cached.png'});
  expect(fake.settings.managementRequests.some(request=>request.path===`/api/sessions/${session}?profile=${profileOf(rs)}`),'read from the Agent\'s own profile').toBe(true);
  // A session the Engine does not know holds no message to read, and no usage line either.
  await page.goto(`/c/rs-learning/conversations/${unknown}`);
