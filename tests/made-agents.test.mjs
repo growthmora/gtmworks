@@ -79,16 +79,18 @@ test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks add
   assert.equal(fake.settings.agentsMade.length,1);
   const [profile]=fake.settings.agentsMade;
   assert.match(profile,/^ag-[0-9a-f]{32}$/);
-  // The profile holds the given instructions as its soul, and the Engine lists it with its name and speciality.
+  // The profile holds the given instructions as its soul and its About as its description; the Engine lists it with its
+  // name, and gtmworks's own list no longer copies the description.
   assert.equal(fake.settings.profiles.get(profile)?.soul,asked.instructions);
-  assert.deepEqual(await on?.plugin.madeAgents(),{state:'found',agents:[{profile,name:'SEO',speciality:'Writes the blog for search.'}]});
+  assert.equal(fake.settings.profiles.get(profile)?.description,asked.speciality);
+  assert.deepEqual(await on?.plugin.madeAgents(),{state:'found',agents:[{profile,name:'SEO'}]});
   assert.ok(on);
   // Another profile the Engine holds that this session did not make (another Owner's ask, not yet added) is not this
   // Owner's: only the profile this session's own call made is added, naming them.
   fake.settings.profiles.set('ag-b8850000000000000000000000000007',{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:'Ads',description:'Runs the ads.'});
   const db=adopting();
   assert.equal((await adoptMadeAgents(db,{company,owner,from:{on,session}})).length,1);
-  assert.deepEqual(db.calls,[{name:'adopt_engine_agents',args:{c:company,profiles:[{profile,name:'SEO',speciality:'Writes the blog for search.'}],owner}}]);
+  assert.deepEqual(db.calls,[{name:'adopt_engine_agents',args:{c:company,profiles:[{profile,name:'SEO'}],owner}}]);
   // A session whose calls made nothing asks nothing.
   db.calls.length=0;
   assert.deepEqual(await adoptMadeAgents(db,{company,owner,from:{on,session:`gtmworks-${crypto.randomUUID()}`}}),[]);
@@ -162,7 +164,7 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   assert.deepEqual(db.calls,[]);
   at+=300000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:1,acts:0});
-  assert.deepEqual(db.calls.map(call=>call.args),[{c:company,profiles:[{profile:'ag-b8850000000000000000000000000002',name:'Ads',speciality:'Runs the ads.'}],owner:null}]);
+  assert.deepEqual(db.calls.map(call=>call.args),[{c:company,profiles:[{profile:'ag-b8850000000000000000000000000002',name:'Ads'}],owner:null}]);
   at+=60000;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0},'not again within five minutes');
   // A second Company on the same Engine: neither is read.

@@ -86,7 +86,7 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  await expect(page.locator(`.sidebar .agent-tile[data-agent="${agent}"] .face`)).toBeVisible();
  expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept),'the page was never loaded again').toBe(true);
  expect(rows(`select row(a.name,a.speciality,a.requested_by,(select count(*) from public.agent_looks l where l.agent_id=a.id))::text as made from public.hermes_agents a where a.id='${agent}'`)[0]?.made)
-  .toBe(`(SEO,"Writes the blog for search.",${omar},1)`);
+  .toBe(`(SEO,SEO,${omar},1)`);
 
  await page.goto('/c/rs-learning/settings?section=agents');
  await expect(page.locator(`#sov-ag-${agent}`)).toContainText('SEO');

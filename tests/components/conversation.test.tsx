@@ -44,10 +44,10 @@ const talk = (messages: ConversationRecord['messages'], more: Partial<Conversati
 // The Conversation's page, its session holding the record's messages. Each is a Conversation of its own, since the page
 // keeps the last read of a Conversation in this browser.
 let opens = 0;
-const view = (initial: ConversationRecord, language: 'en' | 'ar' = 'en', { agent = null, title = '', owner = false }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string, owner?: boolean } = {}) => {
+const view = (initial: ConversationRecord, language: 'en' | 'ar' = 'en', { agent = null, title = '', owner = false, open = false, person }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string, owner?: boolean, open?: boolean, person?: string } = {}) => {
  const frame = { ...initial, conversation: { ...initial.conversation, id: `${initial.conversation.id}-${++opens}` }, messages: [] };
  sessions.set(frame.conversation.id, initial.messages);
- return <LanguageProvider language={language}><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer><EngineLoaded initial={frame} team={false} owner={owner}/></ConversationView></LanguageProvider>;
+ return <LanguageProvider language={language}><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer person={person}><EngineLoaded initial={frame} team={false} owner={owner} open={open}/></ConversationView></LanguageProvider>;
 };
 // The transcript alone, drawn from the record with no Run open: what each message, card and line of it looks like.
 const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', working = false): ReactNode => <LanguageProvider language={language}><div className="chat">
@@ -541,6 +541,71 @@ test('Up in an empty box walks back through the messages the person sent in this
  await userEvent.keyboard('{ArrowDown}{ArrowDown}'); await expect.element(field).toHaveValue('');
 });
 
+// #1918, CodeRabbit on #1915: a command picked from "/" or from the quick help asks for what can follow it, as typing
+// its space does, instead of writing the command and waiting for the person to type the space themselves.
+test('a command picked from "/" or the quick help asks for what can follow it', async () => {
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  const asked = String(url);
+  if (asked.startsWith('/api/conversation-commands')) {
+   if (init?.method === 'POST') return Response.json({ items: [{ text: 'search', description: 'Search the work folder' }, { text: 'browse', description: '' }], from: 8 });
+   return Response.json({ commands: [{ name: '/skills', description: 'Skills of this Agent' }, { name: '/help', description: 'What you can run' }], skills: [], plugins: [] });
+  }
+  return asked.includes('&intent=read') ? found([sent]) : asked.includes('&intent=usage') ? Response.json({}) : never();
+ });
+ const screen = await render(<div className="gw">{view(talk([sent]))}</div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await field.fill('/');
+ const skills = screen.getByRole('listbox', { name: 'Commands and Skills' }).getByRole('option', { name: /\/skills$/ });
+ await expect.element(skills).toBeVisible();
+ await skills.click();
+ await expect.element(field).toHaveValue('/skills ');
+ await expect.element(screen.getByRole('listbox', { name: 'After /skills' })).toBeVisible();
+ // The quick help's own press does the same, a Skill's chip aside.
+ await field.fill('?');
+ await expect.element(screen.getByRole('dialog', { name: 'Quick help' })).toBeVisible();
+ screen.container.querySelector<HTMLButtonElement>('[data-command="/skills"]')?.click();
+ await expect.element(field).toHaveValue('/skills ');
+ await expect.element(screen.getByRole('listbox', { name: 'After /skills' })).toBeVisible();
+});
+
+// #1918, CodeRabbit on #1915: a read of arguments still on its way when "+" opens is dropped, never drawn over the menu.
+test('opening "+" while arguments are still being read keeps its menu', async () => {
+ let release: (response: Response) => void = () => {};
+ const completed = new Promise<Response>(resolve => { release = resolve; });
+ let asked = () => {};
+ const asking = new Promise<void>(resolve => { asked = resolve; });
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  const askedUrl = String(url);
+  if (askedUrl.startsWith('/api/conversation-commands')) {
+   if (init?.method === 'POST') { asked(); return completed; }
+   return Response.json({ commands: [{ name: '/skills', description: 'Skills of this Agent' }], skills: [], plugins: [] });
+  }
+  return askedUrl.includes('&intent=read') ? found([sent]) : askedUrl.includes('&intent=usage') ? Response.json({}) : never();
+ });
+ const screen = await render(<div className="gw">{view(talk([sent]))}</div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await field.fill('/skills ');
+ await asking;
+ screen.container.querySelector<HTMLButtonElement>('.composer__btn[aria-haspopup="menu"]')!.click();
+ const menu = screen.getByRole('menu', { name: 'More' });
+ await expect.element(menu).toBeVisible();
+ release(Response.json({ items: [{ text: 'search', description: 'Search the work folder' }], from: 8 }));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ await expect.element(menu).toBeVisible();
+ expect(screen.container.querySelector('[data-arguments]')).toBeNull();
+});
+
+// #1918, CodeRabbit on #1915: a typed /retry while a Turn works but its live stream is not followed yet says it waits,
+// rather than running Regenerate, which stops the working Turn.
+test('a typed /retry waits while the Turn runs, even before its live stream is followed', async () => {
+ const stored = { ...sent, row: 4 };
+ const screen = await render(<div className="gw">{view(talk([stored]), 'en', { open: true, person: '20000000-0000-0000-0000-000000000001' })}</div>);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await field.fill('/retry');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => screen.container.querySelector('li.turn--note[data-command="/retry"]')?.textContent).toContain('waits for the reply to end');
+});
+
 // #2215: the transcript feeds the frame's live store in a layout effect. A function rebuilt each render made the value
 // new each render, so a store update could draw the page and set it again until React's update limit replaced the page
 // with "Could not load this page". The actions keep their identity while the page draws again.
@@ -557,4 +622,24 @@ test('the rerun actions keep their identity when the page draws again', async ()
  const second = seen.at(-1)!;
  expect(second.retry).toBe(first.retry);
  expect(second.rerun).toBe(first.rerun);
+});
+
+// #2142: the Engine's compaction summary is written for the model, not for a person, so the thread draws one folded line
+// for it — the words it kept, and the time — and its text shows only once that line is opened, then closes again.
+test('the Engine\'s compaction summary is one folded line that opens to its text and closes again', async () => {
+ const summary = { id: 9, author: 'engine' as const, author_name: '', created_at: at, kind: 'summary' as const,
+  body: '## Pruned Skills\n- writing-hooks\n[STILL IN PROGRESS — this is the active request]' };
+ const screen = await render(inShell(talk([sent, summary])));
+ const line = screen.container.querySelector('[data-kind=summary]')!;
+ const fold = line.querySelector('button')!;
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ expect(fold.textContent).toContain('The Engine’s summary of earlier messages');
+ expect(fold.querySelector('time')?.getAttribute('dateTime')).toBe(at);
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('true');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).toBeVisible();
+ await userEvent.click(fold);
+ expect(fold.getAttribute('aria-expanded')).toBe('false');
+ await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
 });

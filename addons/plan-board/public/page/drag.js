@@ -1,4 +1,4 @@
-import { between, canvas, rtl } from './shared.js';
+import { canvas, moveOf, placedAmong, putBack, rtl } from './shared.js';
 import { idle, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { placeListAt } from './list-menu.js';
@@ -126,18 +126,22 @@ function dropCard(source) {
  */
 export function moveCardTo(card, target, index) {
   const from = held.board.lists.find(list => list.cards.includes(card));
-  const others = target.cards.filter(one => one.id !== card.id);
-  const before = others[index - 1], after = others[index];
-  const unmoved = from === target && from.cards.indexOf(card) === index;
-  if (unmoved) { draw(); return false; }
-  from.cards.splice(from.cards.indexOf(card), 1);
+  const was = from.cards.indexOf(card);
+  if (from === target && was === index) { draw(); return false; }
+  from.cards.splice(was, 1);
   card.list = target.id;
   target.cards.splice(index, 0, card);
   if (target !== from) warnPast(target);
   draw();
-  // The position is worked out when the write's turn comes, from the neighbours' saved positions.
-  write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
-    .then(made => { if (made) card.position = made.position; });
+  // The position is worked out when the write's turn comes, from the nearest neighbour saved on each side by then; a
+  // move the store refuses puts the card back, so a later move anchors on saved ones (#1908).
+  const placed = placedAmong(target.cards, index);
+  const owns = moveOf(card);
+  write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: placed() }))
+    .then(made => {
+      if (made) card.position = made.position;
+      else if (owns()) { putBack(card, from.cards, target.cards); card.list = from.id; draw(); }
+    });
   return true;
 }
 function dropList(source) {

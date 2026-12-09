@@ -1,5 +1,5 @@
 import { drawPopoverAct } from './acts.js';
-import { between, canChange, el, say, t } from './shared.js';
+import { moveOf, placedAmong, putBack, canChange, el, say, t } from './shared.js';
 import { saved } from './changes.js';
 import { warnPast } from './lists.js';
 import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, when } from './card.js';
@@ -240,20 +240,9 @@ function drawItemComposer(card, checklist) {
 }
 
 /**
- * The position of the one at `index` of `among`, worked out when its write's turn comes. Its neighbours are the ones it
- * was dropped between, as a card's drop keeps them, so a later move does not change where this one goes; a neighbour
- * not saved by then (its add refused) anchors nothing, and the nearest one saved on that side stands in, or the start
- * or end it was dropped at when none is (#1903).
- */
-function placedAmong(among, index) {
-  const before = among.slice(0, index).reverse(), after = among.slice(index + 1);
-  const nearest = side => side.find(one => one.position !== undefined)?.position;
-  return () => between(nearest(before), nearest(after));
-}
-/**
  * A checklist moved to stand at `index` among the card's others. One just added moves too, before it is saved (#1887):
  * the move is written after it, when its id and its neighbours' positions are known; one saved while it was dragged is
- * found by the id it was saved with.
+ * found by the id it was saved with. A move the store refuses puts it back, so a later move anchors on saved ones (#1908).
  */
 function moveChecklist(card, id, index) {
   const checklist = card.checklists.find(one => one.id === savedId(id));
@@ -263,22 +252,28 @@ function moveChecklist(card, id, index) {
   card.checklists.splice(from, 1);
   card.checklists.splice(index, 0, checklist);
   const placed = placedAmong(card.checklists, index);
-  checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: placed() }));
+  const owns = moveOf(checklist);
+  checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: placed() }),
+    { refused: () => { if (!owns()) return; putBack(checklist, card.checklists, card.checklists); drawCard(); } });
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
 /**
  * An item moved to stand at `index` in a checklist of its card (its own or another). Not into one still being saved: if
- * its add failed, the move would fail with it while a later change (its old checklist deleted) still went (#1887).
+ * its add failed, the move would fail with it while a later change (its old checklist deleted) still went (#1887). A
+ * move the store refuses puts it back, so a later move anchors on saved ones (#1908).
  */
 function moveItem(card, id, to, index) {
   const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === savedId(to));
   if (!from || !target || target.id.startsWith('pending-')) return;
   const item = from.items.find(one => one.id === id);
-  if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
-  from.items.splice(from.items.indexOf(item), 1);
+  const was = from.items.indexOf(item);
+  if (index < 0 || (from === target && was === index)) return drawCard();
+  from.items.splice(was, 1);
   target.items.splice(index, 0, item);
   const placed = placedAmong(target.items, index);
-  checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: placed() }));
+  const owns = moveOf(item);
+  checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: placed() }),
+    { refused: () => { if (!owns()) return; putBack(item, from.items, target.items); drawCard(); } });
   say(t('itemMoved', item.name, target.name, String(index + 1)));
 }
 

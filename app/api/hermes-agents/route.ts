@@ -5,7 +5,7 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { removeAgentForGood } from '@/lib/agent-removal.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
-const columns='id,company_id,connection_id,name,speciality,is_default';
+const columns='id,company_id,connection_id,name,is_default';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function respond(request:NextRequest) {
  try {
