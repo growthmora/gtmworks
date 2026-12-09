@@ -191,10 +191,13 @@ claim_data() {
   rm -f "$dir/.gtmworks-data"
   mkdir -p "${owner_record%/*}" && printf '%s\n' "$dir" > "$owner_record" || true
 }
-# None when the database has no migration table yet: a first install that stopped before its first migration.
+# None when the database has no migration table yet: a first install that stopped before its first migration. The Plan
+# board Add-on's own migrations count as the install's, as plan-board/<name> (#1790): its schema is the install's too.
 database_migrations() {
   printf '%s\n' "select to_regclass('gtmworks_install.schema_migrations') is not null as present \\gset" '\if :present' \
     'select name from gtmworks_install.schema_migrations order by name;' '\endif' \
+    "select to_regclass('plan_board.migrations') is not null as addon \\gset" '\if :addon' \
+    "select 'plan-board/'||name from plan_board.migrations order by name;" '\endif' \
     | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1
 }
 # The migrations this folder's data has applied, read before a repair changes anything: none when there is no data
@@ -212,11 +215,22 @@ missing_from() {
   done
 }
 carried_by() { docker run --rm "$1" ls /app/install/supabase/migrations; }
+# Every migration gtmworks $release_ref carries for the data in $1: its own, and, when the data applied one of them, the
+# Plan board Add-on's own from the target release's compose file $2 (#1790). A release from before #1546 carries no
+# Add-on: it carries none of its migrations.
+carried_for() {
+  carried_by "$release_ref" || return 1
+  printf '%s\n' "$1" | grep -q '^plan-board/' || return 0
+  addon_image=$(sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' "$2" | head -n 1)
+  [ -n "$addon_image" ] || return 0
+  addon_carried=$(docker run --rm "$addon_image" ls /addon/migrations) || return 1
+  printf '%s\n' "$addon_carried" | sed 's#^#plan-board/#' | grep . || true
+}
 # Older than the data: the database holds a migration the release does not carry, so a later release migrated it. That
 # release's schema is not one the target was built for; going back takes a backup made before it. $1 names the release
-# (release_ref), $2 holds the applied migrations.
+# (release_ref), $2 holds the applied migrations, $3 is the target's compose file (with the Plan board Add-on's image).
 refuse_older() {
-  carried=$(carried_by "$release_ref") || fail "Could not read the migrations of $release_ref. Nothing was changed."
+  carried=$(carried_for "$2" "$3") || fail "Could not read the migrations of $release_ref. Nothing was changed."
   missing=$(missing_from "$carried" "$2" | tr '\n' ' ')
   [ -z "$missing" ] || fail "gtmworks $1 is older than the data in $dir: a later release applied migrations that $1 does not carry (${missing% }). Nothing was changed. To go back to $1, restore a backup made with it: gtmworks restore <archive> --version $1"
 }
@@ -539,6 +553,7 @@ op_install() {
   fi
   new_stage
   keep=no
+  target_compose=$stage/docker-compose.install.yml
   if [ "$interrupted" = yes ] && [ -f .gtmworks-pending.d/install.sh ] && [ -f .gtmworks-pending.d/docker-compose.install.yml ]; then
     # The update the machine stopped in is finished with the files it saved, not with what the install now holds.
     cp .gtmworks-pending.d/install.sh .gtmworks-pending.d/docker-compose.install.yml "$stage/"
@@ -546,6 +561,7 @@ op_install() {
   elif [ "$target" = main ] && [ "$current" = main ] && [ -f install.sh ] && [ -f docker-compose.install.yml ]; then
     # A repair keeps the main build it runs; moving to a newer one is an update, which backs up first.
     keep=yes
+    target_compose=$dir/docker-compose.install.yml
     check_assets .
   else
     download_release "$target" "$stage"
@@ -563,7 +579,7 @@ op_install() {
       own_data
       return
     fi
-    refuse_older "$target" "$applied"
+    refuse_older "$target" "$applied" "$target_compose"
   fi
   [ "$keep" = yes ] || place_release "$stage"
   install_command
@@ -627,7 +643,7 @@ update_to() {
   say "Updating gtmworks ${previous:-(unrecorded)} to $target: $release_ref"
   docker pull "$release_ref"
   applied=$(database_migrations) || fail "Could not read the database's migrations: is gtmworks running? See gtmworks status. Nothing was changed."
-  refuse_older "$target" "$applied"
+  refuse_older "$target" "$applied" "$stage/docker-compose.install.yml"
   archive=
   if [ "$backup" = yes ]; then
     say 'Backing up before the update...'
@@ -775,7 +791,9 @@ check_archive_settings() {
   rm -f "$stage/archive.env" "$stage/archive.missing" "$stage/archive.complete"
 }
 # The migrations the archive's database applied: its data folder, unpacked in a throwaway container of the database
-# image the release runs, is read by Postgres in single-user mode (no server, no network, no settings of its own).
+# image the release runs, is read by Postgres in single-user mode (no server, no network, no settings of its own). The
+# Plan board Add-on's own migrations are read too, as plan-board/<name> (#1790): its schema is the install's as much as
+# gtmworks's, so a go-back across one takes the archive's release.
 archive_migrations() {
   db_image=$(sed -n '/^  db:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
   [ -n "$db_image" ] || fail "The compose file of gtmworks $version names no database image. Nothing was changed."
@@ -784,11 +802,14 @@ archive_migrations() {
     tar -xzf - var/lib/postgresql/data
     chmod 700 var/lib/postgresql/data
     : > empty.conf
-    printf "%s\n" "$1" | postgres --single -D /tmp/check/var/lib/postgresql/data -c config_file=/tmp/check/empty.conf -c shared_preload_libraries= postgres
-  ' sh "select coalesce(string_agg(name, ' ' order by name), '') as migrations from gtmworks_install.schema_migrations;" < "$archive") \
+    single() { postgres --single -D /tmp/check/var/lib/postgresql/data -c config_file=/tmp/check/empty.conf -c shared_preload_libraries= postgres; }
+    printf "%s\n" "$1" | single
+    if printf "%s\n" "$3" | single | grep -q "has_addon = \"t\""; then printf "%s\n" "$2" | single; fi
+  ' sh "select coalesce(string_agg(name, ' ' order by name), '') as migrations, to_regclass('plan_board.migrations') is not null as has_addon from gtmworks_install.schema_migrations;" "select 'plan-board/'||name as addon from plan_board.migrations order by name;" "select to_regclass('plan_board.migrations') is not null as has_addon;" < "$archive") \
     || fail "Could not read the migrations in $archive. Nothing was changed."
   printf '%s\n' "$read_out" | grep -q '1: migrations = "' || fail "Could not read the migrations in $archive. Nothing was changed."
   printf '%s\n' "$read_out" | sed -n 's/.*1: migrations = "\([^"]*\)".*/\1/p' | head -n 1 | tr ' ' '\n' | grep . || true
+  printf '%s\n' "$read_out" | sed -n 's/.*: addon = "\([^"]*\)".*/\1/p' || true
 }
 confirm() {
   [ "$yes" = no ] || return 0
@@ -843,7 +864,7 @@ op_restore() {
   fi
   check_archive_settings
   archived=$(archive_migrations)
-  carried=$(carried_by "$release_ref") || fail "Could not read the migrations of $release_ref. Nothing was changed."
+  carried=$(carried_for "$archived" "$stage/docker-compose.install.yml") || fail "Could not read the migrations of $release_ref. Nothing was changed."
   missing=$(missing_from "$carried" "$archived" | tr '\n' ' ')
   [ -z "$missing" ] || fail "$archive holds migrations that gtmworks $version does not carry (${missing% }): a later release made it. Restore it with that release or a newer one. Nothing was changed."
   first=' The current data is backed up first.'
