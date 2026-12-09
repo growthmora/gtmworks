@@ -4,4 +4,3 @@
 
 | `conversation-branch.spec.ts` "a reply branches into a new Conversation of the person's own that ends at it, and the original stays as it was" | stays | New (#1491): the menu, the confirm and its Escape, the branch with its note and line, its row, its own message, another Member refused, and the original with its quiet line and the way to the branch. |
 | `conversation-branch.spec.ts` "a branch whose row was lost is adopted, and the same press opens the adopted Conversation" | stays | New (#1694): the route's branch row is lost, the worker's row write adopts the Engine's session under another id, and the same branch id asked again answers that adopted id with one row for the session. |
-| `conversation-branch.spec.ts` "a temporary proof for #2342 fails about one run in three" | stays | Temporary proof for #2342, removed before this pull request merges. |
