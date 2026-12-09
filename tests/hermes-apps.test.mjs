@@ -53,7 +53,7 @@ test('connecting installs the catalogue entry, writes it on with its way back an
   assert.equal(new URL(started.url).protocol,'https:');
   assert.equal(new URL(started.url).searchParams.get('redirect_uri'),back('klaviyo'));
   const steps=fake.settings.managementRequests.map(request=>`${request.method} ${request.path?.split('?')[0]}`);
-  assert.deepEqual(steps,['GET /api/mcp/catalog','POST /api/mcp/catalog/install','GET /api/config','PUT /api/config','POST /api/mcp/servers/klaviyo/auth']);
+  assert.deepEqual(steps,['GET /api/mcp/catalog','POST /api/mcp/catalog/install','GET /api/config','PUT /api/config','POST /api/plugins/gtmworks/server-restarts','POST /api/mcp/servers/klaviyo/auth']);
   assert.equal(fake.settings.managementRequests[1].body.enable,false,'installed off, and turned on only with its config');
   assert.deepEqual(servers().klaviyo,{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true,oauth:{redirect_uri:back('klaviyo')}});
   assert.equal('tools' in servers().klaviyo,false,'no tool filter is written');
@@ -300,6 +300,37 @@ test('a server added again with a new address or token replaces the old one; the
   const kept=fake.settings.managementRequests.length;
   await prepareServer(target,{key:'my-oauth',url:'https://oauth.example/mcp',auth:'oauth',redirectUri:back('my-oauth')});
   assert.equal(fake.settings.managementRequests.slice(kept).filter(request=>request.path?.startsWith('/api/mcp/servers')&&request.method==='DELETE').length,0,'the same OAuth server keeps its sign-in');
+ } finally { await fake.close(); }
+});
+
+// #2253: every app write asks the plugin to reload that profile's MCP servers, so the Agent's open Conversations see the
+// change on their next turn, with no new Conversation.
+test('a server added, changed, turned off or removed asks the plugin to reload the profile', async () => {
+ const {fake,target}=await companyEngine();
+ const asked=()=>(fake.settings.serverRestarts.get(target.profile)??[]).map(one=>one.server);
+ try {
+  assert.equal(await prepareServer(target,{key:'my-crm',url:'https://one.example/mcp',auth:'none',redirectUri:null}),null);
+  assert.deepEqual(asked(),['my-crm'],'an added server is asked for');
+  assert.equal(await prepareServer(target,{key:'my-crm',url:'https://two.example/mcp',auth:'none',redirectUri:null}),null);
+  assert.deepEqual(asked(),['my-crm','my-crm'],'a changed address is asked for');
+  assert.deepEqual(await turnOffApp(target,'my-crm'),{state:'disconnected'});
+  assert.deepEqual(asked(),['my-crm','my-crm','my-crm'],'turning it off is asked for');
+  assert.deepEqual(await disconnectApp(target,'my-crm'),{state:'disconnected'});
+  assert.deepEqual(asked(),['my-crm','my-crm','my-crm','my-crm'],'removing it is asked for');
+ } finally { await fake.close(); }
+});
+
+// #2253: a refused reload after turning an unchanged entry back on restores the off state, so a save reported failed
+// leaves nothing on that the caller skips its Activity line for.
+test('a refused reload when re-enabling an unchanged command server puts it back off', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  assert.equal(await prepareCommandServer(target,{key:'no-keys',command:'uvx',args:['quiet-mcp'],keys:[]}),null);
+  assert.deepEqual(await turnOffApp(target,'no-keys'),{state:'disconnected'});
+  assert.equal(servers()['no-keys'].enabled,false);
+  fake.settings.serverRestartFail.add(`${target.profile}:no-keys`);
+  assert.equal(await prepareCommandServer(target,{key:'no-keys',command:'uvx',args:['quiet-mcp'],keys:[]}),'failed');
+  assert.equal(servers()['no-keys'].enabled,false,'the entry the caller reports failed stays off');
  } finally { await fake.close(); }
 });
 
@@ -638,24 +669,26 @@ test('replacing a key\'s value writes it under a new name, keeps the others, and
  } finally { await fake.close(); }
 });
 
-// #1108: the Engine reconnects a server only when its name is added or removed, so a key replaced under the same name
-// would reach a running Agent only at the gateway's next start. Once the new entry is installed, the plugin is asked to
-// restart that server from it, before the old value is deleted; a first Add asks nothing, as no server runs yet.
-test('a replaced key asks the plugin to restart the server once the new entry is in place', async () => {
+// #2253, #1108: the Engine reconnects a server only when its name is added or removed, so a key replaced under the same
+// name would reach a running Agent only at the gateway's next start, and an added one only at its housekeeping. Every
+// save asks the plugin to reload the profile, before the old value is deleted on a replacement.
+test('a first Add and a replaced key both ask the plugin to reload the profile', async () => {
  const {fake,target,servers}=await companyEngine();
  try {
   const profile=fake.settings.profiles.get(target.profile);
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys:[{name:'ODOO_API_KEY',value:'old-odoo'}]}),null);
-  assert.deepEqual(fake.settings.serverRestarts.get(target.profile)??[],[],'a first Add asks no restart');
+  const added=fake.settings.serverRestarts.get(target.profile)??[];
+  assert.deepEqual(added.map(one=>one.server),['odoo'],'a first Add asks the reload too');
+  assert.deepEqual(added[0].entry,servers().odoo,'asked with the new entry already installed');
   const oldName=entryKey(profile,'odoo','ODOO_API_KEY');
   assert.equal(await replaceCommandKeys(target,'odoo',[{name:'ODOO_API_KEY',value:'new-odoo'}]),null);
   const asked=fake.settings.serverRestarts.get(target.profile)??[];
-  assert.deepEqual(asked.map(one=>one.server),['odoo'],'the server is asked to restart once');
-  assert.deepEqual(asked[0].entry,servers().odoo,'it is asked with the new entry already installed');
-  assert.notEqual(asked[0].entry.enabled,false,'and on');
-  const at=fake.settings.managementRequests.findIndex(request=>request.path?.startsWith('/api/plugins/gtmworks/server-restarts'));
+  assert.deepEqual(asked.map(one=>one.server),['odoo','odoo'],'the replaced server is asked again');
+  assert.deepEqual(asked[1].entry,servers().odoo,'it is asked with the new entry already installed');
+  assert.notEqual(asked[1].entry.enabled,false,'and on');
+  const at=fake.settings.managementRequests.findLastIndex(request=>request.path?.startsWith('/api/plugins/gtmworks/server-restarts'));
   const oldGone=fake.settings.managementRequests.findIndex(request=>request.method==='DELETE'&&request.path?.startsWith('/api/env')&&request.body?.key===oldName);
-  assert.ok(at>=0&&oldGone>at,'the old value is deleted only after the restart is asked');
+  assert.ok(at>=0&&oldGone>at,'the old value is deleted only after the reload is asked');
  } finally { await fake.close(); }
 });
 

@@ -234,6 +234,9 @@ test('a copied list keeps its cards\' attachments, covers and stickers, each fil
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch'})).body.id as string;
   const coloured=(await call(request,'POST',`lists/${list}/cards`,{name:'Coloured'})).body.id as string;
   await call(request,'PUT',`cards/${coloured}/cover`,{colour:'teal'});
+  // A cover that is a library photo (#1775), kept as the row holds it: no file of the install's to copy.
+  const photographed=(await call(request,'POST',`lists/${list}/cards`,{name:'Photographed'})).body.id as string;
+  query(`update plan_board.cards set cover_photo='{"id":"sea1","image":"https://images.example/sea1.png","thumb":"https://images.example/sea1-small.png","link":"https://library.example/photos/sea1","by":"Mona Ali","byLink":"https://library.example/@mona"}' where id='${photographed}'`);
   // A photo, a PDF and a link, the photo the card's cover at full size; a sticker of gtmworks's and one person's upload.
   const photo=await send(request,`cards/${card}/attachments`,'Launch photo.png','image/png',png);
   const photoFile=(photo.body.attachments as Array<{id:string,file:string}>).find(one=>one.id===photo.body.attachment)!.file;
@@ -253,6 +256,8 @@ test('a copied list keeps its cards\' attachments, covers and stickers, each fil
    {id:string,attachments:Array<{id:string,name:string,file:string|null,url:string|null}>,cover:{attachment:string,colour:string|null,size:string},
     stickers:Array<{id:string,sticker:string|null,file:string|null,x:number,y:number,rotate:number}>};
   expect(copiedList.cards.find((one:{name:string})=>one.name==='Coloured').cover).toEqual({attachment:null,colour:'teal',size:'half'});
+  // A library photo cover comes with the copy too, with its credit (#1775), and needs no file of its own.
+  expect(copiedList.cards.find((one:{name:string})=>one.name==='Photographed').cover).toMatchObject({attachment:null,colour:null,size:'half',photo:{id:'sea1',by:'Mona Ali'}});
   const copiedPhoto=copy.attachments.find(one=>one.name==='Launch photo.png')!;
   const copiedBrief=copy.attachments.find(one=>one.name==='Brief.pdf')!;
   // Each file is the copy's own in the storage, and reads at once: from its source until the worker has written it.

@@ -51,6 +51,10 @@ started_engines=
 # them, `rollback` while its Engines start (a rollback puts them back first), and empty once every Engine started from
 # this release's files, or for any other run.
 engine_files=
+# The app and work sandbox images an update replaces (#2110), as the release it ran before this one named them: kept by
+# the clean-up at the end, and the app one also by a go-back.
+previous_release_image=
+previous_sandbox_image=
 cleanup() {
   status=$?
   trap - EXIT
@@ -79,6 +83,9 @@ cleanup() {
   fi
   rm -f .env.install.tmp
   rm -rf .install-lock
+  # The images an update replaced go only once every step left it whole, this handler's own included (#2110): an exit
+  # that fails here can still send the update back, and that must remove nothing.
+  if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -166,6 +173,85 @@ work_sandbox_image() {
 # The image a sandbox may start from now: the one this run made, or the one an earlier successful run recorded. It never
 # builds or pulls anything: the exit handler starts Engines after a run that failed, and must not start a build there.
 work_sandbox_ref() { cat .install-lock/work-sandbox-image 2> /dev/null || cat .work-sandbox-image 2> /dev/null; }
+# The images an update replaced (#2110): once the install is whole, the app and work sandbox repositories keep the images
+# this release runs and the release before it, so a go-back needs no pull, and every other image of those two
+# repositories that no container uses goes. A container still using one keeps it: an Agent's sandbox may run a sandbox
+# image an update went past. No other repository on the host is looked at, so the database, Hermes, an Add-on and
+# anything a customer runs are never touched. A failed update stops before this, and a restore's final update runs the
+# release it just put back, whose previous image is its own, so it removes nothing.
+prune_old_images() {
+  [ -n "$release_image" ] && [ -n "$previous_release_image" ] || return 0
+  [ "$previous_release_image" != "$release_image" ] || return 0
+  # The two repositories, without a tag: a main build names one tag every time, and a release's tag moves on.
+  prune_app=${release_image%%@*}
+  case "${prune_app##*/}" in *:*) prune_app=${prune_app%:*};; esac
+  prune_sandbox=${sandbox_image%%@*}
+  case "${prune_sandbox##*/}" in *:*) prune_sandbox=${prune_sandbox%:*};; esac
+  # The image this release runs is kept by its digest, since its tag moved on; without it nothing is removed.
+  prune_digest=${release_image%%@*}
+  case "${prune_digest##*/}" in *:*) prune_digest=${prune_digest%:*};; esac
+  prune_app_id=$(docker image inspect --format '{{.Id}}' "$prune_digest@${release_image##*@}" 2> /dev/null || true)
+  [ -n "$prune_app_id" ] || { echo 'The images the update replaced were not removed: Docker does not hold the image this release runs.' >&2; return 0; }
+  prune_keep=" $prune_app_id "
+  # The images kept beside it: the sandbox this release runs, and the app and sandbox the release before it ran.
+  for prune_ref in "$(cat .work-sandbox-image 2> /dev/null || true)" "$previous_release_image" "$previous_sandbox_image"; do
+    [ -n "$prune_ref" ] || continue
+    case "$prune_ref" in *@sha256:*)
+      prune_base=${prune_ref%%@*}
+      case "${prune_base##*/}" in *:*) prune_base=${prune_base%:*};; esac
+      prune_ref="$prune_base@${prune_ref##*@}";;
+    esac
+    prune_id=$(docker image inspect --format '{{.Id}}' "$prune_ref" 2> /dev/null || true)
+    [ -z "$prune_id" ] || prune_keep="$prune_keep$prune_id "
+  done
+  # Every image a container still uses, running and stopped alike.
+  prune_used=' '
+  for prune_container in $(docker ps -aq --no-trunc 2> /dev/null || true); do
+    prune_id=$(docker inspect --format '{{.Image}}' "$prune_container" 2> /dev/null || true)
+    [ -z "$prune_id" ] || prune_used="$prune_used$prune_id "
+  done
+  # An image belongs to a repository through its tag or through a digest it was pulled by, which stays after its tag
+  # moved on. The repository is compared whole, so one whose path only ends with one of these two is not taken for it.
+  prune_removed=0
+  prune_freed=0
+  for prune_id in $(docker image ls --all --quiet --no-trunc 2> /dev/null | sort -u); do
+    case "$prune_keep$prune_used" in *" $prune_id "*) continue;; esac
+    prune_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$prune_id" 2> /dev/null) || continue
+    prune_ours=no
+    prune_other=no
+    prune_ours_refs=
+    while IFS= read -r prune_ref; do
+      [ -n "$prune_ref" ] || continue
+      prune_repository=${prune_ref%%@*}
+      case "${prune_repository##*/}" in *:*) prune_repository=${prune_repository%:*};; esac
+      if [ "$prune_repository" = "$prune_app" ] || { [ -n "$prune_sandbox" ] && [ "$prune_repository" = "$prune_sandbox" ]; }
+      then prune_ours=yes; prune_ours_refs="$prune_ours_refs $prune_ref"
+      else prune_other=yes
+      fi
+    done <<EOF
+$prune_refs
+EOF
+    [ "$prune_ours" = yes ] || continue
+    # An image only these two repositories name goes whole, by the ID that passed the checks above, so a tag another
+    # Docker client moves meanwhile cannot take a different image's reference. One another repository also names stays
+    # for it, and only its references in these two repositories go; a reference that moved to another image is left.
+    if [ "$prune_other" = no ]; then
+      prune_size=$(docker image inspect --format '{{.Size}}' "$prune_id" 2> /dev/null || echo 0)
+      docker image rm "$prune_id" > /dev/null 2>&1 || true
+      if ! docker image inspect "$prune_id" > /dev/null 2>&1; then
+        prune_removed=$((prune_removed + 1))
+        prune_freed=$((prune_freed + ${prune_size:-0}))
+      fi
+    else
+      for prune_ref in $prune_ours_refs; do
+        [ "$(docker image inspect --format '{{.Id}}' "$prune_ref" 2> /dev/null || true)" = "$prune_id" ] || continue
+        docker image rm "$prune_ref" > /dev/null 2>&1 || true
+      done
+    fi
+  done
+  if [ "$prune_removed" = 1 ]; then prune_noun=image; else prune_noun=images; fi
+  echo "Removed $prune_removed old gtmworks $prune_noun, freeing about $((prune_freed / 1048576)) MiB."
+}
 # A Company's Engine (ADR 0018) is made from the template shipped with the release, as its own Compose project: the pinned
 # official Hermes image, its own data volume, its own key and its own network. The app and the worker join that network;
 # the Engine joins nothing else. The installer makes the first Company's Engine; `gtmworks company add` (#382, #383) makes
@@ -2099,6 +2185,9 @@ fi
 if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; refuse_one_engine_update || exit 1; fi
 if [ -n "$release_image" ]; then
   docker pull "$release_image"
+  # The app image this update replaces (#2110), read before the record goes: the clean-up at the end keeps it for a
+  # go-back, and a restore's own final update runs the release it just put back, so it has no other release to remove.
+  if [ "$operation" = update ]; then previous_release_image=$(cat .install-release 2> /dev/null || true); fi
   # From here the files on disk belong to this release until the run finishes, so backup and restore wait for that. An
   # update whose Engines go back records the previous release again (keep_previous_release, #583).
   rm -f .install-release
@@ -2131,6 +2220,8 @@ fi
 # The image every Company's work sandbox runs (#392, ADR 0020): pulled from the release's pin or built from this
 # checkout, and recorded before anything can make a Company's sandbox. It comes before the migrations (#397), so an
 # update whose image cannot be pulled stops with the schema as it was and the release it runs still serving.
+# The sandbox image this update replaces (#2110) is read before the pull, for the clean-up at the end.
+if [ "$operation" = update ]; then previous_sandbox_image=$(cat .work-sandbox-image 2> /dev/null || true); fi
 work_sandbox_image || exit 1
 backup_before_drop || exit 1
 apply_migrations

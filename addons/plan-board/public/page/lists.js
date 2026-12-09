@@ -316,10 +316,12 @@ function clip() {
 export const fileAddress = (file, save = false) => `api/files/${file}${save ? '?download' : ''}`;
 /** A sticker's image: gtmworks's own by its name, or one a person uploaded. */
 export const stickerImage = sticker => sticker.file ? fileAddress(sticker.file) : `stickers/${sticker.sticker}.svg`;
-/** A card's cover: its image's address, or its colour alone; null when it has none. */
+/** A card's cover: its image's address, or its colour alone; a library photo with whom it is by (#1775); null when it
+ * has none. */
 export function coverOf(card) {
   if (!card.cover) return null;
   if (card.cover.colour) return { colour: card.cover.colour, image: null };
+  if (card.cover.photo) return { colour: null, image: card.cover.photo.image, photo: card.cover.photo };
   const attachment = card.attachments?.find(one => one.id === card.cover.attachment);
   return attachment?.file ? { colour: null, image: fileAddress(attachment.file) } : null;
 }

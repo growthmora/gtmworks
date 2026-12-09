@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { withDriver, engineServing } from './engine-records.mjs';
+import { withDriver, engineServing as servingEngine } from './engine-records.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, prepareServer } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
@@ -16,6 +16,14 @@ import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
+
+// The install's plugin arrives with every Engine (#1056): an app write asks it to reload the profile (#2253), and its
+// route answers on each profile. A test of an older Engine turns it off on its own fake.
+const engineServing=async(company,options={})=>{
+ const fake=await servingEngine(company,options);
+ fake.settings.bundledPlugin=true;
+ return fake;
+};
 
 // The service behind /api/company-apps and the vendor's way back (#30): only the Owner changes an app, checked for
 // every step, and only for an Agent whose profile is its own; a Member reads each Agent's state; the browser gets the
@@ -268,7 +276,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
 
   const off=fake.settings.managementRequests.length;
   assert.deepEqual(await change('disconnect',writer),{status:200,body:{status:'off'}});
-  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['DELETE',agentProfile(writer)]],'the entry and the profile\'s env are read, then the server is removed before its keys');
+  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['DELETE',agentProfile(writer)],['POST',agentProfile(writer)]],'the entry and the profile\'s env are read, the server is removed before its keys, then its profile reloaded');
   assert.equal(serversOf(fake,agentProfile(writer)).klaviyo,undefined,'Writer\'s next Run is offered none of its tools');
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',writer],['app_disconnected','klaviyo',writer]]);
 
@@ -485,6 +493,7 @@ test('a key is replaced for one Agent by name, and turning the server off for on
   assert.equal((await changeCompanyServer(omar.db,{company,person:owner,agent:lead,action:'add',name:'Odoo',kind:'command',command:'uvx',args:['odoo-mcp'],keys})).status,200);
   assert.deepEqual(await change({agent:writer,action:'connect',keys:[{name:'ODOO_API_KEY',value:'writer-secret'},{name:'ODOO_URL',value:'https://odoo.example'}]}),{status:200,body:{status:'connected'}});
   const oldName=entryKey(lead$(),'odoo','ODOO_API_KEY');
+  fake.settings.serverRestarts.clear();
   omar.logged.length=0; omar.calls.length=0;
   assert.deepEqual(await change({agent:lead,action:'rotate',keys:[{name:'ODOO_API_KEY',value:'rotated-secret'}]}),{status:200,body:{status:'connected'}});
   assert.equal(lead$().env[oldName],undefined,'the old value is gone from the profile');

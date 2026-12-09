@@ -11,12 +11,15 @@ export function sectionGroup(key: OverlaySection): { group: OverlayGroup, label:
 export const leavingSections: ReadonlySet<OverlaySection>;
 export function pickSection(requested: unknown, role: string, installOwner?: boolean): OverlaySection;
 export function overlayHref(slug: string, section: OverlaySection, extra?: Record<string, string | undefined>): string;
+export const skillNamePattern: RegExp;
+export function learningSkillHref(slug: string, role: string, skill?: { agent: string, name: string } | null): string | undefined;
 export function companyKnowledgeHref(slug: string, role: string): string | undefined;
 export function closeTarget(stored: unknown, slug: string): string;
 export type AgentTab = 'settings' | 'memory' | 'advanced';
 export function agentTab(value: unknown, owner?: boolean): AgentTab;
 export function agentTabs(owner?: boolean): AgentTab[];
 export function agentTabFocus(tab: AgentTab): `sov-tab-${AgentTab}`;
+export const agentToolsAnchor: string;
 export function agentsMainFirst<T extends { is_default: boolean }>(agents: T[]): T[];
 export function memoryAgent<T extends { is_default: boolean }>(agents: T[]): T | null;
 export type UsageModel={model:string,input:number,output:number,sessions:number};
