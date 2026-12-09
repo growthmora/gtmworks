@@ -17,8 +17,9 @@ const message = 'outside requests the browser made (tests/offline-browser.ts)';
 // The page reports what broke in it (#2343): the app sends it to POST /api/client-errors (a page that fell to its error
 // page, an unhandled rejection, a server action that could not be sent), and Chromium raises what nothing caught. A test
 // fails naming an error it did not declare, even when its own assertions passed: a page a person would meet broken is
-// this test's failure, not the thing it waited for later, and never a retry's flake. One a hook's page raised is kept for
-// the worker, with the test before it, and fails the worker when it ends.
+// this test's failure, not the thing it waited for later. An error that repeats fails every attempt; one only the first
+// attempt met fails it, and the retry that passes is reported as flaky with the error named. One a hook's page raised is
+// kept for the worker, with the test before it, and fails the worker when it ends.
 export type ClientError = { source: string; message: string; path: string };
 /** An error a test provokes on purpose: its message, or its source, or both. */
 export type ExpectedClientError = string | RegExp | { source?: string | RegExp; message?: string | RegExp };
@@ -64,7 +65,7 @@ export const test = base.extend<{ outsideRequests: string[]; clientErrors: { exp
   }, { scope: 'worker' }],
   clientErrorsBetweenTests: [async ({}, use) => {
     await use(betweenErrors);
-    expect(betweenErrors.map(named), `the page reported errors between tests, ${after} (tests/offline-browser.ts)`).toEqual([]);
+    expect(betweenErrors.map(named), `the page reported errors between tests, ${after}: ${betweenErrors.map(named).join('; ')} (tests/offline-browser.ts)`).toEqual([]);
   }, { scope: 'worker' }],
   // The browser stays lazy: a worker that opens no page starts none.
   browser: [async ({ browser, outsideBetweenTests, clientErrorsBetweenTests }, use) => {
@@ -96,6 +97,6 @@ export const test = base.extend<{ outsideRequests: string[]; clientErrors: { exp
     const unexpected = undeclared(errors, expected);
     const test = testInfo.titlePath.slice(1).join(' › ');
     runningErrors = undefined;
-    expect(unexpected.map(named), `the page reported errors "${test}" did not expect (tests/offline-browser.ts). Declare an error a test provokes with clientErrors.expect(...)`).toEqual([]);
+    expect(unexpected.map(named), `the page reported errors "${test}" did not expect: ${unexpected.map(named).join('; ')} (tests/offline-browser.ts). Declare an error a test provokes with clientErrors.expect(...)`).toEqual([]);
   }, { auto: true }],
 });

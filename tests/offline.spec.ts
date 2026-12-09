@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type BrowserContext, type Page } from './offline-browser';
 
@@ -98,4 +99,86 @@ test.describe('a hook', () => {
 test('a test that leaves an outside request fails', async ({ page }) => {
   test.fail();
   await probe(page);
+});
+
+// What a page reports as broken fails its test (#2343): the app's own client error report and Chromium's uncaught error
+// both reach the shared fixture, and one a test did not declare fails it naming the message, the source and the path,
+// even when every assertion passed. A real Playwright run of the fixture, as a lane runs it, is the only proof.
+test('a page error or a client error nobody declares fails the test naming it, and a declared one passes', () => {
+  test.setTimeout(120000);
+  mkdirSync(resolve('test-results'), { recursive: true });
+  const dir = mkdtempSync(join(resolve('test-results'), 'page-errors-'));
+  try {
+    writeFileSync(join(dir, 'playwright.config.ts'), `import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: 'errors.spec.ts', workers: 1, retries: 0, outputDir: 'out', reporter: [['json', { outputFile: 'report.json' }]] });
+`);
+    writeFileSync(join(dir, 'errors.spec.ts'), `import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test, expect } from ${JSON.stringify(resolve('tests/offline-browser'))};
+
+async function withServer(run: (base: string) => Promise<void>) {
+ const server = createServer((request, response) => {
+  if (request.url === '/api/client-errors') { response.writeHead(204).end(); return; }
+  response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><p>page</p>');
+ });
+ await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+ try { await run(\`http://127.0.0.1:\${(server.address() as AddressInfo).port}\`); } finally { server.close(); }
+}
+
+test('throws an error in the page nobody declared', async ({ page }) => {
+ const raised = page.waitForEvent('pageerror');
+ await page.setContent('<p>page</p>');
+ await page.evaluate(() => { setTimeout(() => { throw new Error('undeclared page error'); }); });
+ await expect(page.locator('p')).toHaveText('page');
+ expect((await raised).message).toBe('undeclared page error');
+});
+
+test('reports a client error nobody declared', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/somewhere\`);
+  await page.evaluate(async () => {
+   await fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'error-page', message: 'undeclared client error', path: '/somewhere' }) });
+  });
+ });
+});
+
+test('declares the errors it provokes', async ({ page, clientErrors }) => {
+ clientErrors.expect('declared page error', { source: 'promise', message: 'declared client error' });
+ const raised = page.waitForEvent('pageerror');
+ await page.setContent('<p>page</p>');
+ await page.evaluate(() => { setTimeout(() => { throw new Error('declared page error'); }); });
+ await raised;
+ await withServer(async base => {
+  await page.goto(\`\${base}/somewhere\`);
+  await page.evaluate(async () => {
+   await fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'promise', message: 'declared client error', path: '/somewhere' }) });
+  });
+ });
+});
+`);
+    const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
+      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined } });
+    const output = run.stdout + run.stderr;
+    expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
+    const results: { title: string; status: string; errors: string[] }[] = [];
+    const walk = (suites: { specs?: { title: string; tests: { results: { status: string; errors?: { message: string }[] }[] }[] }[]; suites?: unknown[] }[] = []) => {
+      for (const suite of suites) {
+        for (const spec of suite.specs ?? []) for (const each of spec.tests) for (const result of each.results) {
+          results.push({ title: spec.title, status: result.status, errors: (result.errors ?? []).map(error => error.message.replace(/\u001b\[[0-9;]*m/g, '')) });
+        }
+        walk(suite.suites as typeof suites);
+      }
+    };
+    walk(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).suites);
+    const resultOf = (title: string) => results.find(result => result.title === title);
+    const page = resultOf('throws an error in the page nobody declared');
+    expect(page?.status, output).toBe('failed');
+    expect(page!.errors.length, `its assertions passed, so its page's error is the only one:\n${output}`).toBe(1);
+    expect(page!.errors[0]).toMatch(/source: page, path: blank, message: undeclared page error/);
+    const client = resultOf('reports a client error nobody declared');
+    expect(client?.status, output).toBe('failed');
+    expect(client!.errors.join('\n')).toMatch(/source: error-page, path: \/somewhere, message: undeclared client error/);
+    expect(resultOf('declares the errors it provokes')?.status, output).toBe('passed');
+    expect(run.status).not.toBe(0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
