@@ -112,7 +112,7 @@ export const boardsStore=({inCompany,watchers})=>({
    if(body.colourBlind===undefined&&body.shortcuts===undefined) throw new Refused(400,'settingsInvalid');
    if(body.colourBlind!==undefined&&typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
    if(body.shortcuts!==undefined&&typeof body.shortcuts!=='boolean') throw new Refused(400,'shortcutsInvalid');
-   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts) values ($1,$2,coalesce($3::boolean,true),coalesce($4::boolean,true))
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts) values ($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,true))
     on conflict (company_id,person_id) do update set colour_blind=coalesce($3::boolean,person_settings.colour_blind),
     shortcuts=coalesce($4::boolean,person_settings.shortcuts),set_at=now() returning colour_blind as "colourBlind",shortcuts`,[by.company,by.person,body.colourBlind??null,body.shortcuts??null]);
    return row;

@@ -1,4 +1,4 @@
-import { api, el, locale, say, t } from './shared.js';
+import { api, el, locale, saveSettings, say, shortcutsOn, showShortcuts, t } from './shared.js';
 import { sentenceOf } from './activity-words.js';
 import { chip, datesBadge } from './front-parts.js';
 
@@ -112,18 +112,14 @@ function startSettings() {
   const box = document.getElementById('colour-blind-setting');
   const shortcuts = document.getElementById('shortcuts-setting');
   if (!box || !shortcuts) return;
-  let saved = Promise.resolve();
-  const put = body => { saved = saved.then(() => api('PUT', 'me/settings', body)).then(() => say(t('settingSaved')), () => { say(t('saveFailed')); }); };
   box.addEventListener('change', () => {
     const value = box.checked;
     mine.classList.toggle('colour-blind', value);
-    put({ colourBlind: value });
+    saveSettings({ colourBlind: value });
   });
   shortcuts.addEventListener('change', () => {
     const value = shortcuts.checked;
-    document.body.dataset.shortcuts = value ? 'on' : 'off';
-    for (const one of document.querySelectorAll('[data-setting="shortcuts"]')) one.checked = value;
-    put({ shortcuts: value });
+    saveSettings({ shortcuts: value }).then(saved => showShortcuts(saved ? value : shortcutsOn()));
   });
   // Changed before this script started: saved now.
   if (box.checked !== box.defaultChecked) box.dispatchEvent(new Event('change'));

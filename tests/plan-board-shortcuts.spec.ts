@@ -600,6 +600,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await setting.uncheck();
    await expect(mine.locator('#status')).toHaveText(t.settingSaved);
    expect(cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
+   // The first setting of the person's row keeps the other at its own default, colour-blind mode off.
+   expect(cell(`select colour_blind from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
    // On a board, Z, N, E and the other keys answer nothing: no composer, no quick editor, no label, no archive.
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);

@@ -20,6 +20,18 @@ export const colourWords = name => { const colour = colourOf(name); const hue = 
 const origin = 2 ** 47, step = 16384;
 const status = document.getElementById('status');
 export const say = text => { if (status) status.textContent = text; };
+/** Whether the person turned the board's single-key shortcuts off in their settings (#1841). */
+export const shortcutsOn = () => document.body.dataset.shortcuts !== 'off';
+/** The person's shortcuts choice shown wherever it is read (#1841): the body's flag and each box of it. */
+export const showShortcuts = value => { document.body.dataset.shortcuts = value ? 'on' : 'off'; for (const box of document.querySelectorAll('[data-setting="shortcuts"]')) box.checked = value; };
+// A person's own settings (#1372, #1841), written one after another in the order they were chosen, so a slow save of
+// one never lands after a newer choice of another. @returns {Promise<boolean>} whether it was saved
+let settingsWrites = Promise.resolve();
+export function saveSettings(body) {
+  const saved = settingsWrites.then(() => api('PUT', 'me/settings', body)).then(() => { say(t('settingSaved')); return true; }, () => { say(t('saveFailed')); return false; });
+  settingsWrites = saved;
+  return saved;
+}
 // This page's own name, chosen at random as it opens and sent with each write, so it knows its own changes when they
 // come back on its socket.
 export const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');

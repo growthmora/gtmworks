@@ -1,4 +1,4 @@
-import { api, say, t } from './page/shared.js';
+import { saveSettings, shortcutsOn, showShortcuts } from './page/shared.js';
 
 // The Plan board's page script (#1366): its keyboard shortcut, on every page of the Add-on.
 //
@@ -12,17 +12,12 @@ const shortcuts = document.getElementById('shortcuts');
 const toggle = open => { shortcuts.hidden = !open; if (open) document.getElementById('shortcuts-close').focus(); };
 document.getElementById('shortcuts-close').addEventListener('click', () => toggle(false));
 // The shortcuts page's "Shortcuts enabled" box (#1841): it reads the person's setting, and a press saves it for them
-// alone, on every board. The board's keys read the body's setting, so the change answers at once.
+// alone, on every board. It is applied once saved, so a refusal leaves the page on the setting the person still has.
 const enabled = document.getElementById('shortcuts-enabled');
-if (enabled) {
-  let saved = Promise.resolve();
-  enabled.addEventListener('change', () => {
-    const value = enabled.checked;
-    document.body.dataset.shortcuts = value ? 'on' : 'off';
-    for (const box of document.querySelectorAll('[data-setting="shortcuts"]')) box.checked = value;
-    saved = saved.then(() => api('PUT', 'me/settings', { shortcuts: value })).then(() => say(t('settingSaved')), () => { say(t('saveFailed')); });
-  });
-}
+if (enabled) enabled.addEventListener('change', () => {
+  const value = enabled.checked;
+  saveSettings({ shortcuts: value }).then(saved => showShortcuts(saved ? value : shortcutsOn()));
+});
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
