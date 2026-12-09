@@ -261,10 +261,11 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); position: relative; }
 .visibility-text { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 .visibility-button, .ask-button { font-size: var(--pb-fs-sm); }
-/* The visibility control stays on top of the open Share dialog where the two meet, as its menu does, so it is always pressed. */
-.visibility-button { position: relative; z-index: 8; }
-/* On a phone the Share dialog and the board menu cover the board's head, so there the control stays under them, as the rest of the head does (#1397). */
-@media (max-width: 640px) { .visibility-button { z-index: auto; } }
+/* The visibility control is lifted over the Share dialog only while it is open, the one place it must sit above, as its menu
+   is; the board menu's drawer opened over it takes every press inside its own edge (#1902). On a phone the Share dialog and
+   the board menu cover the board's head, so there the control stays under them, as the rest of the head does (#1397). */
+.visibility-button { position: relative; }
+@media (min-width: 641px) { .board-head.share-open .visibility-button { z-index: 8; } }
 .visibility-menu { position: absolute; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-start: 0; z-index: 8; display: grid; width: min(320px, 90vw); padding: var(--pb-space-xs); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 .visibility-menu[hidden] { display: none; }
 .visibility-menu button { display: grid; gap: 2px; border: 0; background: none; text-align: start; padding: var(--pb-space-sm); }
@@ -545,6 +546,7 @@ button.watch[aria-pressed="true"], .watch-board[aria-pressed="true"] { backgroun
 .history-head h3 { margin: 0; font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
 .history-head .details { font-size: var(--pb-fs-sm); background: var(--pb-btn2); }
 .history-items { list-style: none; margin: var(--pb-space-md) 0 0; padding: 0; display: grid; gap: var(--pb-space-md); }
+#history-more { margin-block-start: var(--pb-space-md); font-size: var(--pb-fs-sm); }
 .history-item { display: flex; align-items: flex-start; gap: var(--pb-space-sm); }
 .history-item.entry p { margin: 6px 0 0; font-size: var(--pb-fs-sm); overflow-wrap: anywhere; }
 .history-item .who { font-weight: var(--pb-fw-semibold); }

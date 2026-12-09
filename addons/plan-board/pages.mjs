@@ -299,7 +299,9 @@ export function searchPage(at,q,settings) {
   // Saved searches (#1865): page/saved-searches.js shows the one that fits the search the page is on.
   +`<button type="button" id="search-save" hidden>${escape(t('savedSearchSave'))}</button><span class="note search-is-saved" id="search-is-saved" tabindex="-1" hidden>${escape(t('savedSearchIsSaved'))}</span></div>`
   +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
-  +`${choice('board','searchByBoard',[['','searchFindBoard']])}${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
+  // A board picked by its name, its recently opened ones first (#1866): page/search.js fills the choices it reads.
+  +`<span class="search-choice search-board-choice"><label for="search-board">${escape(t('searchByBoard'))}</label> <input type="search" id="search-board-find" dir="auto" maxlength="200" autocomplete="off" placeholder="${escape(t('searchFindBoard'))}" aria-label="${escape(t('searchFindBoard'))}">`
+  +` <select id="search-board" name="board"><option value="">${escape(t('searchFindBoard'))}</option></select></span>${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
   // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
   +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
   +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
@@ -323,8 +325,9 @@ export function boardPage(at,board,card,settings) {
  const name=board.drawer?t('drawer'):board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
  return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
-  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
-  +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}"${board.drawer?' data-drawer="true"':''}${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  // A Drawer (#1810) is its owner's alone: no role, Share, Join board or visibility in its head.
+  +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1>${board.drawer?'':`<p class="role" id="your-role">${escape(role)}</p>`}<div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts);
 }

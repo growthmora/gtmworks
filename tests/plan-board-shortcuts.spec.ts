@@ -206,6 +206,53 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
  } finally { await Promise.all([context.close(),other.context.close(),viewer.context.close()]); }
 });
 
+test('through the gate, Z puts a Plan card back into the slot its own move spread the list out of (#1838)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Undo a spread'})).body.id as string;
+  // The manager is on the board before the page's first read, so their card added later is an act of their own, not the
+  // reviewer's (which would end the redo).
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const since=(await contents(request,board)).lastChange;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const add=async(name:string,position:number)=>(await call(request,'POST',`lists/${ideas}/cards`,{name,position})).body as Card;
+  const b=await add('B',100), a=await add('A',101), c=await add('C',110);
+  await add('D',500);
+  await add('E',501.5);
+  const cards=async()=>(await contents(request,board)).lists[0].cards as Array<Card&{position:number}>;
+  const order=async()=>(await cards()).map(one=>one.name);
+  const at=async(name:string)=>(await cards()).find(one=>one.name===name)?.position as number;
+  expect(await order()).toEqual(['B','A','C','D','E']);
+  // A dropped into the gap between D and E: too narrow for it, so the move spreads the list out and renumbers every card,
+  // the number A stood at among them.
+  const moved=(await call(request,'PATCH',`cards/${a.id}`,{position:500.75})).body;
+  expect(moved.spreadOut).toBeDefined();
+  expect(await order()).toEqual(['B','C','D','A','E']);
+  // The move's entry keeps the cards A stood between, so its undo can find that place again.
+  const entry=(await activity(request,board)).find(one=>one.kind==='card.moved'&&one.card===a.id);
+  expect(entry?.before).toMatchObject({list:ideas,position:101,previous:b?.id,next:c?.id});
+  // Z: A is back between B and C, not beside them; Shift+Z puts it back where it was moved, and Z again in its slot.
+  expect((await call(request,'POST',`boards/${board}/undo`,{since})).body).toEqual({act:'undo',entries:1});
+  expect(await order()).toEqual(['B','A','C','D','E']);
+  expect((await call(request,'POST',`boards/${board}/redo`,{since})).body).toEqual({act:'redo',entries:1});
+  expect(await order()).toEqual(['B','C','D','A','E']);
+  expect((await call(request,'POST',`boards/${board}/undo`,{since})).body).toEqual({act:'undo',entries:1});
+  expect(await order()).toEqual(['B','A','C','D','E']);
+  // A move to a place between D and E that is not their middle, undone, then another person's card added between that
+  // place and the middle: Shift+Z puts A back at the place it was moved to, before F, not at the middle D and E make now.
+  const middle=(await at('D')+await at('E'))/2, put=(await call(request,'PATCH',`cards/${a.id}`,{position:middle-1000})).body;
+  expect(put.spreadOut).toBeUndefined();
+  expect(await order()).toEqual(['B','C','D','A','E']);
+  expect((await call(request,'POST',`boards/${board}/undo`,{since})).body).toEqual({act:'undo',entries:1});
+  expect(await order()).toEqual(['B','A','C','D','E']);
+  expect((await call(other.page.request,'POST',`lists/${ideas}/cards`,{name:'F',position:middle-500})).status).toBe(201);
+  expect((await call(request,'POST',`boards/${board}/redo`,{since})).body).toEqual({act:'redo',entries:1});
+  expect(await order()).toEqual(['B','C','D','A','F','E']);
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
 const inside=(page:Page)=>page.frameLocator('iframe');
 const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
 

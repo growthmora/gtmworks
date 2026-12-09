@@ -17,17 +17,21 @@ const getText=readFileSync(getScript,'utf8');
 const repo=repository;
 const hex=letter=>letter.repeat(64);
 const releases={
- 'v1.2.3':{hex:hex('a'),migrations:['001.sql']},
- 'v1.3.0':{hex:hex('b'),migrations:['001.sql','002.sql']},
- 'v1.3.1':{hex:hex('d'),migrations:['001.sql','002.sql']},
- 'v1.10.0':{hex:hex('c'),migrations:['001.sql','002.sql','003.sql']},
+ 'v1.2.3':{hex:hex('a'),addon:hex('1'),migrations:['001.sql'],addonMigrations:['0001_boards.sql']},
+ 'v1.3.0':{hex:hex('b'),addon:hex('2'),migrations:['001.sql','002.sql'],addonMigrations:['0001_boards.sql']},
+ 'v1.3.1':{hex:hex('d'),addon:hex('3'),migrations:['001.sql','002.sql'],addonMigrations:['0001_boards.sql']},
+ 'v1.3.2':{hex:hex('8'),addon:hex('6'),migrations:['001.sql','002.sql'],addonMigrations:['0001_boards.sql','0014_files.sql']},
+ 'v1.10.0':{hex:hex('c'),addon:hex('4'),migrations:['001.sql','002.sql','003.sql'],addonMigrations:['0001_boards.sql','0014_files.sql']},
 };
 const mainHex=hex('e');
 const sandboxHex=hex('9');
+const mainAddonHex=hex('7');
 const ref=tag=>`ghcr.io/${repo}:${tag.slice(1)}@sha256:${releases[tag].hex}`;
 const sandboxRef=tag=>`ghcr.io/${repo}-sandbox:${tag.slice(1)}@sha256:${releases[tag].hex}`;
+const addonRef=tag=>`ghcr.io/${repo}-plan-board:0.1.0@sha256:${releases[tag].addon}`;
 const mainRef=`ghcr.io/${repo}:main@sha256:${mainHex}`;
 const mainSandboxRef=`ghcr.io/${repo}-sandbox:main@sha256:${sandboxHex}`;
+const mainAddonRef=`ghcr.io/${repo}-plan-board:0.1.0@sha256:${mainAddonHex}`;
 
 // Every system tool but docker, curl and the schedulers the updater is put in (#443), so a test can take Docker away without taking sh, sed or node with it.
 const tools=mkdtempSync(join(tmpdir(),'gtmworks-get-tools-'));
@@ -81,7 +85,7 @@ cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"
 printf '%s\\n' "$release_image" > .install-release
 echo 'gtmworks is ready: http://localhost:3000/sign-in'
 `;
-const composeTemplate=`services:\n  db:\n    image: supabase/postgres:17@sha256:${'f'.repeat(64)}\n  web:\n    image: @REF@\n  worker:\n    image: @REF@\n`;
+const composeTemplate=`services:\n  db:\n    image: supabase/postgres:17@sha256:${'f'.repeat(64)}\n  web:\n    image: @REF@\n  worker:\n    image: @REF@\n  plan-board:\n    image: @ADDON@\n`;
 
 const fakeDocker=`#!/bin/sh
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
@@ -107,7 +111,15 @@ case "$*" in
  *'postgres --single'*)
   [ "$8" = supabase/postgres:17@sha256:${'f'.repeat(64)} ] || exit 8
   cat > /dev/null; [ -z "\${ARCHIVE_UNREADABLE:-}" ] || { echo 'ERROR:  relation "gtmworks_install.schema_migrations" does not exist'; exit 0; }
-  printf '\\t 1: migrations = "%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "\${ARCHIVE_MIGRATIONS-001.sql}"; exit 0;;
+  [ -z "\${ARCHIVE_ADDON_UNREADABLE:-}" ] || { printf '\\t 1: migrations = "%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "\${ARCHIVE_MIGRATIONS-001.sql}"; exit 0; }
+  printf '\\t 1: migrations = "%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "\${ARCHIVE_MIGRATIONS-001.sql}"
+  if [ -n "\${ARCHIVE_ADDON_MIGRATIONS:-}" ]; then
+   printf '\\t 2: has_addon = "t"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
+   i=0
+   for name in $ARCHIVE_ADDON_MIGRATIONS; do i=$((i+1)); printf '\\t %s: addon = "plan-board/%s"\\t(typeid = 25, len = -1, typmod = -1, byval = f)\\n' "$i" "$name"; done
+  else
+   printf '\\t 2: has_addon = "f"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
+  fi; exit 0;;
  pull\\ *) echo "Digest: \${2##*@}"; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
@@ -130,13 +142,14 @@ case "$*" in
   done
   [ "$wd" = /app/release-source ] || exit 9
   sed -e "s#@REF@#$ref#g" -e "s#@SANDBOX@#$sandbox#g" "$FIXTURE/template-install.sh" > "$out/install.sh"
-  sed "s#@REF@#$ref#g" "$FIXTURE/template-compose.yml" > "$out/docker-compose.install.yml"; exit 0;;
+  sed -e "s#@REF@#$ref#g" -e "s#@ADDON@#$ADDON_REF#g" "$FIXTURE/template-compose.yml" > "$out/docker-compose.install.yml"; exit 0;;
  *' cat /app/release-source/scripts/get.sh')
   # Each image carries its own get.sh (#437): a fixture one when the test wrote it, this branch's otherwise; an image
   # from before #437 carries none.
   [ -z "\${IMAGE_WITHOUT_GET:-}" ] || exit 1
   src=$FIXTURE/get/\${3##*:}; [ -f "$src" ] || src=$GET_SOURCE; cat "$src";;
  *' ls /app/install/supabase/migrations') cat "$FIXTURE/migrations/\${3##*:}";;
+ *' ls /addon/migrations') cat "$FIXTURE/addon-migrations/\${3##*:}";;
  *'exec -T db psql'*' -v step='*)
   # The updater's row (#443): each step of get.sh is one fixed statement, played here on a file of four values.
   cat > /dev/null
@@ -160,7 +173,10 @@ case "$*" in
    *"select addon||"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' $ADDON_ROWS;;
    *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
   esac;;
- *'exec -T db psql'*) [ ! -f "$DB_FILE" ] || cat "$DB_FILE";;
+ *'exec -T db psql'*)
+  sql=$(cat)
+  [ ! -f "$DB_FILE" ] || cat "$DB_FILE"
+  case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
  *'config --services') printf 'db\\nweb\\nworker\\n';;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
  inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}") echo exited;; id-worker) echo running;; *) echo 'running healthy';; esac;;
@@ -215,7 +231,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  const root=mkdtempSync(join(tmpdir(),'gtmworks-get-'));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  const [home,fixture,bin,work]=['home','fixture','bin','work'].map(name=>join(root,name));
- for(const folder of [home,join(fixture,'migrations'),join(fixture,'get'),join(fixture,'raw'),bin,work]) mkdirSync(folder,{recursive:true});
+ for(const folder of [home,join(fixture,'migrations'),join(fixture,'addon-migrations'),join(fixture,'get'),join(fixture,'raw'),bin,work]) mkdirSync(folder,{recursive:true});
  writeFileSync(join(fixture,'template-install.sh'),installerTemplate);
  writeFileSync(join(fixture,'template-compose.yml'),composeTemplate);
  // The API answers pretty-printed objects with many fields; only tag_name names a release, and a release GitHub marks
@@ -224,10 +240,12 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  for(const [tag,release] of Object.entries(releases)) {
   mkdirSync(join(fixture,tag));
   writeFileSync(join(fixture,tag,'install.sh'),installerTemplate.replaceAll('@REF@',ref(tag)).replaceAll('@SANDBOX@',sandboxRef(tag)));
-  writeFileSync(join(fixture,tag,'docker-compose.install.yml'),composeTemplate.replaceAll('@REF@',ref(tag)));
+  writeFileSync(join(fixture,tag,'docker-compose.install.yml'),composeTemplate.replaceAll('@REF@',ref(tag)).replaceAll('@ADDON@',addonRef(tag)));
   writeFileSync(join(fixture,'migrations',release.hex),release.migrations.join('\n')+'\n');
+  writeFileSync(join(fixture,'addon-migrations',release.addon),release.addonMigrations.join('\n')+'\n');
  }
  writeFileSync(join(fixture,'migrations',mainHex),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ writeFileSync(join(fixture,'addon-migrations',mainAddonHex),'0001_boards.sql\n0014_files.sql\n');
  if(docker) writeFileSync(join(bin,'docker'),fakeDocker,{mode:0o755});
  writeFileSync(join(bin,'curl'),fakeCurl,{mode:0o755});
  writeFileSync(join(bin,'mv'),fakeMv,{mode:0o755});
@@ -236,7 +254,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  if(cron) writeFileSync(join(bin,'crontab'),fakeCrontab,{mode:0o755});
  const logs={DOCKER_LOG:join(root,'docker.log'),CURL_LOG:join(root,'curl.log'),INSTALLER_LOG:join(root,'installer.log'),RESTORE_LOG:join(root,'restore.log'),DB_FILE:join(root,'database'),
   UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab'),ADDONS_LOG:join(root,'addons.log')};
- const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,...logs};
+ const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,...logs};
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
@@ -744,6 +762,22 @@ test('gtmworks update refuses a release older than the data and changes nothing'
  assert.deepEqual(readdirSync(m.dir).filter(name=>name.startsWith('.gtmworks-download')||name==='backups'),[]);
 });
 
+test('a release older than a Plan board Add-on migration the data applied is refused, so going back takes the backup (#1790)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.3.2']));
+ // The Plan board ran its own migrations after the install: the data is newer than v1.3.1's Add-on, whose image does not
+ // carry 0014, though the two releases' own migrations are the same (#1790).
+ writeFileSync(m.env.ADDON_FILE,'0001_boards.sql\n0014_files.sql\n');
+ const before=['install.sh','docker-compose.install.yml','.install-release','.gtmworks-version','.env.install'].map(name=>m.file(name));
+ m.clear();
+ const refused=m.gtmworks(['update','--version','v1.3.1']);
+ assert.equal(refused.status,1);
+ assert.match(refused.stderr,/gtmworks v1\.3\.1 is older than the data in .*: a later release applied migrations that v1\.3\.1 does not carry \(plan-board\/0014_files\.sql\)\. Nothing was changed\./);
+ assert.match(refused.stderr,/gtmworks restore <archive> --version v1\.3\.1/);
+ assert.deepEqual(m.installer(),[],'no backup and no update ran');
+ assert.deepEqual(['install.sh','docker-compose.install.yml','.install-release','.gtmworks-version','.env.install'].map(name=>m.file(name)),before);
+});
+
 test('a failed update puts the previous release back when its migrations rolled back, and exits non-zero', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -1191,7 +1225,7 @@ test('gtmworks restore --version goes back: backs up the current data, makes the
  // A plain restore is one installer run under install.sh's own lock and holds no restore marker.
  assert.equal(m.restoreLog(),'');
  m.clear();
- const back=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']);
+ const back=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{ARCHIVE_ADDON_MIGRATIONS:'0001_boards.sql'}});
  ok(back);
  // The go-back holds install.sh's restore marker for every one of its installer runs, and removes it at the end
  // (#378, C5): a `company add` in the middle refuses rather than be lost with the replaced data.
@@ -1232,6 +1266,11 @@ test('gtmworks restore --version checks the archive and asks before it replaces 
   [{ARCHIVE_ENTRIES:'var/lib/postgresql/data/\netc/postgresql-custom/\n.env.install'},['--yes'],/not a complete gtmworks backup: it has no var\/lib\/storage\/\./],
   [{ENV_INVALID:'1'},['--yes'],/SUPABASE_PUBLIC_URL must equal APP_ORIGIN\n.*The settings in .*old\.tgz \(its \.env\.install\) are not valid for gtmworks v1\.2\.3, for the reason above\. Nothing was changed\./],
   [{ARCHIVE_MIGRATIONS:'001.sql 002.sql 003.sql'},['--yes'],/old\.tgz holds migrations that gtmworks v1\.2\.3 does not carry \(002\.sql 003\.sql\): a later release made it\./],
+  // The Plan board Add-on's migrations count as the archive's own (#1790): a release whose Add-on image does not carry
+  // one of them cannot restore it, and says so before anything stops.
+  [{ARCHIVE_ADDON_MIGRATIONS:'0001_boards.sql 0014_files.sql'},['--yes'],/old\.tgz holds migrations that gtmworks v1\.2\.3 does not carry \(plan-board\/0014_files\.sql\): a later release made it\./],
+  // A presence read that failed is not taken for "no Add-on": the archive is unreadable rather than restored unchecked.
+  [{ARCHIVE_ADDON_UNREADABLE:'1'},['--yes'],/Could not read the migrations in .*old\.tgz\./],
   // Every Company's Engine is in the archive as one data folder per Engine under engines/ (#386), named as its folder
   // under .engines/ (its key): an Engine without its data, data without its key, or both layouts at once cannot be
   // restored.
@@ -1414,7 +1453,7 @@ release_image=${ref('v1.2.3')}
 if [ "$1" = check-restore ]; then echo 'The backup does not hold an Engine for every Company.' >&2; exit 1; fi
 exit 0
 `);
- writeFileSync(join(release,'docker-compose.install.yml'),composeTemplate.replaceAll('@REF@',ref('v1.2.3')));
+ writeFileSync(join(release,'docker-compose.install.yml'),composeTemplate.replaceAll('@REF@',ref('v1.2.3')).replaceAll('@ADDON@',addonRef('v1.2.3')));
  m.clear();
  const refused=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']);
  assert.notEqual(refused.status,0);

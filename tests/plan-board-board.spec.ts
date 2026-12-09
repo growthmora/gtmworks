@@ -81,8 +81,8 @@ test('through the gate, every write of a board, a list and a Plan card is made a
   // Every change, newest first, by the Contributor, now, with its values before and after.
   const entries=await activity(request,board);
   expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
-   ['card.moved',{list:ideas.id,position:one.position},{list:doing.id,position:65536}],
-   ['card.moved',{list:ideas.id,position:two.position},{list:ideas.id,position:(zero.position+half.position)/2}],
+   ['card.moved',{list:ideas.id,position:one.position,previous:half.id,next:null},{list:doing.id,position:65536}],
+   ['card.moved',{list:ideas.id,position:two.position,previous:one.id,next:null},{list:ideas.id,position:(zero.position+half.position)/2}],
    ['card.created',null,{name:'Half',list:ideas.id,position:half.position}],
    ['card.created',null,{name:'Zero',list:ideas.id,position:zero.position}],
    ['card.created',null,{name:'Two',list:ideas.id,position:two.position}],
@@ -1257,6 +1257,40 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
  } finally { await context.close(); }
 });
 
+test('a Dates form saved for an occurrence a mark of done has moved the card on from changes nothing, and the card keeps the next occurrence (#1881)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Kept occurrence'})).body.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Weekly'})).body.id;
+  // Due Thursday 7 January 2027 at 10:30 in Cairo, every week.
+  await call(page.request,'PATCH',`cards/${card}`,{dates:{start:null,due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:null,zone:'Africa/Cairo'}});
+  // The mark of done is held while the Dates form still shows the occurrence it was made for.
+  let open=()=>{}, held=false;
+  await context.route('**/plan/addon/api/cards/*',async route=>{
+   if(route.request().method()==='PATCH'&&!held) { held=true; await new Promise<void>(resolve=>{ open=resolve; }); }
+   await route.continue();
+  });
+  await page.goto(`${frame}/c/${card}`);
+  const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
+  await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.dates,exact:true}).click();
+  await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
+  await dialog.getByLabel(en.dueDateTime).fill('09:00');
+  await dialog.getByRole('button',{name:en.save,exact:true}).click();
+  open();
+  // The mark moves the card a week on; the save worked out for the week before writes nothing, and the page shows the
+  // next occurrence the card has.
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0],{timeout:20000})
+   .toMatchObject({due:'2027-01-14T08:30:00.000Z',repeat:'weekly'});
+  await dialog.getByRole('button',{name:en.dates,exact:true}).click();
+  await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-14');
+ } finally { await context.close(); }
+});
+
 test('a list restored while an earlier move is still on its way goes back where the board will have it',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
@@ -1351,3 +1385,59 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  } finally { await context.close(); }
 });
 
+test('the board menu drawer opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
+ const board=inside(page);
+ try {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  const made=(await call(page.request,'POST','boards',{name:'Plan boards en'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${made}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Old'})).body.id as string;
+  await call(page.request,'PATCH',`cards/${card}`,{archived:true});
+  await page.goto(`${frame}/b/${made}`);
+  await expect(board.locator('#visibility-button')).toBeVisible();
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
+  // The head's tools sit after its name at a width the font decides. Give the name the width, measured from this page,
+  // that keeps the tools on the head's first line and puts the Visibility button under the drawer's left edge; a real
+  // name of that width does the same, without this test depending on the font's text widths. At 1280 by 720 a press at
+  // that edge is then the drawer's, not the button's.
+  const layout=await board.locator('.board-head').evaluate(head=>{
+   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
+   const button=document.getElementById('visibility-button')!, drawer=document.getElementById('board-menu')!;
+   const width=(element:Element)=>element.getBoundingClientRect().width, gap=parseFloat(getComputedStyle(head).columnGap)||0;
+   const box=drawer.getBoundingClientRect(), shown=button.getBoundingClientRect();
+   const filter=shown.left-tools.getBoundingClientRect().left;
+   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(role)-width(tools)-3*gap-4,
+    box.left+1-head.getBoundingClientRect().left-3*gap-width(star)-width(role)-filter-shown.width/2));
+   h1.style.width=`${name}px`;
+   const placed=button.getBoundingClientRect();
+   const at=document.elementFromPoint(box.left+1,placed.top+placed.height/2);
+   return {overlap:placed.right>box.left+1&&placed.top<box.bottom&&placed.bottom>box.top&&placed.left<box.right,
+    drawer:Boolean(at&&drawer.contains(at)),button:Boolean(at&&button.contains(at)),
+    rects:`button ${JSON.stringify(placed)} drawer ${JSON.stringify(box)} name ${name}`};
+  });
+  expect(layout.overlap,layout.rects).toBe(true);
+  expect({drawer:layout.drawer,button:layout.button}).toEqual({drawer:true,button:false});
+  await board.locator('.board-head h1').evaluate(h1=>h1.style.removeProperty('width'));
+  // On a phone the head stays under the Share dialog and the board menu, as #1397 made it.
+  await board.getByRole('button',{name:en.close,exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  const under=async(panel:string)=>board.locator(panel).evaluate(element=>{
+   const button=document.getElementById('visibility-button')!, box=button.getBoundingClientRect();
+   const at=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+   return Boolean(at&&element.contains(at));
+  });
+  await board.getByRole('button',{name:en.share,exact:true}).click();
+  await expect(board.locator('.share')).toBeVisible();
+  expect(await under('.share')).toBe(true);
+  await board.locator('#share .close').click();
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await expect(board.locator('#board-menu')).toBeVisible();
+  expect(await under('#board-menu')).toBe(true);
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});

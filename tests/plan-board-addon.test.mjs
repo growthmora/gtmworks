@@ -16,6 +16,8 @@ import { assetsPath } from '../addons/plan-board/assets.mjs';
 import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
+import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
+import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -32,6 +34,8 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
+// A person's Drawer (#1394) as its own board: its owner's alone, named in their own words (#1810).
+const ownDrawer={id:'70000000-0000-4000-8000-000000000004',name:'Private',madeAt:'2026-12-05T00:00:00.000Z',drawer:true};
 const shown=({company:_,...board})=>board;
 /** The board each card is on. */
 const openCard='71000000-0000-4000-8000-000000000003', planCard='71000000-0000-4000-8000-000000000001';
@@ -44,6 +48,7 @@ const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
  board:async(by,id)=>{
+  if(id===ownDrawer.id) return {...shown(ownDrawer),visibility:'private',role:'member',member:false,reads:true};
   const found=boards.find(board=>board.company===by.company&&board.id===id);
   const visibility=found?.visibility??'company';
   return found?{...shown(found),visibility,role:by.role==='owner'?'admin':null,member:false,reads:by.role!=='visitor'||visibility==='public'}:null;
@@ -108,6 +113,15 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  // A Company Administrator is Admin of every board (#1370).
  assert.match(arabic,/دورك في البورد ده: أدمن/);
  assert.match(arabic,/data-can-change="true"/);
+ // A Drawer's own board page (#1810): named in the person's words, and no role, Share, Join board or visibility of a
+ // shared board; one that is not a Drawer keeps them.
+ const drawerPage=await (await ask(`/b/${ownDrawer.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
+ assert.match(drawerPage,/<h1 id="board-name"><bdi>Drawer<\/bdi><\/h1>/);
+ assert.match(drawerPage,/<main[^>]*id="board"[^>]*data-drawer="true"/);
+ assert.doesNotMatch(drawerPage,/id="your-role"/);
+ const sharedPage=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
+ assert.match(sharedPage,/<p class="role" id="your-role">[^<]+<\/p>/);
+ assert.doesNotMatch(sharedPage,/<main[^>]*data-drawer="true"/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
  assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
  assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer'})});
@@ -621,6 +635,64 @@ test('a board\'s socket tells its page when a card a mirror on the board shows w
  assert.equal(served.status,200);
  assert.match(served.headers.get('content-type'),/^text\/javascript/);
  assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
+});
+
+test('a hidden mirror names no card, in the board read, a card read and its card.created entry, and a source board\'s change of who reads it wakes the boards holding its mirrors (#1688)',async()=>{
+ const source='71000000-0000-4000-8000-0000000000a1', mirror='71000000-0000-4000-8000-0000000000a2';
+ const sourceBoard='70000000-0000-4000-8000-0000000000a1', mirrorBoard='70000000-0000-4000-8000-0000000000a2';
+ const boardRow={id:sourceBoard,name:'Ours',visibility:'private',description:'',template:false,drawerOf:null,closedAt:null,
+  madeAt:'2026-12-05T00:00:00.000Z',madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'};
+ /** The store's statements, answered as the database answers them for a person on the mirror's board, not on its source's. */
+ const reader=(/** @type {string|null} */ on)=>{
+  const db={changes:[],mirrors:new Set(),notes:[],mailing:false,took:()=>{},query:async(/** @type {string} */ sql)=>{
+   if(sql.startsWith('select c.id,c.board_id as board,b.name')) return [{id:source,board:sourceBoard,name:'Secret plan',number:1,due:null,complete:false,archived:false,location:null,labels:[]}];
+   if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2/.test(sql)) return [{id:sourceBoard}];
+   if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [boardRow];
+   if(/^select role from plan_board\.members/.test(sql)) return on?[{role:on}]:[];
+   return [];
+  }};
+  return {db,by:{person,company,role:'contributor'}};
+ };
+ const cardOfMirror=(/** @type {string|null} */ mirrorOf)=>({id:mirror,name:null,position:1,start:null,due:null,complete:false,description:'',number:1,template:false,mirrorOf,
+  comments:0,voters:[],fields:{},members:[],labels:[],checklists:[],attachments:[],cover:null,stickers:[]});
+ // A person who does not read the source board is told the card is a mirror and nothing else of it: no source id.
+ const outside=reader(null);
+ const hidden=await mirrored(outside.db,outside.by,[cardOfMirror(source)]);
+ assert.equal(hidden[0].mirrorOf,true);
+ assert.deepEqual(hidden[0].mirror,{hidden:true});
+ // One who reads the source board is shown it, and told the card it is.
+ const member=reader('observer');
+ const shown=await mirrored(member.db,member.by,[cardOfMirror(source)]);
+ assert.equal(shown[0].mirrorOf,source);
+ assert.equal(shown[0].mirror.hidden,false);
+ assert.equal(shown[0].mirror.name,'Secret plan');
+ // A card's own read names no source, whoever asks.
+ const cardDb={changes:[],mirrors:new Set(),took:()=>{},query:async(/** @type {string} */ sql)=>{
+  if(sql.startsWith('select c.id,c.list_id as "list"')) return [cardOfMirror(source)];
+  return [];
+ }};
+ assert.equal((await cardRead(/** @type {any} */(cardDb),mirror)).mirrorOf,true);
+ // The boards with a mirror of a card of the source board are the ones told once the change commits.
+ const mirrorDb={mirrors:new Set(),query:async(/** @type {string} */ sql)=>sql.startsWith('select distinct m.board_id as board')?[{board:mirrorBoard}]:[]};
+ await mirrorsOfBoard(/** @type {any} */(mirrorDb),sourceBoard);
+ assert.deepEqual([...mirrorDb.mirrors],[mirrorBoard]);
+ // A board made private wakes them; a change to what it already is writes nothing and wakes no one.
+ const menuDb=(/** @type {{changes:unknown[],mirrors:Set<string>,notes:unknown[],mailing:boolean,took:()=>void,query:(sql:string,params?:unknown[])=>Promise<unknown[]>}} */ db)=>boardMenuStore({inCompany:(/** @type {unknown} */ _by,/** @type {(db:unknown)=>unknown} */ work)=>work(db)});
+ let visibility='company';
+ const changeDb={changes:[],mirrors:new Set(),notes:[],mailing:false,took:()=>{},query:async(/** @type {string} */ sql,params=[])=>{
+  if(/^select b\.id from plan_board\.boards b where b\.id=\$1 and b\.company_id=\$2 for update/.test(sql)) return [{id:sourceBoard}];
+  if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{...boardRow,visibility}];
+  if(/^select role from plan_board\.members/.test(sql)) return [];
+  if(/^update plan_board\.boards set visibility=\$2/.test(sql)) { visibility=/** @type {string} */(params[1]); return []; }
+  if(sql.startsWith('with a as (insert into plan_board.activity')) return [{id:1,kind:params[5],at:'2026-12-09T00:00:00.000Z',list:params[2],card:params[3],before:null,after:null,undo:null,reverses:null,person:{id:person},agent:null,rule:null,board:params[1]}];
+  if(sql.startsWith('select distinct m.board_id as board')) return [{board:mirrorBoard}];
+  return [];
+ }};
+ assert.deepEqual(await menuDb(changeDb).changeBoard({person,company,role:'owner'},sourceBoard,{visibility:'private'}),{id:sourceBoard,visibility:'private'});
+ assert.deepEqual([...changeDb.mirrors],[mirrorBoard]);
+ changeDb.mirrors.clear();
+ await menuDb(changeDb).changeBoard({person,company,role:'owner'},sourceBoard,{visibility:'private'});
+ assert.deepEqual([...changeDb.mirrors],[]);
 });
 
 test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the database checks (#1376)',()=>{
