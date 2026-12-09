@@ -1,21 +1,10 @@
-import { photoHeaders } from '../contract.mjs';
 import { storedOf } from './attachments.mjs';
-import { bodyOf, id } from './requests.mjs';
+import { bodyOf, id, photoOfRequest } from './requests.mjs';
 
 // The routes of a board's background (#1382, #1701): a colour, an uploaded image (a file the gate stored for the
 // request, contract.mjs fileHeaders) or a photo of the install's photo library (the photo the gate read from it,
 // contract.mjs photoHeaders), and none.
 /** @typedef {import('./requests.mjs').Route} Route */
-/**
- * The photo gtmworks's gate read from the library for the request, as it wrote it (base64url JSON); undefined when the
- * request names none. The gate writes it alone: a page's own header of that name never reaches the Add-on.
- * @param {import('node:http').IncomingMessage} request
- */
-function photoOfRequest(request) {
- const written=request.headers[photoHeaders.photo];
- if(typeof written!=='string') return undefined;
- try { return JSON.parse(Buffer.from(written,'base64url').toString('utf8')); } catch { return null; }
-}
 
 /** @type {Route[]} */
 export const backgroundsRoutes=[

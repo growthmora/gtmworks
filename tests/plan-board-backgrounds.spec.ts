@@ -157,6 +157,61 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
  }
 });
 
+test('through the gate, a Plan card\'s cover is a photo of the install\'s library, read by the gate with its owner\'s key and kept with its credit (#1775)',async({browser,playwright})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const visitor=await playwright.request.newContext({baseURL:new URL(page.url()).origin});
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Card covers',visibility:'public'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch poster'})).body.id as string;
+  // The card's cover is a photo the gate reads from the library, which is told it was used, as its terms ask.
+  const askedBefore=asked.length;
+  const chosen=await call(request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'sea1'});
+  expect(chosen.status).toBe(200);
+  expect(chosen.body.cover).toEqual({attachment:null,colour:null,size:'half',
+   photo:{id:'sea1',image:`${library}/i/sea1.png`,thumb:`${library}/i/sea1-small.png`,link:`${library}/photos/sea1?utm_source=gtmworks&utm_medium=referral`,
+    by:'Mona Ali',byLink:`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`}});
+  expect(asked.slice(askedBefore).map(one=>one.path)).toEqual(['/photos/sea1','/photos/sea1/download?ixid=e2e']);
+  // The cover is read with the card, on the board and at the card's own address.
+  type CoverEntry={kind:string,card:string|null,before:{cover:unknown}|null,after:{cover:unknown}|null};
+  const entries=async()=>(await call(request,'GET',`boards/${board}/activity`)).body as CoverEntry[];
+  expect((await entries())[0].after?.cover).toMatchObject({photo:{id:'sea1',by:'Mona Ali'}});
+  const read=(await call(request,'GET',`boards/${board}`)).body as {lists:Array<{cards:Array<{id:string,cover:unknown}>}>};
+  expect(read.lists.flatMap(one=>one.cards).find(one=>one.id===card)?.cover).toMatchObject({photo:{id:'sea1',by:'Mona Ali'}});
+  // Its size changes with the photo kept; a colour or an attachment replaces it.
+  expect((await call(request,'PUT',`cards/${card}/cover`,{size:'full'})).body.cover).toMatchObject({photo:{id:'sea1'},size:'full'});
+  expect((await call(request,'PUT',`cards/${card}/cover`,{colour:'teal'})).body.cover).toEqual({attachment:null,colour:'teal',size:'full'});
+  expect((await call(request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'sea2'})).body.cover).toMatchObject({photo:{id:'sea2',by:'Karim Saad'},size:'full'});
+  // The same photo again writes nothing.
+  const kept=(await entries()).length;
+  await call(request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'sea2'});
+  expect((await entries()).length).toBe(kept);
+  // A photo the library has not, a photo a page writes in the body, and a Viewer's choice are refused; the library is
+  // not asked for the Viewer, who changes nothing.
+  expect(await call(request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'nothere'})).toEqual({status:400,body:{error:'photoInvalid'}});
+  const forged={id:'x',image:'https://evil.example/x.png',thumb:'https://evil.example/x.png',link:'https://evil.example',by:'Evil',byLink:'https://evil.example'};
+  expect(await call(request,'PUT',`cards/${card}/cover`,{photo:forged})).toEqual({status:400,body:{error:'photoInvalid'}});
+  const before=asked.length;
+  expect(await call(viewer.page.request,'PUT',`cards/${card}/cover`,undefined,{'x-plan-board-photo':'sea1'})).toEqual({status:403,body:{error:'readOnly'}});
+  expect(asked.length).toBe(before);
+  // Another Company gets the missing page, and so does a visitor, who reads the public board alone.
+  theirGateOn();
+  expect((await other.page.request.fetch(`${theirs}/api/cards/${card}/cover`,{method:'PUT',headers:{'x-plan-board-photo':'sea1'}})).status()).toBe(404);
+  expect((await visitor.fetch(`${addon}/api/cards/${card}/cover`,{method:'PUT',headers:{'x-plan-board-photo':'sea1'}})).status()).toBe(404);
+  // A Viewer reads the cover with the board.
+  expect((await call(viewer.page.request,'GET',`boards/${board}`)).status).toBe(200);
+  // Taken off: the card has no cover; its entry says so.
+  expect((await call(request,'DELETE',`cards/${card}/cover`)).body.cover).toBeNull();
+  expect((await entries())[0].after?.cover).toBe(null);
+ } finally {
+  await visitor.dispose();
+  await Promise.all([context.close(),viewer.context.close(),other.context.close()]);
+ }
+});
+
 test('through the gate, a board is exported as JSON and as CSV by whoever reads it, holding what they may see (#1382)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
@@ -327,6 +382,51 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally {
    query(`update public.people set language='en' where id='${reviewer}'`);
    await Promise.all([context.close(),watcher.context.close()]);
+  }
+ });
+}
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member sets a Plan card's cover from the photo library, with its credit on the open card, in ${language==='en'?'English':'Arabic'} (#1775)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const request=page.request;
+  try {
+   const board=(await call(request,'POST','boards',{name:`Card covers ${language}`})).body.id as string;
+   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch poster'})).body.id as string;
+   await page.goto(`${frame}/c/${card}`);
+   const inner=inside(page);
+   const open=inner.getByRole('dialog',{name:'Launch poster'});
+   await expect(open).toBeVisible();
+   const front=inner.locator(`#canvas [data-card="${card}"]`);
+   await open.getByRole('button',{name:t.cover,exact:true}).first().click();
+   const popover=open.getByRole('dialog',{name:t.cover});
+   // The library's newest is shown as the Cover popover opens, then a search; each photo names whom it is by.
+   await expect(popover.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
+   await popover.getByRole('searchbox',{name:t.searchPhotos}).fill('sea');
+   await popover.getByRole('button',{name:t.search,exact:true}).click();
+   const photos=popover.getByRole('list',{name:t.photos});
+   await expect(photos.getByRole('link')).toHaveText(['Mona Ali','Karim Saad']);
+   await expect(photos.getByRole('link',{name:'Mona Ali'})).toHaveAttribute('href',`${library}/@sea1-by?utm_source=gtmworks&utm_medium=referral`);
+   await photos.getByRole('radio',{name:fill(t.usePhotoBy,'Mona Ali')}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.coverPhotoChosen,'Mona Ali'));
+   // The photo on the card's front, and under it on the open card its credit, linked back to the library.
+   await expect(front.locator('.card-cover img')).toHaveAttribute('src',`${library}/i/sea1.png`);
+   const credit=open.locator('.card-window-cover .photo-credit');
+   await expect(credit).toContainText(fill(t.photoBy,'Mona Ali',t.photoLibraryName));
+   await expect(credit.getByRole('link',{name:t.photoLibraryName})).toHaveAttribute('href',`${library}/?utm_source=gtmworks&utm_medium=referral`);
+   // Made full with the photo kept.
+   await popover.getByRole('radio',{name:t.coverFull}).click();
+   await expect(front).toHaveClass(/cover-full/);
+   await expect(open.locator('.card-window-cover img')).toHaveAttribute('src',`${library}/i/sea1.png`);
+   // Still there after the page is read again.
+   await page.reload();
+   await expect(inside(page).getByRole('dialog',{name:'Launch poster'}).locator('.card-window-cover .photo-credit')).toContainText(fill(t.photoBy,'Mona Ali',t.photoLibraryName));
+   await expect(inside(page).locator(`#canvas [data-card="${card}"]`)).toHaveClass(/cover-full/);
+  } finally {
+   query(`update public.people set language='en' where id='${reviewer}'`);
+   await context.close();
   }
  });
 }

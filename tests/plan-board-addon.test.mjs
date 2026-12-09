@@ -13,7 +13,7 @@ import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comm
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { assetsPath } from '../addons/plan-board/assets.mjs';
-import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
+import { activityKinds, boardSettings, cameThroughGate, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -557,6 +557,37 @@ test('a Plan card\'s QR code is a QR code of its link: level M, its finder patte
  assert.equal(qrModules('w'.repeat(400)).length,77);
  assert.throws(()=>qrModules('w'.repeat(500)),/too long/);
  assert.match(qrPath(modules),/^M4 4h1v1h-1z/);
+});
+
+test('a Plan card\'s cover takes a photo only as the gate read it from the library, never one a page names (#1775)',async()=>{
+ /** @type {Array<{body:any}>} */
+ const seen=[];
+ const covering={...store,setCover:async(by,card,body)=>{ seen.push({body}); return {cover:{photo:body.photo,size:'half'}}; }};
+ const coverPort=port+1001;
+ const server=planBoardServer({key,store:covering});
+ await new Promise(resolve=>server.listen(coverPort,'127.0.0.1',resolve));
+ try {
+  const card='70000000-0000-4000-8000-0000000000cc';
+  const url=`http://127.0.0.1:${coverPort}/api/cards/${card}/cover`;
+  const photo={id:'sea1',image:'https://images.example/sea1.png',thumb:'https://images.example/sea1-small.png',link:'https://library.example/photos/sea1',by:'Mona Ali',byLink:'https://library.example/@mona'};
+  // The photo the gate read reaches the store as the photo it is.
+  let answer=await fetch(url,{method:'PUT',headers:gate({'x-gtmworks-role':'contributor',[photoHeaders.photo]:Buffer.from(JSON.stringify(photo)).toString('base64url')})});
+  assert.equal(answer.status,200);
+  assert.deepEqual(seen.at(-1)?.body,{photo});
+  // A photo a page writes in the body is refused, and the store is not asked.
+  let asked=seen.length;
+  answer=await fetch(url,{method:'PUT',headers:gate({'x-gtmworks-role':'contributor','content-type':'application/json'}),body:JSON.stringify({photo})});
+  assert.deepEqual([answer.status,await answer.json()],[400,{error:'photoInvalid'}]);
+  assert.equal(seen.length,asked);
+  // A page's own header is not the gate's: the Add-on asks for a body instead, which this page has not sent.
+  answer=await fetch(url,{method:'PUT',headers:gate({'x-gtmworks-role':'contributor',[photoHeaders.chosen]:'sea1'})});
+  assert.equal(answer.status,415);
+  assert.equal(seen.length,asked);
+  // A colour still goes on as it did, with no photo named.
+  answer=await fetch(url,{method:'PUT',headers:gate({'x-gtmworks-role':'contributor','content-type':'application/json'}),body:JSON.stringify({colour:'teal'})});
+  assert.equal(answer.status,200);
+  assert.deepEqual(seen.at(-1)?.body,{attachment:undefined,colour:'teal',size:undefined});
+ } finally { server.closeAllConnections(); server.close(); }
 });
 
 test('a Plan card\'s export carries its own email address only once the install receives email, and only to a person who may write (#1379, #1396)',async()=>{

@@ -1,11 +1,11 @@
-import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
+import { api, boardPage, canChange, canvas, colours, colourWords, el, photoCredit, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
 import { boardId, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
-import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
+import { drawAttachments, drawViewer, openCoverPhotos, readMyStickers, upload } from './attachments.js';
 import { drawChecklists, forgetChecklists, savedAs } from './checklists.js';
 import { cardKeys } from './card-keys.js';
 import { historyBox, startHistory, watchCard } from './comments.js';
@@ -257,6 +257,8 @@ export function drawCard() {
   const cover = coverOf(card);
   const coverBand = cover && el('div', { class: `card-window-cover${cover.image ? ' image' : ''}`, 'data-cover-colour': cover.colour ?? undefined },
     cover.image ? el('img', { src: cover.image, alt: '' }) : null,
+    // A library photo is shown with whom it is by, as the library asks (#1775).
+    cover.photo ? photoCredit(cover.photo) : null,
     live ? el('button', { type: 'button', class: 'cover-button', 'data-focus': 'cover', 'aria-haspopup': 'dialog', text: t('cover'), onclick: () => openPopover('cover') }) : null);
 
   // Votes (#1379): who voted, when the board has Voting on or the card has votes.
@@ -469,6 +471,8 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
 }
 export function openPopover(name, about = null) {
   held.popover = held.popover === name && held.popoverFor === about ? null : name; held.popoverFor = held.popover ? about : null; held.editing = null; held.search = ''; held.linkDraft = { url: '', text: '' };
+  // The Cover popover's photos are read as it opens, as the board menu's Background panel's are (#1775).
+  if (held.popover === 'cover') openCoverPhotos();
   drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
 }
 

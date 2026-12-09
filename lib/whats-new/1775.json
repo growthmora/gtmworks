@@ -1,0 +1,6 @@
+{
+ "issue": 1775,
+ "date": "2026-12-09",
+ "en": { "title": "A Plan card's cover from the photo library", "body": "On a board whose install owner set the photo library, a Plan card's Cover popover offers Photos: the photo chosen is the card's cover for everyone on the board, and the open card shows who took it." },
+ "ar": { "title": "غلاف بطاقة الخطة من مكتبة الصور", "body": "على أي بورد صاحب التنصيب ظبّط فيه مكتبة الصور، قائمة الغلاف بتاعة بطاقة الخطة فيها صور: الصورة اللي تختارها بتبقى غلاف البطاقة لكل اللي على البورد، والبطاقة المفتوحة بتوضّح مين صوّرها." }
+}
