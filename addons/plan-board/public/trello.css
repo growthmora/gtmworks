@@ -25,7 +25,8 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 /* ───────── the top bar: 48 px, padding 8, gap 8 ───────── */
 .top-bar { height: var(--pb-topbar-h); padding: 8px; margin: 0; display: flex; align-items: center; gap: 8px; flex: none;
   background: var(--pb-topbar-bg); color: var(--pb-topbar-fg); position: relative; z-index: 1; }
-.tb-start, .tb-end { flex: 1 1 0; display: flex; align-items: center; min-width: 0; }
+/* The outer clusters keep their own width; the search takes what is left and never runs over them. */
+.tb-start, .tb-end { flex: 1 1 auto; display: flex; align-items: center; min-width: max-content; }
 .tb-start { gap: 8px; }
 .tb-end { flex-basis: 21px; justify-content: flex-end; gap: 4px; }
 .tb-mid { flex: 0 1 857px; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -57,9 +58,11 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .tb-avatar { border-radius: var(--pb-r-full); }
 
 /* ───────── the board header: 56 px, 12 px padding, Trello's translucent band ───────── */
+/* The shortcut sheet sits under the top bar, over the board, so the bar's own controls stay in reach. */
+.shortcuts { inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-lg)); max-height: calc(100vh - var(--pb-topbar-h) - 2 * var(--pb-space-lg)); }
 .board { position: relative; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--pb-list-fg); }
 .board > .back { display: none; }
-.board-head { min-height: var(--pb-boardbar-h); padding: 12px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 4px;
+.board-head { min-height: var(--pb-boardbar-h); padding: 12px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 4px; flex: none;
   background: var(--pb-boardbar-bg); color: var(--pb-boardbar-fg); min-width: 0; }
 #board-name { min-width: 0; max-width: 40vw; margin: 0; display: flex; font-size: var(--pb-fs-16); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); }
 .board-name-button { min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: var(--pb-r-4); background: none; color: inherit; font: inherit;
