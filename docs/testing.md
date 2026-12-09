@@ -36,13 +36,14 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the full browser suite | yes | yes | | |
 | `image` | the app image builds, once for the run | with the full browser suite or the install proof | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed | yes | yes | | |
+| `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec or a test helper changes | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the full browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the full browser suite | yes | yes | | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change (every area), or the code that starts an Agent's Turn (`agents` and `companies` only, #2368); the rest of the code it drives meets it in the merge queue (#1544) | yes | yes | | |
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
-| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the body's boxes are ticked | yes | yes | | |
+| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the title follows Conventional Commits and the body's boxes are ticked | yes | yes | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 
@@ -61,6 +62,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
+- A title or body edited alone starts `changes` and `check` and no suite (#2407): the first job asks for none, the fast
+  job and every long suite skip, and `check` reads the title and the body again, so one fixed in place turns `check`
+  green without a push. It passes only on the commit's green code result: `check` reads the commit's check runs and
+  fails when the newest result of a judged job that is not skipped is failed, cancelled or still running
+  (`scripts/pr-edit-code-result.mjs`), so an edit can never turn a code failure green. It runs in a concurrency group of
+  its own, so its quick re-run cancels no suite run, a bot's body edit included. An edit that retargets the pull request
+  moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
@@ -134,6 +142,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `chat-steps.spec.ts`, `message-drawn.spec.ts` and `face-frames.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
+- `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: the light
+  `integration` job runs them once, so a test that fails one run in three would still pass that run often enough to
+  reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` starts the lanes the workflow
+  sets, builds the app, and runs `npx playwright test --only-changed=<base> --repeat-each=10 --retries=0`. Playwright
+  takes the spec files that changed and the specs that import a changed test helper; its own report names the spec, the
+  line and how many repeats failed. It runs only on a pull request whose files include a browser spec or a test helper,
+  and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
+  not asked for (`scripts/ci-verdict.mjs`).
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
   `tests/chat-steps.spec.ts` measures the click-to-steps time with no other browser, stack or worker beside it. The
@@ -233,7 +249,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   profile-size measurement is no stage: `check` never waits for it (#408). On a pull request, `check` first fails a
   body that leaves a box unticked (`scripts/pr-body-ticked.mjs`, #1332): the ticket's acceptance list, the Hermes
   charter included, is ticked before it opens. It reads the body the event carried, so a body ticked later is read by
-  the next push.
+  the next push or edit. It also fails a title that does not follow Conventional Commits
+  (`scripts/pr-title-conventional.mjs`, #2407): one of feat, fix, test, docs, refactor, perf, ci, build or chore, an
+  area in parentheses, `!` for a breaking change, then `: ` and a sentence. It reads the title the event carried, so a
+  title edited to fix it is read by the edit's own run.
 - Every test runs offline (#266). `tests/offline.mjs` holds one table of what is local: `localhost`, the special-use
   names `.localhost`, `.test`, `.example` and `.invalid` (RFC 6761, never delegated), loopback and unspecified
   addresses, and Unix sockets; everything else is outside, `example.com` and private LAN addresses included. `npm test`
@@ -462,6 +481,13 @@ with that title, and adds a comment with the run, each shard and the first line 
 adds another comment to the same issue. A pull request's own run records nothing, so a fault the pull request
 introduced is not filed as the test's. A run for a group of the merge queue (`merge_group`) records the same way. `check` does not wait for the job, and no step of it can
 change the run's verdict.
+
+Before a pull request reaches the queue, `specs` repeats every browser spec it adds or changes ten times with no retry
+(#2342). A test that fails one run in three is therefore red on the pull request, where the fault is still the change's,
+instead of passing its one run and then removing the pull request from the queue. The stage keeps Playwright's own
+report: each failed repeat names the spec and the line, and the run says how many repeats failed. It does not record
+anything and changes nothing about the retry below; it is the pull request's own proof, and the merge queue and `main`
+run the whole suite as before.
 
 The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
