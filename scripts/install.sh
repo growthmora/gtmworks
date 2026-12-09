@@ -83,6 +83,9 @@ cleanup() {
   fi
   rm -f .env.install.tmp
   rm -rf .install-lock
+  # The images an update replaced go only once every step left it whole, this handler's own included (#2110): an exit
+  # that fails here can still send the update back, and that must remove nothing.
+  if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -208,18 +211,31 @@ prune_old_images() {
     [ -z "$prune_id" ] || prune_used="$prune_used$prune_id "
   done
   # An image belongs to a repository through its tag or through a digest it was pulled by, which stays after its tag
-  # moved on. Its references go one at a time, so a tag someone put on it in another repository stays.
-  prune_patterns="-e $prune_app: -e $prune_app@"
-  [ -z "$prune_sandbox" ] || prune_patterns="$prune_patterns -e $prune_sandbox: -e $prune_sandbox@"
+  # moved on. The repository is compared whole, so one whose path only ends with one of these two is not taken for it,
+  # and an image another repository also names is left as it is. The image goes by the ID that passed the checks above,
+  # so a tag another Docker client moves meanwhile cannot take a different image's reference.
   prune_removed=0
   prune_freed=0
   for prune_id in $(docker image ls --all --quiet --no-trunc 2> /dev/null | sort -u); do
     case "$prune_keep$prune_used" in *" $prune_id "*) continue;; esac
-    prune_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$prune_id" 2> /dev/null \
-      | grep -F $prune_patterns) || continue
+    prune_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$prune_id" 2> /dev/null) || continue
+    prune_ours=no
+    prune_other=no
+    while IFS= read -r prune_ref; do
+      [ -n "$prune_ref" ] || continue
+      prune_repository=${prune_ref%%@*}
+      case "${prune_repository##*/}" in *:*) prune_repository=${prune_repository%:*};; esac
+      if [ "$prune_repository" = "$prune_app" ] || { [ -n "$prune_sandbox" ] && [ "$prune_repository" = "$prune_sandbox" ]; }
+      then prune_ours=yes
+      else prune_other=yes
+      fi
+    done <<EOF
+$prune_refs
+EOF
+    [ "$prune_ours" = yes ] && [ "$prune_other" = no ] || continue
     prune_size=$(docker image inspect --format '{{.Size}}' "$prune_id" 2> /dev/null || echo 0)
-    for prune_ref in $prune_refs; do docker image rm "$prune_ref" > /dev/null 2>&1 || true; done
-    # Only an image whose last reference went is counted: one another repository still names stays on disk.
+    docker image rm "$prune_id" > /dev/null 2>&1 || true
+    # Only an image that is gone is counted: one a container gained meanwhile, or a child still needs, stays on disk.
     if ! docker image inspect "$prune_id" > /dev/null 2>&1; then
       prune_removed=$((prune_removed + 1))
       prune_freed=$((prune_freed + ${prune_size:-0}))
@@ -2316,8 +2332,6 @@ setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE
 echo 'Each agent gets its own agent engine profile, with its own memory, once it moves there; until then it shares the company profile with the other agents on it. The agent that was the main agent of a company when the moves began keeps what its agents remembered before, even if another agent is made main later, and an agent moved to its own profile starts with an empty memory.'
 # The last line: the one-time setup link while first run is open (issue #50), the sign-in address after.
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs ready "$setup"
-# Only an update that is whole removes the images it replaced, beyond the one a go-back needs (#2110).
-if [ "$operation" = update ]; then prune_old_images; fi
 exit 0
 }
 main "$@"

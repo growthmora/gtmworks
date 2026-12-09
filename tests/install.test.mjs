@@ -2451,9 +2451,14 @@ case "$cmd" in
    ls) ls "$FIXTURE/images";;
    rm)
     ref=$1
-    id=$(awk -v ref="$ref" '$1 == ref { print $2 }' "$FIXTURE/refs")
-    awk -v ref="$ref" '$1 != ref' "$FIXTURE/refs" > "$FIXTURE/refs.tmp" && mv "$FIXTURE/refs.tmp" "$FIXTURE/refs"
-    [ -z "$id" ] || awk -v id="$id" '$2 == id { found=1 } END { exit !found }' "$FIXTURE/refs" || rm -f "$FIXTURE/images/$id"
+    if [ -e "$FIXTURE/images/$ref" ]; then
+      awk -v id="$ref" '$2 != id' "$FIXTURE/refs" > "$FIXTURE/refs.tmp" && mv "$FIXTURE/refs.tmp" "$FIXTURE/refs"
+      rm -f "$FIXTURE/images/$ref"
+    else
+      id=$(awk -v ref="$ref" '$1 == ref { print $2 }' "$FIXTURE/refs")
+      awk -v ref="$ref" '$1 != ref' "$FIXTURE/refs" > "$FIXTURE/refs.tmp" && mv "$FIXTURE/refs.tmp" "$FIXTURE/refs"
+      [ -z "$id" ] || awk -v id="$id" '$2 == id { found=1 } END { exit !found }' "$FIXTURE/refs" || rm -f "$FIXTURE/images/$id"
+    fi
     ;;
    inspect)
     if [ "$1" = --format ]; then tpl=$2; ref=$3; else ref=$1; [ -e "$FIXTURE/images/$ref" ] || exit 1; exit 0; fi
@@ -2467,11 +2472,12 @@ case "$cmd" in
  inspect) id=$(awk -v c="$3" '$1 == c { print $2 }' "$FIXTURE/container-images"); [ -n "$id" ] || exit 1; printf '%s\\n' "$id";;
 esac
 `,{mode:0o755});
- const app='localhost:5000/gtmworks',sandbox='localhost:5000/gtmworks-sandbox';
+ const app='ghcr.io/growthmora/gtmworks',sandbox='ghcr.io/growthmora/gtmworks-sandbox';
  const images={
   oldApp:`sha256:${'0'.repeat(64)}`, previousApp:`sha256:${'1'.repeat(64)}`, currentApp:`sha256:${'2'.repeat(64)}`,
   usedApp:`sha256:${'9'.repeat(64)}`, oldSandbox:`sha256:${'a'.repeat(64)}`, previousSandbox:`sha256:${'b'.repeat(64)}`,
   currentSandbox:`sha256:${'c'.repeat(64)}`, hermes:`sha256:${'d'.repeat(64)}`,
+  foreign:`sha256:${'e'.repeat(64)}`, shared:`sha256:${'f'.repeat(64)}`,
  };
  const ref=(repository,digest)=>`${repository}@sha256:${digest}`;
  const appRefs={ oldApp:ref(app,images.oldApp.slice(7)), previousApp:ref(app,images.previousApp.slice(7)), currentApp:ref(app,images.currentApp.slice(7)), usedApp:ref(app,images.usedApp.slice(7)) };
@@ -2486,6 +2492,10 @@ esac
   `${sandbox}:0.0.0-ci ${images.oldSandbox}`, `${sandboxRefs.oldSandbox} ${images.oldSandbox}`,
   `${sandboxRefs.previousSandbox} ${images.previousSandbox}`, `${sandboxRefs.currentSandbox} ${images.currentSandbox}`,
   `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`,
+  // A repository whose path only ends with the app's, which a substring match would take for it.
+  `mirror.example/${app}:customer ${images.foreign}`,
+  // An image of the app repository that another repository also names: left whole, so that tag is never touched.
+  `${app}:0.0.8-ci ${images.shared}`, `mirror.example/customer/gtmworks:latest ${images.shared}`,
  ].join('\n')+'\n');
  writeFileSync(join(fixture,'sizes'),`${images.oldApp} 1048576\n${images.oldSandbox} 2097152\n${images.previousApp} 3145728\n`);
  writeFileSync(join(fixture,'containers'),'container-1\n');
@@ -2506,11 +2516,8 @@ prune_old_images
  assert.equal(updated.status,0,updated.stderr);
  assert.equal(updated.stdout.trim(),'Removed 2 old gtmworks images, freeing about 3 MiB.');
  const removed=readFileSync(commands,'utf8').split('\n').filter(line=>line.startsWith('image rm ')).sort();
- assert.deepEqual(removed,[
-  `image rm ${app}:0.0.0-ci`, `image rm ${appRefs.oldApp}`,
-  `image rm ${sandbox}:0.0.0-ci`, `image rm ${sandboxRefs.oldSandbox}`,
- ].sort(),'only the two images no container uses, and not the previous ones, the running ones or another repository');
- for(const kept of ['previousApp','currentApp','usedApp','previousSandbox','currentSandbox','hermes']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
+ assert.deepEqual(removed,[`image rm ${images.oldApp}`,`image rm ${images.oldSandbox}`].sort(),'only the two images no container uses, by the ID that passed the checks, and not the previous ones, the running ones or another repository');
+ for(const kept of ['previousApp','currentApp','usedApp','previousSandbox','currentSandbox','hermes','foreign','shared']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
  for(const gone of ['oldApp','oldSandbox']) assert.equal(existsSync(join(fixture,'images',images[gone])),false,`the ${gone} image goes`);
  // A restore's final update runs the release it just put back: its previous image is its own, and it removes nothing.
  const restored=run(appRefs.currentApp);

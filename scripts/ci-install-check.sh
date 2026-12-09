@@ -2937,8 +2937,7 @@ owner() {
     node:22.14.0-alpine3.21 node --input-type=module - "$1" < "$workspace/scripts/check-install-update-request.mjs"
 }
 state() { db -c "select state||' '||coalesce(version,'') from public.install_updates"; }
-# The image ID a reference names, and every image ID a repository holds through a tag or the digest it was pulled by,
-# as the installer's clean-up reads them (#2110).
+# The image ID a reference names, and every image ID a repository holds, as the installer's clean-up reads them (#2110).
 image_id() { docker image inspect --format '{{.Id}}' "$1" 2> /dev/null || true; }
 image_ids_of() {
   local ref id
@@ -2948,11 +2947,25 @@ image_ids_of() {
     printf '%s\n' "$id"
   done | sort
 }
+# The repository a reference names, without its tag, and whether an image is named through a repository's tag or a
+# digest it was pulled by, compared whole so a differently named repository whose path ends with it is not taken for it.
+reference_repository() {
+  local repository=${1%%@*} segment
+  segment=${repository##*/}
+  case "$segment" in *:*) repository=${repository%:*};; esac
+  printf '%s\n' "$repository"
+}
+image_in_repository() {
+  local ref
+  while IFS= read -r ref; do
+    [ -n "$ref" ] && [ "$(reference_repository "$ref")" = "$2" ] && return 0
+  done < <(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2> /dev/null)
+  return 1
+}
 repository_images() {
   local id
   for id in $(docker image ls --all --quiet --no-trunc | sort -u); do
-    if docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$id" 2> /dev/null \
-      | grep -Fq -e "$1:" -e "$1@"; then echo "$id"; fi
+    if image_in_repository "$id" "$1"; then echo "$id"; fi
   done | sort -u
 }
 gtmworks status | tee "$RUNNER_TEMP/updater-status.log" || fail 'gtmworks status before the update'
