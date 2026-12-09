@@ -11,7 +11,7 @@ delete from public.company_addons where company_id='10000000-0000-0000-0000-0000
 create temp table isolation_matrix(name text primary key, fixed jsonb not null default '{}');
 insert into isolation_matrix(name) values
  ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_profile_leftovers'),('agent_profiles'),
- ('agent_requests'),('agent_rules'),
+ ('agent_requests'),('agent_rules'),('agent_setting_owed'),
  ('channel_agents'),('channel_archives'),('channel_attachments'),('channel_invitees'),('channel_messages'),('channel_notes'),('channel_people'),('channel_permissions'),('channel_reads'),('channel_runs'),('channels'),
  ('addon_erasures'),('plan_board_file_drops'),('plan_board_file_writes'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_log'),
  ('company_fallback_models'),('company_profile_keepers'),('company_profiles'),('company_provider_models'),('company_shared_spaces'),
@@ -64,6 +64,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('channel_messages', $${"author": "'person'", "send_key": "gen_random_uuid()"}$$),
  -- A held memory or skill change (#370) names its act; a memory one names no skill.
  ('held_agent_changes', $${"act": "'memory_reset'"}$$),
+ -- A row a setting save owes (#1545) names its field or its setting, never both.
+ ('agent_setting_owed', $${"field": "'about'"}$$),
  -- A channel's quiet line names its invited person or its Card (#207, #151); this row is an invitation's.
  ('channel_notes', $${"kind": "'invite'", "invitee_name": "'Mona'"}$$),
  ('channel_permissions', $${"state": "'open'",

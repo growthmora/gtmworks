@@ -1,0 +1,6 @@
+{
+ "issue": 1545,
+ "date": "2026-12-08",
+ "en": { "title": "A setting that saved but couldn’t be logged is fixed on the next save", "body": "When the agent engine keeps a change but its line in the activity log can’t be written, the page says so, and saving again completes the missing line without a second one." },
+ "ar": { "title": "الإعداد اللي اتحفظ بس ماتسجّلش في السجل بيتصلّح في الحفظة اللي بعدها", "body": "لما محرّك الوكلاء يحتفظ بالتغيير بس سطره في سجل النشاط مايتكتبش، الصفحة بتقول كده، والحفظة اللي بعدها بتكمّل السطر الناقص من غير سطر تاني." }
+}

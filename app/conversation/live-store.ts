@@ -1,5 +1,5 @@
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import type { Accepted, Send } from '@/lib/sending';
+import type { Accepted, Carried, Send } from '@/lib/sending';
 import type { Steer } from '@/app/conversation/composer';
 
 // The record as the loaded transcript keeps it current, and how it asks for the reply after a send.
@@ -9,7 +9,7 @@ type Live={record:ConversationRecord,asked:(turn?:string)=>void,sending:Send,eng
 // A message sent before the transcript arrived (#1896): kept here with its send's answer once it came, and handed to the
 // transcript as it arrives (`drawEarly`), which draws it as sent like any other, so it is in the thread while its Turn
 // runs. The transcript's first read can begin before the Engine made the session, and finds nothing of it.
-type Early={key:string,body:string,files:readonly {name:string}[],answer?:[string|null,Accepted|null|undefined],settle?:ReturnType<Send>};
+type Early={key:string,body:string,files:readonly {name:string}[],carried?:Carried,answer?:[string|null,Accepted|null|undefined],settle?:ReturnType<Send>};
 // The record, and the sends made before it arrived, reach the title, the corner and the composer through this store,
 // not through this frame's state or its context value: the transcript arrives while the page still streams in, and a
 // render of this frame then would make React draw the transcript again in the browser, leaving the streamed copy hidden
@@ -21,8 +21,8 @@ export function newLive():LiveStore {
  let live:Live|undefined; let early=0; let earlyTurn:string|null=null; let undrawn:Early[]=[]; const listeners=new Set<()=>void>();
  const changed=(next:()=>void)=>{ next(); listeners.forEach(listener=>listener()); };
  // A refused one is let go: the box takes its words back. One answered before the transcript came is drawn with its answer.
- const sendEarly:Send=(key,body,files)=>{
-  const entry:Early={key,body,files:[...files]}; undrawn=[...undrawn.filter(each=>each.key!==key),entry];
+ const sendEarly:Send=(key,body,files,carried)=>{
+  const entry:Early={key,body,files:[...files],...(carried?{carried}:{})}; undrawn=[...undrawn.filter(each=>each.key!==key),entry];
   return (failure,accepted)=>{
    if(entry.settle) return entry.settle(failure,accepted);
    if(failure) undrawn=undrawn.filter(each=>each!==entry); else entry.answer=[failure,accepted];
@@ -32,7 +32,7 @@ export function newLive():LiveStore {
  const drawEarly=(start:Send)=>{
   const taken=undrawn; undrawn=[];
   for(const entry of taken) {
-   entry.settle=start(entry.key,entry.body,entry.files);
+   entry.settle=start(entry.key,entry.body,entry.files,entry.carried);
    if(entry.answer) entry.settle(...entry.answer);
   }
  };

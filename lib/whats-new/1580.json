@@ -1,0 +1,6 @@
+{
+ "issue": 1580,
+ "date": "2026-12-08",
+ "en": { "title": "Your voice: the end of your turn can go back to each Agent’s own pause", "body": "End of your turn is now a choice like the other two rows, with Each Agent’s own first, so you can clear your own pause and let the Agent’s own hold again." },
+ "ar": { "title": "صوتك: آخر دورك يقدر يرجع للسكوت اللي متظبط لكل وكيل", "body": "آخر دورك بقى اختيار زي الصفين التانيين، واللي متظبط لكل وكيل أول واحد، عشان تشيل السكوت بتاعك ويرجع اللي متظبط لكل وكيل." }
+}

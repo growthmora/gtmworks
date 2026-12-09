@@ -57,8 +57,9 @@ export function sessionsOf(ctx) {
   // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
   cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
-  // after the drop, so its request.cancel is read only with the missed events (a lost answer).
-  dropOnAnswer:false,
+  // after the drop, so its request.cancel is read only with the missed events (a lost answer), unless `dropAnswerSettles`
+  // is false: then it stays open for the test to settle as another answer would (#1693).
+  dropOnAnswer:false,dropAnswerSettles:true,
   // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
   dropOnCommand:false,
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,

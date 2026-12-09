@@ -1,9 +1,12 @@
 -- #352's review: an Agent settings row names About or Voice and keeps no text; an Agent mid-move is not choosable; an
 -- Agent's own learning mode is a choice of auto/ask or none, readable by members and written by the Owner alone.
+-- #1545: About and Voice keep no text still; their row holds a digest of the value the Engine keeps, so a save can read
+-- it back. The old value is refused and any value is only ever a digest.
 select json_build_object(
  'fields_limited',position('''about''' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0
   and position('''voice''' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0,
- 'values_refused',position('old_value is not null or new_value is not null' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0,
+ 'values_refused',position('old_value is not null or (new_value is not null and new_value !~' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0
+  and position('{64}' in pg_get_functiondef('public.log_agent_setting(uuid,uuid,text,text,text)'::regprocedure))>0,
  'log_for_members',has_function_privilege('authenticated','public.log_agent_setting(uuid,uuid,text,text,text)','execute'),
  'log_private',not has_function_privilege('anon','public.log_agent_setting(uuid,uuid,text,text,text)','execute'),
  -- An Agent's own profile is read from its row since #1097 (agent_own_profile).

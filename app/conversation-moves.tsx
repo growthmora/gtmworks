@@ -17,9 +17,11 @@ import { firstLine, newBelow, placeOf, promptsOf, railFrom, type Drawn, type Pla
 //   since they went. The transcript itself never moves them while they read (conversation.tsx keeps them where they are).
 // Pressing the oldest prompt read so far, or the up arrow on its mark, reads the messages before it (`older`), so the
 // prompts before it join the rail; the prompt pressed stays where it landed.
-// What scrolls, and where it lands: under reduced motion it is there at once.
+// What scrolls, and where it lands: under reduced motion it is there at once. `follow`: told when a jump of the person's
+// (a mark, a link back up) leaves the end, and when Scroll to bottom takes it again, so a transcript that changes size
+// meanwhile neither pulls them back nor leaves the end they asked for (#1574).
 const glide=():ScrollBehavior=>prefersReducedMotion()?'auto':'smooth';
-export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefObject<HTMLDivElement|null>,messages:readonly Drawn[],hasOlder:boolean,older:()=>Promise<boolean>,children:ReactNode}) {
+export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{box:RefObject<HTMLDivElement|null>,messages:readonly Drawn[],hasOlder:boolean,older:()=>Promise<boolean>,follow?:(atEnd:boolean)=>void,children:ReactNode}) {
  const {c}=useConversationText(); const {language}=useI18n(); const zone=useZone();
  const prompts=useMemo(()=>promptsOf(messages),[messages]);
  const [place,setPlace]=useState<Place>({current:null,kept:null,away:false});
@@ -84,9 +86,12 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
  const land=(id:number)=>{
   const view=box.current; const element=promptAt(id);
   if(!view||!element) return;
-  const top=view.scrollTop+element.getBoundingClientRect().top-view.getBoundingClientRect().top-parseFloat(getComputedStyle(view).paddingTop);
+  const top=Math.max(0,view.scrollTop+element.getBoundingClientRect().top-view.getBoundingClientRect().top-parseFloat(getComputedStyle(view).paddingTop));
+  // They asked to read there: the end is not kept for them while they do — unless the jump lands on the end the view is
+  // already at, which moves nothing and so leaves it theirs (#1574).
+  follow?.(top>=view.scrollHeight-view.clientHeight-1);
   const behavior=glide();
-  view.scrollTo({top:Math.max(0,top),behavior});
+  view.scrollTo({top,behavior});
   // Its bubble rings where it lands, once (the animation's own end takes the mark away).
   if(behavior==='smooth') {
    delete element.dataset.flash; void element.offsetWidth; element.dataset.flash='';
@@ -126,11 +131,13 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   } else land(id);
  };
 
- // The end is where the reader means to be now: a jump still waiting for older messages is dropped.
+ // The end is where the reader means to be now: a jump still waiting for older messages is dropped, and it is there at
+ // once, so a reply landing meanwhile is followed rather than left above an animation that aimed at where it was (#1574).
  const toBottom=()=>{
   const view=box.current; if(!view) return;
   settle();
-  view.scrollTo({top:view.scrollHeight,behavior:glide()});
+  follow?.(true);
+  view.scrollTo({top:view.scrollHeight,behavior:'auto'});
   seen.current=null; setFresh(0);
  };
 

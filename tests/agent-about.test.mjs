@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine } from './engine-records.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
+import { settingLog } from './setting-log.mjs';
 import { readAgent, writeAgentAbout } from '../lib/engine/agents.mjs';
 import { readAgentAbout, changeAgentAbout } from '../lib/agent-about.mjs';
+import { settingMark } from '../lib/agent-setting-log.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'agents.read','about':'agents.writeAbout'};
@@ -20,16 +22,16 @@ const rows=[
 // The database as the signed-in person reaches it: check_agent_setting answers the Role and visibility check (`refuse`
 // names its refusal), and every log_agent_setting call is kept.
 function sessions(fake,{refuse=null,agents=rows,target=true}={}) {
- const logged=[];
+ const log=settingLog();
  const db={rpc:async(name,args)=>{
+  const logged=log.answer(name,args); if(logged) return logged;
   if(name==='company_engine_target') return {data:target?[{profile:companyProfile(args.c)}]:[],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='check_agent_setting') return {data:null,error:refuse?{message:refuse}:null};
-  if(name==='log_agent_setting') { logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:'unexpected'}};
  }};
  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
- return {db,logged};
+ return {db,log,logged:()=>log.args('log_agent_setting')};
 }
 const driverAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress}); return {read:target=>readAgent(at(target),target.profile),about:(target,change)=>writeAgentAbout(at(target),change)}; };
 const profileOn=(fake,name,meta={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:null,description:'',description_auto:true,bot_title:null,...meta});
@@ -54,7 +56,45 @@ test('About is written on the Agent\'s own profile and logged once, with the fie
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(db,{company,agent:lead,description:' Plans and runs the Meta ads. '})),
    {state:'written',description:'Plans and runs the Meta ads.'});
   assert.equal(fake.settings.profiles.get(companyProfile(company)).description,'Plans and runs the Meta ads.');
-  assert.deepEqual(logged,[{c:company,agent:lead,field:'about',old_value:null,new_value:null}],'the row names the field, never the text');
+  assert.deepEqual(logged(),[{c:company,agent:lead,field:'about',old_value:null,new_value:settingMark('Plans and runs the Meta ads.')}],
+   'the row names the field and a digest of the words, never the words');
+  assert.ok(!JSON.stringify(logged()).includes('Meta ads'),'no text of About is in the row');
+ } finally { await fake.close(); }
+});
+
+// A read of the words before the write that failed says nothing, and the save counts as a change: a row too many is
+// better than a change with none (#1545).
+test('a change whose words before it could not be read is still logged', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,companyProfile(company),{description:'Old words.'});
+  const {db,logged}=sessions(fake);
+  const unread={...driverAt(fake),describe:async()=>({state:'unreachable',description:null})};
+  assert.deepEqual(await withDriver({...DRIVER,describe:'agents.readDescription'},unread,()=>changeAgentAbout(db,{company,agent:lead,description:'New words.'})),
+   {state:'written',description:'New words.'});
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).description,'New words.');
+  assert.deepEqual(logged().map(row=>row.new_value),[settingMark('New words.')],'the change is logged even when the words before it could not be read');
+ } finally { await fake.close(); }
+});
+
+// #1545: the Engine is written first and the row after, so the row can fail while the Engine keeps the change. The same
+// save again completes it — once — and a third writes none.
+test('a save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,companyProfile(company),{description:'Old words.'});
+  const {db,log,logged}=sessions(fake);
+  log.failWrite();
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(db,{company,agent:lead,description:'New words.'})),
+   {state:'failed',description:null},'the save says its row is missing');
+  assert.equal(fake.settings.profiles.get(companyProfile(company)).description,'New words.','the Engine still holds the change');
+  assert.deepEqual(logged(),[]);
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(db,{company,agent:lead,description:'New words.'})),
+   {state:'written',description:'New words.'});
+  assert.deepEqual(logged().map(row=>row.new_value),[settingMark('New words.')],'the same save again completes the one row');
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(db,{company,agent:lead,description:'New words.'})),
+   {state:'written',description:'New words.'});
+  assert.equal(logged().length,1,'a third save writes none');
  } finally { await fake.close(); }
 });
 
@@ -64,7 +104,7 @@ test('an Agent on the Company profile is refused before the Engine is asked, as 
   profileOn(fake,companyProfile(company));
   const shared=sessions(fake);
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(shared.db,{company,agent:helper,description:'Words.'})),{state:'notOwn',description:null});
-  assert.deepEqual(shared.logged,[],'nothing is logged for a change that did not happen');
+  assert.deepEqual(shared.logged(),[],'nothing is logged for a change that did not happen');
   const refused=sessions(fake,{refuse:'agentSettingNotAllowed'});
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(refused.db,{company,agent:lead,description:'Words.'})),{state:'notAllowed',description:null});
   assert.deepEqual(await withDriver(DRIVER,{read:async()=>assert.fail('the Engine is not read'),about:async()=>assert.fail('the Engine is not written')},()=>changeAgentAbout(refused.db,{company,agent:lead,description:'Words.'})),{state:'notAllowed',description:null});
@@ -85,6 +125,6 @@ test('a write the Engine fails is that state, and nothing is logged', async () =
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(db,{company,agent:lead,description:'Words.'})),{state:'failed',description:null});
   fake.settings.managementStatus=401;
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeAgentAbout(db,{company,agent:lead,description:'Words.'})),{state:'refused',description:null});
-  assert.deepEqual(logged,[]);
+  assert.deepEqual(logged(),[]);
  } finally { await fake.close(); }
 });

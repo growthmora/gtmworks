@@ -1,0 +1,6 @@
+{
+ "issue": 1574,
+ "date": "2026-12-08",
+ "en": { "title": "A Conversation keeps up with its end after a long message and its reply", "body": "A long message and its long reply no longer leave the chat reading above its end: it stays at the newest words while you have not scrolled away, and stays where you are when you have." },
+ "ar": { "title": "المحادثة بتفضل ماشية مع آخرها بعد رسالة طويلة وردّها", "body": "الرسالة الطويلة والردّ الطويل عليها بقوا ما يسيبوش الشات واقف فوق الآخر: بيفضل عند آخر الكلام طول ما إنت ما طلعتش لفوق، ولو إنت طلعت بيفضل مكانك." }
+}
