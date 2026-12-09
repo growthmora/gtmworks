@@ -141,7 +141,7 @@
   },
   "install_updates": {
    "group": "install",
-   "why": "Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443)."
+   "why": "Update now: that the install owner asked for an update, what the host's updater did, and the install owner's two switches (#443, #917)."
   },
   "install_addons": {
    "group": "install",
@@ -180,6 +180,11 @@
    "group": "exception",
    "why": "A memory or Skill change held until the Engine confirms it, so the Activity log gets its row (#370).",
    "goes": "When the Engine logs a memory or Skill change itself, or gtmworks reads it from the Engine's own record."
+  },
+  "agent_setting_owed": {
+   "group": "exception",
+   "why": "An Activity log row a setting save owes: the Engine took the change and the row was not written, so the next save of that setting completes it (#1545).",
+   "goes": "When that setting's row is written, or the next save of the setting replaces the owed value."
   },
   "provider_order": {
    "group": "exception",

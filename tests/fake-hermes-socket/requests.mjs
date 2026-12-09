@@ -21,7 +21,7 @@ export function requestCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    const waiting=[...chat.pending.values()].filter(pending=>pending.frame.method==='approval'&&(!params.request_id||pending.frame.params.request_id===params.request_id));
    const chosen=params.all===true?waiting:waiting.slice(0,1);
-   if(state.dropOnAnswer) { state.dropOnAnswer=false; ws.terminate(); for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved'); return true; }
+   if(state.dropOnAnswer) { state.dropOnAnswer=false; ws.terminate(); const settles=state.dropAnswerSettles; state.dropAnswerSettles=true; if(settles) for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved'); return true; }
    for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved');
    return ok({resolved:chosen.length}),true;
   }],

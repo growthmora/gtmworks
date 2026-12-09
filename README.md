@@ -346,7 +346,7 @@ gtmworks update --version v1.2.3             # or to that release
 gtmworks update --channel stable             # a main install back to the latest stable release
 ```
 
-Administrators can also update from the app: **Update now** asks the install's updater, a
+The install owner can also update from the app: **Update now** asks the install's updater, a
 small timer the install puts on the server (a systemd user timer, or cron), which
 runs `gtmworks update` within a minute and shows "Updated to <version>", or that
 the update failed and which version still runs (ADR 0020). The app never reaches
@@ -574,6 +574,10 @@ open the package's **Package settings**, choose **Change visibility** and set it
 a release's install test stops on its anonymous read, and
 `stable`, `latest` and the GitHub Release are not published; afterwards, re-run that
 workflow run's failed jobs.
+
+## Contributing
+
+New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Issues labelled `good first issue` are the easiest way in.
 
 ## Roadmap
 

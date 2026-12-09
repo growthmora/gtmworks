@@ -7,7 +7,7 @@ import { Advanced } from './settings-info';
 import { Label } from './settings-overlay-parts';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
-import { send, useSave, useSaved, type Answer } from './settings-saved';
+import { savedToast, send, useSave, useSaved, type Answer } from './settings-saved';
 import { ApplyBar, useCompanyApply } from './company-apply';
 
 // The "Subscription and models" section's defaults and speech-to-text (#29; its Providers are settings-providers.tsx) and an Agent's "Thinks with" rows: the Engine's model options for the
@@ -325,7 +325,7 @@ export function AgentModel({company,agent,name,model,options:listed,choosable,ow
  const options=withHeld(listed,saved.value.model);
  const choose=async(value:string)=>{
   const answer=await saved.save({model:value},()=>send('/api/agent-settings',{company,agent,setting:'model',value}),found=>heldModelOf(found,{model:value}));
-  if(answer.ok&&answer.newest) toast(t('settingsModelsSaved'));
+  if(answer.ok&&answer.newest) savedToast(t,answer,t('settingsModelsSaved'));
  };
  const current=saved.value.model;
  if(!choosable||!owner) return <div className="panel-card"><p className="ro-text" id="set-model">{current||t('settingsModelsNoModel')}</p></div>;
@@ -364,7 +364,7 @@ function AgentRow({company,owner,agent,readAt}:{company:string,owner:boolean,age
  const chooseModel=async(value:string)=>{
   const optimistic={model:value};
   const answer=await model.save(optimistic,()=>send('/api/agent-settings',{company,agent:agent.id,setting:'model',value}),found=>heldModelOf(found,optimistic));
-  if(answer.ok&&answer.newest) toast(t('settingsModelsSaved'));
+  if(answer.ok&&answer.newest) savedToast(t,answer,t('settingsModelsSaved'));
  };
  const held=model.value;
  const choices=withHeld(agent.options,held.model);
@@ -405,7 +405,7 @@ function SubagentFields({company,owner,agent,settings,readAt}:{company:string,ow
  const level=useSave<string>(settingKey(company,agent.id,'delegation.reasoning_effort'),String(effort?.value??''),readAt);
  const atOnce=useSave<unknown>(settingKey(company,agent.id,'delegation.max_concurrent_children'),children?.value??children?.default??'',readAt);
  const deep=useSave<unknown>(settingKey(company,agent.id,'delegation.max_spawn_depth'),depth?.value??depth?.default??'',readAt);
- const done=(answer:Answer&{newest:boolean})=>{ if(answer.ok&&answer.newest) toast(t('settingsSubagentsSaved')); };
+ const done=(answer:Answer&{newest:boolean})=>{ if(answer.ok&&answer.newest) savedToast(t,answer,t('settingsSubagentsSaved')); };
  const writePair=async(next:{provider:string,model:string})=>done(await pair.save(next,()=>send('/api/agent-settings',{company,agent:agent.id,settings:{'delegation.provider':next.provider,'delegation.model':next.model}})));
  const writeModel=(value:string)=>{
   const chosen=agent.options.find(option=>modelOf(option)===value);

@@ -513,6 +513,19 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  expect(again).toHaveBeenCalledOnce();
 });
 
+// #1757: a /bg task whose end the holder stopped following says its end is not known, not that it finished, in English
+// and Arabic, and offers no Try again: the task is not a Turn this Conversation can send again.
+test('a background task whose end is not known says so, and offers no Try again', async () => {
+ const screen = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></LanguageProvider>);
+ const note = screen.container.querySelector('[data-outcome=background-lost]');
+ expect(note?.textContent).toBe('The end of this task is not known yet. Its reply will show here once it is stored.');
+ expect(note?.querySelector('button')).toBeNull();
+ const ar = await render(<LanguageProvider language="ar"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></LanguageProvider>);
+ expect(ar.container.querySelector('[data-outcome=background-lost]')?.textContent).toBe('نهاية المهمة دي لسه مش معروفة. الرد هيظهر هنا لما يتخزن.');
+});
+
 // #1468 (A10): Up in the empty box of a Conversation brings back what the person sent in it, the newest first; the
 // Agent's replies are not among them.
 test('Up in an empty box walks back through the messages the person sent in this Conversation, not the Agent\'s', async () => {

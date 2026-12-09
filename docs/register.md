@@ -6,11 +6,11 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 91 |
+| Tables | 92 |
 |---|---|
 | people | 29 |
 | install | 9 |
-| exception | 8 |
+| exception | 9 |
 | off | 45 |
 | Switched-off columns | 30 |
 
@@ -85,12 +85,12 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `good_morning_switches` | That the first start after #1030 turned on "send the result to the team chat" for the Good morning job of each Company there was at the update, or found none, so it is done once and a switch a person turns off afterwards stays off. |  |
 | `unshared_profiles` | The profiles the previous release made but had not pointed at the Company's shared Skills folder when the update stopped it, listed once by the update's cutover, each marked once the first start after the update shared it (#1074), so it is shared once and a line an Administrator removes afterwards stays removed. |  |
 | `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |  |
-| `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |  |
+| `install_updates` | Update now: that the install owner asked for an update, what the host's updater did, and the install owner's two switches (#443, #917). |  |
 | `install_addons` | Each Add-on of the official catalogue on this install: its version running, and the Administrator's last install or update request and how the host's updater ended it (#1367, ADR 0045). |  |
 | `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |  |
 | `company_profiles` | The worker's record that a Company's first profile, the main Agent's, is made in its Engine, which the one loop that makes it reads (#1057), and the mark of the start-time soul upgrade (lead_soul_checked). Its set-up flags and its model, sub-agent and learning-mode choices are switched off (#1097). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice`, `subagents` |
 
-## Tables: exception (8)
+## Tables: exception (9)
 
 | Table | Why it exists | What lets it go |
 |---|---|---|
@@ -100,6 +100,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `company_key_holds` | Whether a Company holds a Provider's API key, and whether a copy of it into the profiles is changing or uncertain. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `company_key_unfinished` | The profiles a Provider key's copy has still to reach, so an interrupted copy is finished. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 | `held_agent_changes` | A memory or Skill change held until the Engine confirms it, so the Activity log gets its row (#370). | When the Engine logs a memory or Skill change itself, or gtmworks reads it from the Engine's own record. |
+| `agent_setting_owed` | An Activity log row a setting save owes: the Engine took the change and the row was not written, so the next save of that setting completes it (#1545). | When that setting's row is written, or the next save of the setting replaces the owed value. |
 | `provider_order` | The Owner's order of a Company's Provider accounts, their switches and names. | When the pinned Engine keeps a "held but not used" state, reorders its pool by a route and takes a name at a sign-in. |
 | `company_shared_spaces` | That a Company's shared Skills space is made, and the profile it names, which the Provider keys' copy reads (company_key_profiles, agent_key_wait_work). Its seen_at is read by no product code since #1057: the space is made once with its Company knowledge, and every profile reads it through what was written into it as it was made. | When a Provider's API key can be kept once by the Engine for every profile (probe #936). |
 
