@@ -11,11 +11,11 @@ import '@/app/settings.css';
 // Administrator changed the line meanwhile, the server refuses it with the line as it is now: the person's words stay in
 // the fields, the refusal says so, the line as it is now shows under the form, and the next save is made over it.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
-const { toast, editBusinessLine } = vi.hoisted(() => ({ toast: vi.fn(), editBusinessLine: vi.fn() }));
+const { toast, editBusinessLine, makeBusinessLine, countBusinessLineCards, removeBusinessLine } = vi.hoisted(() => ({ toast: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
-vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine, makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
-afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); editBusinessLine.mockReset(); });
+vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine, makeBusinessLine, countBusinessLineCards, removeBusinessLine }));
+afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); editBusinessLine.mockReset(); makeBusinessLine.mockReset(); countBusinessLineCards.mockReset(); removeBusinessLine.mockReset(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const first = { slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.' };
@@ -53,6 +53,37 @@ test('an edit refused as changed keeps the words, shows the line as it is now, a
  await row.getByRole('button', { name: 'Save' }).click();
  expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { name: 'RS Platform', description: 'Courses on demand.' }, 'RS Courses', 'Live rounds.');
  await expect.poll(() => toast.mock.calls).toEqual([['“RS Courses” is saved. Its cards still carry rs-learning, so none of them moves.']]);
+});
+
+// #1960: a change whose prompt refresh could not be recorded is made all the same; the screen draws it as success and
+// its words say open conversations keep the old lines until a new chat.
+test('an edit whose prompt refresh could not be recorded is drawn as success and says open conversations keep the old lines', async () => {
+ engine();
+ const screen = await page();
+ const row = screen.getByRole('listitem');
+ await row.getByRole('button', { name: 'Edit RS Learning' }).click();
+ await row.getByLabelText('Name').fill('RS Platform');
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEditedOpenKept', slug: 'rs-learning' });
+ await row.getByRole('button', { name: 'Save' }).click();
+ await expect.poll(() => toast.mock.calls).toEqual([['“RS Platform” is saved. Its cards still carry rs-learning, so none of them moves. New conversations read the new line, but conversations already open keep the old lines until you start a new one.']]);
+});
+
+test('a line added or removed while open conversations keep the old lines is drawn as success', async () => {
+ engine();
+ const screen = await page();
+ await screen.getByLabelText('Name').fill('Courses');
+ await screen.getByLabelText('Short description').fill('Offline and live.');
+ makeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineMadeOpenKept', slug: 'courses' });
+ await screen.getByRole('button', { name: 'Add a line' }).click();
+ await expect.poll(() => toast.mock.calls).toEqual([['“Courses” is added. New conversations read it, but conversations already open keep the old lines until you start a new one.']]);
+ await expect.element(screen.getByLabelText('Name')).toHaveValue('');
+ toast.mockClear();
+
+ countBusinessLineCards.mockResolvedValueOnce({ outcome: 'businessLineCards', open: 0, archived: 0 });
+ removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemovedOpenKept', slug: 'rs-learning', archived: 0 });
+ await screen.getByRole('button', { name: 'Remove RS Learning' }).click();
+ await screen.getByRole('button', { name: 'Remove the line' }).click();
+ await expect.poll(() => toast.mock.calls).toEqual([['“RS Learning” is removed. New conversations read the list without it, but conversations already open keep it until you start a new one.']]);
 });
 
 test('the refusal and the line as it is now read in Egyptian Arabic', async () => {
