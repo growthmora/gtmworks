@@ -96,8 +96,12 @@ export function drawPopover(card, list) {
     return shell(t('moveCard'), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
   }
   if (held.popover === 'copy' || held.popover === 'fromTemplate') {
-    // A copy, or a card made from a template: its name, the parts it keeps, and where it goes.
+    // A copy, or a card made from a template: its name, the parts it keeps, and where it goes. A copy keeps one request
+    // key for this form (#1814): sent again after an answer that never came, it makes no second card and names the one
+    // it made. The form stays open until the copy is answered, and closes once it is.
     const fromTemplate = held.popover === 'fromTemplate';
+    const request = fromTemplate ? null : crypto.randomUUID();
+    let sending = false;
     const name = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'data-focus': 'copy-name' });
     name.value = fromTemplate ? '' : card.name;
     const parts = [['labels', t('keepLabels', String(card.labels.length))], ['members', t('keepMembers', String(card.members.length))], ['dates', t('keepDates')],
@@ -105,20 +109,25 @@ export function drawPopover(card, list) {
       .map(([part, text]) => ({ part, box: el('input', { type: 'checkbox', checked: true, 'data-focus': `keep-${part}` }), text }));
     const place = drawPlace(card, list, 'copy');
     const go = () => {
+      if (sending) return;
       const named = name.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
       if (!named) return name.focus();
       const chosen = place.chosen();
       if (!chosen) return;
       const keep = parts.filter(one => one.box.checked).map(one => one.part);
-      held.popover = null;
-      drawCard();
-      cardWindow.querySelector(`[data-focus="${fromTemplate ? 'fromTemplate' : 'copy'}-action"]`)?.focus();
-      write('POST', () => `cards/${card.id}/copy`, () => ({ name: named, board: chosen.board, list: chosen.list.id, position: between(chosen.before?.position, chosen.after?.position), keep }))
+      sending = true;
+      write('POST', () => `cards/${card.id}/copy`, () => ({ name: named, board: chosen.board, list: chosen.list.id, position: between(chosen.before?.position, chosen.after?.position), keep, ...(request ? { request } : {}) }))
         .then(made => {
+          sending = false;
           if (!made) return;
-          const into = chosen.board === held.board.id && listOf(chosen.list.id);
-          if (into && !cardOf(made.id)) { const copy = { ...made }; delete copy.spreadOut; placeByPosition(into, copy); draw(); }
-          say(chosen.board === held.board.id ? t(fromTemplate ? 'madeFromTemplate' : 'cardCopied') : t('copiedTo', chosen.boardName));
+          held.popover = null;
+          drawCard();
+          cardWindow.querySelector(`[data-focus="${fromTemplate ? 'fromTemplate' : 'copy'}-action"]`)?.focus();
+          // The copy the store answered may be one an earlier send made, on the board it went to then: it is put in the
+          // list it is on now, if this board shows it, and a repeat says only that the card was copied.
+          const into = made.list ? listOf(made.list) : chosen.board === held.board.id ? listOf(chosen.list.id) : null;
+          if (into && made.position !== undefined && !cardOf(made.id)) { const copy = { ...made }; delete copy.spreadOut; placeByPosition(into, copy); draw(); }
+          say(made.entries === 0 || chosen.board === held.board.id ? t(fromTemplate ? 'madeFromTemplate' : 'cardCopied') : t('copiedTo', chosen.boardName));
         });
     };
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });

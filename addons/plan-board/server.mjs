@@ -30,6 +30,8 @@ pushOut({store,install:pushKeys(key,process.env.PLAN_BOARD_ORIGIN)});
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
 // The Companies' data an Administrator asked to delete, erased within a few seconds of the request (db.mjs erase).
 const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`)),2000);
+// The copy request keys a retry may still name, older than a day, deleted by the Add-on's own pass (#1814).
+const sweeping=setInterval(()=>void store.sweepCopyRequests().catch(error=>console.error(`Deleting old copy requests failed: ${error.message}`)),60*60*1000);
 // The Plan cards' reminders that came due, recorded within half a minute of their time (db.mjs remind, #1372); the local
 // stack looks every 2 seconds (scripts/web.sh), so its tests need not wait.
 const remindEvery=(Number.parseInt(process.env.PLAN_BOARD_REMIND_SECONDS??'',10)||30)*1000;
@@ -61,4 +63,4 @@ const mailing=mail?setInterval(()=>{
  mailingNow=true;
  void mailOut({store,settings:mail,origin,period}).catch(error=>console.error(`Sending notification emails failed: ${error.message}`)).finally(()=>{ mailingNow=false; });
 },mailEvery):undefined;
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); clearInterval(automating); clearInterval(mailing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(sweeping); clearInterval(reminding); clearInterval(automating); clearInterval(mailing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
