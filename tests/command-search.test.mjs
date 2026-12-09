@@ -6,10 +6,10 @@ import { messages } from '../lib/i18n.mjs';
 const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
 
 test('every word typed must start a word of the name, in any order and letter case', () => {
- const entries = [entry('conversations', 'Launch-week report'), entry('conversations', 'Relaunch plan'), entry('views', 'Marketing board')];
+ const entries = [entry('conversations', 'Launch-week report'), entry('conversations', 'Relaunch plan'), entry('views', 'Kanban board')];
  assert.deepEqual(findInBox(entries, 'LAUNCH').items.map(item => item.name), ['Launch-week report']);
  assert.deepEqual(findInBox(entries, 'rep week').items.map(item => item.name), ['Launch-week report']);
- assert.deepEqual(findInBox(entries, 'board mark').items.map(item => item.name), ['Marketing board']);
+ assert.deepEqual(findInBox(entries, 'board kan').items.map(item => item.name), ['Kanban board']);
  assert.deepEqual(findInBox(entries, 'aunch').items, []);
 });
 
@@ -53,14 +53,14 @@ const named = (entries, group) => entries.filter(entry => entry.group === group)
 
 test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
  const entries = offered('owner', true, true);
- assert.deepEqual(named(entries, 'views'), ['home', 'inbox', 'marketingBoard', 'allConversations', 'numbers', 'activityLog', 'Lead', 'Mira']);
+ assert.deepEqual(named(entries, 'views'), ['home', 'inbox', 'kanbanBoard', 'allConversations', 'numbers', 'activityLog', 'Lead', 'Mira']);
  assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(named(entries, 'settings').includes('settingsBackup'));
  // The install owner's Engine dashboard leaves gtmworks and is never offered here.
  assert.ok(!named(entries, 'settings').includes('settingsEngineDashboard'));
  const where = Object.fromEntries(entries.map(entry => [entry.name, entry.href]));
- assert.equal(where.marketingBoard, '/c/acme/work/board');
+ assert.equal(where.kanbanBoard, '/c/acme/work/kanban');
  assert.equal(where.Mira, '/c/acme/chat/mira');
  assert.equal(where.newChat, '/c/acme/chat');
  assert.equal(where.plusCommandAgent, '/c/acme/chat?new=agent');
@@ -111,17 +111,17 @@ test('a setting answers to what it does, beside its name', () => {
 test('Recent holds the three opened last, the latest first, and drops what the Role no longer opens', () => {
  const conversation = { group: 'conversations', id: 'conversation:c1', name: 'Launch-week report', href: '/c/acme/conversations/c1' };
  const tools = offered('owner', true).find(entry => entry.id === 'setting:tools');
- const board = offered('owner', true).find(entry => entry.id === 'view:work/board');
+ const board = offered('owner', true).find(entry => entry.id === 'view:work/kanban');
  const newCard = offered('owner', true).find(entry => entry.id === 'action:new-card');
  let kept = [];
  for (const entry of [conversation, tools, board, conversation, newCard]) kept = keepRecent(kept, entry);
- assert.deepEqual(kept.map(entry => entry.id), ['action:new-card', 'conversation:c1', 'view:work/board']);
+ assert.deepEqual(kept.map(entry => entry.id), ['action:new-card', 'conversation:c1', 'view:work/kanban']);
  // A Contributor's pool has no Tool keys: a Recent row of it, kept from another Role, is not shown.
  const asOwner = keepRecent(keepRecent([], board), tools);
- assert.deepEqual(recentEntries(asOwner, offered('contributor', true)).map(entry => entry.id), ['view:work/board']);
+ assert.deepEqual(recentEntries(asOwner, offered('contributor', true)).map(entry => entry.id), ['view:work/kanban']);
  // What is shown is the pool's own entry, in today's words: a kept Conversation too, from today's read of the person's
  // own, and none while that read does not hold it (gone, no longer theirs, or not read).
- assert.equal(recentEntries([{ ...board, name: 'Old name' }, conversation], offered('owner', true))[0].name, 'marketingBoard');
+ assert.equal(recentEntries([{ ...board, name: 'Old name' }, conversation], offered('owner', true))[0].name, 'kanbanBoard');
  assert.deepEqual(recentEntries([conversation], offered('owner', true)), []);
  assert.equal(recentEntries([conversation], [{ ...conversation, name: 'Launch-week report, final' }, ...offered('owner', true)])[0].name, 'Launch-week report, final');
  // Anything else kept in the browser is not an entry.

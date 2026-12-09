@@ -52,6 +52,9 @@ function install({signInAt,checksCode=true,closes=true,linksSupported=true}) {
    return send(303,{location:`${base}/c/${slug}/home`,'set-cookie':'session=s; Path=/'});
   }
   if(url.pathname===`/c/${slug}/home` && cookie.includes('session=s')) return send(200,{},'<h1>Proxy Company</h1>');
+  // The Kanban board (#2154): its page, and the old work/board address that sends a browser to it.
+  if(url.pathname===`/c/${slug}/work/kanban` && cookie.includes('session=s')) return send(200,{},'<h1>Kanban board</h1>');
+  if(url.pathname===`/c/${slug}/work/board`) return send(307,{location:`${base}/c/${slug}/work/kanban`});
   send(404);
  });
  return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server)));

@@ -14,7 +14,7 @@ const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004';
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 // The smallest PNG: one transparent pixel.
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==','base64');
 let fake:Awaited<ReturnType<typeof laneHermes>>;

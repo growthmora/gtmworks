@@ -13,7 +13,7 @@ import ar from '@/lib/messages/ar.json';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-// #1826: Recurring tasks is a main entry of the sidebar, after Marketing board, for every Role that may open Settings ›
+// #1826: Recurring tasks is a main entry of the sidebar, after Kanban board, for every Role that may open Settings ›
 // Recurring tasks; it draws the same sidebar app/shell.tsx does, and it is marked current while that Settings page is open.
 const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home', search: '' }));
 vi.mock('next/navigation', () => ({
@@ -33,17 +33,17 @@ const sidebar = (role: string) => <LanguageProvider language="en"><ShellPlace le
 </ShellPlace></LanguageProvider>;
 const names = () => [...document.querySelectorAll('.sb-nav .sb-item')].map(link => link.textContent);
 
-test('Recurring tasks sits after Marketing board in the sidebar, at 1440 and in the 390 drawer', async () => {
+test('Recurring tasks sits after Kanban board in the sidebar, at 1440 and in the 390 drawer', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';
  await page.viewport(1440, 900);
  const wide = await render(sidebar('contributor'));
- expect(names()).toEqual(['Chats', 'Marketing board', 'Recurring tasks', 'Numbers', 'Activity log']);
+ expect(names()).toEqual(['Chats', 'Kanban board', 'Recurring tasks', 'Numbers', 'Activity log']);
  await expect.element(wide.getByRole('link', { name: 'Recurring tasks' })).toBeVisible();
  await expect.element(wide.getByRole('link', { name: 'Recurring tasks' })).toHaveAttribute('href', `/c/rs-learning/${routinesPath}`);
  await wide.unmount();
  await page.viewport(390, 900);
  const narrow = await render(sidebar('contributor'));
- expect(names()).toEqual(['Chats', 'Marketing board', 'Recurring tasks', 'Numbers', 'Activity log']);
+ expect(names()).toEqual(['Chats', 'Kanban board', 'Recurring tasks', 'Numbers', 'Activity log']);
  await narrow.getByRole('button', { name: 'Open menu' }).click();
  await expect.element(narrow.getByRole('link', { name: 'Recurring tasks' })).toBeVisible();
 });

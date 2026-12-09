@@ -50,14 +50,14 @@ const openSlowly = (page, placeholder) => [{ goto: page }, { finish: placeholder
 export const screens = {
   // The prototype's main screen: the Conversation with the main Agent, Lead, which it opens on.
   home: { reference: { steps: [] }, builtPath: '/c/rs-learning/chat' },
-  board: { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }] }, builtPath: '/c/rs-learning/work/board' },
+  board: { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }] }, builtPath: '/c/rs-learning/work/kanban' },
   // "Waiting on you" is the board's first column in the prototype; the product gathers it on Approvals.
   waiting: { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }, { scrollTo: '#col-waiting' }] }, builtPath: '/c/rs-learning/approvals' },
   // The dashboard loads for 650 ms before its figures appear.
   numbers: { reference: { steps: [{ click: '#sb-nav [data-view="dashboard"]' }, { waitFor: '#view-dashboard .kpis' }] }, builtPath: '/c/rs-learning/numbers' },
   log: { reference: { steps: [{ click: '#sb-nav [data-view="log"]' }, { waitFor: '#view-log:not([hidden])' }] }, builtPath: '/c/rs-learning/log' },
   // A Card's log with its note field (#22): the reference's card sheet on its Log tab, beside the built Card's sheet (#116).
-  'card-log': { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }, { click: '.kcard[data-action="open-card"]' }, { click: '#sh-tab-log' }, { waitFor: '#ta-note' }] }, builtPath: '/c/rs-learning/work/board?card=1' },
+  'card-log': { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }, { click: '.kcard[data-action="open-card"]' }, { click: '#sh-tab-log' }, { waitFor: '#ta-note' }] }, builtPath: '/c/rs-learning/work/kanban?card=1' },
   // A Conversation with an Agent other than Lead, opened from its tile in the sidebar. In a team it starts with the
   // private line (#25).
   'agent-chat': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }] }, builtPath: null },
@@ -144,17 +144,17 @@ export const screens = {
   // Member's chat, the lock. The reference has no such Card until someone makes one, so Youssef starts a new chat to
   // @Ads (its Card goes on the board) and Omar opens it. Built, with the fixture: the Card of Omar's chat with Ads,
   // its idea with Ads, and the Card of the first Contributor's chat with Ads (`builtSteps` picks Chat there too).
-  'card-chat': { reference: { steps: [...board, { click: '.kcard[data-card="c-meta"]' }, { waitFor: '#sheet-transcript .turn' }] }, builtPath: '/c/rs-learning/work/board?card=640006' },
-  'card-chat-empty': { reference: { steps: [...board, { click: '.kcard[data-card="c-idea2"]' }, { waitFor: '#sheet-transcript .empty-chat' }] }, builtPath: '/c/rs-learning/work/board?card=640001' },
+  'card-chat': { reference: { steps: [...board, { click: '.kcard[data-card="c-meta"]' }, { waitFor: '#sheet-transcript .turn' }] }, builtPath: '/c/rs-learning/work/kanban?card=640006' },
+  'card-chat-empty': { reference: { steps: [...board, { click: '.kcard[data-card="c-idea2"]' }, { waitFor: '#sheet-transcript .empty-chat' }] }, builtPath: '/c/rs-learning/work/kanban?card=640001' },
   'card-chat-locked': { reference: { steps: [...asYoussef, { click: '#btn-newchat' }, { fill: ['#ta-main', `@Ads ${youssefAsks}`] },
    { click: '[data-action="send"][data-key="main"]' }, { waitFor: '#chat-transcript .turn' }, { click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="team"]' },
-   { waitFor: '#sb-recent' }, { waitGone: '#toast-host .toast' }, ...board, { click: `.kcard[aria-label^="${youssefAsks}"]` }, ...pickChat] }, builtPath: '/c/rs-learning/work/board?card=640007', builtSteps: pickChat },
+   { waitFor: '#sb-recent' }, { waitGone: '#toast-host .toast' }, ...board, { click: `.kcard[aria-label^="${youssefAsks}"]` }, ...pickChat] }, builtPath: '/c/rs-learning/work/kanban?card=640007', builtSteps: pickChat },
   // #173. The account menu moved through with the keyboard: Arrow Down from the chosen language shows the next entry's
   // focus ring.
   'account-menu-keys': { reference: { steps: [{ click: '#btn-me' }, { waitFor: '#me-menu:not([hidden])' }, { press: 'ArrowDown' }] }, builtPath: '/c/rs-learning/chat', builtSteps: [{ click: '#btn-me' }, { waitFor: '#me-menu' }, { press: 'ArrowDown' }] },
   // #173. "N" on the board opens the new chat with its composer focused. Built, the chat has a composer only when the
   // Company has an Agent (the comparison fixture's Lead).
-  'new-chat-key': { reference: { steps: [...board, { press: 'n' }, { waitFor: '#ta-main:focus' }] }, builtPath: '/c/rs-learning/work/board', builtSteps: [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }] },
+  'new-chat-key': { reference: { steps: [...board, { press: 'n' }, { waitFor: '#ta-main:focus' }] }, builtPath: '/c/rs-learning/work/kanban', builtSteps: [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }] },
   // #172. The placeholder the reference shows while the dashboard loads, held on screen (`hold`: the prototype's
   // timers of 100ms or more never fire, so the content that replaces them never comes). Built: the same page while the
   // one table its waiting part reads is slow (above). A chat's own loading placeholder is not compared: it needs a

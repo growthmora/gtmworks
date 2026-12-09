@@ -5,7 +5,7 @@ import Link from '@/lib/link';
 import { AuthoredTitle } from '@/lib/authored-title';
 import { AgentFace } from '@/components/agent-face';
 import { TaskList, TaskListRow } from '@/components/paperclip/TaskList';
-import { cardColumns, columnLabel } from '@/lib/board-columns.mjs';
+import { columnText } from '@/lib/board-columns.mjs';
 import { calendarMonth, filterCards, lineChoices, sortCards, viewChoices } from '@/lib/board-views.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { workDate } from '@/lib/work-date.mjs';
@@ -53,14 +53,14 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  const [month,setMonth]=useState(thisMonth);
  const [sort,setSort]=useState<{key:SortKey,direction:'ascending'|'descending'}>({key:'',direction:'ascending'});
  const [dateFailed,setDateFailed]=useState(false);
- const cards=read.board?.cards??null;
+ const cards=read.board?.cards??null; const workflow={columns:read.board?.columns??[],manual:read.board?.manual??{},archived:'archived'};
  const lineWords=useLineWords();
  const lineValues=lineChoices(read.board?.lines??[],cards??[]);
  // A line value no longer offered (a name that is not a line, whose last Card left) filters nothing.
  const line=lineValues.some(choice=>choice.key===chosenLine)?chosenLine:'';
  const base=`/c/${slug}/work`;
- const cardHref=(card:BoardCard)=>`${base}/board?card=${encodeURIComponent(card.id)}`;
- const columnName=(name:string)=>t(columnLabel(name,writer));
+ const cardHref=(card:BoardCard)=>`${base}/kanban?card=${encodeURIComponent(card.id)}`;
+ const columnName=(name:string)=>columnText(workflow,name,t,language==='ar');
  const save=async(card:BoardCard,day:string)=>{
   setDateFailed(false);
   const response=await fetch('/api/board/cards',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,publishOn:day})}).catch(()=>null);
@@ -77,8 +77,8 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  const lineFilter=lineValues.length>0&&select(t('businessLine'),line,setLine,<><option value="">{t('allBusinessLines')}</option>{lineValues.map(choice=><option dir="auto" key={choice.key} value={choice.key}>{lineWords(choice.line)}</option>)}</>);
  const months=[...new Set((cards??[]).flatMap(card=>card.publishOn?[card.publishOn.slice(0,7)]:[]))].concat(listMonth?[listMonth]:[]);
 
- const views=<div className="work-toolbar" data-canonical-toolbar="work"><nav className="tabs segmented" aria-label={t('boardViews')}>{(['board','calendar','list'] as const).map(path=>
-  <Link key={path} data-slot="button" data-active={path===view} aria-current={path===view?'page':undefined} className={`button ${path===view?'active':''}`} href={`${base}/${path}`}>{t(path)}</Link>)}</nav></div>;
+ const views=<div className="work-toolbar" data-canonical-toolbar="work"><nav className="tabs segmented" aria-label={t('boardViews')}>{(['kanban','calendar','list'] as const).map(path=>
+  <Link key={path} data-slot="button" data-active={path===view} aria-current={path===view?'page':undefined} className={`button ${path===view?'active':''}`} href={`${base}/${path}`}>{t(path==='kanban'?'board':path)}</Link>)}</nav></div>;
  const status=<>
   {read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
@@ -86,11 +86,11 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  </>;
 
  const sortable:[SortKey,string][]=[['title',t('title')],['column',t('viewStatus')],['assignee',t('ncAssignee')],...lineValues.length?[['line',t('businessLine')] as [SortKey,string]]:[],['publishOn',t('publishingDate')]];
- const shown=sortCards(filterCards(cards??[],{assignee,column,line,month:listMonth}),sort);
+ const shown=sortCards(filterCards(cards??[],{assignee,column,line,month:listMonth}),sort,workflow.columns.map(one=>one.key));
  const listFilters=<div className="work-filters" data-canonical-toolbar="work-filters">
    {select(t('month'),listMonth,setListMonth,<><option value="">{t('allMonths')}</option>{[...new Set(months)].sort().reverse().map(value=><option key={value} value={value}>{monthName(value,locale)}</option>)}</>)}
    {select(t('ncAssignee'),assignee,setAssignee,<><option value="">{t('boardAll')}</option>{choices.assignees.map(choice=><option dir="auto" key={choice.key} value={choice.key}>{choice.name}</option>)}<option value="none">{t('boardCardNoOne')}</option></>)}
-   {select(t('viewStatus'),column,setColumn,<><option value="">{t('boardAll')}</option>{cardColumns.map(name=><option key={name} value={name}>{columnName(name)}</option>)}</>)}
+   {select(t('viewStatus'),column,setColumn,<><option value="">{t('boardAll')}</option>{workflow.columns.map(one=><option key={one.key} value={one.key}>{columnName(one.key)}</option>)}</>)}
    {lineFilter}
   </div>;
  const list=<>
@@ -152,7 +152,7 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  return <div className="work-root"><div className="board-view board-view--page">
   {/* The board's head (#1780): its name once, as the board's own heading says it (./board.tsx); the views open the one
       row of tools, then this view's filters, then New card at its end. */}
-  <h1 className="board-h1">{t('marketingBoard')}</h1>
+  <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <div className="board-tools">{views}{view==='list'?listFilters:calendarFilters}
    {writer&&<Link className="btn btn--primary btn--sm bt-new" data-slot="button" data-toolbar-primary href={`${base}/new`} aria-label={t('newCard')} title={t('newCard')}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></Link>}</div>
   <div className="board-body">{view==='list'?list:calendar}</div>

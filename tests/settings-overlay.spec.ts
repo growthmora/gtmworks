@@ -20,7 +20,7 @@ const sections=['Company','Members','Company knowledge','Business lines','Add-on
 const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 
 test('the account menu opens Settings over the page, Escape and the close button return to it',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  for(const close of ['button','Escape']) {
   await openNavigation(page);
   const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
@@ -51,7 +51,7 @@ test('the account menu opens Settings over the page, Escape and the close button
 // page in view behind it, out of reach; on a phone it covers the window. Closing finds the page as it was left: the same
 // drawing of it, not one drawn again, with the focus back on the account button that opened Settings.
 test('Settings open over the board, which stays as it was left, and closing gives the focus back to the account button',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const board=page.locator('.work-root');
  await expect(board).toBeVisible();
  // A mark only this drawing of the board carries: a board drawn again would not have it.
@@ -87,7 +87,7 @@ test('Settings open over the board, which stays as it was left, and closing give
 
 // #612: a session that ran out while the board stayed open. Settings opened over it go to sign in, and back to Settings.
 test('Settings opened over a page after the session ran out go to sign in, then back to Settings',async({page,context})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
  await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
@@ -105,7 +105,7 @@ test('Settings opened over a page after the session ran out go to sign in, then 
 // closing them gives the focus to the button that opens the drawer.
 test('on a phone, closing Settings opened from the account menu gives the focus to the menu button',async({page})=>{
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
  await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
@@ -160,7 +160,7 @@ test('Settings offer no way to connect an outside Hermes, in any section, the ac
 });
 
 test('the keyboard alone opens Settings from the account menu, moves between sections and closes it with Escape',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
  // Opening the menu puts focus on the chosen language, as the reference does (#173), and Home moves it to the first item,
@@ -531,7 +531,7 @@ test('a Viewer raises none of the toasts, on the screens or through the routes',
 // the page it was opened from; moving between sections plays neither its entrance again nor its exit. A Viewer's close
 // is the same.
 for(const who of [{role:'Owner',email:'omar@example.com',sections:['account','agents','company']},{role:'Viewer',email:'viewer@example.com',sections:['account','agents','account']}]) test(`${who.role}: Settings opened from the board leaves with its exit, then is gone, then the board returns; three sections play one entrance`,async({page})=>{
- await signIn(page,who.email,'/c/rs-learning/work/board');
+ await signIn(page,who.email,'/c/rs-learning/work/kanban');
  await recordDialogExit(page,{part:'.sov',shown:'.sov-root:not([hidden])'});
  await page.evaluate(()=>{
   const {seen}=window as unknown as {seen:DialogExitRecord[]};
@@ -562,7 +562,7 @@ for(const who of [{role:'Owner',email:'omar@example.com',sections:['account','ag
 
 test('with reduced motion Settings leave at once, with no exit, by Escape',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
  await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});

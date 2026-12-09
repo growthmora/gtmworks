@@ -97,7 +97,7 @@ test('a toast’s 2.8 seconds start once it is drawn, so a page that draws nothi
 // the Card, so its 2.8 seconds start once the Card's page is shown, however long it takes to arrive (#746).
 test('a toast raised as its page opens another starts its 2.8 seconds once that page is shown', async () => {
  fakeClock();
- history.replaceState(null, '', '/c/rs-learning/work/board'); at.path = '/c/rs-learning/work/board';
+ history.replaceState(null, '', '/c/rs-learning/work/kanban'); at.path = '/c/rs-learning/work/kanban';
  const page = (language: 'en' | 'ar' = 'en') => <LanguageProvider language={language}><ToastHost/></LanguageProvider>;
  const screen = await render(page());
  toast('It needs your OK first. Decide here and the card moves on its own', { icon: 'hand', opensPage: true });
@@ -106,7 +106,7 @@ test('a toast raised as its page opens another starts its 2.8 seconds once that 
  await vi.advanceTimersByTimeAsync(5000);
  expect([...toasts()].map(each => each.textContent)).toEqual(['It needs your OK first. Decide here and the card moves on its own']);
  expect(leaving()).toHaveLength(0);
- at.path = '/c/rs-learning/work/board/5';
+ at.path = '/c/rs-learning/work/kanban/5';
  await screen.rerender(page());
  await frame(); await frame();
  await vi.advanceTimersByTimeAsync(2799);

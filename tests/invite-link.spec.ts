@@ -69,7 +69,7 @@ const refusedPage='This invite link can’t be used any more. Ask your Administr
 
 test('the Administrator makes an Invite link, a preview leaves it unused, and the new Person joins once, seeing only the chosen Agents',async({page,browser,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make an invite link'}).click();
  await expect(dialog.getByLabel('Role').last()).toHaveValue('contributor');
@@ -198,7 +198,7 @@ test('two sends of one link at the same moment: one Person joins and the other i
 
 test('pending links list their label, Role, maker and end; Cancel stops one at once; a cancelled or ended link opens the clear page; a new link for the same Person after one is cancelled joins',async({page,browser})=>{
  const mona={name:'Mona Adel',email:'mona-951@example.test',password:'mona-adel-password'};
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
  // The table lists every link still waiting, each under its label: after the earlier tests, the one the existing Member
  // opened and left unused. The table is drawn only once its read answers, so the count is taken after it: a count taken

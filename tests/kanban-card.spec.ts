@@ -16,7 +16,7 @@ const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004';
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 const brief=['## Steps','- [x] Read last month’s numbers','- [ ] Draft three ads','- [ ] Send them for review','','Keep the **price** in every ad: [the course page](https://example.com/course).'].join('\n');
@@ -74,7 +74,7 @@ test('a click or Enter opens a Card over the board at an address that reloads; E
  await page.reload();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.ads}"]`)).toBeAttached();
- await sheet.getByRole('button',{name:'Close the card',exact:true}).click();
+ await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(sheet).toHaveCount(0);
  await expect(page).toHaveURL(at(board));
  await expect(cardLink(page,cards.ads)).toBeFocused();
@@ -84,7 +84,7 @@ test('the window opens over the board in two columns, and full screen in one col
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com',`${board}?card=${cards.ads}`);
  const sheet=windowOf(page);
- const details=sheet.getByRole('complementary',{name:'Card details'});
+ const details=sheet.getByRole('complementary',{name:'Task details'});
  await expect(details).toBeVisible();
  const [wide,top,side]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
  expect(wide!.width).toBeLessThan(1440);
@@ -112,7 +112,7 @@ test('the window reads the Card from the Engine: its description with its to-dos
  await expect(description.locator('.de-prog')).toHaveText('1/3 done');
  await expect(description.locator('b')).toHaveText('price');
  await expect(description.getByRole('link',{name:'the course page'})).toHaveAttribute('href','https://example.com/course');
- const details=sheet.getByRole('complementary',{name:'Card details'});
+ const details=sheet.getByRole('complementary',{name:'Task details'});
  // A Member who may write reads the Assignee on its menu's button (the menu is the next case's).
  await expect(details.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
  // A Company with no Business line shows no line, whatever the Card's tenant, and the word Project is gone (#1158).
@@ -122,18 +122,18 @@ test('the window reads the Card from the Engine: its description with its to-dos
  // It waits for another Card, which its symbol and its details name; the chip opens that Card.
  await expect(sheet.locator('.cw-status')).toContainText('Planned');
  await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another card'})).toBeVisible();
- const waits=details.getByRole('link',{name:'Course page copy · In progress'});
+ const waits=details.getByRole('link',{name:'Course page copy · Running'});
  await expect(waits).toBeVisible();
  await waits.click();
  await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
- await expect(sheet.locator('.cw-status')).toContainText('In progress');
+ await expect(sheet.locator('.cw-status')).toContainText('Running');
  await expect(details.getByRole('link',{name:'December ad copy · Planned'})).toBeVisible();
  // Back returns to the Card it was opened from; Close then goes back to the board as it was.
  await page.goBack();
  await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
- await sheet.getByRole('button',{name:'Close the card',exact:true}).click();
+ await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(sheet).toHaveCount(0);
  await expect(page).toHaveURL(at(board));
  await page.goto(`${board}?card=${cards.page}`);
@@ -162,7 +162,7 @@ test('a done Card shows its summary above the tabs, and its comments, activity a
  await sheet.getByRole('tab',{name:'Comments 2'}).focus();
  await page.keyboard.press('ArrowRight');
  await expect(sheet.getByRole('tab',{name:/^Activity \d+$/})).toBeFocused();
- await expect(panel.locator('.lg-line')).toHaveText(['Card made','Started working','Stopped on a question','Commented','Commented','Going on again','Started working','Finished']);
+ await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Stopped on a question','Commented','Commented','Going on again','Started working','Finished']);
  await expect(panel.locator('[data-event="blocked"] .lg-meta')).toContainText('Ads');
  await expect(panel.locator('[data-event="commented"] .lg-meta')).toContainText([/Ads/,/Omar Abdo/]);
  // Runs: each attempt, newest first, with its state and summary.
@@ -181,7 +181,7 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  await expect(sheet.getByRole('textbox')).toHaveCount(0);
  // Its only buttons close the window and pick a tab; nothing else is a control.
  const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')));
- expect(names[0]).toBe('Close the card');
+ expect(names[0]).toBe('Close the task');
  expect(names.slice(1).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
  await expect(sheet.locator('input, textarea, select, [contenteditable="true"], form')).toHaveCount(0);
  await expect(sheet.getByRole('checkbox')).toHaveCount(0);
@@ -226,8 +226,8 @@ test('a tab the Engine stops answering for keeps what it last read, and the rest
   // A Card opened while the Engine does not answer draws what the board holds of it, and its tabs say they wait.
   await page.goto(`${board}?card=${cards.page}`);
   await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
-  await expect(sheet.locator('.cw-status')).toContainText('In progress');
-  await expect(sheet.getByRole('complementary',{name:'Card details'})).toContainText('Assignee:Ads');
+  await expect(sheet.locator('.cw-status')).toContainText('Running');
+  await expect(sheet.getByRole('complementary',{name:'Task details'})).toContainText('Assignee:Ads');
   await expect(panel.getByRole('alert')).toHaveText('The card couldn’t be read from the Engine. Trying again.');
   await expect(sheet.getByRole('tab')).toHaveCount(3);
  } finally { fake.settings.managedFail=null; }

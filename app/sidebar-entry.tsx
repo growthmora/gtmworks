@@ -8,7 +8,7 @@ import { rememberOpener } from './settings-opener';
 
 // Whether a sidebar entry names the page shown (#789): Chats any chat or Conversation; Marketing board every
 // view of the work; any other entry its own page.
-const entryOpen=(place:Place,entry:string)=>entry==='chat'?place.chat:entry.startsWith('team/')?place.section==='team'&&place.agent===entry.slice(5):entry==='work/board'?place.section.startsWith('work/'):place.section===entry;
+const entryOpen=(place:Place,entry:string)=>entry==='chat'?place.chat:entry.startsWith('team/')?place.section==='team'&&place.agent===entry.slice(5):entry==='work/kanban'?place.section.startsWith('work/'):place.section===entry;
 
 // One of the sidebar's entries, marked as the current page while its page is the one shown under the Shell. Settings ›
 // Recurring tasks is the entry's page while its overlay is open (#1826), which the address says and the place does not:

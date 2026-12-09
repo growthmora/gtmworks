@@ -21,7 +21,7 @@ export async function GET(request:NextRequest) {
   if(allowed==='failed') return reply({error:'cardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'cardNotFound'},404);
   const read=await readCompanyCard(db,{company,card,me:user.id});
-  if(read.state==='found') return reply({card:read.card});
+  if(read.state==='found') return reply({card:read.card,columns:read.columns,manual:read.manual});
   if(read.state==='missing') return reply({error:'cardNotFound'},404);
   if(read.state==='invalid') return reply({error:'cardInvalid'},400);
   return reply({error:read.state==='noEngine'?'cardNoEngine':'cardUnreachable'},503);

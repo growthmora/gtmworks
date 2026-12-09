@@ -9,9 +9,9 @@ import { AgentFace } from '@/components/agent-face';
 import { BoardPager, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
-import { cardColumns, columnLabel, moveTarget, statusOfColumn, type CardColumn } from '@/lib/board-columns.mjs';
+import { canMove, columnText, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
-import { useBoard, useWaitingCards, type BoardCard, type BoardLine } from '@/app/board-read';
+import { useBoard, type BoardCard, type BoardLine } from '@/app/board-read';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BoardFilterMenu, BoardFilters, everything, shown, type BoardFilter } from '@/app/board-filters';
@@ -20,50 +20,37 @@ import { moveCard } from '@/app/card-move';
 import { toast } from '@/app/toast';
 import '@/app/board.css';
 import type { MadeBoard } from './new-card';
-import type { WaitingItem } from '@/lib/approval-queue';
-import { WaitingRows, type WaitingPeople } from './waiting-rows';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=lazy(()=>import('./new-card'));
 
-// The board (spec #831, #834): the Company's Engine's own Kanban board in gtmworks's look (design-reference-card:
-// renderBoard, kcardHTML), five columns and no Live (ADR 0033). The frame and the column heads are drawn at once, from
-// nothing the Engine keeps; the Cards are read by the browser after, in a request of their own (ADR 0030).
+// The Kanban board (spec #2118, #2154; ADR 0050): the Company's Engine's own Kanban board in gtmworks's look. Its columns,
+// their order, their labels and the moves a person may ask for are the Engine's own workflow, read by the browser with
+// the Tasks after the page has drawn (ADR 0030); gtmworks writes no column, no order and no move rule. The last good
+// read stays (app/board-read.ts): it is shown while the board reads again and kept when the Engine does not answer,
+// which the board says in one line. The board follows the Engine live (#840).
 //
-// The last good read stays (app/board-read.ts): it is shown while the board reads again and kept when the Engine does not
-// answer, which the board says in one line. The board follows the Engine live (#840).
+// The hand marks the Tasks that wait on the reader (#841, app/board-card.tsx); "Waiting on you" is its own page
+// (/approvals), never a column here.
 //
-// Waiting on you shows every waiting Card; the hand marks those that wait on the reader, and a Card given to them
-// carries it in every column until it is done (#841, app/board-card.tsx).
+// Archive (#842, app/board-archive.tsx): a Member who may write selects several Tasks (select mode) or everything shown
+// in Done and archives them, with Undo; "Show archived" shows the archived Tasks in place of the columns, with their
+// search, and Restore. Without it they are on no column.
 //
-// Archive (#842, app/board-archive.tsx): a Member who may write selects several Cards (select mode) or everything shown
-// in Done and archives them, with Undo; the archive icon shows the archived Cards in place of the columns, with their
-// search, and Restore.
-//
-// A Member who may write moves a Card (#837; design-reference-card: boardMove, dragEnd, the Shift and arrow keys): carried
-// with the mouse or a finger, or Shift with Left or Right, into Ideas, Planned or Done, each the status the Engine is asked
-// for (lib/board-columns.mjs statusOfColumn), told with Undo. In progress and Waiting on you are the work's own: a Card
-// carried over them shows the column refused and says why, and one dropped there stays where it was. The board filters
-// by Assignee and by Business line (app/board-filters.tsx, #1158); a Card made while a line is chosen is made in it, and
-// select mode and "Archive everything in Done" take the Cards the filters show. A line value no longer offered (a name
-// that is not a line, whose last Card left) filters nothing.
-//
-// Opened on Waiting on you (/approvals, ADR 0013; `own`), the board's first column is the reader's own list instead
-// (./waiting-rows.tsx): the Cards that wait on them and their other rows, as the sidebar's count counts them (#841, #846).
+// A Member who may write moves a Task (#837; design-reference-card: boardMove, dragEnd, the Shift and arrow keys): carried
+// with the mouse or a finger, or Shift with Left or Right, into a column the Engine's workflow allows (its manual move
+// allow-list), told with Undo where the Engine takes the Task back. A column it does not allow (Running, where an Agent
+// starts it alone) shows refused and says why, and a Task dropped there stays where it was. The board filters by Assignee
+// and by Business line (app/board-filters.tsx, #1158); a Task made while a line is chosen is made in it, and select mode
+// and "Archive everything in Done" take the Tasks the filters show. A line value no longer offered (a name that is not a
+// line, whose last Task left) filters nothing.
 
 export type { BoardCard } from '@/app/board-read';
 type Agent={id:string,name:string};
 
-const emptyKey:Record<CardColumn,[string,string]>={waiting:['boardEmptyWaiting','boardEmptyWaitingHint'],ideas:['boardEmptyIdeas','boardEmptyIdeasHint'],planned:['boardEmptyPlanned','boardEmptyPlannedHint'],progress:['boardEmptyProgress','boardEmptyProgressHint'],done:['boardEmptyDone','']};
-
-type Own={items:WaitingItem[],people:WaitingPeople};
-export default function Board({company,slug,writer,reviewer=false,me='',creating=false,own}:{company:string,slug:string,writer:boolean,reviewer?:boolean,me?:string,creating?:boolean,own?:Own}) {
+export default function Board({company,slug,writer,reviewer=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,me?:string,creating?:boolean}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
- const ownCards=useWaitingCards(own?company:'');
- const ownTotal=own?own.items.length+(ownCards?.length??0):0;
- const opensOnWaiting=!!own;
- useEffect(()=>{ if(opensOnWaiting) document.querySelector('#board-cols [data-column="waiting"]')?.scrollIntoView({block:'nearest',inline:'nearest'}); },[opensOnWaiting]);
  const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
@@ -71,13 +58,15 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  // Its button is held until then too, as the views' filters are (#62): a press before the script has it does nothing.
  const [making,setMaking]=useState(creating&&writer); const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
+ // The Engine's workflow, as its own read carries it: the columns, their order, their labels and the manual moves.
+ const workflow=read.board?.columns?{columns:read.board.columns,manual:read.board.manual??{},archived:'archived'}:null;
  const lineValues=lineChoices(lines,cards??[]);
  const filter:BoardFilter=lineValues.some(choice=>choice.key===chosen.line)?chosen:{...chosen,line:'all'};
  const filtered=filter.who!=='all'||filter.line!=='all';
- // Opened on Waiting on you (`own`), the first column holds the reader's own list, not the board's waiting Cards: those
- // are not drawn, so neither select mode nor "Select all shown" can take one (#846).
- const drawn=(cards??[]).filter(card=>shown(card,filter,me)&&!(own&&card.column==='waiting'));
- const accept=(answer:{cards?:unknown,main?:Agent|null,lines?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,...Array.isArray(answer.lines)?{lines:answer.lines as BoardLine[]}:{}}); };
+ const drawn=(cards??[]).filter(card=>shown(card,filter,me));
+ const accept=(answer:{cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
+  ...Array.isArray(answer.lines)?{lines:answer.lines as BoardLine[]}:{},...Array.isArray(answer.columns)?{columns:answer.columns as import('@/app/board-read').BoardColumn[]}:{},
+  ...answer.manual&&typeof answer.manual==='object'?{manual:answer.manual as Record<string,string[]>}:{}}); };
  // Archive (#842): select mode's chosen Cards, the archived list in place of the columns with its search, and how many
  // Cards are archived once the list has said. `version` reads the list again after a change.
  const [selected,setSelected]=useState<Set<string>|null>(null); const [focusTo,setFocusTo]=useState<'toggle'|'all'|'act'|null>(null);
@@ -94,14 +83,14 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const flip=(id:string)=>setSelected(now=>{ if(!now) return now; const next=new Set(now); if(next.has(id)) next.delete(id); else next.add(id); return next; });
  const archiveChosen=()=>{ if(!selected?.size) return; void archiving.archive([...selected],{done:()=>setSelected(null)}); };
  const toggleArchived=()=>{ setShowArchived(!showArchived); setQuery(''); setSearching(false); setSelected(null); archiving.clearLeft(); };
- const base=`/c/${slug}/work`;
- // A Card opens over the board at its own address (#835), which reloads, survives sign-in and is a link to share; opening
+ const base=`/c/${slug}/work`; const boardPath=`${base}/kanban`;
+ // A Task opens over the board at its own address (#835), which reloads, survives sign-in and is a link to share; opening
  // and closing it only change the address, so the board stays as it was read. A history entry it adds carries no state of
  // its own: Next.js's router takes one with its own state for its own navigation and would not follow the address.
  const opened=useSearchParams().get('card'); const open=isTaskId(opened)?opened:null;
- const cardHref=(id:string)=>`${base}/board?card=${encodeURIComponent(id)}`;
- // Each Card opened from here is one step of the browser's history, so Back closes it; closing goes back over every step
- // the window took (a Card it waits for, opened from it), to the board as it was. A Card a link opened on load has no
+ const cardHref=(id:string)=>`${boardPath}?card=${encodeURIComponent(id)}`;
+ // Each Task opened from here is one step of the browser's history, so Back closes it; closing goes back over every step
+ // the window took (a Task it waits for, opened from it), to the board as it was. A Task a link opened on load has no
  // step to go back over: closing it puts the board's own address in its place.
  const steps=useRef(0);
  useEffect(()=>{ const moved=()=>{ steps.current=new URLSearchParams(location.search).has('card')?Math.max(0,steps.current-1):0; };
@@ -109,38 +98,38 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const showCard=(id:string)=>{ history.pushState(null,'',cardHref(id)); steps.current+=1; };
  const openCard=(event:MouseEvent<HTMLAnchorElement>,id:string)=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(id); };
  const closeCard=()=>{ const id=open;
-  if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',`${base}/board`);
+  if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardPath);
   if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus()); };
- const columnName=(column:string)=>t(columnLabel(column,writer));
+ const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
  const labelOf=useCardLabel(columnName);
- // A move the board makes (#837): one the Engine is not asked for (In progress, Waiting on you) says why at once; any
- // other is the Engine's to take, and the keyboard stays on the Card where it is drawn after.
+ // A move the board makes (#837): one the Engine's workflow does not allow says why at once; any other is the Engine's
+ // to take, and the keyboard stays on the Task where it is drawn after.
  const moving=useRef(false);
  const move=async(id:string,to:string):Promise<boolean>=>{
   const card=cards?.find(found=>found.id===id); if(!card||!writer||selected||moving.current||card.column===to) return false;
-  if(!statusOfColumn(to,false)) { toast(t(to==='progress'?'cardMoveProgress':'cardMoveWaiting'),{icon:to==='progress'?'play':'clock'}); return false; }
+  if(!canMove(workflow,card.column,to)) { toast(t(refusalKey(workflow,to),columnName(to)),{icon:'x'}); return false; }
   moving.current=true;
-  try { return await moveCard({company,card:id,from:card.column,to,t,columnName,onBoard:accept}); }
+  try { return await moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}); }
   finally { moving.current=false; requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus({preventScroll:true})); }
  };
  const keys=(card:BoardCard)=>(event:KeyboardEvent<HTMLAnchorElement>)=>{
   if(!event.shiftKey||!writer||(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'&&event.key!=='ArrowUp'&&event.key!=='ArrowDown')) return;
   event.preventDefault();
-  const to=moveTarget(card.column,event.key,language==='ar'); if(to) void move(card.id,to);
+  const to=moveTarget(workflow,card.column,event.key,language==='ar'); if(to) void move(card.id,to);
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
- const cardView=(card:BoardCard,isOverlay=false)=><KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer||!!selected} blocked={to=>!statusOfColumn(to,false)} role={isOverlay?undefined:'article'}
+ const cardView=(card:BoardCard,isOverlay=false)=><KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer||!!selected} blocked={to=>!canMove(workflow,card.column,to)} role={isOverlay?undefined:'article'}
   className={`${made===card.id?'is-flash':''}${selected?' is-sel':''}`} data-card={isOverlay?undefined:card.id} data-mine={card.waits?.mine||undefined} aria-label={isOverlay?undefined:labelOf(card)}>
   <BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} selecting={selected?{chosen:selected.has(card.id),flip:()=>flip(card.id)}:null}
    link={{draggable:false,tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>
  </KanbanCard>;
- const views=<nav className="tabs segmented" aria-label={t('boardViews')}>{[['board',t('board')],['calendar',t('calendar')],['list',t('list')]].map(([path,name])=>
-  <Link key={path} data-slot="button" data-active={path==='board'} aria-current={path==='board'?'page':undefined} className={`button ${path==='board'?'active':''}`} href={`${base}/${path}`}>{name}</Link>)}</nav>;
- return <div className="work-root"><div className={`board-view${own?' approvals':''}`} data-focus={own?'waiting':undefined}>
+ const views=<nav className="tabs segmented" aria-label={t('boardViews')}>{[['kanban',t('board')],['calendar',t('calendar')],['list',t('list')]].map(([path,name])=>
+  <Link key={path} data-slot="button" data-active={path==='kanban'} aria-current={path==='kanban'?'page':undefined} className={`button ${path==='kanban'?'active':''}`} href={`${base}/${path}`}>{name}</Link>)}</nav>;
+ return <div className="work-root"><div className="board-view">
   {/* The board names itself once (#1780): on a phone the top bar's heading does, and wider, where the top bar is not
       drawn, this one does, to a screen reader only. The views open the board's one row of tools, where the reference
       puts its segmented control (design-reference-card: renderBoard). */}
-  <h1 className="board-h1">{t('marketingBoard')}</h1>
+  <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <div className="board-tools">
    <div className="work-toolbar" data-canonical-toolbar="work">{views}</div>
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter}/>}</span>
@@ -150,8 +139,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
     <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t('boardSearchArchived')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t('boardSearchArchived')} title={t('boardSearchArchived')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>)}
-   <button type="button" className="ib bt-desk" aria-pressed={showArchived} aria-label={archivedTotal==null?t('boardArchived'):t('boardArchivedCount',archivedTotal)} title={t('boardArchived')} onClick={toggleArchived}>
-    <ShellIcon name="archive"/>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</button>
+   <label className="bt-check bt-desk" title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
    {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib bt-desk" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
    <BoardPager/>
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={()=>setMaking(true)}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
@@ -171,26 +159,18 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
    renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)}>
-   {cardColumns.map(column=>{
-    const list=drawn.filter(card=>card.column===column);
-    const waiting=column==='waiting';
-    // A column that is the work's own says so where a Card carried over it would land (#837).
-    const workOwn=writer&&!statusOfColumn(column,false);
-    if(waiting&&own) return <KanbanColumn key={column} column={column} name={columnName(column)} count={ownTotal} waiting>
-     <WaitingRows items={own.items} cards={ownCards??[]} columnName={columnName} people={own.people}/>
-     {!ownTotal&&ownCards!==undefined&&<div className="col-empty"><b>{t(emptyKey[column][0])}</b><span>{t(emptyKey[column][1])}</span></div>}
-    </KanbanColumn>;
-    return <KanbanColumn key={column} column={column} name={columnName(column)} count={cards?list.length:''} waiting={waiting}
-     head={column==='done'&&writer&&!selected&&list.length>0&&<button type="button" className="ib ib--sm col__act" aria-label={t('boardArchiveDone',columnName(column))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}>
-     {workOwn&&<p className="col__note" role="note">{t(column==='progress'?'cardMoveProgress':'cardMoveWaiting')}</p>}
-     {list.map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':emptyKey[column][0])}</b>{!filtered&&emptyKey[column][1]&&<span>{t(emptyKey[column][1])}</span>}</div>}
+   {(workflow?.columns??[]).map(column=>{
+    const list=drawn.filter(card=>card.column===column.key);
+    return <KanbanColumn key={column.key} column={column.key} name={columnName(column.key)} count={cards?list.length:''}
+     head={column.key==='done'&&writer&&!selected&&list.length>0&&<button type="button" className="ib ib--sm col__act" aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}>
+     {list.map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':'boardEmptyColumn')}</b></div>}
     </KanbanColumn>;
    })}
   </KanbanBoard>}
-  {open&&<CardWindow key={company} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
+  {open&&<CardWindow key={company} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
  {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
-  onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',`${base}/board`); opener.current?.focus(); }}/></Suspense>}
+  onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); opener.current?.focus(); }}/></Suspense>}
  </div></div>;
 }

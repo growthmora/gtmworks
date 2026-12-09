@@ -52,7 +52,7 @@ test('an edit refused as changed keeps the words, shows the line as it is now, a
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEdited', slug: 'rs-learning' });
  await row.getByRole('button', { name: 'Save' }).click();
  expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { name: 'RS Platform', description: 'Courses on demand.' }, 'RS Courses', 'Live rounds.');
- await expect.poll(() => toast.mock.calls).toEqual([['“RS Courses” is saved. Its cards still carry rs-learning, so none of them moves.']]);
+ await expect.poll(() => toast.mock.calls).toEqual([['“RS Courses” is saved. Its tasks still carry rs-learning, so none of them moves.']]);
 });
 
 // #1960: a change whose prompt refresh could not be recorded is made all the same; the screen draws it as success and
@@ -65,7 +65,7 @@ test('an edit whose prompt refresh could not be recorded is drawn as success and
  await row.getByLabelText('Name').fill('RS Platform');
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEditedOpenKept', slug: 'rs-learning' });
  await row.getByRole('button', { name: 'Save' }).click();
- await expect.poll(() => toast.mock.calls).toEqual([['“RS Platform” is saved. Its cards still carry rs-learning, so none of them moves. New conversations read the new line, but conversations already open keep the old lines until you start a new one.']]);
+ await expect.poll(() => toast.mock.calls).toEqual([['“RS Platform” is saved. Its tasks still carry rs-learning, so none of them moves. New conversations read the new line, but conversations already open keep the old lines until you start a new one.']]);
 });
 
 test('a line added or removed while open conversations keep the old lines is drawn as success', async () => {

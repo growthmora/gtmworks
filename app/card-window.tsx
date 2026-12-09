@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { leave } from '@/lib/motion';
-import { columnLabel, type CardColumn, type CardSymbol } from '@/lib/board-columns.mjs';
+import { columnText, type CardSymbol } from '@/lib/board-columns.mjs';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { CardDescription } from './card-description';
 import { CardCallout, CommentField, RunControl } from './card-talk';
@@ -42,9 +42,9 @@ import { counted } from '@/lib/i18n.mjs';
 // `at`: the moment the read of the Card shown was asked (app/card-window-edit.tsx nextMoment(), 0 before any); a save refused as changed takes the
 // Card's text only from a read asked after its refusal (#1743, app/card-window-edit.tsx).
 type Read={card:CompanyCard|null,at:number,state:'reading'|'read'|'failed'|'missing'};
-export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
+export type BoardCardSeen={id:string,title:string,column:string,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
-export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[]};
+export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>};
 type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
 type Tab='comments'|'activity'|'runs';
 
@@ -187,8 +187,8 @@ function AssigneeMenu({company,card,agent,person,c,onAssigned,control}:{company:
 // `archive` and `restore` are the board's (#842, app/board-archive.tsx), for a Member who may write: the window stays on
 // the Card, archived and read only, and reads it again once the archive or the restore is done. `board` is the board's
 // Cards, which a Card may wait for (#837).
-export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],lines=[],cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
- board?:{id:string,title:string,column:string}[],lines?:BoardLine[],cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
+export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],lines=[],columns=[],manual={},cardHref,fileHref,showCard,onBoard,archive,restore,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,reviewer?:boolean,
+ board?:{id:string,title:string,column:string}[],lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
  archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,onClose:()=>void}) {
  const {t,language,locale}=useI18n();
  const text:Record<string,string>=language==='ar'?ar:en;
@@ -218,11 +218,11 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const symbol=card?card.symbol:seen?.symbol??null;
  const agent=card?card.agent:seen?.agent??null;
  const person=card?card.person:seen?.person??null;
- const waiting=column==='waiting';
  // A change saved from here (#837): the board takes its answer and the Card is read again.
  const editable=writer&&!!card&&!card.archived;
  const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
- const columnName=column?t(columnLabel(column,writer)):'';
+ const workflow={columns,manual,archived:'archived'};
+ const columnName=column?columnText(workflow,column,t,language==='ar'):'';
  const symbolName=(kind:CardSymbol)=>kind.kind==='waits'?t(...counted('symWaitsN',kind.count)):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);
   return <span className={`sym sym--${look.tone}`} data-sym={kind.kind} role="img" aria-label={name} title={name}>{look.icon?<ShellIcon name={look.icon==='sendBack'&&ui==='ltr'?'sendBackLtr':look.icon}/>:<span className="sym__dot"/>}</span>; };
@@ -235,7 +235,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const chipOpen=(other:CompanyCard['waitsFor'][number])=>other.id==null||other.title==null
   ?<span className="cw-chip__open is-hidden"><ShellIcon name="lock"/><span>{c('cwHiddenCard')}</span></span>
   :<a className="cw-chip__open" href={cardHref(other.id)} onClick={event=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(other.id!); }}
-    aria-label={`${other.title} · ${other.column?t(columnLabel(other.column,writer)):''}`} title={other.column?t(columnLabel(other.column,writer)):undefined}>
+    aria-label={`${other.title} · ${other.column?columnText(workflow,other.column,t,language==='ar'):''}`} title={other.column?columnText(workflow,other.column,t,language==='ar'):undefined}>
    {other.done?<ShellIcon name="check"/>:<span className="dot" aria-hidden="true"/>}<bdi className="od-truncate" dir="auto">{other.title}</bdi></a>;
  const chip=(other:CompanyCard['waitsFor'][number],index:number)=><li key={other.id??`hidden-${index}`} className="cw-chip">{chipOpen(other)}</li>;
  // The Cards this one may wait for (design-reference-card: popHTML 'waits'): the board's other Cards not done, not already
@@ -296,8 +296,8 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  return <dialog ref={box} className={`cw${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="cw__inner">
    <header className="cw-head"><div className="cw-head__row">
-    {column&&editable&&card?<StatusMenu company={company} card={card.id} column={column} lead={symbol&&sym(symbol)} writer={writer} onBoard={saved}/>
-     :column&&<span className={`cw-status is-static${waiting?' is-wait':''}`}>{symbol&&sym(symbol)}<span>{columnName}</span></span>}
+    {column&&editable&&card?<StatusMenu company={company} card={card.id} column={column} lead={symbol&&sym(symbol)} columns={columns} manual={manual} onBoard={saved}/>
+     :column&&<span className="cw-status is-static">{symbol&&sym(symbol)}<span>{columnName}</span></span>}
     {card?.archived&&<span className="cw-status is-static"><ShellIcon name="archive"/><span>{t('cardArchived')}</span></span>}
     {!writer&&<span className="sym sym--mute" role="img" aria-label={c('cwReadOnly')} title={c('cwReadOnly')}><ShellIcon name="eye"/></span>}
     <span className="od-fill"/>

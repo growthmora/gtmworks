@@ -68,10 +68,10 @@ export async function notAllowed({db,person,company}:Caller,allowed:string,about
  return member?reply({error:words.notAllowed},403):reply({error:words.notFound},404);
 }
 
-/** A write's answer with the board as it now reads for the person who wrote, so the Card is drawn where the Engine put it. */
+/** A write's answer with the board as it now reads for the person who wrote, so the Task is drawn where the Engine put it. */
 export async function withBoard({db,company,person}:Caller,done:object) {
  const read=await readCompanyBoard(db,{company,me:person});
- return reply(read.state==='found'?{...done,cards:read.cards,main:read.main,lines:read.lines}:done);
+ return reply(read.state==='found'?{...done,cards:read.cards,main:read.main,lines:read.lines,columns:read.columns,manual:read.manual}:done);
 }
 
 // What each refusal of a Card's write answers.

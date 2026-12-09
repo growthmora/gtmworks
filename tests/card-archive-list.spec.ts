@@ -13,7 +13,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 
@@ -34,29 +34,28 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const toast=(page:Page)=>page.locator('.toast');
-const archivedToggle=(page:Page)=>page.getByRole('button',{name:/^Archived( · \d+)?$/});
+const archivedToggle=(page:Page)=>page.getByRole('checkbox',{name:/^Show archived/});
 
 test('the board\'s archive icon lists archived Cards with their Assignee and when they were made, and Restore puts one back',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
  await page.locator(`#board-cols .kcard[data-card="${cards.copy}"] a`).click();
  const sheet=page.getByRole('dialog');
  await sheet.getByRole('button',{name:'More',exact:true}).click();
- await page.getByRole('menuitem',{name:'Archive the card'}).click();
+ await page.getByRole('menuitem',{name:'Archive the task'}).click();
  await expect(sheet.getByRole('region',{name:'Archived'})).toBeVisible();
- await sheet.getByRole('button',{name:'Close the card',exact:true}).click();
+ await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.copy}"]`)).toHaveCount(0);
- await archivedToggle(page).click();
- await expect(archivedToggle(page)).toHaveAttribute('aria-pressed','true');
- await expect(archivedToggle(page)).toHaveAccessibleName('Archived · 1');
+ await archivedToggle(page).check();
+ await expect(archivedToggle(page)).toBeChecked();
  await expect(page.locator('#board-cols')).toHaveCount(0);
- const row=page.getByRole('list',{name:'Archived cards'}).getByRole('listitem').filter({hasText:'December ad copy'});
+ const row=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem').filter({hasText:'December ad copy'});
  await expect(row).toContainText('Ads');
  await expect(row).toContainText('Made');
  await row.getByRole('button',{name:'Restore December ad copy'}).click();
  await expect(toast(page)).toContainText('Restored');
  await expect(page.getByText('Nothing archived')).toBeVisible();
- await archivedToggle(page).click();
- await expect(page.locator(`#board-cols [data-column="planned"] .kcard[data-card="${cards.copy}"]`)).toBeVisible();
+ await archivedToggle(page).uncheck();
+ await expect(page.locator(`#board-cols [data-column="todo"] .kcard[data-card="${cards.copy}"]`)).toBeVisible();
  expect(fake.settings.kanban.tasks.find(task=>task.id===cards.copy)?.status).toBe('todo');
 });
 
@@ -68,9 +67,9 @@ test('the archive list shows fifty archived Cards, newest first, "Show more" add
  // A Card with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
  query(`insert into public.kanban_cards(company_id,task_id) values ${[...made].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
  await signIn(page,'reviewer@example.com',board);
- await archivedToggle(page).click();
- await expect(archivedToggle(page)).toHaveAccessibleName('Archived · 60');
- const rows=page.getByRole('list',{name:'Archived cards'}).getByRole('listitem');
+ await archivedToggle(page).check();
+ await expect(archivedToggle(page)).toHaveAccessibleName(/Show archived/);
+ const rows=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem');
  await expect(rows).toHaveCount(50);
  await expect(rows.first()).toContainText('Archived plan 60');
  await expect(rows.last()).toContainText('Archived plan 11');
@@ -81,10 +80,10 @@ test('the archive list shows fifty archived Cards, newest first, "Show more" add
 
  // The search asks the server: from a fresh list of fifty, the oldest Card is found, Arabic marks and tatweel aside.
  await page.reload();
- await archivedToggle(page).click();
+ await archivedToggle(page).check();
  await expect(rows).toHaveCount(50);
- await page.getByRole('button',{name:'Search archived cards'}).click();
- const search=page.getByRole('searchbox',{name:'Search archived cards'});
+ await page.getByRole('button',{name:'Search archived tasks'}).click();
+ const search=page.getByRole('searchbox',{name:'Search archived tasks'});
  await expect(search).toBeFocused();
  await search.fill('مهمه');
  await expect(rows).toHaveCount(1);
@@ -92,7 +91,7 @@ test('the archive list shows fifty archived Cards, newest first, "Show more" add
  await search.fill('plan 0');
  await expect(rows).toHaveCount(8);
  await search.fill('nothing like it');
- await expect(page.getByText('No archived cards match these filters')).toBeVisible();
+ await expect(page.getByText('No archived tasks match these filters')).toBeVisible();
  await search.fill('مهمه');
  await rows.first().getByRole('link').click();
  await expect(page.getByRole('dialog').getByRole('region',{name:'Archived'})).toBeVisible();
