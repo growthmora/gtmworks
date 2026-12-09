@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { execFileSync } from 'node:child_process';
-import { dbContainerOf, mailHostOf, receivingDomain, receivingSecret } from './lane.mjs';
+import { dbContainerOf, mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +20,7 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const company='10000000-0000-0000-0000-000000000001';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -33,10 +34,18 @@ let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
 // The largest file a card takes, read as the Add-on's own module with readMessage: a static import would have Playwright
 // compile contract.mjs to CommonJS for the other spec's native import of the Add-on's store.
 let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
+// The Add-on's store and mail pass, read as the Add-on reads them, for the case that proves `stillDue` against the real
+// schema (as plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
+let boardStore:typeof import('../addons/plan-board/db.mjs').boardStore;
+let mailOut:typeof import('../addons/plan-board/mail-out.mjs').mailOut;
+let mailSettings:typeof import('../addons/plan-board/smtp.mjs').mailSettings;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
  ({largestFile}=await import(pathToFileURL(resolve('addons/plan-board/contract.mjs')).href) as typeof import('../addons/plan-board/contract.mjs'));
+ ({boardStore}=await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs'));
+ ({mailOut}=await import(pathToFileURL(resolve('addons/plan-board/mail-out.mjs')).href) as typeof import('../addons/plan-board/mail-out.mjs'));
+ ({mailSettings}=await import(pathToFileURL(resolve('addons/plan-board/smtp.mjs')).href) as typeof import('../addons/plan-board/smtp.mjs'));
  catcher=await smtpCatcher({host:mailHostOf(),port:2525});
 });
 test.afterAll(async()=>{ await catcher?.close(); });
@@ -240,6 +249,19 @@ test('a notification left to be sent when its person turned its event off is not
   expect(laneRows(`select mail_pending from plan_board.notifications where id=${note}`)).toEqual([{mail_pending:false}]);
   // The notification a transaction that read their choice before the save and committed after it leaves: still to be sent.
   query(`update plan_board.notifications set mail_pending=true where id=${note}`);
+  // The read mailOut makes just before it sends, against the real schema: still to be sent and unread, but not of an event
+  // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003).
+  const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
+  try {
+   expect(await store.stillDue(company,people.manager,[note])).toEqual([]);
+   const {notifications}=await store.notifications({company,person:people.manager,role:'member',onSince:null},{filter:'comments',limit:10});
+   const racedNote=notifications.find((notification:{id:number})=>notification.id===note)!;
+   let sent=0;
+   const mailed=await mailOut({store:{...store,mailDue:async()=>[{company,slug:'',person:people.manager,email:'manager@example.com',language:'en',notes:[racedNote]}]},
+    settings:mailSettings({...process.env,PLAN_BOARD_EMAIL_SMTP:'smtp://127.0.0.1:2525',PLAN_BOARD_EMAIL_FROM:'Plan board <plan@e2e.example.com>'})!,
+    origin:'',period:0,send:async()=>{ sent++; }});
+   expect({sent,mailed}).toEqual({sent:0,mailed:0});
+  } finally { await store.end(); }
   const mails=()=>mailsTo('manager@example.com');
   const before=mails().length;
   // A card made on the board they watch is emailed instantly, after that row: that email is the one due next, with every
@@ -248,6 +270,11 @@ test('a notification left to be sent when its person turned its event off is not
   await expect.poll(()=>mails().filter(mail=>mail.text?.includes('After the save')).length,{timeout:20000}).toBe(1);
   const sent=mails().slice(before).map(mail=>mail.text??'').join('\n');
   expect(sent).not.toContain('Second thought');
+  // A kind that is no event of its own — put on a board — is emailed whenever they are emailed at all, even with none chosen.
+  expect((await call(member.request,'PUT','email',{frequency:'instantly',events:[]})).status).toBe(200);
+  const other=(await call(admin.request,'POST','boards',{name:'Mail none'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${other}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  await expect.poll(()=>mails().filter(mail=>mail.text?.includes('Mail none')).length,{timeout:20000}).toBe(1);
  } finally {
   await Promise.all([admin.context.close(),member.context.close()]);
  }

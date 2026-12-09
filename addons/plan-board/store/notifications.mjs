@@ -94,9 +94,11 @@ export const stillReads=`exists(select 1 from plan_board.people p where p.compan
 /**
  * Whether the notification's person is still emailed its event (store/email.mjs): their choice, or until they make one,
  * every event. A kind that is no event of its own (added to a card or a board, a checklist item given to them) is emailed
- * whenever they are emailed at all (#2003).
+ * whenever they are emailed at all (#2003), even when they chose no event: the kind's absence is tested first, since
+ * membership of an empty list is false rather than unknown.
  */
-export const emailsKind=`coalesce((select s.frequency<>'never' and coalesce((('${JSON.stringify(eventOfKind)}'::jsonb)->>n.kind)=any(s.events),true)
+const eventOfKindJson=`'${JSON.stringify(eventOfKind)}'::jsonb`;
+export const emailsKind=`coalesce((select s.frequency<>'never' and (not (${eventOfKindJson} ? n.kind) or (${eventOfKindJson}->>n.kind)=any(s.events))
  from plan_board.email_settings s where s.company_id=n.company_id and s.person_id=n.person_id),true)`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
 const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
