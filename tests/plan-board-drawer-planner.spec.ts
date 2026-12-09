@@ -498,7 +498,7 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
  } finally { await context.close(); }
 });
 
-test('through the gate, a Drawer is in none of the Company\'s collections, and one about to be erased takes no card (#1394, #1801)',async({browser})=>{
+test('through the gate, a Drawer is in none of the Company\'s collections, and one about to be erased takes no card (#1394, #1801, #1811)',async({browser})=>{
  const {context,page}=await signedIn(browser,'omar@example.com');
  const request=page.request;
  // The eraser (store/erase.mjs) takes a request it can lock alone: held here, the request stays pending while the Drawer is
@@ -510,6 +510,11 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
   const collection=(await call(request,'POST','collections',{name:'Launch'})).body as {id:string};
   expect((await call(request,'PUT',`collections/${collection.id}/boards/${drawer.board}`)).status).toBe(400);
   expect(laneRows(`select count(*)::int as n from plan_board.collection_boards where board_id='${drawer.board}'`)).toEqual([{n:0}]);
+  // A card of the Drawer with a checklist item, made before the request: the item turned into a card is the other way a
+  // card is made on a Drawer (#1811).
+  const kept=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Before the request',at:'top'})).body as Card;
+  const steps=(await call(request,'POST',`cards/${kept.id}/checklists`,{name:'Steps'})).body.made.id as string;
+  const step=(await call(request,'POST',`checklists/${steps}/items`,{name:'Turn me into a card'})).body.made.id as string;
   erasure=execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',
    `insert into public.addon_erasures(company_id,addon,requested_at,erased_at) values ('${company}','plan-board',now(),now()) returning id`],{encoding:'utf8'}).trim().split('\n')[0];
   holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
@@ -519,6 +524,10 @@ test('through the gate, a Drawer is in none of the Company\'s collections, and o
   expect(added).toMatchObject({status:409,body:{error:'erasing'}});
   expect((await call(request,'GET','me/drawer')).status).toBe(409);
   expect(laneRows(`select count(*)::int as n from plan_board.cards where name='Too late'`)).toEqual([{n:0}]);
+  const converted=await call(request,'POST',`items/${step}/card`);
+  expect(converted).toMatchObject({status:409,body:{error:'erasing'}});
+  expect(laneRows(`select count(*)::int as n from plan_board.cards where name='Turn me into a card'`)).toEqual([{n:0}]);
+  expect(laneRows(`select count(*)::int as n from plan_board.checklist_items where id='${step}'`)).toEqual([{n:1}]);
  } finally {
   if(erasure) query(`update public.addon_erasures set erased_at=now() where id=${erasure}`);
   holding.stdin.end('rollback;\n');

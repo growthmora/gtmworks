@@ -220,15 +220,16 @@ export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  * they read its board (watching it is their own). With `archived`, an archived card of an open list is the one asked
  * for (#1379): `true` that one alone, `'any'` either.
  * @param {Connection} db @param {Asker} by @param {string} id
- * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string}} [options] `board`, a board already locked
+ * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string,cards?:boolean}} [options] `board`, a board already locked
  * for the change (a card moving to another board locks both, in their order) and not locked again: a card no longer on
- * it is refused 409 changed, the board it is on now neither locked nor checked (#1769)
+ * it is refused 409 changed, the board it is on now neither locked nor checked (#1769); `cards`, a change that makes a
+ * card on its own board (an item turned into a card, #1811): a Drawer about to be erased takes none
  */
-export const lockedCard=async(db,by,id,{may='change',archived=false,board}={})=>{
+export const lockedCard=async(db,by,id,{may='change',archived=false,board,cards=false}={})=>{
  const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
  if(board!==undefined&&found.board!==board) throw new Refused(409,'changed');
- if(may==='change') { if(board===undefined) await lockedBoard(db,by,found.board); }
+ if(may==='change') { if(board===undefined) await lockedBoard(db,by,found.board,{cards}); }
  else {
   const access=await accessOf(db,by,found.board,{lock:true});
   if(!access.reads||!by.person) throw notFound();
