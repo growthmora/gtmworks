@@ -455,6 +455,7 @@ export function turnCalls(ctx) {
   }],
   [['session.interrupt'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
+   state.interrupts++;
    // The pinned Engine drops the messages queued behind the turn with it (`_interrupt_session_turn`,
    // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt).
    chat.queue=[];

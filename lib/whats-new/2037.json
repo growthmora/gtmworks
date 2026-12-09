@@ -1,0 +1,6 @@
+{
+ "issue": 2037,
+ "date": "2026-12-09",
+ "en": { "title": "A learned Skill's page reads like a person wrote it", "body": "The page now shows the Skill's description under its name and its text as plain numbered steps, without the file's front matter or Markdown marks." },
+ "ar": { "title": "صفحة المهارة اللي اتعلّمها الوكيل بقت تتقرأ زي ما حد كتبها", "body": "الصفحة بقت بتعرض وصف المهارة تحت اسمها، وخطواتها مرقّمة من غير هيدر الملف اللي فوق ولا علامات المارك داون." }
+}

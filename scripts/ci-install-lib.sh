@@ -318,7 +318,7 @@ publish_plan_board() {
   local version
   version=$(node --input-type=module -e "const {catalogueAddon}=await import('./lib/addons.mjs'); console.log(catalogueAddon('plan-board')?.version ?? '')")
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-  docker image inspect "$(plan_board_image_tag)" > /dev/null 2>&1 || docker build -q -t "$(plan_board_image_tag)" addons/plan-board > /dev/null || return 1
+  docker image inspect "$(plan_board_image_tag)" > /dev/null 2>&1 || bash scripts/docker-build.sh -q -t "$(plan_board_image_tag)" addons/plan-board > /dev/null || return 1
   docker tag "$(plan_board_image_tag)" "localhost:5000/gtmworks-plan-board:$version" || return 1
   docker push -q "localhost:5000/gtmworks-plan-board:$version" > /dev/null || return 1
   docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "localhost:5000/gtmworks-plan-board:$version" \

@@ -2,7 +2,7 @@ import { canChange, el, locale, rtl, t } from './shared.js';
 import { idle, write } from './board.js';
 import { saved } from './changes.js';
 import { draw } from './lists.js';
-import { initials, openCard, personOf, saveCard, zone } from './card.js';
+import { initials, openCard, personOf, saveCard, saveDates, zone } from './card.js';
 import { labelText } from './activity-words.js';
 import { focusNext } from './views.js';
 import { held } from './state.js';
@@ -131,6 +131,9 @@ const redrawn = () => { if (!held.dragging) draw(); };
 /** Dragging a bar, or one of its ends, by whole days: drawn as it goes, saved once it is let go. */
 function dragBar(event, look, card, width) {
   if (event.button !== 0) return;
+  // The dates the bar showed when it was picked up: an answer that moves the card on during the drag is not what the
+  // person is dragging, and the store refuses a move made for the occurrence they saw (#1881).
+  const seen = { start: card.start, due: card.due };
   const part = event.target.closest('[data-part]')?.dataset.part ?? 'bar';
   const onName = Boolean(event.target.closest('.timeline-bar-name'));
   const startX = event.clientX;
@@ -157,11 +160,11 @@ function dragBar(event, look, card, width) {
     queueMicrotask(idle);
     if (!released) { draw(); return; }
     if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
-    const dates = movedDates({ start: card.start, due: card.due }, part, days);
-    if (dates.start === card.start && dates.due === card.due) { draw(); return; }
+    const dates = movedDates(seen, part, days);
+    if (dates.start === seen.start && dates.due === seen.due) { draw(); return; }
     card.start = dates.start; card.due = dates.due;
     draw();
-    saveCard(card, '', 'PATCH', { dates: { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone } }, { draw: false }).then(redrawn);
+    saveDates(card, { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone }, seen.due, { draw: false }).then(redrawn);
   };
   const cancel = () => end(false);
   look.addEventListener('pointermove', move);
@@ -210,7 +213,7 @@ function drawAdding() {
       if (!made) { list.cards.splice(list.cards.indexOf(card), 1); draw(); return; }
       saved(card, made, 'card');
       card.number = made.number;
-      if (start || due) saveCard(card, '', 'PATCH', { dates: { start, due, repeat: null, reminder: null, zone } }, { draw: false }).then(redrawn);
+      if (start || due) saveDates(card, { start, due, repeat: null, reminder: null, zone }, null, { draw: false }).then(redrawn);
       else draw();
     });
   });

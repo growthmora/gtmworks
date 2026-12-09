@@ -1,0 +1,6 @@
+{
+ "issue": 1973,
+ "date": "2026-12-09",
+ "en": { "title": "A spreadsheet attached to a message counts its rows, not its header", "body": "A CSV or Excel file in the box now counts data rows only, skips blank lines, and says nothing when every row is already shown." },
+ "ar": { "title": "الجدول المرفق بالرسالة بيعد الصفوف من غير سطر العناوين", "body": "ملف CSV أو Excel في الصندوق بقى بيعد صفوف البيانات بس، وبيتجاهل السطور الفاضية، ومبيقولهاش لو كل الصفوف ظاهرة." }
+}

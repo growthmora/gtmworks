@@ -140,7 +140,7 @@ test('each notification goes to every browser its person allowed, in the languag
   {endpoint:'https://push.example.com/gone',...gone.keys,language:'en',made:'1700000000000003'}]};
  let told=null; const removed=[]; const sent=[];
  const asked=[];
- const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },browsersOf:async(company,person,board)=>{ asked.push(board); return browsers[`${company} ${person}`]??[]; },
+ const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },companyOn:async()=>true,browsersOf:async(company,person,board)=>{ asked.push(board); return browsers[`${company} ${person}`]??[]; },
   browserGone:async(company,browser)=>{ removed.push([company,browser.endpoint,browser.p256dh]); }};
  const stop=pushOut({store,install,send:async(url,init)=>{ sent.push({url,init}); return {status:url.endsWith('/gone')?410:201}; }});
  told({...noteOf('mentioned'),company:'c1',person:'p1'});
