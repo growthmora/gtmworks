@@ -105,15 +105,14 @@ started = time.monotonic()
 said['slow'] = hooked('image_generate', said['slow_before'])
 said['slow_seconds'] = time.monotonic() - started
 
-async def slow_script():
-    try:
-        async with asyncio.timeout(0.05):
-            await module.generated.library._run(['sh', '-c'], 'sleep 2', timeout=10)
-    except TimeoutError:
-        return 'timeout'
+async def slow_upload(profile, folder, name, size, chunks, timeout=120, **kwargs):
+    await module.generated.library._run(['sh', '-c'], 'sleep 2', timeout=timeout)
 
+module.generated.library._dial = sandbox
+module.generated.library.upload = slow_upload
+said['script_before'] = made('image', stopped_image)
 started = time.monotonic()
-said['script'] = asyncio.run(slow_script())
+said['script'] = hooked('image_generate', said['script_before'])
 said['script_seconds'] = time.monotonic() - started
 print(json.dumps(said))
 `;
@@ -174,7 +173,7 @@ test('a copy that fails leaves the tool result as Hermes returned it, with one l
   // A workspace dial that stalls on its thread inside Hermes's hook deadline comes back as the same line, not an abandoned callback.
   assert.equal(said.slow,said.slow_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','the deadline keeps the failure line');
   assert.ok(said.slow_seconds<0.5,`the stalled dial is cut at the deadline, not after its 2 s sleep (${said.slow_seconds}s)`);
-  assert.equal(said.script,'timeout','a slow sandbox script is cut');
+  assert.equal(said.script,said.script_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','a slow sandbox script is cut through filled');
   assert.ok(said.script_seconds<0.5,`the script's whole tree is killed at the deadline (${said.script_seconds}s)`);
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });

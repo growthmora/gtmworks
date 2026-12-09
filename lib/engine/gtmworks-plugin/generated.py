@@ -124,14 +124,14 @@ async def _copy(profile: str, kind: str, path: Path) -> dict:
     # copy outlives the result.
     command = await library._dial(profile, timeout=_left(end))
     async with asyncio.timeout(_left(end)):
-        return await _write(profile, kind, path, command)
+        return await _write(profile, kind, path, command, end)
 
 
-async def _write(profile: str, kind: str, path: Path, command: list[str]) -> dict:
+async def _write(profile: str, kind: str, path: Path, command: list[str], end: float) -> dict:
     folder = ""
     for part in ("generated", kind):
         try:
-            await library.make(profile, folder, part, command=command, work=WORK)
+            await library.make(profile, folder, part, command=command, work=WORK, timeout=_left(end))
         except library.Exists:
             pass
         folder = f"{folder}/{part}" if folder else part
@@ -145,7 +145,8 @@ async def _write(profile: str, kind: str, path: Path, command: list[str]) -> dic
     limit = VIDEO_LIMIT if kind == "videos" else library.LIMIT
     # shortcut: the copy runs inside Hermes's hook budget (30 s by default); a very large video can pass it and be
     # abandoned, and then the result says the file is not in the work folder. Upgrade when Hermes lets a hook ask for more.
-    return await library.upload(profile, folder, path.name, size, chunks(), command=command, work=WORK, limit=limit)
+    return await library.upload(profile, folder, path.name, size, chunks(), command=command, work=WORK, limit=limit,
+                                timeout=_left(end))
 
 
 def filled(tool_name: str, result, profile: str, home: str):

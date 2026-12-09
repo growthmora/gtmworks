@@ -32,6 +32,7 @@ import secrets
 import shlex
 import signal
 import threading
+import time
 
 # A Company's main Agent or an Agent, by its profile (lib/agent-toolsets.mjs).
 TARGET = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
@@ -223,6 +224,7 @@ def _answer(said: str):
 async def _run(command: list[str], script: str, chunks=None, *, timeout: float = 120):
     """Runs one script in the sandbox, its standard input the chunks given (none: nothing), and answers what it said. A
     sandbox that stops reading early (a name already there) still says why."""
+    end = time.monotonic() + timeout
     process = await asyncio.create_subprocess_exec(
         *command, f"bash -c {shlex.quote(script)}", start_new_session=True,
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
@@ -255,10 +257,19 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
                     process.kill()
                 except ProcessLookupError:
                     pass
-            try:
-                await asyncio.wait_for(process.wait(), timeout=1)
-            except (asyncio.TimeoutError, TimeoutError):
-                pass
+            # Cleanup stays inside what is left of this script's own deadline (at most a second), so a caller with a
+            # tiny hook budget can still return its failure line.
+            left = min(1.0, max(0.0, end - time.monotonic()))
+            if left:
+                try:
+                    await asyncio.wait_for(process.wait(), timeout=left)
+                except (asyncio.TimeoutError, TimeoutError):
+                    pass
+            if process.returncode is None:
+                try:
+                    process._transport.close()
+                except Exception:  # noqa: BLE001 - the killed process is reaped by its watcher thread either way
+                    pass
         if isinstance(error, asyncio.TimeoutError):
             raise Unavailable("the sandbox did not answer in time") from error
         raise
@@ -266,7 +277,7 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
 
 
 async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK, replace: bool = False,
-                 expect: str | None = None, limit: int = LIMIT) -> dict:
+                 expect: str | None = None, limit: int = LIMIT, timeout: float = 120) -> dict:
     """One file into the folder: `size` bytes, read from `chunks` as they arrive. Refused whole when `size` is over
     `limit` (the Library's download limit unless a caller's own copy needs more), before a byte is read."""
     target, folder, name = place(target, folder, name)
@@ -294,20 +305,20 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
     if replace:
         lock = _replacing.setdefault((target, folder, name), asyncio.Lock())
         async with lock:
-            said = await _run(command, script, counted())
+            said = await _run(command, script, counted(), timeout=timeout)
     else:
-        said = await _run(command, script, counted())
+        said = await _run(command, script, counted(), timeout=timeout)
     if stopped:
         raise Cut()
     written = _answer(said)
     return {"path": f"{folder}/{name}" if folder else name, "size": int(written or 0)}
 
 
-async def make(target: str, folder: str, name: str, *, command=None, work: str = WORK) -> dict:
+async def make(target: str, folder: str, name: str, *, command=None, work: str = WORK, timeout: float = 120) -> dict:
     """One folder in the folder; a folder that would be deeper than the Library opens is refused."""
     target, folder, name = place(target, folder, name, depth=DEPTH - 1)
     command = command if command is not None else await _dial(target)
-    _answer(await _run(command, make_script(work, target, folder, name)))
+    _answer(await _run(command, make_script(work, target, folder, name), timeout=timeout))
     return {"path": f"{folder}/{name}" if folder else name}
 
 
