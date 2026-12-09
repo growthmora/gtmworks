@@ -1,13 +1,23 @@
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
 // entry here. Prints components=, database=, integration= and install= lines for $GITHUB_OUTPUT. Each suite prints the
-// first of its levels whose files changed, or false; the install line may name the areas a pull request runs, not only
-// true or false (#2368). The navigation budgets are not here: they run on main only, never on
+// first of its levels whose files changed, or false; on a pull request the browser suite prints `light` (#2364), one job
+// on the specs the change touches or that import it, and a change to the CI definition, `scripts/`, the Dockerfile, the
+// install path or the production-shaped proxy suite's own files runs every suite (they break everything); the install
+// line may name the areas a pull request runs, not only true or false (#2368). The navigation budgets are not here: they run on main only, never on
 // a pull request (#257, #805). With --main (a push to main, or a group of the merge queue, #1219) every suite runs unless every file is a document.
 // Accepts path arguments or git diff --name-only -z on stdin; an empty, malformed or unreadable list runs every suite.
-const everything = [/^\.github\/workflows\/ci\.yml$/, /^ci\.sh$/, /^scripts\/ci-(areas|verdict|runner|fast)\.mjs$/, /^package(-lock)?\.json$/];
+// The files that break everything: the CI definition, its scripts, the app image, and the install's own path (its compose
+// files, env examples, work sandbox image and the CI machine every install area runs on). A pull request that touches
+// one runs the full check, as the merge queue and main do (#2364).
+const everything = [
+  /^\.github\/workflows\/ci\.yml$/, /^ci\.sh$/, /^scripts\//, /^Dockerfile$/, /^\.dockerignore$/, /^package(-lock)?\.json$/,
+  /^docker-compose[^/]*\.ya?ml$/, /^\.env[^/]*\.example$/, /^sandbox\//, /^\.github\/actions\/install-machine\//,
+  /^playwright\.proxy\.config\.ts$/, /^tests\/proxy\//,
+];
 const suites = {
   // Screens as components in headless Chromium (vitest.config.mts, #81): the app's screens and components, the library
   // they import (catalogues included), and the component tests and their config. The motion test (#127) draws the
@@ -85,18 +95,28 @@ const suites = {
   },
 };
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
-const main = process.argv[2] === '--main';
-const args = process.argv.slice(main ? 3 : 2);
-let paths = null;
-try {
-  paths = args.length > 0 ? args : readFileSync(0, 'utf8').replace(/\0$/, '').split('\0');
-  if (paths.length === 0 || !paths.every(path => path.split('/').every(part => part && part !== '.' && part !== '..'))) paths = null;
-} catch {
-  // An unreadable list runs every suite.
-}
-const touches = patterns => paths.some(path => patterns.some(pattern => pattern.test(path)));
-for (const [suite, levels] of Object.entries(suites)) {
-  const runs = paths === null
-    || (main ? !paths.every(isDocument) : touches(everything) || (Object.keys(levels).find(level => touches(levels[level])) ?? false));
-  console.log(`${suite}=${runs}`);
+
+/** Whether a path belongs to a suite's area, as the levels above draw it. */
+export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const main = process.argv[2] === '--main';
+  const args = process.argv.slice(main ? 3 : 2);
+  let paths = null;
+  try {
+    paths = args.length > 0 ? args : readFileSync(0, 'utf8').replace(/\0$/, '').split('\0');
+    if (paths.length === 0 || !paths.every(path => path.split('/').every(part => part && part !== '.' && part !== '..'))) paths = null;
+  } catch {
+    // An unreadable list runs every suite.
+  }
+  const touches = patterns => paths.some(path => patterns.some(pattern => pattern.test(path)));
+  const all = paths === null || touches(everything);
+  for (const [suite, levels] of Object.entries(suites)) {
+    let runs = paths === null
+      || (main ? !paths.every(isDocument) : all || (Object.keys(levels).find(level => touches(levels[level])) ?? false));
+    // A pull request runs the browser suite light (#2364): one job, on the specs its files touch. A change to the CI
+    // definition, `scripts/` or the Dockerfile still runs the whole suite, and so does the queue and main.
+    if (suite === 'integration' && runs === 'true' && !main && !all) runs = 'light';
+    console.log(`${suite}=${runs}`);
+  }
 }

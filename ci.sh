@@ -102,24 +102,48 @@ case "${1:-check}" in
   # Any further arguments go to the browser suite; CI passes --shard=<i>/<n>, n its matrix's count (#335, #404, #653, #710, #755), and the proxy suite runs in
   # shard 1 only. A shard runs the spec files scripts/browser-shards.mjs gives it, split by measured time, in place of
   # Playwright's own --shard, which splits by test count (#653).
+  # On a pull request it passes --light=<base> instead (#2364): one job on the specs the change touches or that import a
+  # changed file, chosen by the same script; no image and no proxy suite, which the full check runs in the queue.
   shift
-  shard='' args=()
+  shard='' light='' args=()
   for arg in "$@"; do
     if [[ $arg == --shard=* ]]; then shard=${arg#--shard=}
+    elif [[ $arg == --light=* ]]; then light=${arg#--light=}; [[ -n $light ]] || { echo 'the light check takes its base as --light=<ref>' >&2; exit 2; }
+    elif [[ $arg == --light ]]; then light=origin/main
     elif [[ $arg == --shard ]]; then echo 'the browser suite takes its shard as --shard=<i>/<n>' >&2; exit 2
     else args+=("$arg"); fi
   done
   set -- "${args[@]}"
   # A shard is its spec files, which Playwright would add to any other filter given beside it rather than narrow.
   [[ -n $shard && $# -gt 0 ]] && { echo "the browser suite runs a shard with no other arguments: $*" >&2; exit 2; }
+  [[ -n $light && $# -gt 0 ]] && { echo "the light check runs the specs its change names, with no other arguments: $*" >&2; exit 2; }
+  [[ -n $shard && -n $light ]] && { echo 'the browser suite runs a shard or the light check, never both' >&2; exit 2; }
   proxy=true
   [[ -n $shard ]] && [[ $shard != 1/* ]] && proxy=false
+  [[ -n $light ]] && proxy=false
   files=()
   if [[ -n $shard ]]; then
     list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard")
     [[ -n $list ]] || { echo "browser shard $shard has no spec files" >&2; exit 1; }
     mapfile -t files <<< "$list"
     echo "browser shard $shard: ${files[*]}"
+  elif [[ -n $light ]]; then
+    # The change against the base the changes job read, through the same suite list the shards use. A change no spec
+    # imports, or a diff that cannot be read, runs every spec: the light check never hides a journey it cannot place.
+    changed=$(mktemp)
+    if git diff --no-ext-diff --no-renames --name-only -z "$light...HEAD" > "$changed" 2> /dev/null; then
+      list=$(node scripts/browser-shards.mjs affected < "$changed") || list=all
+    else
+      echo "browser light check: cannot read the change against $light, every spec runs" >&2
+      list=all
+    fi
+    rm -f "$changed"
+    if [[ -z $list || $list == all ]]; then
+      echo 'browser light check: every spec file'
+    else
+      mapfile -t files <<< "$list"
+      echo "browser light check: ${files[*]}"
+    fi
   fi
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
   # a miss: the runner image has its system packages and fonts, so nothing here reaches a package mirror (#404). A local
@@ -128,7 +152,9 @@ case "${1:-check}" in
   images_loaded
   start_lanes
   wait_lanes
-  if [[ "${CI:-}" == "true" ]]; then
+  # The image and the proxy suite run inside it belong to the full check (#403, #2364); the light check drives the app
+  # scripts/web.sh builds below.
+  if [[ "${CI:-}" == "true" && -z $light ]]; then
     bash scripts/ci-image.sh
   fi
   # The browser suite's build is made while lane 0 serves the proxy suite below; lane 0's web server then only starts it.
