@@ -119,7 +119,8 @@ for (const path of [
 
 for (const path of [
   'tests/frame.spec.ts', 'tests/proxy/production-shape.spec.ts', 'tests/sign-in.ts',
-  'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/offline.mjs', 'tests/offline-browser.ts',
+  'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
+  'tests/offline.mjs', 'tests/offline-browser.ts',
   'playwright.config.ts', 'playwright.proxy.config.ts', 'scripts/web.sh', 'scripts/local-db.sh',
   'scripts/proxy-stack.sh', 'scripts/ci-image.sh', 'supabase/seed.sql',
   // The first-run and screen specs import its reset helpers; every browser lane is built from the migrations, the
@@ -139,6 +140,13 @@ for (const path of [
 ]) {
   test(`${path} runs the browser suite`, () => assert.equal(areas('docs/testing.md', path).integration, 'true'));
 }
+
+// A name that only looks like the fake Engine's chat socket, and the note about it under tests/rows/, run no suite (#1819).
+test('a file whose name only looks like the fake Engine\'s chat socket runs no browser suite', () => {
+  for (const path of ['tests/fake-hermes-sockets.mjs', 'tests/rows/fake-hermes-socket.mjs.md']) {
+    assert.equal(areas('docs/testing.md', path).integration, 'false', path);
+  }
+});
 
 for (const path of [
   'Dockerfile', '.dockerignore', 'docker-compose.install.yml', '.env.install.example', 'scripts/install.sh', 'scripts/get.sh',
