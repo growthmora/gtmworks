@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServingWithTaskWindow as engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
+import { readModelOptions, readTaskLog } from '../lib/engine/task-window.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -484,18 +485,17 @@ test('the Engine\'s model options and a Task\'s worker log are read as the Engin
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
-  const engine=await companyEngine(company);
-  assert.deepEqual(await engine.board.models(),{state:'found',providers:[
+  assert.deepEqual(await readModelOptions(company),{state:'found',providers:[
    {slug:'openrouter',label:'OpenRouter',models:['fake-model','fake-model-pro']},
    {slug:'anthropic',label:'Anthropic',models:['claude-sonnet-4']}]});
   kanban.modelOptions=[{slug:'openrouter',label:'OpenRouter',models:['fake-model']}];
-  assert.deepEqual((await engine.board.models()).providers,[{slug:'openrouter',label:'OpenRouter',models:['fake-model']}]);
+  assert.deepEqual((await readModelOptions(company)).providers,[{slug:'openrouter',label:'OpenRouter',models:['fake-model']}]);
   const id=kanban.task({title:'Launch',status:'running',assignee:profileOf(ads)}).id;
-  assert.deepEqual(await engine.board.log(id),{state:'found',exists:false,content:'',size:0,truncated:false});
+  assert.deepEqual(await readTaskLog(company,id),{state:'found',exists:false,content:'',size:0,truncated:false});
   kanban.setLog(id,'line one\nline two');
-  const log=await engine.board.log(id,{tail:9});
+  const log=await readTaskLog(company,id,{tail:9});
   assert.deepEqual(log,{state:'found',exists:true,content:'\nline two',size:17,truncated:true});
   assert.ok(!JSON.stringify(log).includes('/opt/data'));
-  assert.deepEqual(await engine.board.log('t_00000000'),{state:'missing'});
+  assert.deepEqual(await readTaskLog(company,'t_00000000'),{state:'missing'});
  } finally { await fake.close(); }
 });

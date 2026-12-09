@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { openCompanyCard } from '@/lib/company-card.mjs';
+import { readTaskLog } from '@/lib/engine/task-window.mjs';
 import { reading, reply } from '../../guard';
 
 // A Task's worker log (spec #2118, #2158): the last bytes its Agent's worker wrote on the Engine (GET /tasks/{id}/log),
@@ -17,9 +18,9 @@ export async function GET(request:NextRequest) {
   const open=await openCompanyCard(who.db,{company:who.company,card,me:who.person});
   if(open.state==='missing'||open.state==='invalid') return reply({error:'cardNotFound'},404);
   if(open.state!=='found') return reply({error:open.state==='noEngine'?'cardNoEngine':'cardUnreachable'},503);
-  const log=await open.engine.board.log(open.card.id,{tail:100000});
+  const log=await readTaskLog(who.company,open.card.id,{tail:100000});
   if(log.state==='found') return reply({exists:log.exists,content:log.content,size:log.size,truncated:log.truncated});
   if(log.state==='missing') return reply({error:'cardNotFound'},404);
-  return reply({error:'cardUnreachable'},503);
+  return reply({error:log.state==='noEngine'?'cardNoEngine':'cardUnreachable'},503);
  } catch { return reply({error:'cardFailed'},500); }
 }

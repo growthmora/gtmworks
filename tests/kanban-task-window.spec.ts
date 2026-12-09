@@ -44,7 +44,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const kanban=()=>fake.settings.kanban;
+const kanban=()=>fake.settings.kanban as typeof fake.settings.kanban&{setLog:(id:string,text:string)=>void};
 const windowOf=(page:Page)=>page.getByRole('dialog');
 const task=(id:string)=>kanban().tasks.find(found=>found.id===id)!;
 const details=(page:Page,name='Task details')=>windowOf(page).getByRole('complementary',{name});

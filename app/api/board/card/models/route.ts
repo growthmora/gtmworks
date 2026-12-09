@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { companyEngine } from '@/lib/engine/handle.mjs';
+import { readModelOptions } from '@/lib/engine/task-window.mjs';
 import { reading, reply } from '../../guard';
 
 // The models a Task may be given (spec #2118, #2158): the Engine's own model options, read on its management listener
@@ -11,10 +11,8 @@ const file='app/api/board/card/models/route.ts';
 export async function GET(request:NextRequest) {
  try {
   const who=await reading(request,({db,company,person})=>routePermission(db,file,'GET',company,person)); if('answer' in who) return who.answer;
-  const engine=await companyEngine(who.company,{reader:who.db});
-  if(!engine) return reply({error:'boardNoEngine'},503);
-  const read=await engine.board.models();
+  const read=await readModelOptions(who.company);
   if(read.state==='found') return reply({providers:read.providers});
-  return reply({error:'boardUnreachable'},503);
+  return reply({error:read.state==='noEngine'?'boardNoEngine':'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
 }
