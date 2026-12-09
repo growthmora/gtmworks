@@ -18,4 +18,8 @@ export const sections: Record<string,string> = {home:'home', approvals:'marketin
 export const movedSections = (slug: string): Record<string,string> => ({history:`/c/${slug}/log`, connections:overlayHref(slug,'apps'), recurring:overlayHref(slug,'routines'),
  // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there.
  'settings/members':overlayHref(slug,'members')});
-export function safeNext(value: string | null) { return value && /^\/c\/[^/]+\//.test(value) && !value.startsWith('//') && !value.includes('\\') ? value : '/'; }
+// A sign-in may return to a Company page, or to the consent screen Supabase Auth sent an Outside assistant's person to
+// (#2134): that path and its one authorization id alone, never any other address. Auth makes that id from 32 letters and
+// digits, so a path, a query or a slash cannot hide in it.
+const consentNext = /^\/oauth\/consent\?authorization_id=[A-Za-z0-9]{1,64}$/;
+export function safeNext(value: string | null) { return value && !value.startsWith('//') && !value.includes('\\') && (/^\/c\/[^/]+\//.test(value) || consentNext.test(value)) ? value : '/'; }

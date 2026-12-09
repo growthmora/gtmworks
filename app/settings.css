@@ -31,6 +31,8 @@
 /* A floating dialog over the workspace on a wide screen (#612), its content column wide; the whole window on a phone. */
 .gw.sov-root { display: grid; place-items: center; padding: var(--s8); }
 .gw .sov { width: min(1240px, 100%); height: min(900px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--gw-bg-chrome); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-modal); overflow: hidden; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+/* The no-company page's one account section (#2134): the Settings rows without the overlay's window. */
+.gw .sov.sov-inline { width: auto; height: auto; display: block; background: none; border-radius: 0; box-shadow: none; overflow: visible; animation: none; }
 /* The same page drawn again for the next address (the workspace's overlay and the address's own one) does not enter twice. */
 .gw .sov.is-continued { animation: none; }
 /* Its leave (design-reference: .sov.is-closing, sovClose) fades it over the scrim, the reference's ::backdrop, before the
