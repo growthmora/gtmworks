@@ -771,6 +771,7 @@ await main(async()=>{
  // answered. Hermes Desktop retries such a turn at the reset itself, on a timer of its own (apps/desktop
  // assistant-message.tsx ScheduledRetryAction): the same call as its Retry, a prompt.submit that cuts the session before
  // the person's message and sends its words again. Its Cancel only drops that timer: nothing goes on the wire.
+ { // Its own scope, so a name here cannot collide with one of an earlier section (#2010).
  say('--- 15. a rate limit\'s reset');
  const limited=openSocket(); await limited.ready;
  const alone=await create(limited); const later=await create(limited);
@@ -807,6 +808,7 @@ await main(async()=>{
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
  answer('15.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
+ }
  await attachments();
 });
 // A socket the Engine still holds open would keep the probe running.

@@ -662,6 +662,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The next "/" reads the list again.
   slashRead.current=false;
   put(next.value,next.caret);
+  // A command written whole asks for what can follow it, as typing its space does; a Skill's chip asks for none (#1918).
+  if(chosen.command||chosen.entry&&!chosen.entry.skill) updateList(next.value,next.caret);
  }
  function closeList() {
   argumentReads.current++; argumentAsking.current=null; clearTimeout(argumentTimer.current);
@@ -955,9 +957,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   <input ref={picker} type="file" className="composer__file-input" accept={attachAny?undefined:imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)} after={list.after}/>}
   {helping&&!list&&!dictation.recording&&<QuickHelp id={`${listId}-help`} commands={slashList?[...commands.map(entry=>({name:entry.command,description:t(entry.label)})),...slashList.commands]:null} close={()=>{ setHelpShut(true); field.current?.focus(); }}
-   pick={name=>{ put(`${name} `,name.length+1); }}/>}
+   pick={name=>{ const next=`${name} `; put(next,next.length); updateList(next,next.length); }}/>}
   <div className="composer__row">
-   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { setList(null); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
+   {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { closeList(); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
     link={attachAny&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined}/>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()} onPaste={pasted}/>

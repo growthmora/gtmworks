@@ -18,7 +18,7 @@ import { counted } from '@/lib/i18n.mjs';
 // Agent reads, and so is the board behind Settings, whose line filter offers it at once (#1158). The server checks the
 // Role again.
 const good=(data:LinesRead)=>Array.isArray(data?.lines);
-const madeOutcomes=['businessLineMade','businessLineNumbered'];
+const madeOutcomes=['businessLineMade','businessLineNumbered','businessLineMadeOpenKept','businessLineNumberedOpenKept'];
 
 export function BusinessLines({company,owner,asked}:{company:string,owner:boolean,asked:number}) {
  const {t}=useI18n();
@@ -61,7 +61,7 @@ function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLin
   if(answer.outcome==='businessLineGone') { toast(t(answer.outcome)); onChanged(); return; }
   // Changed by someone else: the person's words stay in the fields, and the line as it is now is shown under them.
   if(answer.outcome==='businessLineChanged'&&answer.line) { const held=answer.line; setOpened({name:held.name,description:held.description}); setNow(held); setError(answer.outcome); onChanged(); return; }
-  if(answer.outcome!=='businessLineEdited'&&answer.outcome!=='businessLineUnchanged') { setError(answer.outcome); return; }
+  if(answer.outcome!=='businessLineEdited'&&answer.outcome!=='businessLineEditedOpenKept'&&answer.outcome!=='businessLineUnchanged') { setError(answer.outcome); return; }
   setError(''); setNow(null); setOpen(false);
   toast(t(answer.outcome,name.trim(),line.slug));
   onChanged();
@@ -114,7 +114,7 @@ function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:Bu
  },[company,line.slug]);
  const remove=()=>{ if(pending) return; startTransition(async()=>{
   const answer=await removeBusinessLine(company,line.slug).catch(()=>({outcome:'businessLineFailed'} as {outcome:string,open?:number}));
-  if(answer.outcome==='businessLineRemoved'||answer.outcome==='businessLineGone') { toast(t(answer.outcome,line.name)); onChanged(); return; }
+  if(answer.outcome==='businessLineRemoved'||answer.outcome==='businessLineRemovedOpenKept'||answer.outcome==='businessLineGone') { toast(t(answer.outcome,line.name)); onChanged(); return; }
   if(answer.outcome==='businessLineInUse'&&typeof answer.open==='number') { setCount(now=>({open:answer.open??0,archived:now?.archived??0})); setError('businessLineInUse'); return; }
   setError(answer.outcome);
  }); };

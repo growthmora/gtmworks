@@ -1,0 +1,6 @@
+{
+ "issue": 1971,
+ "date": "2026-12-09",
+ "en": { "title": "Restoring a card that was waiting on you comes back stopped", "body": "A card archived while it waited on you after its agent asked the same question twice now comes back stopped with its agent, by Restore or by Undo, instead of being sent back to work." },
+ "ar": { "title": "البطاقة اللي كانت مستنياك بترجع متوقفة", "body": "البطاقة اللي اتأرشفت وهي مستنياك بعد ما وكيلها سأل نفس السؤال مرتين بترجع متوقفة ومعاها وكيلها، بالاسترجاع أو بالتراجع، بدل ما ترجع للشغل على طول." }
+}

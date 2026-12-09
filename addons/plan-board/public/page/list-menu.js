@@ -1,4 +1,4 @@
-import { api, between, el, rtl, say, t } from './shared.js';
+import { api, between, el, moveOf, placedAmong, rtl, say, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
@@ -180,8 +180,12 @@ export function placeListAt(list, index, focus = `[data-list="${list.id}"] .list
   held.board.lists.splice(after ? held.board.lists.indexOf(after) : before ? held.board.lists.indexOf(before) + 1 : list.pinned ? 0 : held.board.lists.filter(one => one.pinned).length, 0, list);
   draw(focus);
   moving.set(list, (moving.get(list) ?? 0) + 1);
-  write('PATCH', () => `lists/${list.id}`, () => ({ position: between(before?.position, after?.position) }))
-    .then(made => { if (made) list.position = made.position; })
+  // The position is worked out when the write's turn comes, from the nearest neighbour saved on each side by then; a
+  // move the store refuses puts the list back where its saved position places it (#1908).
+  const placed = placedAmong(held.board.lists.filter(one => one.pinned === list.pinned), index);
+  const owns = moveOf(list);
+  write('PATCH', () => `lists/${list.id}`, () => ({ position: placed() }))
+    .then(made => { if (made) list.position = made.position; else if (owns() && held.board.lists.includes(list)) { arrange(list); draw(focus); } })
     .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
 }
 /** A list moved to another board of the Company, with its cards, at a place among that board's lists. */

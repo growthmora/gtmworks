@@ -51,7 +51,9 @@ export function rowCalls(ctx) {
    const name=typeof params.name==='string'?params.name:'';
    if(name&&[...settings.sessionTitles].some(([held,taken])=>taken===name&&held.startsWith(`${chat.profile}:`))) return fail(5008,`branch failed: Title '${name}' is already in use by another session.`),true;
    const stored=`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`;
-   settings.sessions.set(stored,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model,parent_session_id:chat.stored});
+   settings.sessions.set(stored,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model,parent_session_id:chat.stored,
+    // The Engine's own branch mark (#1694): model_config._branched_from, lifted to the session row as its list gives it.
+    branched_from:chat.stored});
    state.made.add(stored);
    // Each carried row keeps its own message id from the original, under its new row number (the probe's line 11.3): a
    // row of this fake that has none is named by its row number there.
