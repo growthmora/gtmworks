@@ -617,11 +617,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('c');
    await expect(front).toBeVisible();
    expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
-   // Z answers nothing too: the rename the person made meanwhile is not undone.
+   // Z answers nothing too: its press is not taken, and the rename the person made meanwhile is not undone.
    await call(request,'PATCH',`cards/${one}`,{name:'One renamed'});
    const before=(await contents(request,board)).lastChange;
-   await page.keyboard.press('z');
-   await page.waitForTimeout(500);
+   const taken=await inner.locator('body').evaluate(() => {
+    const press=new KeyboardEvent('keydown',{key:'z',code:'KeyZ',bubbles:true,cancelable:true});
+    (document.activeElement??document).dispatchEvent(press);
+    return press.defaultPrevented;
+   });
+   expect(taken).toBe(false);
    expect((await contents(request,board)).lastChange).toBe(before);
    expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
    // The shortcuts list shows the same setting, off, and turning it on there brings the keys back.
