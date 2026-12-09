@@ -317,6 +317,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const lastAsked=[...drawnRecord.messages].reverse().find(message=>message.author==='person');
  const session=useMemo(():Steer|undefined=>writer?{
   retry:async()=>{
+   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md,
+   // line 21.19): also before its stream is followed, where no Stop is offered yet (#1918).
+   if(run.working) return 'busy';
    if(!lastAsked) return 'nothing';
    // One sent here the Engine has not written yet, or a Regenerate still on its way, waits for the reply.
    if(lastAsked.row===undefined||rerunning.rerunning) return 'busy';
@@ -324,13 +327,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    return null;
   },
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
- }:undefined,[writer,lastAsked,rerunning.retry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+ }:undefined,[writer,lastAsked,rerunning.retry,record.messages,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
   return {...session,
-   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md, line 21.19).
-   ...(run.working&&session?{retry:async()=>'busy' as const}:{}),
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.

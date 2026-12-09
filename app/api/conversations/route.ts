@@ -87,7 +87,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(problem) return refuse(turnFileRefusal(problem),400);
  // A command with an attachment is not sent (#1509, A39): a command never goes with a file, a link or a linked
  // Conversation. The box says why before it sends; this is its check.
- const commandRefusal=!rerun&&(chosen.length||links.length||chats.length)?await attachedCommandRefusal(db,{company,conversation:body.conversation as string,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message}):null;
+ const commandRefusal=!rerun&&(chosen.length||links.length||chats.length)?await attachedCommandRefusal(db,{company,conversation:body.conversation as string,person,...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.message,sendKey:body.sendKey as string}):null;
  if(commandRefusal) return refuse(commandRefusal.error,commandRefusal.status);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
  if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
