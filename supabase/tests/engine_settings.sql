@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(20);
 -- #125: a setting changed on an Agent's Engine profile is one row in the Company log, written only by an active Owner.
 insert into public.hermes_agents(id,company_id,name,speciality,profile) values
  ('e8000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Settings agent','Writing','co-10000000000000000000000000000001'),
@@ -32,10 +32,16 @@ select throws_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000
 select throws_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','display.personality','"warm"'::jsonb,'"sk-aaaaaaaaaaaaaaaaaaaaaaaa"'::jsonb)$$,'22023','settingSecret','a value that looks like a key is never logged');
 select is((select count(*)::int from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed'),1,'only the one good change is in the log');
 
+-- #2020: an old value that now matches a wider secret list is left out of the row; only a new one is refused above.
+select lives_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','display.personality','"Facebook page password is Safwa#Page2027"'::jsonb,'"warm"'::jsonb)$$,'a clean value replacing an old one that now matches is logged');
+select is((select row(details ? 'old',(details->>'withheld')::boolean,details->>'new')::text from public.company_log
+ where source='hermes_agent_audit' and action='agent_setting_changed' order by id desc limit 1),
+ row(false,true,'warm')::text,'with the old value kept out and marked withheld');
+
 -- #1545: a new value writes its row, and the newest value and the row it still owes are what a save reads back to
 -- complete one whose write failed.
 select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2600'::jsonb,'2700'::jsonb);
-select is((select count(*)::int from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed'),2,'a new value writes its row');
+select is((select count(*)::int from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed'),3,'a new value writes its row');
 select is(public.agent_setting_logged('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit'),
  jsonb_build_object('logged','2700'::jsonb,'owed',null),'and the newest value it logged is read back for the save');
 select public.mark_agent_setting_row('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001',null,'memory.memory_char_limit','2800');

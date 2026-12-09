@@ -167,11 +167,11 @@ test('Settings reads every Agent the reader sees with its Routines, and each cha
   const {db,logged,checked}=session({agents:rows});
   const made=await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Send me the cost per lead',schedule:'0 9 * * *',timezone:'Africa/Cairo'});
   assert.equal(made.state,'done');
-  assert.deepEqual(logged.map(plain),[{c:company,agent:ads,act:'routine_created',routine:'Send me the cost per lead',schedule:'0 9 * * *'}]);
+  assert.deepEqual(logged.map(plain),[{c:company,agent:ads,act:'routine_created',routine:'Send me the cost per lead',schedule:'0 9 * * *',stored:false}]);
   const id=made.routine.id;
   for(const [action,act,extra] of [['pause','routine_paused',{}],['resume','routine_resumed',{}],['change','routine_changed',{schedule:'15 7 * * 2'}],['run','routine_run',{}]]) {
    assert.equal((await changeAgentRoutine(db,{company,agent:ads,action,routine:id,...extra})).state,'done',action);
-   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act,routine:'Send me the cost per lead',schedule:extra.schedule??null});
+   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act,routine:'Send me the cost per lead',schedule:extra.schedule??null,stored:true});
   }
   const read=await readCompanyRoutines(db,{company});
   assert.equal(read.state,'found');
@@ -183,6 +183,30 @@ test('Settings reads every Agent the reader sees with its Routines, and each cha
   // The database checked the very row it then logged, once for each change.
   assert.deepEqual(checked,logged.map(plain));
   assert.equal(new Set(logged.map(row=>row.change)).size,6,'each change has its own key');
+ } finally { await fake.close(); }
+});
+
+test('a stored title that now matches secret_like still pauses, resumes, deletes and renames, and each title is told to the database as it is', async () => {
+ const fake=await twoAgents();
+ try {
+  // The Engine holds a Routine whose title matches what public.secret_like refuses today (a password in a sentence).
+  const title='Facebook page password is Safwa#Page2027';
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:title,prompt:'Post the weekly numbers',schedule:'0 9 * * 4'});
+  const {db,logged,checked}=session({agents:rows});
+  for(const [action,act] of [['pause','routine_paused'],['resume','routine_resumed']]) {
+   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action,routine:routine.id})).state,'done',action);
+   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act,routine:title,schedule:null,stored:true});
+  }
+  // A rename acts on the stored title first and checks its new name as one written new.
+  const renamed=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly numbers'});
+  assert.equal(renamed.state,'done');
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly numbers',value:'name',stored:false});
+  assert.ok(checked.some(each=>each.act==='routine_text_changed'&&each.routine==='Weekly numbers'&&each.stored!==true),'the new name is checked as new');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'delete',routine:routine.id})).state,'done');
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_deleted',routine:'Weekly numbers',schedule:null,stored:true});
+  // A create's title is written new.
+  await changeAgentRoutine(db,{company,agent:ads,action:'create',prompt:'Summary',schedule:'0 1 * * *'});
+  assert.equal(checked.at(-1).stored,false);
  } finally { await fake.close(); }
 });
 
@@ -299,7 +323,7 @@ test('the database checks the whole log row before the Engine changes, and a log
  try {
   const refused=session({agents:rows,refuse:'routineInvalid'});
   assert.equal((await changeAgentRoutine(refused.db,{company,agent:ads,action:'create',prompt:'Summary',schedule:'0 9 * * *'})).state,'invalid');
-  assert.deepEqual(refused.checked,[{c:company,agent:ads,act:'routine_created',routine:'Summary',schedule:'0 9 * * *'}]);
+  assert.deepEqual(refused.checked,[{c:company,agent:ads,act:'routine_created',routine:'Summary',schedule:'0 9 * * *',stored:false}]);
   assert.equal(fake.settings.cron.get(adsProfile)?.length??0,0,'nothing was made');
   // One failed write is tried again and goes through: done, logged once.
   const blip=session({agents:rows,logFails:1});
@@ -482,7 +506,7 @@ test('turning the switch on makes the team chat first, is checked and logged as 
   assert.equal(on.state,'done');
   assert.deepEqual(opened,['local'],'the chat is made before the job is told to deliver into it');
   assert.equal(job().deliver,'bot-chat');
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_team_chat_on',routine:'Ads summary',schedule:null});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_team_chat_on',routine:'Ads summary',schedule:null,stored:true});
   assert.deepEqual(checked.at(-1),plain(logged.at(-1)));
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'deliver',routine:routine.id,toTeamChat:false,openTeamChat})).state,'done');
   assert.equal(opened.length,1,'turning it off makes no chat');
@@ -652,12 +676,12 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   const text=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',access});
   assert.equal(text.state,'done'); assert.equal(text.routine.name,'Weekly ads');
   assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads',value:'name text'});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads',value:'name text',stored:false});
   // A name saved alone leaves the text another person wrote meanwhile, and a text saved alone leaves the name.
   job().prompt='Send the weekly ads report, by campaign';
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads report',access})).state,'done');
   assert.deepEqual([job().name,job().prompt],['Weekly ads report','Send the weekly ads report, by campaign']);
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads report',value:'name'});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_text_changed',routine:'Weekly ads report',value:'name',stored:false});
   job().name='Weekly ads';
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'Send the weekly ads report',access})).state,'done');
   assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
@@ -665,10 +689,10 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,access})).state,'invalid','an edit names a part');
   const model=await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-haiku',access});
   assert.equal(model.state,'done'); assert.deepEqual(model.routine.model,{provider:'anthropic',model:'claude-haiku'});
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_model_changed',routine:'Weekly ads',value:'anthropic/claude-haiku'});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_model_changed',routine:'Weekly ads',value:'anthropic/claude-haiku',stored:true});
   const skills=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['weekly-report'],access});
   assert.equal(skills.state,'done'); assert.deepEqual(job().skills,['weekly-report']);
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'weekly-report'});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'weekly-report',stored:true});
   // Its next run uses the new text, its model and its Skills.
   await changeAgentRoutine(db,{company,agent:ads,action:'run',routine:routine.id});
   assert.deepEqual(fake.settings.cronRunsUsed.at(-1),{id:routine.id,profile:adsProfile,prompt:'Send the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['weekly-report']});
@@ -698,7 +722,7 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   fake.settings.loseCronEdits=1;
   const lost=await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access});
   assert.equal(lost.state,'done'); assert.deepEqual(job().skills,['meta-ads']);
-  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'meta-ads'});
+  assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_skills_changed',routine:'Weekly ads',value:'meta-ads',stored:true});
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'skills',routine:routine.id,skills:['meta-ads'],access})).state,'done');
   assert.equal(logged.length,count+1);
   // A Routine its Skills alone drive is renamed with no text; one with no Skill needs some.

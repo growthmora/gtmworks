@@ -122,6 +122,10 @@ test('Card, Member and Agent rows say who changed what', () => {
  const unknown = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'gone.away', old: 'a', new: 'b' } });
  // A setting only the Engine's description names (#1212, the Advanced settings tab) is named as Hermes names it.
  assert.deepEqual([unknown.act, unknown.from, unknown.to], [['logActSettingChanged', { text: 'gone.away' }, { text: 'Ads' }], { text: 'a' }, { text: 'b' }]);
+ // A value the row left out because it matches what public.secret_like refuses reads as withheld, never as no value (#2020).
+ const withheld = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.memory_char_limit', withheld: true, new: 3000 } });
+ assert.deepEqual([withheld.from, withheld.to], [{ key: 'logWithheld' }, { text: '3000' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
  // The main Agent changed an Agent's learning mode for an Administrator (#1134): two approvals, one act, in the words
  // the Learning screen uses, a mixed mode included.
  const learning = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'auto', new: 'ask' } });
@@ -680,6 +684,9 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  assert.deepEqual([byMainAgent.act, byMainAgent.obj], [['logActRoutineTeamChatOn', { text: 'Reels Ideas' }], 'Reels ideas']);
  const made = describeEntry({ subject: 'agent', action: 'routine_created', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', schedule: '0 10 * * 2', act: '0123456789abcdef0123456789a01547' } });
  assert.deepEqual([made.act, made.obj], [['logActRoutineCreated', { text: 'Reels Ideas' }], 'Reels ideas']);
+ // A title the row left out because it matches what public.secret_like refuses: the Agent is named and no Routine (#2020).
+ const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
+ assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
   ['sent the results of a recurring task of Reels Ideas to the team chat', 'خلّى نتايج مهمة متكررة لـReels Ideas توصل لشات الفريق']);
 });
