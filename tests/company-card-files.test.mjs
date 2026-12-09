@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { addCardFile, readCardFile, cardFileLimit } from '../lib/company-card-files.mjs';
+import { addCardFile, readCardFile, removeCardFile, cardFileLimit } from '../lib/company-card-files.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 
 // Spec #831 (#843): a person adds a file to a Card, and every Member who sees the Card reads it back; a file the Agent
@@ -226,5 +226,31 @@ test('a file an earlier Run named is listed once on the Card and opens, and that
   // A person of another Company has no Engine here, so no key opens the file for them.
   const outsider={...reader(),rpc:async()=>({data:[],error:null})};
   assert.deepEqual(await readCardFile(outsider,{company,card:id,file:`r${first.id}-0`}),{state:'noEngine'});
+ } finally { await fake.close(); }
+});
+
+// #2158: a person removes one of their own files from a Task; an Agent's file named in a summary is no file the Engine
+// holds, and a key of another Task's file is missing, as the Card's own list is what the window offers.
+test('a person removes their own file from the Task on the Engine; an Agent\'s named file stays', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Course reel',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.attach(id,{filename:'brief.txt',body:'the brief'});
+  assert.deepEqual(await removeCardFile(reader(),{company,card:id,person:omar,file:'a1'}),{state:'removed'});
+  assert.equal(kanban.attachments.length,0);
+  assert.ok(!(await readCompanyCard(reader(),{company,card:id})).card.files.some(file=>file.name==='brief.txt'));
+  // A named Agent file is listed but is not a person's attachment to remove.
+  const named=kanban.task({title:'Course post',status:'done',assignee:profileOf(ads)}).id;
+  kanban.run(named,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Done.\nMEDIA:/work/x/final.mp4'});
+  assert.deepEqual(await removeCardFile(reader(),{company,card:named,person:omar,file:'s0'}),{state:'invalid'});
+  // A key of another Card's file, or a Card hidden from the reader, removes nothing.
+  kanban.attach(id,{filename:'notes.txt',body:'more'});
+  const other=kanban.task({title:'Another reel',status:'todo'}).id;
+  assert.deepEqual(await removeCardFile(reader(),{company,card:other,person:omar,file:'a2'}),{state:'missing'});
+  const hidden=kanban.task({title:'Seo keywords',status:'todo',assignee:profileOf(seo)}).id;
+  kanban.attach(hidden,{filename:'secret.txt',body:'secret'});
+  assert.deepEqual(await removeCardFile(reader(),{company,card:hidden,person:omar,file:'a3'}),{state:'missing'});
+  assert.equal(kanban.attachments.length,2);
  } finally { await fake.close(); }
 });

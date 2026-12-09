@@ -293,3 +293,70 @@ test('a Card under a name that is not a line is moved under a line, and a typed 
   assert.equal(kanban.comments.length,1);
  } finally { await fake.close(); }
 });
+
+// #2158: the Task window changes what Hermes's drawer lets a person change. Its priority and model override are the
+// Engine's own fields, one write each; a child link is the Engine's link, and Complete sends the summary the Engine keeps
+// as the Task's result. A Task of an Agent hidden from the reader is not theirs to change, as any other field is not.
+test('a Task\'s priority and model are changed on the Engine, each on its own', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ads',status:'todo'}).id;
+  const db=reader();
+  assert.deepEqual(await change(db,id,{priority:5}),{state:'changed'});
+  assert.equal(kanban.tasks[0].priority,5);
+  assert.deepEqual(await change(db,id,{priority:-2}),{state:'changed'});
+  assert.equal(kanban.tasks[0].priority,-2);
+  assert.deepEqual(await change(db,id,{priority:1.5}),{state:'invalid'});
+  assert.deepEqual(await change(db,id,{priority:'high'}),{state:'invalid'});
+  assert.equal(kanban.tasks[0].priority,-2);
+  // The model is the Engine's provider/model pair, and clearing it is the Engine's own clear.
+  assert.deepEqual(await change(db,id,{model:{provider:'openrouter',model:'fake-model'}}),{state:'changed'});
+  assert.deepEqual([kanban.tasks[0].model_override,kanban.tasks[0].provider_override],['fake-model','openrouter']);
+  assert.deepEqual(await change(db,id,{model:null}),{state:'changed'});
+  assert.deepEqual([kanban.tasks[0].model_override,kanban.tasks[0].provider_override],[null,null]);
+  assert.deepEqual(await change(db,id,{model:{provider:'openrouter',model:''}}),{state:'invalid'});
+  // Each write sends one field only, and its Engine event names it.
+  const sent=fake.settings.managementRequests.filter(request=>request.method==='PATCH').map(request=>Object.keys(request.body).sort());
+  assert.deepEqual(sent,[['priority'],['priority'],['model_override','provider_override'],['clear_model_override']]);
+  assert.deepEqual(kanban.events.filter(event=>event.task_id===id&&event.kind==='reprioritized').map(event=>event.payload.priority),[5,-2]);
+  assert.ok(kanban.events.some(event=>event.task_id===id&&event.kind==='model_override_set'));
+ } finally { await fake.close(); }
+});
+
+test('a child link is added and removed on the Engine, and a Task of an Agent hidden from the reader is not theirs to change', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const parent=kanban.task({title:'Launch the course',status:'ready'}).id;
+  const child=kanban.task({title:'Write the email',status:'todo'}).id;
+  const db=reader();
+  assert.deepEqual(await change(db,parent,{child}),{state:'changed'});
+  assert.deepEqual(kanban.links,[{parent_id:parent,child_id:child}]);
+  assert.equal(kanban.tasks.find(task=>task.id===child).status,'todo');
+  assert.deepEqual(await change(db,parent,{stopChild:child}),{state:'changed'});
+  assert.deepEqual(kanban.links,[]);
+  assert.deepEqual(await change(db,parent,{child:parent}),{state:'invalid'});
+  const hidden=kanban.task({title:'Seo keywords',status:'todo',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await change(db,parent,{child:hidden}),{state:'missing'});
+  assert.deepEqual(await change(db,hidden,{priority:3}),{state:'missing'});
+  assert.deepEqual(await change(db,hidden,{model:{provider:'openrouter',model:'fake-model'}}),{state:'missing'});
+  assert.deepEqual(kanban.links,[]);
+ } finally { await fake.close(); }
+});
+
+test('Complete sends the person\'s completion summary, which the Engine keeps as the Task\'s result', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Course launch',status:'ready',assignee:profileOf(ads)}).id;
+  assert.deepEqual(await change(reader(),id,{column:'done',summary:'Launched the course, 42 sign-ups.'}),{state:'changed'});
+  assert.equal(kanban.tasks[0].status,'done');
+  assert.equal(kanban.tasks[0].result,'Launched the course, 42 sign-ups.');
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Launched the course, 42 sign-ups.');
+  // An empty summary still completes with the line naming the person, as a drop does.
+  const other=kanban.task({title:'Weekly report',status:'ready'}).id;
+  assert.deepEqual(await change(reader(),other,{column:'done'}),{state:'changed'});
+  assert.equal(kanban.runs.filter(run=>run.task_id===other).at(-1)?.summary,'Moved to Done by Omar Abdo');
+ } finally { await fake.close(); }
+});

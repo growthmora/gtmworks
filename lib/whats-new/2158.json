@@ -1,0 +1,12 @@
+{
+ "issue": 2158,
+ "date": "2026-12-09",
+ "en": {
+  "title": "The task window: every field and act Hermes's own drawer has",
+  "body": "A task opens with its agent, priority, model, workspace, skills, goal mode, parents and each child’s result, its result, files, comments, activity, worker log and runs — and acts on it as Hermes does, with your name on what you write."
+ },
+ "ar": {
+  "title": "نافذة المهمة: كل حقل وكل أمر في درج هيرميز",
+  "body": "المهمة بتفتح بوكيلها وأولويّتها وموديلها ومساحة شغلها ومهاراتها ووضع هدفها والمهام اللي بتستناها ونتيجة كل مهمة تابعة، ونتيجتها وملفاتها وتعليقاتها ونشاطها وسجل شغلها ومرات تشغيلها — وبتتحكم فيها زي هيرميز، واسمك على اللي بتكتبه."
+ }
+}
