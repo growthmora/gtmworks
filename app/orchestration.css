@@ -22,11 +22,11 @@
 .gw.orch-dlg .orch-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw.orch-dlg .orch-choices { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .gw.orch-dlg .orch-choice {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 var(--s3) 0 var(--s2); border-radius: var(--gw-r-full);
-  background: var(--gw-bg-pane); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: 34px; padding: 0 var(--s3) 0 var(--s2); border-radius: var(--gw-r-full);
+  border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer;
 }
 .gw.orch-dlg .orch-choice input { accent-color: var(--gw-accent); margin: 0; }
-.gw.orch-dlg .orch-choice:has(input:checked) { background: var(--gw-bg-tertiary); box-shadow: var(--gw-border-1) 0 0 0 0.5px inset; }
+.gw.orch-dlg .orch-choice:has(input:checked) { background: var(--gw-bg-tertiary); border-color: var(--gw-border-1); }
 .gw.orch-dlg .orch-choice:has(input:focus-visible) { outline: 3px solid var(--gw-bg-active); outline-offset: 0; }
 .gw.orch-dlg .orch-choice:has(input:disabled) { cursor: default; color: var(--gw-text-3); }
 .gw.orch-dlg .orch-choice__face { display: inline-flex; flex: none; }
@@ -36,7 +36,7 @@
 .gw.orch-dlg .orch-roster { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .gw.orch-dlg .orch-agent {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "face who acts" "text text text"; gap: var(--s2) var(--s3);
-  padding: var(--s3); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset;
+  padding: var(--s3); border-radius: var(--gw-r-lg); border: 0.5px solid var(--gw-border-3); background: var(--gw-bg-pane);
 }
 .gw.orch-dlg .orch-agent__face { grid-area: face; display: inline-flex; align-self: center; }
 .gw.orch-dlg .orch-agent__who { grid-area: who; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
