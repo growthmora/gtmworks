@@ -1,10 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import { discoverOAuthServerInfo } from '@modelcontextprotocol/sdk/client/auth.js';
 import { test, expect, freshSeed } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { dbContainerOf } from './lane.mjs';
 import {
  authorizeOutsideAssistant, connectOutsideAssistant, exchangeOutsideAssistant,
- outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantRedirect, pkce, registerOutsideAssistant,
+ outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantRedirect, outsideAssistantTokens, pkce, registerOutsideAssistant,
 } from './outside-assistant';
 
 // #2134 (ADR 0051): a Member adds the install's /mcp address to Claude. The client finds the sign-in from the address
@@ -12,6 +14,7 @@ import {
 // approves or denies on gtmworks's own consent screen. The account page lists the assistant with when it was granted and
 // last used, Revoke ends it, and its next /mcp call is refused. The tools themselves are the other spec's.
 let fake: Awaited<ReturnType<typeof laneHermes>>;
+const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); fake = await laneHermes(); });
 test.afterAll(async () => { await fake?.close(); });
@@ -86,4 +89,27 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
   expect(refused.headers()['www-authenticate']).toContain('error="invalid_token"');
   await expect(connectOutsideAssistant(tokens.access_token)).rejects.toThrow();
  } finally { await context.close(); }
+});
+
+test('a person with no Company keeps Revoke on the no-company page', async ({ browser, request }) => {
+ test.setTimeout(120000);
+ const flow = await outsideAssistantTokens(browser, 'multi@example.com', 'Claude');
+ try {
+  // multi is a Contributor in RS Learning and Aleem; with neither, the account page has no Company, but the grant stands.
+  query(`update public.members set removed_at=now() where person_id='20000000-0000-0000-0000-000000000005'`);
+  const client = await connectOutsideAssistant(flow.tokens.access_token);
+  await client.callTool({ name: 'list_companies', arguments: {} });
+  await client.close();
+  await flow.page.goto('/no-company');
+  await expect(flow.page.getByText('Assistants with access')).toBeVisible();
+  await expect(flow.page.getByText('Claude', { exact: true })).toBeVisible();
+  await expect(flow.page.getByText(/^Last used /)).toBeVisible();
+  await flow.page.getByRole('button', { name: 'Revoke Claude' }).click();
+  await expect(flow.page.getByText('No assistant has access.')).toBeVisible();
+  const refused = await request.post(`${outsideAssistantOrigin}/mcp`, {
+   headers: { authorization: `Bearer ${flow.tokens.access_token}`, 'content-type': 'application/json' },
+   data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
+  });
+  expect(refused.status()).toBe(401);
+ } finally { await flow.context.close(); }
 });

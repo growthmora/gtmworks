@@ -12,7 +12,9 @@ export const decideOutsideAssistant=withActionLog('decideOutsideAssistant',async
  const db = await supabase();
  if (!await actionAllowed(db,'decideOutsideAssistant')) redirect(`/sign-in?next=${encodeURIComponent(consent)}`);
  if (!authorizationId) redirect('/');
- const { data, error } = formData.get('decision') === 'deny'
+ const decision = formData.get('decision');
+ if (decision !== 'approve' && decision !== 'deny') redirect(`${consent}&failed=1`);
+ const { data, error } = decision === 'deny'
   ? await db.auth.oauth.denyAuthorization(authorizationId, { skipBrowserRedirect: true })
   : await db.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true });
  if (error || !data?.redirect_url) redirect(`${consent}&failed=1`);

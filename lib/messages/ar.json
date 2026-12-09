@@ -753,6 +753,7 @@
   "settingsAssistantsUnread": "معرفناش نقرا المساعدين بتوعك. جرّب تاني.",
   "settingsAssistantGranted": "اتمنح في {0}",
   "settingsAssistantLastUsed": "آخر استخدام {0}",
+  "settingsAssistantLastUsedUnknown": "آخر استخدام غير معروف",
   "settingsAssistantNeverUsed": "لسه مستخدمش",
   "settingsAssistantRevoke": "اسحب الوصول",
   "settingsAssistantRevokeNamed": "اسحب وصول {0}",

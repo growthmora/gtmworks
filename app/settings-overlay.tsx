@@ -126,8 +126,10 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
  const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
  const ownVoice=voiceRead?voicePreferencesRead(voiceRead):null;
- // The account page's Outside assistants (#2134, ADR 0051): a failed grant or use read leaves the section unread.
- const assistants:OutsideAssistant[]|null=assistantGrants===null||assistantUses===null?null:assistantGrants.map(grant=>({id:grant.client.id,name:grant.client.name,granted_at:grant.granted_at,last_used_at:assistantUses.get(grant.client.id)||null}));
+ // The account page's Outside assistants (#2134, ADR 0051): a failed grants read leaves the section unread; a failed
+ // last-use read still lists the grants, so Revoke stays available, and says the last use is unknown.
+ const assistants:OutsideAssistant[]|null=assistantGrants===null?null:assistantGrants.map(grant=>({id:grant.client.id,name:grant.client.name,granted_at:grant.granted_at,last_used_at:assistantUses?.get(grant.client.id)||null}));
+ const assistantsUsesUnread=assistantGrants!==null&&assistantUses===null;
  const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
  const tab:AgentTab=agentTab(query.tab,owner);
  const stateOf=faces?faces.of:()=>({state:'idle' as const});
@@ -144,7 +146,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
-  :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants}/>
+  :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<YourVoice preferences={ownVoice} save={saveVoicePreferences}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
@@ -337,7 +339,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
  </>;
 }
 
-function AccountSection({t,theme,personName,role,roleName,companyName,company,memberNote,assistants}:{t:T,theme:string,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null}) {
+function AccountSection({t,theme,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread}:{t:T,theme:string,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean}) {
  return <><Head title={t('settingsAccount')} info={t('settingsAccountSub')}/>
   <div className="panel-card">
    <div className="panel-row"><span className="me__av sov-av" aria-hidden="true">{initial(personName)}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{personName}</bdi></span><span className="panel-row__d">{roleName} · <bdi>{companyName}</bdi></span></span></div>
@@ -345,7 +347,7 @@ function AccountSection({t,theme,personName,role,roleName,companyName,company,me
   </div>
   {assistants===null
    ?<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')}</p></div></section>
-   :<AssistantsWithAccess assistants={assistants}/>}
+   :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread}/>}
   <AccountChoices theme={theme}/>
   <MemberNote company={company} note={memberNote}/>
   <PasswordSettings variant="overlay"/></>;

@@ -753,6 +753,7 @@
   "settingsAssistantsUnread": "Your assistants could not be read. Try again.",
   "settingsAssistantGranted": "Granted {0}",
   "settingsAssistantLastUsed": "Last used {0}",
+  "settingsAssistantLastUsedUnknown": "Last used unknown",
   "settingsAssistantNeverUsed": "Not used yet",
   "settingsAssistantRevoke": "Revoke",
   "settingsAssistantRevokeNamed": "Revoke {0}",
