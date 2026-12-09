@@ -168,6 +168,49 @@ case "${1:-check}" in
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;
+ specs)
+  # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
+  # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
+  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
+  # --retries=0 makes every failed repeat count, and its own report names the spec, the line and how many repeats failed.
+  # The whole suite runs in `integration`; this stage repeats only what the pull request touched. `alone` and `measured`
+  # stay in: their projects run one worker, so a changed chat-steps, message-drawn, face-frames or navigation spec is
+  # repeated with the machine to itself, as `chat-open` and `budgets` give it.
+  # A change to a helper every spec imports (the shared browser fixture) makes --only-changed take the whole suite, whose
+  # ten repeats cannot fit this job's hour (#2432): then only the spec files the pull request itself changed repeat, and
+  # the whole suite still runs once in `integration`. A helper-only change repeats nothing here.
+  shift
+  base=${1:-}
+  [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
+  # The checkout is GitHub's pull request merge commit, "Merge <head> into <base>": its first parent is the base branch
+  # this run tests against. The event's base commit is where the branch was cut, so a branch that merged main would
+  # count main's own changes too.
+  tested=$base
+  if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
+  changed=()
+  while IFS= read -r spec; do changed+=("$spec"); done < <(git diff --name-only "$tested" -- 'tests/*.spec.ts' 'tests/**/*.spec.ts')
+  helpers=$(git diff --name-only "$tested" -- 'tests/*.ts' 'tests/**/*.ts' | grep -v '\.spec\.ts$' || true)
+  selected=0
+  if [[ -n $helpers ]]; then
+    selected=$(npx playwright test --only-changed="$tested" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);let n=0;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])n+=t.tests?.length||1;w(y)}};w(r);console.log(n)})')
+  fi
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  if (( selected > 60 )); then
+    if (( ${#changed[@]} == 0 )); then
+      echo "a changed helper selects $selected tests; the whole suite runs once in integration" >&2
+    else
+      echo "a changed helper selects $selected tests; repeating the pull request's own specs" >&2
+      GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${changed[@]}" --repeat-each=10 --retries=0
+    fi
+  else
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test --only-changed="$tested" --repeat-each=10 --retries=0
+  fi
+  ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
   # stack, one build of the app and the one test, whose budget is one second (decision 0042).
@@ -314,5 +357,5 @@ case "${1:-check}" in
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

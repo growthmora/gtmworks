@@ -12,9 +12,9 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 // #789: the Shell is drawn once by the Company's layout, so which page is open comes from the segments under it.
 test('a page\'s place is read from its segments, an optional catch-all whole or in parts', () => {
  expect(placeOf([])).toEqual({ section: 'home' });
- expect(placeOf(['work/board'])).toEqual({ section: 'work/board' });
- expect(placeOf(['work', 'board', '12'])).toEqual({ section: 'work/board' });
- expect(placeOf(['work/board/12'])).toEqual({ section: 'work/board' });
+ expect(placeOf(['work/board'])).toEqual({ section: 'work/kanban' });
+ expect(placeOf(['work', 'board', '12'])).toEqual({ section: 'work/kanban' });
+ expect(placeOf(['work/board/12'])).toEqual({ section: 'work/kanban' });
  expect(placeOf(['approvals'])).toEqual({ section: 'approvals' });
  expect(placeOf(['settings/members'])).toEqual({ section: 'settings/members' });
  expect(placeOf(['chat'])).toEqual({ section: 'chat', agent: undefined });
@@ -32,7 +32,7 @@ function Marked() {
  return <p data-testid="place">{JSON.stringify(place)}</p>;
 }
 const shell = (marks?: ComponentProps<typeof PageMarks>) => <ShellPlace lead="lead" chatAgents={{ c1: 'ads' }}>
- <nav>{[['chat', 'Chats'], ['work/board', 'Marketing board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/rs-learning/${entry}`} entry={entry}>{name}</SidebarEntry>)}</nav>
+ <nav>{[['chat', 'Chats'], ['work/kanban', 'Kanban board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/rs-learning/${entry}`} entry={entry}>{name}</SidebarEntry>)}</nav>
  {marks && <PageMarks {...marks}/>}<Marked/>
 </ShellPlace>;
 const current = () => [...document.querySelectorAll('[aria-current="page"]')].map(link => link.textContent);
@@ -41,7 +41,7 @@ const place = () => JSON.parse(document.querySelector('[data-testid="place"]')!.
 test('the sidebar marks the page shown, the Agent of its chat or Conversation, and what the page names of itself', async () => {
  route.segments = ['work', 'list'];
  const screen = await render(shell());
- expect(current()).toEqual(['Marketing board']);
+ expect(current()).toEqual(['Kanban board']);
  route.segments = ['numbers'];
  await screen.rerender(shell());
  expect(current()).toEqual(['Numbers']);
@@ -59,7 +59,7 @@ test('the sidebar marks the page shown, the Agent of its chat or Conversation, a
  await expect.poll(place).toMatchObject({ conversation: 'c2', agent: 'writer', chat: true });
  route.segments = ['work/board'];
  await screen.rerender(shell({ card: 7 }));
- await expect.poll(place).toMatchObject({ section: 'work/board', card: 7, chat: false });
+ await expect.poll(place).toMatchObject({ section: 'work/kanban', card: 7, chat: false });
  // A mark belongs to the page that named it: the next page starts without it.
  route.segments = ['log'];
  await screen.rerender(shell());

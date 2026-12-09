@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
 // each must succeed; its component tests may be skipped only when the first job did not ask for them.
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=success components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -76,6 +76,17 @@ test('a skipped heavy suite nobody asked for still passes on a draft', () => {
   assert.equal(verdict({ DRAFT: 'true', LIVE_DRAFT: 'true', ...skippedHeavy, ...notAsked }), 0);
 });
 
+// #2407: a title or body edited alone starts `check` and no suite, so the fast job passes skipped there alone. A fast
+// job that ran is judged as any other run is, and only the edit's own flag may excuse a skipped one.
+test('a pull request edited alone passes with the fast job and every suite skipped, and only there', () => {
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  assert.equal(verdict(edit), 0);
+  for (const result of ['failure', 'cancelled']) assert.equal(verdict({ ...edit, FAST_RESULT: result }), 1, result);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true' }), 0);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps.replace('lint=success', 'lint=failure') }), 1);
+  for (const flag of ['false', '', undefined]) assert.equal(verdict({ ...edit, EDIT_ONLY: flag }), 1, String(flag));
+});
+
 test('check reads no draft state: no live step, no pull request permission and no draft flag for the verdict', async () => {
   const { load } = await import('js-yaml');
   const { readFileSync } = await import('node:fs');
@@ -118,6 +129,40 @@ test('the integration job runs as 10 shards, or one light leg on a pull request,
   assert.match(ci, /\[\[ -n \$shard && \$# -gt 0 \]\] && \{ echo "the browser suite runs a shard with no other arguments: \$\*" >&2; exit 2; \}/);
   assert.match(ci, /if \[\[ \$proxy == true \]\]; then npm run test:e2e:proxy; fi/);
   assert.match(ci, /npm run test:e2e -- "\$\{files\[@\]\}" "\$@"\n/);
+});
+
+// #2342: the repeated specs stage runs only on a pull request whose files include a browser spec or a test helper, and
+// it uses Playwright's own selection and repetition: --only-changed=<base>, --repeat-each=10 and --retries=0.
+test('the repeated specs stage runs on a pull request only, and check reads its result (#2342)', async () => {
+  const { load } = await import('js-yaml');
+  const { readFileSync } = await import('node:fs');
+  const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  const specs = jobs.specs;
+  assert.ok(specs, 'the workflow has a specs job');
+  assert.deepEqual(specs.needs, ['changes']);
+  assert.equal(specs.if, "${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}");
+  const step = specs.steps.find(entry => entry.name === 'specs');
+  assert.equal(step.run, './ci.sh specs "$BASE_SHA"');
+  assert.equal(step.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}');
+  const env = jobs.check.steps.at(-1).env;
+  assert.equal(env.SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}");
+  assert.equal(env.SPECS_RESULT, '${{ needs.specs.result }}');
+  assert.ok(jobs.check.needs.includes('specs'), 'the required check waits for the stage');
+  // The arm runs the changed specs ten times with no retry, on the base the pull request's merge commit tests against.
+  const ci = readFileSync('ci.sh', 'utf8');
+  const start = ci.indexOf('\n specs)');
+  assert.ok(start >= 0, 'ci.sh has a specs arm');
+  const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
+  assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
+  assert.match(arm, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
+  assert.match(arm, /npx playwright test --only-changed="\$tested" --repeat-each=10 --retries=0/);
+  // #2432: a helper every spec imports selects the whole suite, more than the job's hour of repeats. Then only the
+  // spec files the pull request itself changed repeat; the whole suite still runs once in `integration`.
+  assert.match(arm, /--only-changed="\$tested" --list --reporter=json/);
+  assert.match(arm, /npx playwright test "\$\{changed\[@\]\}" --repeat-each=10 --retries=0/);
+  // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
+  // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
+  assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);
 });
 
 // #421: the chat's open time runs in a job of its own, on the pull request too, so the browser shards no longer share
@@ -321,7 +366,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'install']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'specs', 'install']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); the light check asks for none (#2364).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
@@ -331,10 +376,10 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(step.env.INSTALL_RESULT, '${{ needs.install.result }}');
   for (const key of Object.keys(green)) assert.ok(step.env[key], key);
   assert.deepEqual(Object.keys(step.env).filter(key => /BUDGETS|VISUAL|LANE/.test(key)), []);
-  // The fast job runs on every change; only its component step follows the first job's answer, and an unknown answer
-  // runs it.
+  // The fast job runs on every change, and a title or body edited alone skips it (#2407).
   assert.deepEqual(jobs.fast.needs, ['changes']);
-  assert.equal(jobs.fast.if, '${{ !cancelled() }}');
+  assert.equal(jobs.fast.if, "${{ !cancelled() && needs.changes.outputs.edit-only != 'true' }}");
+  assert.equal(step.env.EDIT_ONLY, '${{ needs.changes.outputs.edit-only }}');
   assert.equal(jobs.fast.outputs.steps, '${{ steps.fast.outputs.steps }}');
   assert.equal(step.env.FAST_STEPS, '${{ needs.fast.outputs.steps }}');
   assert.equal(step.env.COMPONENTS_RUN, '${{ needs.changes.outputs.components }}');

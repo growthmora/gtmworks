@@ -73,7 +73,7 @@ export function drawQuick(card, list) {
   return box;
 }
 
-/** The editor over its card's front, where the front is on the screen; on a narrow screen it stands in the middle (app.css). */
+/** The editor over its card's front, where the front is on the screen; on a narrow screen it stands in the middle (styles/card.css). */
 function place(box, id) {
   const front = canvas.querySelector(`[data-card="${id}"]`)?.getBoundingClientRect();
   if (!front) return;
@@ -85,7 +85,7 @@ function place(box, id) {
   box.style.setProperty('--front-width', `${front.width}px`);
   requestAnimationFrame(() => fit(box));
 }
-/** The most a popover of the editor takes across, with its gap (app.css `.popover`). */
+/** The most a popover of the editor takes across, with its gap (styles/card.css `.popover`). */
 const popoverRoom = 336;
 /**
  * The editor kept inside the window, measured once drawn: moved up, and back from the window's end, when it runs past

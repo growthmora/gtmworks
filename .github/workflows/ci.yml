@@ -5,13 +5,15 @@
 # A pull request runs the light check, and the merge queue and main run the full one (#2364): the browser suite there is
 # one job on the specs the change touches or imports, and every shard, every chat and cloud job and every install area
 # waits for the queue. A change to this definition, `ci.sh`, `scripts/` or the Dockerfile runs the full check on the pull
-# request too, because it breaks everything.
+# request too, because it breaks everything; so does a light browser check that would run the whole suite, which one job
+# does not finish inside its hour (#2430).
 name: CI
 
 on:
   pull_request:
     # A draft runs what a ready pull request runs (#405): marking one ready starts nothing, so no ready_for_review type.
-    types: [opened, synchronize, reopened]
+    # An edit runs `check` alone, to read again a title or a body fixed in place (#2407); every suite skips it.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   # A group of the merge queue (#1219, vault decision 0100): main only takes a result tested together, so two pull requests that
@@ -29,7 +31,10 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A title or body edited alone (#2407) gets a group of its own: its quick `check` re-run must not cancel a suite run,
+  # and a bot edits the body too (CodeRabbit writes its summary there). An edit that retargets the pull request moves
+  # the diff and keeps the branch's group, as a push does.
+  group: ci-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -43,8 +48,10 @@ jobs:
       components: ${{ steps.classify.outputs.components }}
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
+      specs: ${{ steps.classify.outputs.specs }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
+      edit-only: ${{ steps.classify.outputs.edit-only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,18 +64,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BASE_FROM: ${{ github.event.changes.base.ref.from }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           E2E: ${{ inputs.e2e }}
           INSTALL: ${{ inputs.install }}
         run: |
-          areas=$'components=true\ndatabase=true\nintegration=true\ninstall=true'
+          areas=$'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true'
           main=
+          # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
+          # base branch moves the diff, so an edit that retargets the pull request classifies as a push does.
+          if [[ "$EVENT_NAME" == pull_request && "$EVENT_ACTION" == edited && -z "$BASE_FROM" ]]; then
+            printf 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nedit-only=true\ninstall-areas=[]\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
-            areas=$(printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL")
+            areas=$(printf '%s\n' components=true database=true "integration=$E2E" specs=false "install=$INSTALL")
           fi
           # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
           # document. A push compares with main's last green push.
@@ -87,9 +102,18 @@ jobs:
             # No rename detection: a move must check both its old and new paths.
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               areas=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files") || areas=$'components=true\ndatabase=true\nintegration=true\ninstall=true'
+              # A light browser check that would run the whole suite runs the ten measured shards instead (#2430): one job
+              # on every spec once timed out at its hour (run 48387970272, 1,071 tests on four workers). The script reads
+              # the spec names and tests/browser-shard-times.json, so this job installs no dependency; an answer it cannot
+              # read falls back to the queue's, every shard.
+              if [[ $EVENT_NAME == pull_request ]] && grep -qx 'integration=light' <<< "$areas"; then
+                whole=$(node scripts/browser-shards.mjs light < "$RUNNER_TEMP/changed-files") || whole=true
+                if [[ $whole == true ]]; then areas=$(sed 's/^integration=light$/integration=true/' <<< "$areas"); fi
+              fi
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          echo 'edit-only=false' >> "$GITHUB_OUTPUT"
           # The install job's matrix (#2368): every area, none, or the areas the install level names (the Turn's own two).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
           install=$(sed -n 's/^install=//p' <<< "$areas")
@@ -109,7 +133,8 @@ jobs:
   # cold, as #218 found they must. Only the component step follows the first job's answer; an unknown answer runs it.
   fast:
     needs: [changes]
-    if: ${{ !cancelled() }}
+    # A title or body edited alone (#2407) skips every suite: `check` reads the text again, and nothing else changed.
+    if: ${{ !cancelled() && needs.changes.outputs.edit-only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -594,6 +619,104 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
+  # in three passes a pull request's one run too often, then fails the merge queue and every pull request behind it.
+  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
+  # --repeat-each=10 and --retries=0 make one failed repeat the pull request's. It runs only on a pull request whose files
+  # include a browser spec or a test helper, and never in the merge queue or on main, where the whole suite already runs.
+  # It starts no image: the main suite builds the app from the checkout, as `chat-open` does.
+  specs:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # --only-changed reads the pull request's base commit, which a shallow checkout does not hold.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404): a miss
+      # installs the browser alone, on the runner image's own system packages and fonts.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: save dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: save the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: specs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
+          GTMWORKS_TEST_LANES: "4"
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+        run: ./ci.sh specs "$BASE_SHA"
+      - name: upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-specs
+          path: playwright-report/html/
+          if-no-files-found: ignore
+          retention-days: 30
+      # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
+      # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
+      - name: upload the lanes' server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-server-logs-specs
+          path: playwright-report/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # A browser test that failed and then passed on its one retry is recorded in an issue labelled flaky and needs-triage
   # (#1220): each run on main reads every shard's own Playwright JSON report and opens the test's issue, or comments on
   # the open one that already names it, and so does a run for a group of the merge queue (`merge_group`, #1219). A pull request's own run records nothing, so a fault
@@ -963,21 +1086,40 @@ jobs:
         run: bash scripts/ci-install-machine.sh stop
 
   check:
-    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, install]
+    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      # The edit-alone step reads this commit's check runs (#2407).
+      checks: read
     steps:
       - uses: actions/checkout@v4
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
-      # a body ticked later is read again by the next push.
+      # a body ticked later is read again by the next push or edit.
       - name: every box in the pull request body ticked
         if: ${{ github.event_name == 'pull_request' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/pr-body-ticked.mjs
+      # #2407: a title that does not follow Conventional Commits fails the one required check, so the history the squash
+      # merge writes can be counted by kind. A title edited to fix it is read by the next run, which is the edit's own.
+      - name: the pull request title follows Conventional Commits
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/pr-title-conventional.mjs
+      # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
+      # suites' newest result that is not skipped must be green, and a failed, cancelled or running one fails here.
+      - name: an edit alone passes on the commit's green suites
+        if: ${{ needs.changes.outputs.edit-only == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" --paginate --jq '.check_runs[] | {id, name, status, conclusion, details_url}' | node scripts/pr-edit-code-result.mjs
       - name: all required stages green
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
@@ -990,10 +1132,14 @@ jobs:
           DATABASE_RESULT: ${{ needs.database.result }}
           INTEGRATION_RUN: ${{ needs.changes.outputs.integration }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
+          SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}
+          SPECS_RESULT: ${{ needs.specs.result }}
           CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
           CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}
+          # #2407: a title or body edited alone runs `check` and no suite, so the fast job passes skipped there.
+          EDIT_ONLY: ${{ needs.changes.outputs.edit-only }}
         run: node scripts/ci-verdict.mjs

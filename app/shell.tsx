@@ -37,6 +37,7 @@ import { cache } from 'react';
 import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
+import { approvalQueue } from '@/lib/approval-queue';
 import { addonCatalogue } from '@/lib/addons.mjs';
 
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
@@ -56,6 +57,11 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   id?db.rpc('addons_on',{c:id}).then(({data})=>Array.isArray(data)?data as string[]:[]):[] as string[],
  ]);
 });
+// The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as
+// a number: a Promise handed to a client component is drawn as its fallback while the page hydrates, and the server's
+// pill already holds the count (#2392).
+const waitingCount=cache(async(id:string|undefined,person:string)=>
+ id?approvalQueue(await supabase(),id,person).then(({waiting})=>waiting,()=>undefined):0);
 type Company = {id:string,slug:string,name:string};
 
 // The frame every screen sits in (design-reference: #sidebar), drawn once by the Company's layout (#789): moving between
@@ -66,15 +72,14 @@ type Company = {id:string,slug:string,name:string};
 // #917).
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
-// `approvalCount` may still be on its way (app/approvals-count.tsx).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
 // `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
 // new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
 // the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
-export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>,memberRole?:string}) { const {t,theme,language}=await getI18n();
+export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,manage=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[agents,states],chats,workMode,looks,team,addonsOn]=await sidebarReads(id);
+ const [[[agents,states],chats,workMode,looks,team,addonsOn],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  // What the sidebar already knows of the open page's Agent (app/shell-place): Lead's chat at /chat, and the Agent of each
@@ -97,7 +102,7 @@ export default async function Shell({company,companies,personId,personName,role,
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
    <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
-    {path==='work/board'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
+    {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
    {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>

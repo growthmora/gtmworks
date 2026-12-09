@@ -1,16 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, cardColumns, columnOfStatus, columnOfCard, cardSymbol, orderCards, statusOfColumn, moveTarget, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
+import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, canDrop, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
+
+// The Engine's own workflow (#2154): its eight columns in its order, each with its label, and its manual move allow-list
+// (hermes_cli/kanban_workflow.py DEFAULT_WORKFLOW, as GET /workflow answers it). No test here writes a second copy of it.
+const workflow = {
+ columns: [
+  { key: 'triage', label: 'Triage', icon: '◇', dragTarget: true },
+  { key: 'todo', label: 'Todo', icon: '◻', dragTarget: true },
+  { key: 'scheduled', label: 'Scheduled', icon: '⏱', dragTarget: false },
+  { key: 'ready', label: 'Ready', icon: '▶', dragTarget: true },
+  { key: 'running', label: 'Running', icon: '●', dragTarget: false },
+  { key: 'blocked', label: 'Blocked', icon: '⊘', dragTarget: true },
+  { key: 'review', label: 'Review', icon: '◎', dragTarget: false },
+  { key: 'done', label: 'Done', icon: '✓', dragTarget: true },
+ ],
+ manual: {
+  triage: ['todo', 'ready'], todo: ['triage', 'scheduled', 'ready'], scheduled: ['triage', 'todo', 'ready'],
+  ready: ['triage', 'todo', 'scheduled', 'blocked', 'review', 'done'], running: ['triage', 'todo', 'scheduled', 'ready', 'blocked', 'review', 'done'],
+  blocked: ['triage', 'todo', 'scheduled', 'ready', 'done'], review: ['triage', 'todo', 'ready', 'done'], done: ['triage', 'todo', 'ready'],
+  archived: ['triage', 'todo', 'ready'],
+ },
+ archived: 'archived',
+};
 
 test('a waiting row of a chat opens its Conversation, and one of no chat opens nothing', () => {
  assert.equal(chatPlace('rs', { kind: 'agent_key', id: 9, conversation_id: 'c-1' }), '/c/rs/conversations/c-1');
  assert.equal(chatPlace('rs', { kind: 'approval', id: 2, conversation_id: null }), null);
 });
 
-test('a place before a Card or at the column\'s end gives the column\'s new order, and a drop on its own place changes nothing', () => {
+test('a place before a Task or at the column\'s end gives the column\'s new order, and a drop on its own place changes nothing', () => {
  assert.deepEqual(placeOrder([1, 2, 3], 3, null), [1, 2, 3]);
  assert.deepEqual(placeOrder([1, 2, 3], 3, 1), [3, 1, 2], 'carried to the top');
- assert.deepEqual(placeOrder([1, 2, 3], 1, 3), [2, 1, 3], 'carried above the last Card');
+ assert.deepEqual(placeOrder([1, 2, 3], 1, 3), [2, 1, 3], 'carried above the last Task');
  assert.deepEqual(placeOrder([1, 2, 3], 1, 2), [1, 2, 3], 'a drop on its own place');
  assert.deepEqual(placeOrder([1, 2, 3, 4], 4, 2), [1, 4, 2, 3], 'into the middle');
  assert.equal(placeChanges([1, 2, 3], 1, 2), false);
@@ -36,7 +58,7 @@ test('a drag scrolls a box by itself only while the finger is in the box\'s own 
 });
 
 test('a box scrolls by itself on the axis it has room to scroll, not on the axis it merely spills over', () => {
- // The board runs sideways; a pixel of spill downward must not hand a held Card the downward axis (#249).
+ // The board runs sideways; a pixel of spill downward must not hand a held Task the downward axis (#249).
  const sideways = scrollAxes({ x: 1286, y: 1 });
  assert.deepEqual(sideways, { x: true, y: false });
  const board = { left: 0, right: 390, top: 400, bottom: 900, width: 390, height: 500 };
@@ -49,40 +71,75 @@ test('a box scrolls by itself on the axis it has room to scroll, not on the axis
  assert.deepEqual(scrollAxes({ x: 40, y: 40 }), { x: true, y: true }, 'equal room on both axes scrolls on both');
 });
 
-// Spec #831 (#834): the board is the Engine's own Kanban board, its statuses grouped into five columns in one place.
-test('the Engine board has five columns, Waiting on you first and no Live, and each Engine status lands in one of them', () => {
- assert.deepEqual(cardColumns, ['waiting', 'ideas', 'planned', 'progress', 'done']);
- const landed = Object.fromEntries(['blocked', 'review', 'triage', 'todo', 'scheduled', 'ready', 'running', 'done'].map(status => [status, columnOfStatus(status)]));
- assert.deepEqual(landed, { blocked: 'waiting', review: 'waiting', triage: 'ideas', todo: 'planned', scheduled: 'planned', ready: 'planned', running: 'progress', done: 'done' });
- assert.equal(columnOfStatus('archived'), null);
- assert.equal(columnOfStatus('something new'), null);
+// #2154: the columns, their order, their labels and the moves a person may ask for are the Engine's own workflow.
+test('a Task is on the column its Engine status names, and on none when the workflow has no such column', () => {
+ assert.equal(columnOfCard(workflow, { status: 'ready' }), 'ready');
+ assert.equal(columnOfCard(workflow, { status: 'blocked' }), 'blocked');
+ assert.equal(columnOfCard(workflow, { status: 'archived' }), null);
+ assert.equal(columnOfCard(workflow, { status: 'something-new' }), null);
+ assert.equal(columnOfCard(null, { status: 'ready' }), null);
 });
 
-// #1883: an Agent that stops on the same question again is routed by the Engine to `triage` "for a human"
-// (kanban_db.py _route_block, `block_loop_detected`): the Card still waits on a person, so it is a question in Waiting on
-// you, waited on as a question is. A Card in `triage` the Engine did not hand over that way is an idea.
-test('a Card the Engine handed to a person after its Agent asked again is a question in Waiting on you; any other triage Card is an idea', () => {
- assert.equal(columnOfCard({ status: 'triage', blockLoop: true }), 'waiting');
- assert.equal(columnOfCard({ status: 'triage', blockLoop: false }), 'ideas');
- assert.equal(columnOfCard({ status: 'blocked', blockLoop: false }), 'waiting');
- assert.equal(columnOfCard({ status: 'done' }), 'done');
- assert.deepEqual(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: true }), { kind: 'question' });
- assert.equal(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: false }), null);
- const members = new Set(['mona', 'omar']);
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: 'omar' }, members), { person: 'omar' });
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: null }, members), { leads: true });
- assert.equal(waitsOn({ status: 'triage', blockLoop: false, person: null, maker: 'omar' }, members), null);
- // Counted in Waiting on you, newest first with the other Cards that wait there.
- const cards = [{ id: 't_1', status: 'blocked', createdAt: 100 }, { id: 't_2', status: 'triage', blockLoop: true, createdAt: 200 }, { id: 't_3', status: 'triage', createdAt: 300 }]
-  .map(card => ({ ...card, column: columnOfCard(card) }));
- assert.deepEqual(orderCards(cards).filter(card => card.column === 'waiting').map(card => card.id), ['t_2', 't_1']);
+test('a move is the Engine\'s own manual allow-list: Review to Ready reopens, Blocked or Scheduled to Ready unblocks, In progress is never asked', () => {
+ assert.equal(canMove(workflow, 'review', 'ready'), true, 'leaving Review reopens');
+ assert.equal(canMove(workflow, 'review', 'done'), true, 'a review is passed');
+ assert.equal(canMove(workflow, 'blocked', 'ready'), true, 'Blocked to Ready unblocks');
+ assert.equal(canMove(workflow, 'scheduled', 'ready'), true, 'Scheduled to Ready unblocks');
+ assert.equal(canMove(workflow, 'todo', 'scheduled'), true);
+ assert.equal(canMove(workflow, 'triage', 'done'), false);
+ for (const from of workflow.columns.map(column => column.key)) assert.equal(canMove(workflow, from, 'running'), false, `into In progress from ${from}`);
+ assert.equal(canMove(workflow, 'ready', 'ready'), false, 'a move to its own column changes nothing');
+ assert.equal(canMove(null, 'ready', 'done'), false);
 });
 
-test('a Card\'s symbol says what it is doing: working now, a question, a review, stopped after failures, stopped, waiting for other Cards', () => {
+test('a column\'s name is the Engine\'s label, or the Arabic catalogue\'s word for a column it names', () => {
+ const t = key => ({ boardColReady: 'جاهزة' })[key] ?? key;
+ assert.equal(columnText(workflow, 'ready', t, false), 'Ready');
+ assert.equal(columnText(workflow, 'ready', t, true), 'جاهزة');
+ assert.equal(columnText(workflow, 'a-new-column', t, true), 'a-new-column', 'a column no catalogue names keeps the Engine\'s label');
+ assert.equal(columnText({ ...workflow, columns: [...workflow.columns, { key: 'a-new-column', label: 'A new column', icon: '', dragTarget: true }] }, 'a-new-column', t, true), 'A new column');
+});
+
+test('the board drops a Task only where the workflow offers a drag target, though the Task window may move it further', () => {
+ assert.equal(canDrop(workflow, 'ready', 'done'), true);
+ assert.equal(canDrop(workflow, 'ready', 'blocked'), true);
+ // The Engine takes these from Ready, but its workflow offers them no drag target: they go by a verb of their own.
+ assert.equal(canDrop(workflow, 'ready', 'scheduled'), false, 'Scheduled is a person’s park in the Task window');
+ assert.equal(canDrop(workflow, 'ready', 'review'), false, 'Review asks a reviewer, from the Task window');
+ assert.equal(canMove(workflow, 'ready', 'scheduled'), true, 'the Task window’s status menu still schedules');
+ assert.equal(canMove(workflow, 'ready', 'review'), true, 'and still asks for review');
+ assert.equal(canDrop(workflow, 'todo', 'running'), false, 'Running goes by itself');
+ assert.equal(canDrop(workflow, 'todo', 'done'), false, 'Done is no move a Todo Task is allowed');
+ assert.equal(canDrop(null, 'todo', 'ready'), false);
+});
+
+test('Shift with the arrow moves a Task to the next column the workflow takes it into, past one it does not', () => {
+ // Left to right in English: Triage, Todo, Scheduled, Ready, Running, Blocked, Review, Done.
+ assert.equal(moveTarget(workflow, 'triage', 'ArrowRight', false), 'todo');
+ assert.equal(moveTarget(workflow, 'todo', 'ArrowRight', false), 'ready', 'past Scheduled, which is no drop target');
+ assert.equal(moveTarget(workflow, 'scheduled', 'ArrowRight', false), 'ready');
+ assert.equal(moveTarget(workflow, 'ready', 'ArrowRight', false), 'blocked', 'past Running, which no person moves into');
+ assert.equal(moveTarget(workflow, 'done', 'ArrowRight', false), null);
+ assert.equal(moveTarget(workflow, 'blocked', 'ArrowLeft', false), 'ready', 'past Running');
+ assert.equal(moveTarget(workflow, 'review', 'ArrowLeft', false), 'ready', 'leaving Review reopens');
+ // In Arabic the columns run right to left.
+ assert.equal(moveTarget(workflow, 'todo', 'ArrowLeft', true), 'ready', 'past Scheduled');
+ assert.equal(moveTarget(workflow, 'planned', 'ArrowUp', false), null);
+});
+
+test('a refused move says why: a column the Engine moves a Task into itself, one the Task window reaches, or the Engine did not take it', () => {
+ assert.equal(refusalKey(workflow, 'todo', 'running'), 'cardMoveOwn');
+ assert.equal(refusalKey(workflow, 'ready', 'scheduled'), 'cardMoveWindow');
+ assert.equal(refusalKey(workflow, 'ready', 'review'), 'cardMoveWindow');
+ assert.equal(refusalKey(workflow, 'ready', 'done'), 'cardMoveRefused');
+ assert.equal(refusalKey(null, 'todo', 'running'), 'cardMoveRefused');
+});
+
+test('a Task\'s symbol says what it is doing: working now, a question, a review, stopped after failures, stopped, waiting for other Tasks', () => {
  assert.deepEqual(cardSymbol({ status: 'running', failures: 0, parents: 0 }), { kind: 'working' });
- // Parked where the dispatcher does not start it (#838): a person's Stop, or an Agent that set its Card aside.
+ // Parked where the dispatcher does not start it (#838): a person's Stop, or an Agent that set its Task aside.
  assert.deepEqual(cardSymbol({ status: 'scheduled', failures: 0, parents: 0, stopped: true }), { kind: 'stopped' });
- // A Card its Agent scheduled for later, or one the Engine does not say a person stopped, is not stopped (#906).
+ // A Task its Agent scheduled for later, or one the Engine does not say a person stopped, is not stopped (#906).
  assert.deepEqual(cardSymbol({ status: 'scheduled', failures: 0, parents: 0, stopped: false }), { kind: 'scheduled' });
  assert.deepEqual(cardSymbol({ status: 'blocked', failures: 0, parents: 0 }), { kind: 'question' });
  assert.deepEqual(cardSymbol({ status: 'blocked', failures: 1, parents: 0 }), { kind: 'question' });
@@ -91,22 +148,25 @@ test('a Card\'s symbol says what it is doing: working now, a question, a review,
  assert.deepEqual(cardSymbol({ status: 'todo', failures: 0, parents: 1 }), { kind: 'waits', count: 1 });
  assert.deepEqual(cardSymbol({ status: 'todo', failures: 0, parents: 3 }), { kind: 'waits', count: 3 });
  for (const status of ['triage', 'todo', 'ready', 'done']) assert.equal(cardSymbol({ status, failures: 0, parents: 0 }), null, status);
- // A Card that already started is no longer waiting for its parents, whatever links it keeps.
+ // A Task that already started is no longer waiting for its parents, whatever links it keeps.
  assert.deepEqual(cardSymbol({ status: 'running', failures: 0, parents: 2 }), { kind: 'working' });
 });
 
-test('Waiting on you lists the newest Card first; every other column keeps the Engine\'s own order', () => {
- const cards = [
-  { id: 't_1', column: 'waiting', createdAt: 100 }, { id: 't_2', column: 'planned', createdAt: 300 }, { id: 't_3', column: 'waiting', createdAt: 300 },
-  { id: 't_4', column: 'planned', createdAt: 100 }, { id: 't_5', column: 'waiting', createdAt: 200 },
- ];
- assert.deepEqual(orderCards(cards).map(card => card.id), ['t_3', 't_5', 't_1', 't_2', 't_4']);
+// #1883: an Agent that stops on the same question again is routed by the Engine to `triage` "for a human"
+// (kanban_db.py _route_block, `block_loop_detected`): the Task still waits on a person, as a question does.
+test('a Task the Engine handed to a person after its Agent asked again is a question, and waits on them', () => {
+ assert.deepEqual(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: true }), { kind: 'question' });
+ assert.equal(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: false }), null);
+ const members = new Set(['mona', 'omar']);
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: 'omar' }, members), { person: 'omar' });
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: null }, members), { leads: true });
+ assert.equal(waitsOn({ status: 'triage', blockLoop: false, person: null, maker: 'omar' }, members), null);
 });
 
-// Spec #831 (#841): what waits on whom is worked out from the board read. A question waits on the Card's Member
+// Spec #831 (#841): what waits on whom is worked out from the board read. A question waits on the Task's Member
 // Assignee, else the person who made it, else every Administrator and Manager; a review only on those who may decide it;
-// a Card given to a Member waits on them until it is done. A person who is no longer a Member is waited on by nobody.
-test('a waiting Card waits on its Member, else its maker, else the Administrators and Managers; a review on those who decide it', () => {
+// a Task given to a Member waits on them until it is done. A person who is no longer a Member is waited on by nobody.
+test('a waiting Task waits on its Member, else its maker, else the Administrators and Managers; a review on those who decide it', () => {
  const members = new Set(['mona', 'omar', 'sara', 'vic']);
  const blocked = { status: 'blocked', person: null, maker: null };
  assert.deepEqual(waitsOn({ ...blocked, person: 'mona', maker: 'omar' }, members), { person: 'mona' });
@@ -121,34 +181,14 @@ test('a waiting Card waits on its Member, else its maker, else the Administrator
   assert.deepEqual(waitsOn({ status, person: 'mona', maker: 'omar' }, members), { person: 'mona' }, status);
  for (const status of ['triage', 'todo', 'ready', 'running']) assert.equal(waitsOn({ status, person: null, maker: 'omar' }, members), null, status);
  assert.equal(waitsOn({ status: 'done', person: 'mona', maker: 'omar' }, members), null);
+ assert.equal(waitsOn({ status: 'archived', person: 'mona', maker: 'omar' }, members), null);
  assert.equal(waitsOn({ status: 'ready', person: 'gone', maker: 'omar' }, members), null);
 });
 
-test('a Card waits on the reader when it waits on them by name, or on the Administrators and Managers and they are one', () => {
+test('a Task waits on the reader when it waits on them by name, or on the Administrators and Managers and they are one', () => {
  assert.equal(waitsOnReader({ person: 'mona' }, { me: 'mona', role: 'contributor' }), true);
  assert.equal(waitsOnReader({ person: 'mona' }, { me: 'omar', role: 'owner' }), false);
  for (const [role, mine] of [['owner', true], ['manager', true], ['contributor', false], ['viewer', false], [null, false]])
   assert.equal(waitsOnReader({ leads: true }, { me: 'x', role }), mine, String(role));
  assert.equal(waitsOnReader(null, { me: 'mona', role: 'owner' }), false);
-});
-
-// #837: a person moves a Card into Ideas, Planned or Done, each asking the Engine for one status; In progress and Waiting
-// on you are the work's own, and Shift with an arrow passes over them to the next column a person moves a Card into.
-test('a person\'s move asks the Engine for the status its column means, and In progress and Waiting on you for none', () => {
-  assert.equal(statusOfColumn('ideas', false), 'triage');
-  assert.equal(statusOfColumn('planned', false), 'ready');
-  assert.equal(statusOfColumn('planned', true), 'todo');
-  assert.equal(statusOfColumn('done', true), 'done');
-  assert.equal(statusOfColumn('progress', false), null);
-  assert.equal(statusOfColumn('waiting', false), null);
-  // Left to right in English: Waiting on you, Ideas, Planned, In progress, Done.
-  assert.equal(moveTarget('ideas', 'ArrowRight', false), 'planned');
-  assert.equal(moveTarget('planned', 'ArrowRight', false), 'done');
-  assert.equal(moveTarget('done', 'ArrowRight', false), null);
-  assert.equal(moveTarget('ideas', 'ArrowLeft', false), null);
-  assert.equal(moveTarget('progress', 'ArrowLeft', false), 'planned');
-  assert.equal(moveTarget('waiting', 'ArrowRight', false), 'ideas');
-  // In Arabic the columns run right to left.
-  assert.equal(moveTarget('ideas', 'ArrowLeft', true), 'planned');
-  assert.equal(moveTarget('planned', 'ArrowUp', false), null);
 });

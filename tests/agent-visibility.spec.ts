@@ -131,11 +131,12 @@ test('a switch\'s thumb springs to the end side and fades its colour, in English
 // #1406: the connection drops as the Owner turns a switch. The save cannot be sent, so the server action throws instead
 // of answering: the switch turns back and says so in its own line, the Members table and the sidebar stay, and the
 // database keeps the earlier value.
-test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page})=>{
+test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page,clientErrors})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
  const toggle=row.getByRole('switch',{name:'مراجع · SEO'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
+ clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the save sent while the connection is off
  await page.context().setOffline(true);
  try {
   await toggle.click();
@@ -175,12 +176,12 @@ test('the board shows a Member the Cards of the Agents they see only, a Viewer t
   fake.settings.kanban.task({title:'Ads runs the launch',status:'running',assignee:profileOf(ads)});
   fake.settings.kanban.task({title:'SEO drafts the blog',status:'ready',assignee:profileOf(seo)});
   const titles=(on:typeof page)=>on.locator('#board-cols .kcard .kcard__title');
-  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
   await expect(titles(page)).toHaveText(['Lead plans the month','SEO drafts the blog','Ads runs the launch']);
   for(const [email,seen] of [['reviewer@example.com',['Lead plans the month','Ads runs the launch']],['viewer@example.com',['Lead plans the month']],['manager@example.com',['Lead plans the month']]] as [string,string[]][]) {
    const context=await browser.newContext(); const member=await context.newPage();
    try {
-    await signIn(member,email,'/c/rs-learning/work/board');
+    await signIn(member,email,'/c/rs-learning/work/kanban');
     await expect(titles(member)).toHaveText(seen);
     // Nor does the board's own answer hold a hidden Agent's Card or name.
     const answer=await (await member.request.get(`/api/board?company=${company}`)).text();
