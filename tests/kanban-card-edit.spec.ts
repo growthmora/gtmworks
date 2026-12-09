@@ -47,7 +47,7 @@ const datingSave=(response:Response)=>new URL(response.url()).pathname==='/api/b
 // Carry a Card with the mouse into a column (design-reference-card: pointerdown, dragMove, pointerup).
 // The board is wide enough for all eight columns, so neither end scrolls the other out of view.
 async function carry(page:Page,id:string,column:string) {
- await page.setViewportSize({width:2400,height:900});
+ await page.setViewportSize({width:3200,height:900});
  const source=cardOn(page,id);
  await expect(source).toBeVisible();
  await source.scrollIntoViewIfNeeded();

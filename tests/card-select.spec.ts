@@ -72,7 +72,7 @@ test('with the keyboard: select mode, a Card, "Select all shown", Escape on the 
  // Ads works on one of them and a question waits on another: archiving them all asks first, in the board's order.
  await page.keyboard.press('Enter');
  await expect(confirmOf(page).getByRole('heading')).toHaveText(`Archive ${shown} tasks?`);
- await expect(confirmOf(page).getByRole('listitem')).toHaveText(['The question from Ads on “Google Ads numbers” closes unanswered','Ads stops working on “Meta campaign”']);
+ await expect(confirmOf(page).getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”','The question from Ads on “Google Ads numbers” closes unanswered']);
  await page.keyboard.press('Escape');
  await expect(confirmOf(page)).toHaveCount(0);
  await expect(onBoard(page,cards.idea)).toBeVisible();
