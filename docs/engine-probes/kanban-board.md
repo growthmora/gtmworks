@@ -300,10 +300,12 @@ An unassigned `ready` Card is never claimed (`skipped_unassigned`; the install w
 the moves between leave nothing startable, and a stopped Card's Continue (`PATCH status: ready`, unblock_task) puts it
 `ready`, or `todo` while a Card it waits for is open. So gtmworks restores a Card that was stopped, waiting on a question
 or a review, or being worked as stopped with its Agent, and a done Card done again with its Agent
-(`lib/engine/board.mjs` restoreCard), each through an unassigned Card. The Undo of the archive that stopped a working
-Card puts it back to `ready` and asks for a tick, so its Agent goes on. Nothing gtmworks can ask puts a Card back into
-`blocked` or `review` on this Engine without starting it: a Card that waited on you comes back stopped in Planned, not
-in Waiting on you.
+(`lib/engine/board.mjs` restoreCard), each through an unassigned Card. A Card the Engine handed to a person after its
+Agent's block loop (the `triage` of `block_loop_detected`, #1883) comes back stopped the same way, though its status is
+`triage`: it waited on a person, where a `triage` a person moved a Card into is an idea and restores to `triage` (#1971).
+The Undo of the archive that stopped a working Card puts it back to `ready` and asks for a tick, so its Agent goes on.
+Nothing gtmworks can ask puts a Card back into `blocked` or `review` on this Engine without starting it: a Card that
+waited on you comes back stopped in Planned, not in Waiting on you.
 
 ## 11. A Card a person stopped, and one its Agent scheduled (#906)
 
