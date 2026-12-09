@@ -346,13 +346,13 @@ export function planBoardServer({key,store}) {
    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(boards));
   }
   // A file (#1375): read by whoever may read it (db.mjs fileOf), and sent by the gate from storage in this answer's
-  // place; `?download` saves it rather than showing it.
+  // place, or from the file a copied background is still copied from (#1774); `?download` saves it rather than showing it.
   const fileAsked=reading&&new RegExp(`^/api/files/${id}$`,'i').exec(path);
   if(fileAsked&&store.fileOf) {
    try {
     const file=await store.fileOf(by,fileAsked[1]);
     const save=new URL(request.url??'/','http://plan-board').searchParams.has('download');
-    return response.writeHead(200,fileAnswer(file,fileAsked[1].toLowerCase(),save)).end();
+    return response.writeHead(200,fileAnswer(file,file.send??fileAsked[1].toLowerCase(),save)).end();
    } catch(error) {
     if(!(error instanceof Refused)) throw error;
     return at.role===visitor?missing(response):json(response,error.status,{error:error.reason});

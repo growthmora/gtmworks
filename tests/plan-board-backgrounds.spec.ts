@@ -179,6 +179,8 @@ test('through the gate, a copied board\'s uploaded background is a file of its o
   const copy=(await call(request,'POST',`boards/${source}/copy`,{name:'Grounds copied'})).body.id as string;
   const copied=await ground(copy);
   expect(copied).not.toBe(image);
+  // Read at once, before the worker writes it: answered from the file it is copied from, then from its own (#1774).
+  expect(await file(copied)).toBe(200);
   await expect.poll(()=>stored().includes(copied),{timeout:15000}).toBe(true);
   expect(await file(copied)).toBe(200);
   await erased(copy);
@@ -189,6 +191,7 @@ test('through the gate, a copied board\'s uploaded background is a file of its o
   const kept=(await call(request,'POST',`boards/${source}/copy`,{name:'Grounds kept'})).body.id as string;
   const keptImage=await ground(kept);
   expect(keptImage).not.toBe(image);
+  expect(await file(keptImage)).toBe(200);
   await expect.poll(()=>stored().includes(keptImage),{timeout:15000}).toBe(true);
   await erased(source);
   await goes(image);
