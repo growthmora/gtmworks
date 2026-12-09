@@ -8431,6 +8431,7 @@ CREATE FUNCTION public.plan_board_mention_granted(asked text) RETURNS TABLE(ment
  join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
  join public.people p on p.id=n.person_id
  join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
+  and (o.changed_at is null or n.asked_at>=o.changed_at)
  join public.install_addons i on i.addon=o.addon and i.version is not null
  where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
   and n.ended_at is null and n.withdrawn_at is null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id);
@@ -8469,7 +8470,7 @@ CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RE
    and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
    and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
-    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on)
+    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
  from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
  where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
 $$;

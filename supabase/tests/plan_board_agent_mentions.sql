@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(28);
 -- #1384: a Member mentions an Agent on a Plan card. RS Learning's main Agent is everyone's; "Nour" is picked for the
 -- Contributor (…03) alone; the Owner (…01) sees every Agent. The Agents each may mention (plan_board.agent_picks) are
 -- the ones public.agent_visible_to shows them. The worker reads open mentions with whether each may still go on, a Run's
@@ -107,12 +107,16 @@ reset role;
 select throws_ok($$update public.plan_board_mentions set outcome='completed' where id='b1384000-0000-0000-0000-000000000002'$$,'23514',null,
  'a mention ends with its time and how it went together');
 
+-- Turned on again before the worker next read it: a mention asked before that turn-on keeps no grant and is refused
+-- (#1897), so its old Run's writes cannot pass the gate on the new turn-on.
+update public.company_addons set turned_on=true,changed_at=now()+interval '1 second' where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board';
+set local role service_role;
+select is((select count(*)::int from public.plan_board_mention_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'a mention asked before the Plan board was turned on again keeps no grant');
+select is((select allowed from public.plan_board_mention_work() where id='b1384000-0000-0000-0000-000000000001'),false,'and the worker refuses that mention');
+reset role;
+update public.company_addons set changed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board';
 -- A deleted comment, card or board withdraws its open mentions in the deleting transaction (#1384): the Add-on may write
 -- that and nothing else of a mention, and a withdrawn mention is refused by the worker and its grant answers nothing.
-update public.company_addons set turned_on=true where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board';
-set local role service_role;
-select is((select count(*)::int from public.plan_board_mention_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),1,'the grant answers again once the Plan board is on');
-reset role;
 set local role plan_board;
 select set_config('plan_board.company','10000000-0000-0000-0000-000000000001',true);
 select throws_ok($$update public.plan_board_mentions set outcome='refused',ended_at=now()$$,'42501',null,'the Add-on ends no Run itself');
