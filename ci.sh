@@ -112,6 +112,10 @@ case "${1:-check}" in
   set -- "${args[@]}"
   # A shard is its spec files, which Playwright would add to any other filter given beside it rather than narrow.
   [[ -n $shard && $# -gt 0 ]] && { echo "the browser suite runs a shard with no other arguments: $*" >&2; exit 2; }
+  # TEMPORARY (#2211): the Conversation's older-page question test 20 times on shard 5, with no retry. Reverted before the merge.
+  if [[ $shard == 5/* ]]; then
+    set -- "$@" --repeat-each=20 --retries=0 -g 'a question asked a page before its Run'
+  fi
   proxy=true
   [[ -n $shard ]] && [[ $shard != 1/* ]] && proxy=false
   files=()
