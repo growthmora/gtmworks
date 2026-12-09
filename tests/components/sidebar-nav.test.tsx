@@ -33,7 +33,14 @@ const sidebar = (role: string, language: 'en' | 'ar' = 'en') => <LanguageProvide
  </Frame>
 </ShellPlace></LanguageProvider>;
 const names = () => [...document.querySelectorAll('.sb-nav .sb-item')].map(link => link.textContent);
-const entries = ['Chats', 'Marketing board', 'Routines', 'Numbers', 'Activity log', 'Company knowledge'];
+const entries = [
+ 'Chats',
+ 'Marketing board',
+ 'Routines',
+ 'Numbers',
+ 'Activity log',
+ 'Company knowledge',
+];
 
 test('Routines and Company knowledge sit in the sidebar, at 1440 and in the 390 drawer', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';

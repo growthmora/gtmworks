@@ -16,7 +16,10 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const dashboardRow='Engine logs and system (advanced)';
 // The tools' keys are an Administrator's alone (#1132).
 const toolKeysRow='Tools\' keys';
-const sections=['Company','Members','Company knowledge','Business lines','Add-ons','Agents','Learning','Routines','Apps','Providers','Voice',toolKeysRow,'Usage',dashboardRow,'Backups','Your account','Your voice','About'];
+const sections=[
+ 'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', 'Providers', 'Voice',
+ toolKeysRow, 'Usage', dashboardRow, 'Backups', 'Your account', 'Your voice', 'About',
+];
 const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 
 test('the account menu opens Settings over the page, Escape and the close button return to it',async({page})=>{
