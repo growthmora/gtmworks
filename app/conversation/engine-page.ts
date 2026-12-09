@@ -218,7 +218,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   };
   window.addEventListener('focus',shown);
   document.addEventListener('visibilitychange',shown);
-  return ()=>{ window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
+  // and a read asked before it must not write it back.
+  return ()=>{ generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation]);
  const more=async()=>{
   if(!pageRef.current?.hasMore||olderRef.current) return false;

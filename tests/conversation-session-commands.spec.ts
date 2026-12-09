@@ -408,6 +408,8 @@ test('after /undo whose read failed, a reload draws none of the rows it took',as
  await page.route(reads,async route=>{ await route.abort(); });
  await run(page,'/undo');
  await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
+ await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
  await page.reload();
  // The browser's kept page, if any, is drawn under the placeholder: once the placeholder is gone, what is drawn is
  // what the page turned it into.

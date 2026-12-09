@@ -298,6 +298,8 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  await replies(page).nth(2).hover();
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
  await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
+ // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
+ await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
  await page.reload();
  await expect(page.locator('.transcript.sk-hold')).toHaveCount(0,{timeout:20000});
  await drawn(page);
