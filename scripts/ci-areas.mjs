@@ -38,6 +38,9 @@ const suites = {
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
       // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271).
       /^tests\/(lane|fake-hermes|offline|motion-table)\.mjs$/,
+      // The fake Engine's chat socket and its parts under tests/fake-hermes-socket/ (#1753): the Conversation specs
+      // and the cloud walk drive them (#1819).
+      /^tests\/fake-hermes-socket(\.mjs|\/)/,
       /^playwright(\.proxy)?\.config\.ts$/, /^Dockerfile$/, /^\.dockerignore$/,
       /^scripts\/(web\.sh|local-db\.sh|proxy-stack\.sh|ci-image\.sh|first-run-db\.mjs|local-default-privileges\.sql|supabase-images\.sh)$/,
       // The shards' split by measured time and its times (#653): a change moves spec files between shards.
