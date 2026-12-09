@@ -50,6 +50,8 @@ import { addablePeople } from '@/lib/addable-people.mjs';
 import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
 import { counted } from '@/lib/i18n.mjs';
+import { outsideAssistantGrants, outsideAssistantUses } from '@/lib/outside-assistant.mjs';
+import { AssistantsWithAccess, type OutsideAssistant } from './settings-assistants';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
@@ -75,7 +77,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -114,6 +116,10 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   section==='knowledge'?readKnowledgeStored(db,company.id,query.part):null,
   // The Add-ons page (#1367): the catalogue as the database reads it for this Company, an Administrator's alone.
   section==='addons'&&owner?db.rpc('company_addons',{c:company.id}).then(({data,error})=>error||!Array.isArray(data)?null:data as AddonRow[]):null,
+  // The person's Outside assistants (#2134, ADR 0051): the grants from Supabase Auth, and when each last acted from
+  // gtmworks's own row. A failed read draws the section as unread, never as "none".
+  section==='account'?outsideAssistantGrants(db):null,
+  section==='account'?outsideAssistantUses(db,userId):null,
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]);
@@ -121,6 +127,10 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
  const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
  const ownVoice=voiceRead?voicePreferencesRead(voiceRead):null;
+ // The account page's Outside assistants (#2134, ADR 0051): a failed grants read leaves the section unread; a failed
+ // last-use read still lists the grants, so Revoke stays available, and says the last use is unknown.
+ const assistants:OutsideAssistant[]|null=assistantGrants===null?null:assistantGrants.map(grant=>({id:grant.client.id,name:grant.client.name,granted_at:grant.granted_at,last_used_at:assistantUses?.get(grant.client.id)||null}));
+ const assistantsUsesUnread=assistantGrants!==null&&assistantUses===null;
  const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
  const tab:AgentTab=agentTab(query.tab,owner);
  const stateOf=faces?faces.of:()=>({state:'idle' as const});
@@ -137,7 +147,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt}/>)
-  :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote}/>
+  :section==='account'?<AccountSection t={t} theme={theme} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<YourVoice preferences={ownVoice} save={saveVoicePreferences}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
@@ -330,12 +340,15 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
  </>;
 }
 
-function AccountSection({t,theme,personName,role,roleName,companyName,company,memberNote}:{t:T,theme:string,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string}) {
+function AccountSection({t,theme,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread}:{t:T,theme:string,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean}) {
  return <><Head title={t('settingsAccount')} info={t('settingsAccountSub')}/>
   <div className="panel-card">
    <div className="panel-row"><span className="me__av sov-av" aria-hidden="true">{initial(personName)}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{personName}</bdi></span><span className="panel-row__d">{roleName} · <bdi>{companyName}</bdi></span></span></div>
    <div className="panel-row"><span className="panel-row__icon"><SettingsIcon name="shield"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsYourRole',roleName)}</span>{roleDescription[role]&&<span className="panel-row__d">{t(roleDescription[role])}</span>}</span></div>
   </div>
+  {assistants===null
+   ?<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')}</p></div></section>
+   :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread}/>}
   <AccountChoices theme={theme}/>
   <MemberNote company={company} note={memberNote}/>
   <PasswordSettings variant="overlay"/></>;

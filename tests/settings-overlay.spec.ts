@@ -2,6 +2,7 @@ import { test, expect } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn, openNavigation } from './sign-in';
+import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 
@@ -16,7 +17,10 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const dashboardRow='Engine logs and system (advanced)';
 // The tools' keys are an Administrator's alone (#1132).
 const toolKeysRow='Tools\' keys';
-const sections=['Company','Members','Company knowledge','Business lines','Add-ons','Agents','Learning','Recurring tasks','Apps','Providers','Voice',toolKeysRow,'Usage',dashboardRow,'Backups','Your account','Your voice','About'];
+const sections=[
+ 'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', 'Providers', 'Voice',
+ toolKeysRow, 'Usage', dashboardRow, 'Backups', 'Your account', 'Your voice', 'About',
+];
 const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 
 test('the account menu opens Settings over the page, Escape and the close button return to it',async({page})=>{
@@ -106,9 +110,13 @@ test('Settings opened over a page after the session ran out go to sign in, then 
 test('on a phone, closing Settings opened from the account menu gives the focus to the menu button',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ // openNavigation waits for the phone's drawer; the account button is pressed once the drawer is open and hydrated.
  await openNavigation(page);
+ const menu=page.locator('.sidebar #btn-me');
+ await hydrated(menu);
+ await menu.click();
  const settings=page.getByRole('menu').getByRole('menuitem').filter({hasText:/^Settings/});
- await expect(async()=>{ if(!await settings.isVisible()) await page.locator('.sidebar #btn-me').click(); await expect(settings).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay).toBeVisible();
