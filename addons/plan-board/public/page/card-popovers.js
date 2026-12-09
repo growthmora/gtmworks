@@ -2,7 +2,7 @@ import { api, between, boardPage, el, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
-import { cardOf, cardWindow, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, toggleLabel, toggleMember, zone } from './card.js';
+import { cardOf, cardWindow, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, saveDates, toggleLabel, toggleMember, zone } from './card.js';
 import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
@@ -248,7 +248,7 @@ function drawDatesPopover(card, close) {
     Object.assign(card, { start: dates.start, due: dates.due, repeat: dates.repeat, reminder: dates.reminder });
     if (!dates.due) card.complete = false;
     held.popover = null;
-    saveCard(card, '', 'PATCH', { dates: { ...dates, zone }, due: seenDue });
+    saveDates(card, { ...dates, zone }, seenDue);
     cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
   };
   // A date whose controls were left as they were keeps the instant it has, so saving from another time zone (or in

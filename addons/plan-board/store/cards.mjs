@@ -38,8 +38,6 @@ function descriptionOf(value) {
  */
 export async function changeDates(db,by,card,dates,seen) {
  if(!dates||typeof dates!=='object'||Array.isArray(dates)) throw new Refused(400,'datesInvalid');
- // A change for an occurrence the card no longer has is ignored whole, as a completion for one is (changeOne).
- if(seen!==undefined&&!sameDate(seen,card.due_at)) return;
  const asked=/** @type {Record<string,unknown>} */(dates);
  for(const field of ['start','due','repeat','reminder']) if(!(field in asked)) throw new Refused(400,'datesInvalid');
  const start=dateOf(asked.start,'startInvalid'), due=dateOf(asked.due,'dueInvalid');
@@ -52,6 +50,8 @@ export async function changeDates(db,by,card,dates,seen) {
  const kept=repeat!==null&&repeat===card.repeat&&card.repeat_zone;
  if(repeat&&!kept&&!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
  const zone=repeat?(kept?card.repeat_zone:/** @type {string} */(asked.zone)):null;
+ // A change for an occurrence the card no longer has is ignored whole, as a completion for one is (changeOne).
+ if(seen!==undefined&&!sameDate(seen,card.due_at)) return;
  const about=aboutCard(card);
  /** @type {Array<[string,string,unknown,unknown]>} each change's activity kind, field, value before and after */
  const changed=[];

@@ -1,7 +1,7 @@
 import { canChange, canvas, colourOf, el, locale, rtl, say, t } from './shared.js';
 import { idle, write } from './board.js';
 import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
-import { initials, localDate, openCard, personOf, saveCard, zone } from './card.js';
+import { initials, localDate, openCard, personOf, saveCard, saveDates, zone } from './card.js';
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
 import { held } from './state.js';
@@ -70,7 +70,7 @@ function moveDue(card, key) {
   moved.setFullYear(year, month - 1, date);
   const by = moved.getTime() - due.getTime();
   if (!by || card.id.startsWith('pending-')) return;
-  const seen = card.due;
+  const seenDue = card.due;
   card.due = moved.toISOString();
   // The Calendar follows the card to its new day, so the keyboard stays on it there.
   if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = moved;
@@ -78,7 +78,8 @@ function moveDue(card, key) {
   if (card.start) card.start = new Date(Date.parse(card.start) + by).toISOString();
   card.complete = false;
   draw();
-  saveCard(card, '', 'PATCH', { dates: { start: card.start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone }, due: seen })
+  // Said only when the store kept the move: a stale one answers the card's next occurrence instead (#1881).
+  saveDates(card, { start: card.start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone }, seenDue)
     .then(made => { if (made?.due === moved.toISOString()) say(t('dueMovedTo', card.name, day(moved))); });
 }
 /** A card carried by the pointer to another day, and its due date moved to the day it is let go on. */

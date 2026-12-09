@@ -2,7 +2,7 @@ import { canChange, el, locale, rtl, t } from './shared.js';
 import { idle, write } from './board.js';
 import { saved } from './changes.js';
 import { draw } from './lists.js';
-import { initials, openCard, personOf, saveCard, zone } from './card.js';
+import { initials, openCard, personOf, saveCard, saveDates, zone } from './card.js';
 import { labelText } from './activity-words.js';
 import { focusNext } from './views.js';
 import { held } from './state.js';
@@ -158,12 +158,12 @@ function dragBar(event, look, card, width) {
     if (!released) { draw(); return; }
     if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
     // The due date the bar showed: the occurrence the drag was made for (#1881).
-    const seen = card.due;
+    const seenDue = card.due;
     const dates = movedDates({ start: card.start, due: card.due }, part, days);
     if (dates.start === card.start && dates.due === card.due) { draw(); return; }
     card.start = dates.start; card.due = dates.due;
     draw();
-    saveCard(card, '', 'PATCH', { dates: { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone }, due: seen }, { draw: false }).then(redrawn);
+    saveDates(card, { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone }, seenDue, { draw: false }).then(redrawn);
   };
   const cancel = () => end(false);
   look.addEventListener('pointermove', move);
@@ -212,7 +212,7 @@ function drawAdding() {
       if (!made) { list.cards.splice(list.cards.indexOf(card), 1); draw(); return; }
       saved(card, made, 'card');
       card.number = made.number;
-      if (start || due) saveCard(card, '', 'PATCH', { dates: { start, due, repeat: null, reminder: null, zone }, due: null }, { draw: false }).then(redrawn);
+      if (start || due) saveDates(card, { start, due, repeat: null, reminder: null, zone }, null, { draw: false }).then(redrawn);
       else draw();
     });
   });
