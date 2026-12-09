@@ -49,9 +49,7 @@ test('two branches that each add a flaky-test row merge without a conflict, and 
   const dir = mkdtempSync(join('test-results', 'flaky-merge-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('git', ['clone', '--quiet', '--shared', resolve('.'), dir], { encoding: 'utf8' });
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
-  git('config', 'user.email', 'tests@example.test');
-  git('config', 'user.name', 'flaky rows');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=flaky rows', '-c', 'user.email=tests@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' });
   const base = git('rev-parse', 'HEAD').trim();
   const files = ['990001.md', '990002.md'];
   const add = (branch, file) => {
