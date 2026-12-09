@@ -39,7 +39,7 @@ import { requestOf, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
 import { CommandLine } from '@/app/conversation/command-line';
-import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
+import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote, SummaryNote } from '@/app/conversation/notes';
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
@@ -254,11 +254,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.kind==='undelivered'?<li key={`undelivered${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>
    // A Routine that failed says so in the team chat (#1029), in plain words, under its name; the Engine's notice is not shown.
    :message.kind==='routineFailed'?<li key={`routineFailed${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="routineFailed"><ShellIcon name="repeat" className="note__icon"/><span><bdi dir="auto">{t('teamChatRoutineFailed',message.to||'')}</bdi></span></li>
-   // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
-   // turns, marked as the Engine's, with the words it kept of the turns it compacted.
+   // The Engine's own compaction summary (#875) is the Engine's, never a person's message: one folded line between the
+   // turns, the words it kept of the turns it compacted, opening to its text (#2142).
    // Where the Engine compacted a message it can no longer show (#1488): one plain line, in its place.
    :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
-   :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
+   :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
