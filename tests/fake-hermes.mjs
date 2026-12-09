@@ -22,6 +22,9 @@ export const creditExhaustedError='Billing or credits exhausted: HTTP 400: Your 
 export const apiKeyRefusedError='Anthropic rejected your API key, so the model can\'t be reached. Add a new key with `hermes auth add anthropic`, or sign in again.';
 export const signInRefusedError='Anthropic rejected your sign-in, so the model can\'t be reached. Sign in again with `hermes login`.';
 export const modelMissingError='Model \'claude-fable\' isn\'t available on Anthropic. Pick another model with `hermes model`.';
+// #2103, the issue's own Engine log: a ChatGPT account refusing a model its subscription cannot use, with the code the
+// Engine's error surface names (agent/error_classifier.py model_entitlement).
+export const modelEntitlementError='The \'anthropic/claude-opus-4.6\' model is not supported when using Codex with a ChatGPT account.';
 // #642, measured on the pinned release with a ChatGPT account answering HTTP 429 usage_limit_reached (resets_in_seconds
 // 435483): the first Run's exhausted copy (agent/turn_failure_copy.py exhausted_copy, with turn_recovery.py
 // _stamp_limit_reset's last line), and every later Run's, which the Engine answers without a model call once the account

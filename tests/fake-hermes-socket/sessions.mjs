@@ -67,6 +67,9 @@ export function sessionsOf(ctx) {
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file and image the socket was given (#1494, #1501): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
+  // Each model switch a session was given (#2103): config.set {session_id, key: model}, as /model takes it, and whether it
+  // waits for the next Turn because one ran when it came.
+  modelSets:/** @type {{live:string,value:string,model:string,confirmed:boolean,deferred:boolean}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
   // How many session.interrupt calls the Engine answered: a test knows a rerun sent no stop.
@@ -241,7 +244,7 @@ export function sessionsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function sessionCalls(ctx) {
- const {settings,engine,state,at,usageOf,infoOf,broadcast,history,push,liveChat,play}=ctx;
+ const {settings,engine,state,at,usageOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
  return [
   [['client.capabilities'],({ws,params,ok})=>{
    if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
@@ -328,6 +331,22 @@ export function sessionCalls(ctx) {
    ok({count:messages.length,messages}); state.historiesAnswered++;
    const after=state.afterHistory; state.afterHistory=null; after?.(chat);
    return true;
+  }],
+  // A model of one session's own (#2103, the probe's section 3): config.set {session_id, key: model, value}, the value as
+  // /model takes it (`<model> --provider <provider>`). The fake keeps the first word as the model, as the Engine's parser
+  // does, and answers as the pinned release does: a session a Turn runs on keeps its model and the switch waits for its
+  // next Turn (methods_config_set.py _stash_pending_model_switch).
+  [['config.set'],({params,ok,fail,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true;
+   if(params.key!=='model') return fail(4002,`unknown config key: ${params.key}`),true;
+   const value=typeof params.value==='string'?params.value.trim():'';
+   const model=value.split(/\s+/)[0];
+   if(!model) return fail(4002,'model value required'),true;
+   const deferred=chat.running===true;
+   state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
+   if(deferred) chat.pendingModel=model;
+   else { chat.model=model; chat.served=null; emit(chat,'session.info',infoOf(chat)); }
+   return ok({key:'model',value:model,scope:'session',warning:'',confirm_required:false}),true;
   }],
   // The pinned Engine lacks these (line 9.1).
   [['session.model','session.rewind'],({method,fail})=>{

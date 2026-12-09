@@ -31,6 +31,9 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // The fake model a Turn may be set to is offered by a switched-on provider (#2103).
+ fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-socket-0123';
+ fake.settings.subscriptionModels['openai-codex']=['fake-model'];
  await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
  await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
