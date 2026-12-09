@@ -82,7 +82,9 @@ test('typing "skills" offers an Agent\'s Tools and skills and opens its group',a
  await expect(found).toContainText('Settings · Agents');
  await found.click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
- await expect(page.getByRole('dialog',{name:'Settings'}).locator('#set-h-tools')).toBeInViewport();
+ const group=page.getByRole('dialog',{name:'Settings'}).locator('#set-h-tools');
+ await expect(group).toBeInViewport();
+ await expect(group).toBeFocused();
 });
 
 // #2063: the same in Arabic, by the words the catalogue gives the group.
@@ -98,7 +100,9 @@ test('in Arabic the box finds an Agent\'s Tools and skills and opens its group',
   }
   await page.getByRole('option',{name:/الأدوات والمهارات بتاعة Lead/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
-  await expect(page.getByRole('dialog',{name:'الإعدادات'}).locator('#set-h-tools')).toBeInViewport();
+  const group=page.getByRole('dialog',{name:'الإعدادات'}).locator('#set-h-tools');
+  await expect(group).toBeInViewport();
+  await expect(group).toBeFocused();
  } finally {
   query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  }
