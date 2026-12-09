@@ -204,10 +204,15 @@ test('exactly one job builds the app image, and the browser suite loads that bui
   assert.match(load.run, /gtmworks-image\.tar/);
 });
 
-test('the image job runs when the browser suite or the install proof is asked for, and each waits for it (#403, #406)', () => {
+test('the image job runs when the full browser suite or the install proof is asked for, and each waits for it (#403, #406)', () => {
   for (const draft of [true, false]) {
-    const journeys = started({ event: 'pull_request', draft, files: ['tests/frame.spec.ts'] });
-    assert.ok(journeys.includes('image') && journeys.includes('integration'), `a draft=${draft} pull request`);
+    // A browser spec alone is the light check: no image, and the one browser job runs (#2364).
+    const light = started({ event: 'pull_request', draft, files: ['tests/frame.spec.ts'] });
+    assert.equal(light.includes('image'), false, `a draft=${draft} light pull request`);
+    assert.ok(light.includes('integration'), `a draft=${draft} light pull request starts the browser job`);
+    // A change that breaks everything runs the full suite, with its image.
+    const journeys = started({ event: 'pull_request', draft, files: ['tests/frame.spec.ts', 'ci.sh'] });
+    assert.ok(journeys.includes('image') && journeys.includes('integration'), `a draft=${draft} full pull request`);
     const install = started({ event: 'pull_request', draft, files: ['scripts/install.sh'] });
     assert.ok(install.includes('image'), `a draft=${draft} install pull request`);
     for (const job of installJobs) assert.ok(install.includes(job), `a draft=${draft} pull request starts ${job}`);
@@ -215,6 +220,16 @@ test('the image job runs when the browser suite or the install proof is asked fo
     assert.equal(started({ event: 'pull_request', draft, files: documentFiles }).includes('image'), false, `a draft=${draft} pull request`);
   }
   assert.equal(started({ event: 'push', files: documentFiles }).includes('image'), false);
+});
+
+// #2364: the light check is one browser job, on the specs the change touches or imports, and no image, chat, cloud or
+// install job. A change that breaks everything keeps the full check on the pull request.
+test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job and check', () => {
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration']);
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['app/api/health/route.ts'] }), ['changes', 'check', 'fast', 'integration']);
+  // The CI definition and scripts/ run every suite, so the full browser job and the image wait for no queue.
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['scripts/register.mjs'] }),
+    ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'image', 'install', 'integration', 'supabase-images']);
 });
 
 test('a pull request that changes install files starts the install proof as one job of nine areas, each on its own', () => {
