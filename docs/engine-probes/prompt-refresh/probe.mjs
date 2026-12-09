@@ -1,19 +1,21 @@
-// Probe of #1923: does a Company knowledge save reach the Conversations already open, on two Agents of the Company? It
-// asks a throwaway Engine of `engine-stack/` (#823), started by run.sh with this release's managed configuration
-// (skills.auto_load) and gtmworks's plugin. The space, the profiles, the Skill's text and the refresh are made by
-// gtmworks's own code (lib/engine/agents.mjs, lib/engine/skills.mjs, lib/shared-skills.mjs, lib/company-knowledge-skill.mjs,
-// lib/engine/plugin.mjs), the two Engine calls saveKnowledge makes after its checks: the Skill written, then the refresh.
-// What each session holds is read where the Engine keeps it: the session's stored system prompt in its profile's
-// state.db (read-only), and what the fake model was sent. It exits non-zero when an answer differs from the record
+// Probe of #1923 and #1960: does a Company knowledge save, and a Business line added, edited or removed, reach the
+// Conversations already open, on two Agents of the Company? It asks a throwaway Engine of `engine-stack/` (#823), started
+// by run.sh with this release's managed configuration (skills.auto_load) and gtmworks's plugin. The space, the profiles,
+// the Skill's text and the refresh are made by gtmworks's own code (lib/engine/agents.mjs, lib/engine/skills.mjs,
+// lib/shared-skills.mjs, lib/company-knowledge-skill.mjs, lib/business-lines-skill.mjs, lib/engine/plugin.mjs), the Engine
+// calls saveKnowledge and the Business line changes make after their checks: the Skill written, then the refresh. What
+// each session holds is read where the Engine keeps it: the session's stored system prompt in its profile's state.db
+// (read-only), and what the fake model was sent. It exits non-zero when an answer differs from the record
 // (docs/engine-probes/prompt-refresh.md).
 import {randomUUID} from 'node:crypto';
 import {engine,main,fail,must,manage,startRun,waitRun,docker} from '../engine-stack/engine.mjs';
 import {provideProfile} from '../../../lib/engine/agents.mjs';
 import {provideCompanySpace,writeSharedSkill} from '../../../lib/engine/skills.mjs';
-import {refreshPrompts} from '../../../lib/engine/plugin.mjs';
+import {refreshPrompts,removeLineSkill} from '../../../lib/engine/plugin.mjs';
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 import {lockedSkills,sharedSkillNames} from '../../../lib/shared-skills.mjs';
 import {knowledgeSkill} from '../../../lib/company-knowledge-skill.mjs';
+import {businessLinesName,businessLinesSkill,lineSkill} from '../../../lib/business-lines-skill.mjs';
 const [knowledge]=sharedSkillNames;
 
 const hex=c=>c.repeat(32);
@@ -103,4 +105,30 @@ await main(async()=>{
  say(`question 5: a body naming a session answers ${named.status}, a list ${listed.status}, a GET ${got.status}, a wrong key ${nokey.status}; ${MAIN}'s epochs after them ${JSON.stringify(stored(MAIN,S1).epochs)}`);
  record('question 5',named.status===422&&listed.status===422&&got.status===404&&nokey.status===401&&profileWide(stored(MAIN,S1).epochs),
   'only the profile-wide refresh of every Agent profile is recorded; a session named, any other body, method or key is refused and records nothing');
+
+ // --- 6. Business lines (#1960): an add, an edit and a remove reach the same Conversations ---------------------------
+ const line=one=>({slug:'rs-learning',name:'RS Learning',description:`LINE-${one}: courses on demand.`});
+ // The Engine calls makeBusinessLine, editBusinessLine and removeBusinessLine make after their checks: the line's own
+ // Skill and business-lines written, or the own Skill deleted, then the refresh.
+ const writeLine=async one=>({
+  own:(await writeSharedSkill(hermes,{space:SPACE,name:`line-${line(one).slug}`,content:lineSkill(line(one))})).state,
+  lines:(await writeSharedSkill(hermes,{space:SPACE,name:businessLinesName,content:businessLinesSkill(one?[line(one)]:[])})).state});
+ const lineHeld=prompt=>['TWO','ONE'].find(one=>holds(prompt,`LINE-${one}`))??'none';
+ const noLineHeld=prompt=>typeof prompt==='string'&&prompt.includes('The company has no business lines yet')&&lineHeld(prompt)==='none';
+ const added=await writeLine('ONE'); const askedAdd=await refreshPrompts(conn(MAIN));
+ await turn(MAIN,S1); await turn(AGENT,S2);
+ const heldAdd={main:lineHeld(stored(MAIN,S1).prompt),agent:lineHeld(stored(AGENT,S2).prompt)};
+ const edited=await writeLine('TWO'); const askedEdit=await refreshPrompts(conn(MAIN));
+ await turn(MAIN,S1); await turn(AGENT,S2);
+ const heldEdit={main:lineHeld(stored(MAIN,S1).prompt),agent:lineHeld(stored(AGENT,S2).prompt)};
+ const removed=await removeLineSkill(conn(MAIN),{space:SPACE,slug:'rs-learning'});
+ const gone=await writeSharedSkill(hermes,{space:SPACE,name:businessLinesName,content:businessLinesSkill([])});
+ const askedRemove=await refreshPrompts(conn(MAIN));
+ await turn(MAIN,S1); await turn(AGENT,S2);
+ const heldRemove={main:noLineHeld(stored(MAIN,S1).prompt),agent:noLineHeld(stored(AGENT,S2).prompt)};
+ say(`question 6: line ONE written (${added.own} and ${added.lines}) and refreshed (${askedAdd.state}); edited to TWO (${edited.own} and ${edited.lines}) and refreshed (${askedEdit.state}); removed (${removed.state} and ${gone.state}) and refreshed (${askedRemove.state}); the next turn of the open Conversations stores ${heldAdd.main} and ${heldAdd.agent}, then ${heldEdit.main} and ${heldEdit.agent}, then no line ${heldRemove.main} and ${heldRemove.agent}`);
+ record('question 6',added.lines==='written'&&edited.lines==='written'&&gone.state==='written'&&removed.state==='removed'
+  &&[askedAdd,askedEdit,askedRemove].every(one=>one.state==='refreshed')
+  &&heldAdd.main==='ONE'&&heldAdd.agent==='ONE'&&heldEdit.main==='TWO'&&heldEdit.agent==='TWO'&&heldRemove.main&&heldRemove.agent,
+  'a Business line added, edited or removed reaches the Conversations opened before it on their next turn once the plugin\'s route is asked, as the Company knowledge save does');
 });

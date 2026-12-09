@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import { secretLike } from '../lib/secret-text.mjs';
+
+// #2019: the Agent page's secret check reads text a signed-in person sends (About and How it works, up to 600,000
+// characters). It runs after the Company permission check, so a person with no Role in the Company cannot make the
+// server read their text for secrets, and a Manager's secret is still refused before any write. The route runs with its
+// database, permission check and writes replaced (as message-length.test.mjs runs a route).
+const require=createRequire(import.meta.url);
+const server=require('next/server');
+const {NextRequest}=server;
+const [company,agent,person]=['10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','9a000000-0000-0000-0000-000000000001'];
+
+// The route with `routeAllowed` answering `permitted`; `read` is every text it asked secretLike about, `written` every
+// field it wrote.
+function loadRoute(permitted) {
+ const read=[]; const written=[];
+ const db={auth:{getUser:async()=>({data:{user:{id:person}}})}};
+ const set=(/** @type {string} */ field)=>({state:'written',[field]:'saved'});
+ const imports={
+  'next/server':{...server,after:()=>{}},
+  '@/lib/supabase':{supabase:async()=>db},
+  '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
+  '@/lib/route-permissions.mjs':{routeAllowed:async()=>permitted},
+  '@/lib/secret-text.mjs':{secretLike:(/** @type {string} */ text)=>{ read.push(text); return secretLike(text); }},
+  '@/lib/agent-about.mjs':{changeAgentAbout:async()=>{ written.push('about'); return set('description'); }},
+  '@/lib/agent-name.mjs':{changeAgentName:async()=>{ written.push('name'); return set('name'); },cleanAgentName:(/** @type {string} */ name)=>({state:'ok',name})},
+  '@/lib/agent-instructions.mjs':{changeAgentInstructions:async()=>{ written.push('instructions'); return set('instructions'); }},
+  '@/lib/agent-voice.mjs':{changeAgentVoice:async()=>{ written.push('voice'); return set('voice'); }},
+  '@/lib/agent-effort.mjs':{changeAgentEffort:async()=>{ written.push('effort'); return set('effort'); }},
+  '@/lib/agent-archive.mjs':{changeAgentArchive:async()=>{ written.push('archive'); return set('archive'); },validArchive:()=>true},
+  '@/lib/company-skills.mjs':{changeCompanySkillEnabled:async()=>{ written.push('skill'); return {state:'changed'}; }},
+ };
+ const {outputText}=ts.transpileModule(readFileSync('app/api/agent-page/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+ const real=name=>require(name.replace(/^@\//,'../'));
+ const exports={};
+ runInNewContext(outputText,{exports,require:name=>imports[name]??real(name),URL,URLSearchParams,Error,Response,Request,Headers,process});
+ return {route:exports,read,written};
+}
+const post=(route,body)=>route.POST(new NextRequest('http://app.test/api/agent-page',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}));
+
+test('a person with no Role in the Company is refused before their text is read for secrets', async () => {
+ const {route,read,written}=loadRoute(false);
+ const answer=await post(route,{company,agent,changes:{about:'x pass is '+'a'.repeat(590000)}});
+ assert.equal(answer.status,403);
+ assert.deepEqual(await answer.json(),{error:'agentPageNotAllowed'});
+ assert.deepEqual(read,[],'nothing was read for secrets');
+ assert.deepEqual(written,[],'nothing was written');
+});
+
+test('a Manager\'s secret is still refused, and their ordinary text saved', async () => {
+ const {route,read,written}=loadRoute(true);
+ const refused=await post(route,{company,agent,changes:{about:'Use sk-ant-api03-abcdefghijklmnopqrstuvwxyz'}});
+ assert.equal(refused.status,400);
+ assert.deepEqual(await refused.json(),{error:'agentPageInvalid'});
+ assert.equal(read.length,1,'the About was read for secrets');
+ assert.deepEqual(written,[],'the refused text wrote nothing');
+ const saved=await post(route,{company,agent,changes:{about:'Plans and runs the ads.'}});
+ assert.equal(saved.status,200);
+ assert.deepEqual(await saved.json(),{saved:{about:'saved'}});
+ assert.deepEqual(written,['about']);
+});
