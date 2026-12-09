@@ -30,7 +30,10 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A title or body edited alone (#2407) gets a group of its own: its quick `check` re-run must not cancel a suite run,
+  # and a bot edits the body too (CodeRabbit writes its summary there). An edit that retargets the pull request moves
+  # the diff and keeps the branch's group, as a push does.
+  group: ci-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

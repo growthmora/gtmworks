@@ -126,6 +126,19 @@ test('a pull request edited alone runs check and no suite, and a retarget classi
   for (const suite of heavy) assert.equal(retarget[suite], 'true', suite);
 });
 
+// #2407: an edit alone runs in a concurrency group of its own, so its quick check never cancels a running suite, and a
+// bot's body edit (CodeRabbit writes its summary there) cannot cancel one either. A retarget keeps the branch's group.
+test('an edit alone runs in a concurrency group of its own, and a retarget keeps the branch\'s', () => {
+  const group = (event, action, changes = {}) => ci.concurrency.group.replace(/\$\{\{([\s\S]+?)\}\}/g,
+    (_, expression) => String(evaluate(`\${{${expression}}}`, { github: { ref: 'refs/pull/2411/head', event_name: event, event: { action, changes } }, needs: {} })));
+  assert.equal(group('pull_request', 'synchronize'), 'ci-refs/pull/2411/head');
+  assert.equal(group('pull_request', 'opened'), 'ci-refs/pull/2411/head');
+  assert.equal(group('pull_request', 'edited', { title: { from: 'a title' } }), 'ci-refs/pull/2411/head-edit');
+  assert.equal(group('pull_request', 'edited', { body: { from: 'a body' } }), 'ci-refs/pull/2411/head-edit');
+  assert.equal(group('pull_request', 'edited', { base: { ref: { from: 'release' } } }), 'ci-refs/pull/2411/head');
+  assert.equal(group('push'), 'ci-refs/pull/2411/head');
+});
+
 test('a draft and a ready pull request start the same jobs for the same files', () => {
   for (const files of [heavyFiles, screenFiles, documentFiles]) {
     assert.deepEqual(
