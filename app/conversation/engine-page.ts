@@ -128,6 +128,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    if(!askAgain.current) {
     askAgain.current=true;
     const again=async(wait:number):Promise<void>=>{
+     console.info('GW askAgain',wait,Date.now());
      if(askAgainDone.current) return;
      if(await refreshRef.current()!=='again'||askAgainDone.current) { askAgain.current=false; return; }
      askAgainTimer.current=setTimeout(()=>void again(Math.min(wait*2,15000)),wait);
@@ -190,6 +191,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return again?'again':'stop';
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
+  console.info('GW refresh',cutNow?'cut':'plain',Date.now());
   newestReads.current+=1;
   const order=++readOrder.current;
   let outcome:Refreshed|'stale';
@@ -212,6 +214,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   void refreshRef.current();
   // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
   const shown=()=>{
+   console.info('GW shown',document.visibilityState,Date.now()-lastAsk.current,new Error().stack);
    if(document.visibilityState!=='visible') return;
    const now=Date.now(); if(now-lastAsk.current<1000) return;
    lastAsk.current=now; void refreshRef.current();
@@ -277,7 +280,7 @@ export function useReadAgain(refresh:()=>Promise<Refreshed>,on:boolean) {
  useEffect(()=>{
   if(!on) return;
   let done=false; let timer:ReturnType<typeof setTimeout>|undefined;
-  const after=(wait:number)=>{ timer=setTimeout(()=>{ void refreshRef.current().then(outcome=>{ if(!done&&outcome==='again') after(Math.min(wait*2,10000)); }); },wait); };
+  const after=(wait:number)=>{ console.info('GW readAgain',wait,Date.now()); timer=setTimeout(()=>{ void refreshRef.current().then(outcome=>{ if(!done&&outcome==='again') after(Math.min(wait*2,10000)); }); },wait); };
   after(1000);
   return ()=>{ done=true; clearTimeout(timer); };
  },[on]);

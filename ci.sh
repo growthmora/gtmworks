@@ -139,6 +139,12 @@ case "${1:-check}" in
   if [[ $proxy == true ]]; then npm run test:e2e:proxy; fi
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
+  # TEMPORARY (#2316): shard 7 runs the one refused-Regenerate test 20 times with no retry, with the page's own log of
+  # every read it asks. Reverted before the pull request; every other shard runs its files as usual.
+  if [[ $shard == 7/* ]]; then
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/conversation-rerun.spec.ts --grep 'a refused Regenerate still reads the session once' --repeat-each=20 --retries=0
+    exit $?
+  fi
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;

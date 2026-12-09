@@ -322,21 +322,28 @@ test('a refused Regenerate still reads the session once and starts no new genera
  // A read of the session asked and answered before the refusal, held on its way to the page; the refusal's own read fails.
  let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
  let held:'waiting'|'asked'|'read'='waiting'; let failed=false;
+ const started=Date.now(); const log=(...words:unknown[])=>console.log(`[file ${Date.now()-started}]`,...words);
+ page.on('console',message=>{ if(message.text().startsWith('GW')) log('PAGE',message.text(),message.location().url); });
+ let seen=0;
  await page.route(reads,async route=>{
-  if(held==='waiting') { held='asked'; const response=await route.fetch(); held='read'; await gate; return route.fulfill({response}); }
-  if(!failed) { failed=true; return route.abort(); }
-  return route.continue();
+  const hit=++seen; log('ROUTE',hit,'held='+held,'failed='+failed);
+  if(held==='waiting') { held='asked'; const response=await route.fetch(); held='read'; await gate; log('ROUTE',hit,'fulfil'); return route.fulfill({response}); }
+  if(!failed) { failed=true; log('ROUTE',hit,'ABORT'); return route.abort(); }
+  log('ROUTE',hit,'continue'); return route.continue();
  });
  await comeBack(page,()=>held!=='waiting');
  await expect.poll(()=>held,{timeout:20000}).toBe('read');
  // The Engine refuses the cut: nothing is cut or sent, and the page reads the session once.
  fake.settings.chat.refuseCut=-32603;
- let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked+=1; });
+ let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) { asked+=1; log('READ',asked,request.url()); } });
  await replies(page).nth(2).hover();
+ log('CLICK');
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
+ log('CLICKED');
  await expect(page.locator('.toast')).toContainText('The run again could not be confirmed',{timeout:20000});
  await expect.poll(()=>failed,{timeout:20000}).toBe(true);
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ log('ASSERT',asked);
  expect(asked,'a refused rerun reads the session once').toBe(1);
  // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
