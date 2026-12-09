@@ -5,6 +5,7 @@ import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { engineProfiles } from '../lib/engine-profiles.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { noBusinessLines } from '../lib/shared-skills.mjs';
+import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
 // #1056 (spec #1054), the first start after the update, once: the section gtmworks kept in an Agent's instructions is taken
 // out, the rest of the text untouched, and the main Agent's own copy of the plugin and its line in the profile's settings
@@ -167,6 +168,38 @@ test('a locked shared Skill added by the update reaches the space and every prof
   assert.equal((await cleanUpProfiles(database([agent,own],[main]))).locked,0);
   assert.equal(fake.settings.skillLocks.has(`${agent}:business-lines`),false,'the Administrator\'s unlock is kept');
   assert.deepEqual(fake.settings.managementRequests.slice(read).filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/lock')),[],'no lock is written');
+ } finally { await fake.close(); }
+});
+
+// #2060: the shared Skills' head now says where a person edits them. A space made before it gets the head at the first
+// start after the update, once, with every part and line kept byte for byte, and no edit is logged as a person's.
+test('a shared space made before the new head gets it once, its parts and lines kept, and nothing is logged', async () => {
+ const fake=await engineServing(company);
+ try {
+  const space=`cs-${main.slice(3)}`;
+  const oldHead='---\nname: company-knowledge\ndescription: What every agent of the company must know\n---\nThe company keeps the knowledge below for all of its agents. Follow it in all your work for this company. Its people keep it up to date, so do not save it to your memory.\n\n';
+  const part='<!-- part: voice -->\n## Brand voice\nWarm, never pushy.\n';
+  fake.settings.profiles.set(space,profile());
+  fake.settings.skills.set(space,new Map([
+   ['company-knowledge',oldHead+part],
+   ['business-lines','---\nname: business-lines\ndescription: The company\'s business lines and how to pick one\n---\nKept lines.\n']
+  ]));
+  for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
+  for(const name of [main,agent]) fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
+  const calls=[];
+  const db={rpc:async name=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main},{company_id:company,profile:agent}],error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
+  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  const kept=fake.settings.skills.get(space).get('company-knowledge');
+  assert.equal(kept,knowledgeSkill({voice:'Warm, never pushy.'}),'the new head, the part byte for byte');
+  assert.ok(kept.includes('Settings › Company knowledge'));
+  assert.ok(fake.settings.skills.get(space).get('business-lines').includes('Settings › Business lines'));
+  assert.ok(fake.settings.skills.get(space).get('business-lines').endsWith('\nKept lines.\n'),'everything below the head stays');
+  const skillWrites=()=>fake.settings.managementRequests.filter(request=>request.method==='PUT'&&request.path.startsWith('/api/skills/content')).length;
+  assert.equal(skillWrites(),2,'each Skill written once');
+  assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.equal(skillWrites(),2,'a second start writes nothing');
+  assert.equal(fake.settings.skills.get(space).get('company-knowledge'),kept);
+  assert.deepEqual(calls.filter(name=>name!=='engine_tools_due'),[],'no edit is logged as a person\'s');
  } finally { await fake.close(); }
 });
 

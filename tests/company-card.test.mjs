@@ -318,6 +318,33 @@ test('a Card that was not finished comes back from the archive with its Runs, an
  } finally { await fake.close(); }
 });
 
+// #1971: a Card the Engine handed to a person after a block loop is a question, so archived and restored it comes back
+// stopped with its Agent, as a blocked Card does. Its restore is the same sequence of moves, and the Card window reads it
+// as one act: Archived, then Restored, with the clearings, the move out and the park hidden (lib/company-card-restores.mjs).
+test('a Card archived while waiting on a person after a block loop is restored stopped, its Activity one Restored line', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const engine=await companyEngine(company);
+  const id=kanban.task({title:'Thursday hooks',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.dispatch();
+  kanban.block(id,{reason:'Here is the first draft. OK?',kind:'needs_input'});
+  kanban.status(id,'ready');
+  kanban.dispatch();
+  kanban.block(id,{reason:'Here is the draft with your two hooks. OK?',kind:'needs_input'});
+  const before=(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
+  assert.equal(before.column,'waiting');
+  assert.deepEqual(before.symbol,{kind:'question'});
+  assert.equal((await engine.board.archive(id)).state,'archived');
+  assert.deepEqual(await engine.board.restore(id),{state:'restored',was:'triage'});
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.equal(card.column,'planned');
+  assert.deepEqual(card.symbol,{kind:'stopped'});
+  assert.deepEqual(card.agent,{id:ads,name:'Ads'});
+  assert.deepEqual(card.activity.map(event=>event.kind),[...before.activity.map(event=>event.kind),'archived','restored']);
+ } finally { await fake.close(); }
+});
+
 test('a Card archived and not restored reads Archived, and a later change of hands is still drawn', async () => {
  const fake=await engineServing(company);
  try {

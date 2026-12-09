@@ -91,6 +91,15 @@ export const noteFrom=`plan_board.notifications n join plan_board.boards b on b.
   left join plan_board.agents x on x.agent_id=a.agent_id and x.company_id=a.company_id where a.id=n.activity_id and a.agent_id is not null) g on true`;
 /** Whether the notification's person still reads its board (access.mjs). */
 export const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
+/**
+ * Whether the notification's person is still emailed its event (store/email.mjs): their choice, or until they make one,
+ * every event. A kind that is no event of its own (added to a card or a board, a checklist item given to them) is emailed
+ * whenever they are emailed at all (#2003), even when they chose no event: the kind's absence is tested first, since
+ * membership of an empty list is false rather than unknown.
+ */
+const eventOfKindJson=`'${JSON.stringify(eventOfKind)}'::jsonb`;
+export const emailsKind=`coalesce((select s.frequency<>'never' and (not (${eventOfKindJson} ? n.kind) or (${eventOfKindJson}->>n.kind)=any(s.events))
+ from plan_board.email_settings s where s.company_id=n.company_id and s.person_id=n.person_id),true)`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
 const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
 /** A notification row as it is sent. @param {any} row @returns {Note} */
@@ -107,9 +116,8 @@ async function made(db,company,{board,card=null,activity=null,actor=null},told) 
   select $1,x.person,$2,$3,$4,$5,x.kind,coalesce(x.about,'{}'::jsonb) from jsonb_to_recordset($6::jsonb) as x(person uuid,kind text,about jsonb)
   on conflict (activity_id,person_id) do nothing returning id`,[company,board,card,activity,actor,JSON.stringify(told)]);
  // Marked to be sent by email (#1396) while the install sends it, to whoever is emailed that event at all (store/email.mjs).
- if(ids.length&&db.mailing) await db.query(`update plan_board.notifications n set mail_pending=true where n.id=any($1::bigint[])
-  and coalesce((select s.frequency<>'never' and coalesce(($2::jsonb->>n.kind)=any(s.events),true) from plan_board.email_settings s where s.company_id=n.company_id and s.person_id=n.person_id),true)`,
- [ids.map(row=>row.id),JSON.stringify(eventOfKind)]);
+ if(ids.length&&db.mailing) await db.query(`update plan_board.notifications n set mail_pending=true where n.id=any($1::bigint[]) and ${emailsKind}`,
+  [ids.map(row=>row.id)]);
  if(ids.length) db.notes.push(...(await db.query(`select ${noteColumns} from ${noteFrom} where n.id=any($1::bigint[]) order by n.id`,[ids.map(row=>row.id)])).map(noteOf));
 }
 /** Of these people, those of the Company who read the board. @param {Connection} db @param {string} company @param {string} board @param {string[]} people */
