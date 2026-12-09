@@ -150,7 +150,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   late.letGo();
   for(const write of await Promise.all(lateWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect(held()).toEqual({boards:0,settings:0,activity:0});
-  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false,layout:null});
+  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false,shortcuts:true,layout:null});
  } finally {
   for(const way of [early,late]) way.letGo();
   await Promise.all([earlyStore.end(),lateStore.end()]);

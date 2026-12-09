@@ -107,19 +107,27 @@ function drawMine() {
 }
 
 // ---------- their settings ----------
-/** Colour-blind friendly mode turned on or off from Accessibility, for the person alone, on every board. */
+/** Colour-blind friendly mode and keyboard shortcuts turned on or off from Accessibility, for the person alone. */
 function startSettings() {
   const box = document.getElementById('colour-blind-setting');
-  if (!box) return;
+  const shortcuts = document.getElementById('shortcuts-setting');
+  if (!box || !shortcuts) return;
   let saved = Promise.resolve();
-  const save = () => {
+  const put = body => { saved = saved.then(() => api('PUT', 'me/settings', body)).then(() => say(t('settingSaved')), () => { say(t('saveFailed')); }); };
+  box.addEventListener('change', () => {
     const value = box.checked;
     mine.classList.toggle('colour-blind', value);
-    saved = saved.then(() => api('PUT', 'me/settings', { colourBlind: value })).then(() => say(t('settingSaved')), () => { say(t('saveFailed')); });
-  };
-  box.addEventListener('change', save);
+    put({ colourBlind: value });
+  });
+  shortcuts.addEventListener('change', () => {
+    const value = shortcuts.checked;
+    document.body.dataset.shortcuts = value ? 'on' : 'off';
+    for (const one of document.querySelectorAll('[data-setting="shortcuts"]')) one.checked = value;
+    put({ shortcuts: value });
+  });
   // Changed before this script started: saved now.
-  if (box.checked !== box.defaultChecked) save();
+  if (box.checked !== box.defaultChecked) box.dispatchEvent(new Event('change'));
+  if (shortcuts.checked !== shortcuts.defaultChecked) shortcuts.dispatchEvent(new Event('change'));
 }
 
 if (which === 'cards') readCards();

@@ -72,8 +72,9 @@ const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><
  * @param {import('./contract.mjs').GateAt} at @param {string} title @param {string} body
  * @param {boolean} [canChange] @param {''|'start'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
  * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
+ * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  */
-function page(at,title,body,canChange=writes(at.role),script='',split=null) {
+function page(at,title,body,canChange=writes(at.role),script='',split=null,shortcuts=true) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
@@ -85,7 +86,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   // The search box beside it (#1390).
   +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script>`}</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
@@ -94,7 +95,9 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
-  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl>`
+  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2>`
+  // The reading's shortcuts page has its "Shortcuts enabled" box at the top (#1841), the person's own setting.
+  +`${at.role===visitor?'':`<label class="switch"><input type="checkbox" id="shortcuts-enabled" data-setting="shortcuts"${shortcuts?' checked':''}> ${escape(t('shortcutsEnabled'))}</label>`}<dl>`
   +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
   +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
   +`<dt><kbd>←</kbd> <kbd>K</kbd> <kbd>→</kbd> <kbd>J</kbd></dt><dd>${escape(t('shortcutCardBacks'))}</dd>`
@@ -144,9 +147,9 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  * boards they viewed lately and those they starred, each a tile that opens it; and the way to My cards and My activity.
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
  * @param {import('./db.mjs').Board[]} [closed]
- * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>}} [more]
+ * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,shortcuts?:boolean,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>}} [more]
  */
-export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,recent=[]}={}) {
+export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,shortcuts=true,recent=[]}={}) {
  const t=wordsOf(at.language);
  const makes=makesBoards(at.role);
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${boardTile(t,board)}</li>`;
@@ -203,7 +206,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +(at.role===guest?`<p class="note">${escape(t('guestBoardsSaid'))}</p>`:'');
  const closedBoards=closed.length?`<details class="closed-boards"><summary>${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards">${closed.map(link).join('')}</ul></details>`:'';
  return page(at,t('planBoards'),`${meNav(t,'home')}<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${error}${rows}${listTitle}${filter}${heading}${list}${gallery}${closedBoards}${managed}</main>`,writes(at.role),'',
-  {layout});
+  {layout},shortcuts);
 }
 /**
  * A board's tile on Home (#1395): its name on its background (a colour, an uploaded image or a library photo's small
@@ -240,9 +243,9 @@ const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">
 /**
  * A person's own pages (#1395): their cards (every open Plan card they are a member of, with its filters and sorts) and
  * their activity (what they did across the boards they read), which page/me.js reads from the API and draws; and their
- * settings: the theme, which is gtmworks's own, and Accessibility, colour-blind friendly mode, which page/me.js saves.
- * In colour-blind mode when the person turned it on. @param {import('./contract.mjs').GateAt} at
- * @param {MePage} which @param {{colourBlind:boolean}} settings
+ * settings: the theme, which is gtmworks's own, and Accessibility, colour-blind friendly mode and keyboard shortcuts,
+ * which page/me.js saves. In colour-blind mode when the person turned it on. @param {import('./contract.mjs').GateAt} at
+ * @param {MePage} which @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
 export function mePage(at,which,settings) {
  const t=wordsOf(at.language);
@@ -251,20 +254,21 @@ export function mePage(at,which,settings) {
   ?`<section class="setting-group" aria-labelledby="appearance-title"><h2 id="appearance-title">${escape(t('appearance'))}</h2><p class="note">${escape(t('themeSaid'))}</p></section>`
    +`<section class="setting-group" aria-labelledby="accessibility-title"><h2 id="accessibility-title">${escape(t('accessibility'))}</h2>`
    +`<label class="switch"><input type="checkbox" id="colour-blind-setting" aria-describedby="colour-blind-said"${settings.colourBlind?' checked':''}> ${escape(t('colourBlind'))}</label>`
-   +`<p class="note" id="colour-blind-said">${escape(t('colourBlindSaid'))}</p></section>`
+   +`<p class="note" id="colour-blind-said">${escape(t('colourBlindSaid'))}</p>`
+   +`<label class="switch"><input type="checkbox" id="shortcuts-setting" data-setting="shortcuts"${settings.shortcuts?' checked':''}> ${escape(t('enableShortcuts'))}</label></section>`
   :'<p class="empty">…</p>';
  return page(at,title,`${meNav(t,which)}<main class="home mine${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${which}"><header><h1>${escape(title)}</h1></header>`
-  +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me');
+  +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me',null,settings.shortcuts);
 }
 /**
  * Company views (#1389): a table or a calendar of the Plan cards across the boards the person picks, which
  * page/company-views.js reads from the API and draws, with the boards to pick and the view to show. In colour-blind
- * mode when the person turned it on. @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean}} settings
+ * mode when the person turned it on. @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
 export function companyViewsPage(at,settings) {
  const t=wordsOf(at.language);
  return page(at,t('companyViews'),`${meNav(t,'views')}<main class="home company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><header><h1>${escape(t('companyViews'))}</h1>`
-  +`<p class="note">${escape(t('companyViewsSaid'))}</p></header><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views');
+  +`<p class="note">${escape(t('companyViewsSaid'))}</p></header><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
 }
 /**
  * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is
@@ -281,7 +285,7 @@ const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#l
  * and draws; the person's saved searches and the button that saves the one the page is on (#1865), which
  * page/saved-searches.js reads from the API and draws; and the operators' help, each pressed to add it to the search. In
  * colour-blind mode when the person turned it on.
- * @param {import('./contract.mjs').GateAt} at @param {string} q @param {{colourBlind:boolean}} settings
+ * @param {import('./contract.mjs').GateAt} at @param {string} q @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
 export function searchPage(at,q,settings) {
  const t=wordsOf(at.language);
@@ -304,14 +308,14 @@ export function searchPage(at,q,settings) {
   +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results"></div>`
   +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
   +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')
-  +'</dl></details></main>',writes(at.role),'saved-searches');
+  +'</dl></details></main>',writes(at.role),'saved-searches',null,settings.shortcuts);
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
  * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Access} board
- * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,layout?:unknown}} settings
+ * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,layout?:unknown}} settings
  */
 export function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
@@ -322,52 +326,53 @@ export function boardPage(at,board,card,settings) {
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null});
+  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null},settings.shortcuts);
 }
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
  * they may ask its Admins to join.
- * @param {import('./contract.mjs').GateAt} at @param {{id:string,asked?:boolean,closed?:boolean}} board
+ * @param {import('./contract.mjs').GateAt} at @param {{id:string,asked?:boolean,closed?:boolean}} board @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
-export function privatePage(at,board) {
+export function privatePage(at,board,shortcuts=true) {
  const t=wordsOf(at.language);
  const ask=board.asked?`<p class="asked" role="status">${escape(t('askedToJoin'))}</p>`
   // A closed board takes no request until it is reopened (#1381).
   :board.closed?`<p class="asked" role="status">${escape(t('closedNoRequests'))}</p>`
   :`<form method="post" action="b/${escape(board.id)}/ask"><button type="submit">${escape(t('askToJoin'))}</button></form>`;
  return page(at,t('privateBoard'),`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('privateBoard'))}</h1>`
-  +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`);
+  +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`,undefined,'',null,shortcuts);
 }
 /**
  * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
  * that joins. @param {import('./contract.mjs').GateAt} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean,closed?:boolean}} invitation
+ * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
-export function invitationPage(at,token,invitation) {
+export function invitationPage(at,token,invitation,shortcuts=true) {
  const t=wordsOf(at.language);
  // A closed board takes no one by its link until it is reopened (#1381).
  const act=invitation.member?`<a class="button" href="b/${escape(invitation.board)}">${escape(t('openBoard',invitation.name))}</a>`
   :invitation.closed?'':`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
  return page(at,invitation.name,`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1><bdi>${escape(invitation.name)}</bdi></h1>`
-  +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
+  +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`,undefined,'',null,shortcuts);
 }
 
 /**
  * Bringing a board in from another product's export, for a Company Administrator (#1398, spec #1365 stories 99 to 101):
  * page/board-import.js reads the export, matches its people, imports it and draws its report.
- * @param {import('./contract.mjs').GateAt} at
+ * @param {import('./contract.mjs').GateAt} at @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
-export function importPage(at) {
+export function importPage(at,shortcuts=true) {
  const t=wordsOf(at.language);
  return page(at,t('importBoard'),`<main class="home import-page" id="import"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('importBoard'))}</h1>`
-  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import');
+  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import',null,shortcuts);
 }
 /**
  * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
  * and Remove, which takes them off every board and ends their standing in the Company.
  * @param {import('./contract.mjs').GateAt} at @param {Array<{id:string,name:string,boards:Array<{id:string,name:string,role:keyof typeof roleWords}>}>} guests
- * @param {string} [said] what the last removal did
+ * @param {string} [said] what the last removal did @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
-export function guestsPage(at,guests,said='') {
+export function guestsPage(at,guests,said='',shortcuts=true) {
  const t=wordsOf(at.language);
  const rows=guests.length?`<ul class="guests" id="guests">${guests.map(one=>`<li data-guest="${escape(one.id)}"><bdi class="who">${escape(one.name)}</bdi>`
   +`<ul class="guest-boards" aria-label="${escape(t('guestBoardsOf',one.name))}">${one.boards.map(board=>`<li><a href="b/${escape(board.id)}"><bdi>${escape(board.name)}</bdi></a>`
@@ -375,6 +380,6 @@ export function guestsPage(at,guests,said='') {
   +`<form method="post" action="guests/${escape(one.id)}/remove"><button type="submit" aria-label="${escape(t('removeGuestNamed',one.name))}">${escape(t('removeGuest'))}</button></form></li>`).join('')}</ul>`
   :`<p class="empty">${escape(t('noGuests'))}</p>`;
  return page(at,t('guests'),`<main class="home guests-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('guestsTitle'))}</h1>`
-  +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`);
+  +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`,undefined,'',null,shortcuts);
 }
 

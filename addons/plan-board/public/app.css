@@ -24,6 +24,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .shortcuts[hidden] { display: none; }
 .shortcuts dl { display: grid; grid-template-columns: auto 1fr; gap: var(--pb-space-sm); margin: 0 0 var(--pb-space-md); }
 .shortcuts dd { margin: 0; }
+.shortcuts .switch { margin-block-end: var(--pb-space-sm); }
 kbd { font: inherit; padding: 0 6px; border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-sm); }
 button { font: inherit; color: inherit; background: var(--pb-surface); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); padding: 4px var(--pb-space-md); cursor: pointer; }
 button:hover { background: var(--pb-hover); }

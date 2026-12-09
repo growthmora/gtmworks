@@ -8,6 +8,8 @@ import { held } from './state.js';
 import { shown } from './filter.js';
 /** Whether a key writes one Latin letter, so it is read as that letter and not by its place. */
 const latin = key => /^\p{Script=Latin}$/u.test(key ?? '');
+/** Whether the person turned the board's single-key shortcuts off in their settings (#1841): no key answers. */
+const off = () => document.body.dataset.shortcuts === 'off';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -36,6 +38,8 @@ export function cardKeys(event, card, list, archived = false) {
     return;
   }
   if (held.viewing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); stepViewer(card, (event.key === 'ArrowRight') !== rtl ? 1 : -1); return; }
+  // The person's setting turns the board's single-key shortcuts off (#1841); Tab and Escape still work.
+  if (off()) return;
   if (event.target.closest('input, textarea, select, .popover, .card-history')) return;
   if (event.key === ' ' && canChange && !archived && !card.mirrorOf && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, myself); return; }
   // The letters and marks that act on a card (#1391, shortcuts.js); Z and Shift+Z are the board's, with a card open too.
@@ -66,7 +70,7 @@ export function start() {
   // editor; `;` shows or hides the labels' names on the fronts (#1378); the arrows go from a card
   // front with focus to the next or previous card of its list, and to the card at the same place in the list beside it.
   document.addEventListener('keydown', event => {
-    if (held.opened || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (held.opened || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || off()) return;
     if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], button')) return;
     const front = event.target.closest?.('[data-card]');
     // `;` shows the labels' names on every card front, or bars alone (#1378). The key's place is read too, so an Arabic

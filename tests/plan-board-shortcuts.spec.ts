@@ -576,3 +576,104 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally { await context.close(); }
  });
 }
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member turns the board's keyboard shortcuts off in Settings and on from the shortcuts list, and the setting follows them to every board, in ${language==='en'?'English':'Arabic'} (#1841)`,async({browser})=>{
+  test.setTimeout(240_000);
+  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const request=page.request;
+  const other=await signedIn(browser,'manager@example.com');
+  try {
+   const board=(await call(request,'POST','boards',{name:`Shortcuts ${language} ${Date.now()}`})).body.id as string;
+   const elsewhere=(await call(request,'POST','boards',{name:`Shortcuts elsewhere ${language} ${Date.now()}`})).body.id as string;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const there=(await call(request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id as string;
+   const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body.id as string;
+   const away=(await call(request,'POST',`lists/${there}/cards`,{name:'Away'})).body.id as string;
+   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+   // The person's own setting: on by default, turned off in Settings, and saved for them alone.
+   await page.goto(`${frame}/settings`);
+   const mine=inside(page);
+   const setting=mine.getByRole('checkbox',{name:t.enableShortcuts});
+   await expect(setting).toBeChecked();
+   await setting.uncheck();
+   await expect(mine.locator('#status')).toHaveText(t.settingSaved);
+   expect(cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
+   // On a board, Z, N, E and the other keys answer nothing: no composer, no quick editor, no label, no archive.
+   await page.goto(`${frame}/b/${board}`);
+   const inner=inside(page);
+   await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
+   const front=frontOf(inner,one);
+   await expect(front).toBeVisible();
+   await front.focus();
+   await page.keyboard.press('n');
+   await expect(inner.locator('.composer textarea')).toHaveCount(0);
+   await page.keyboard.press('e');
+   await expect(inner.locator('.quick-editor')).toHaveCount(0);
+   await page.keyboard.press('1');
+   await page.keyboard.press('c');
+   await expect(front).toBeVisible();
+   expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
+   // Z answers nothing too: the rename the person made meanwhile is not undone.
+   await call(request,'PATCH',`cards/${one}`,{name:'One renamed'});
+   const before=(await contents(request,board)).lastChange;
+   await page.keyboard.press('z');
+   await page.waitForTimeout(500);
+   expect((await contents(request,board)).lastChange).toBe(before);
+   expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
+   // The shortcuts list shows the same setting, off, and turning it on there brings the keys back.
+   await page.keyboard.press('?');
+   const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
+   await expect(list).toBeVisible();
+   const enabled=list.getByRole('checkbox',{name:t.shortcutsEnabled});
+   await expect(enabled).not.toBeChecked();
+   await enabled.check();
+   await expect(inner.locator('#status')).toHaveText(t.settingSaved);
+   expect(cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('t');
+   await inner.locator('#shortcuts-close').click();
+   await expect(list).toBeHidden();
+   await front.focus();
+   await page.keyboard.press('e');
+   const quick=inner.locator('.quick-editor');
+   await expect(quick).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(quick).toHaveCount(0);
+   // Z now undoes the rename made while the shortcuts were off.
+   await front.focus();
+   await page.keyboard.press('z');
+   await expect(inner.locator('#status')).toHaveText(t.undone);
+   await expect.poll(async()=>(await cardIn(await contents(request,board),one))?.name).toBe('One');
+   // Off again from the list, and it follows the person to every board.
+   await page.keyboard.press('?');
+   await expect(list).toBeVisible();
+   await enabled.uncheck();
+   await expect(inner.locator('#status')).toHaveText(t.settingSaved);
+   await inner.locator('#shortcuts-close').click();
+   await expect(list).toBeHidden();
+   await page.goto(`${frame}/b/${elsewhere}`);
+   await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','off');
+   const awayFront=frontOf(inner,away);
+   await awayFront.focus();
+   await page.keyboard.press('e');
+   await expect(inner.locator('.quick-editor')).toHaveCount(0);
+   await page.keyboard.press('n');
+   await expect(inner.locator('.composer textarea')).toHaveCount(0);
+   // Another person on the same board keeps their own shortcuts: their page says on, and E opens the quick editor.
+   await other.page.goto(`${frame}/b/${board}`);
+   const theirs=inside(other.page);
+   await expect(theirs.locator('body')).toHaveAttribute('data-shortcuts','on');
+   const theirFront=frontOf(theirs,one);
+   await theirFront.focus();
+   await other.page.keyboard.press('e');
+   await expect(theirs.locator('.quick-editor')).toBeVisible();
+   await other.page.keyboard.press('Escape');
+   // Kept for the person: the settings page opens again with the shortcuts still off.
+   await page.goto(`${frame}/settings`);
+   await expect(inside(page).getByRole('checkbox',{name:t.enableShortcuts})).not.toBeChecked();
+  } finally {
+   await call(request,'PUT','me/settings',{shortcuts:true});
+   await Promise.all([context.close(),other.context.close()]);
+  }
+ });
+}
