@@ -15,7 +15,9 @@ function Harness() {
  return <div>
   <button type="button" onClick={() => { asked.push(engine.refresh()); }}>Refresh</button>
   <button type="button" onClick={() => { asked.push(engine.cut()); }}>Cut</button>
+  <button type="button" onClick={() => { asked.push(engine.more()); }}>Older</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
+  <p data-kinds>{engine.page?.messages.map(message => message.kind ?? 'msg').join(' | ') ?? 'none'}</p>
  </div>;
 }
 
@@ -206,4 +208,37 @@ test('a read left pending by an earlier mount cannot restore what a cut forgot',
  earlier(found([person, reply]));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(sessionStorage.getItem(kept)).toBeNull();
+});
+
+// #2211: a question whose answer sits before the oldest page the Conversation opens on is read when the person scrolls
+// back. A newest read that lands afterwards (the sidebar's catch-up, a tab's return) holds the same Run's reply but not
+// the row that asked the question: the reply's turn alone must not take the question out of the window the person read.
+test('a newest page does not take away a question read from an older page of its own turn', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const page = () => document.querySelector('[data-page]')?.textContent ?? '';
+ const kinds = () => document.querySelector('[data-kinds]')?.textContent ?? '';
+ const turn = 'turn-1';
+ const turnPerson = { ...person, turn };
+ const turnReply = { ...reply, turn };
+ const askedCard = { id: 3, author: 'agent' as const, author_name: 'Mona', body: '', created_at: '2026-06-10T09:40:00Z', turn, kind: 'asked' as const };
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: [turnPerson, turnReply], nextOffset: 2, hasMore: true }));
+ await expect.poll(page, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ // The scroll back reads the page before it: the question, answered before the reply the newest page holds.
+ await screen.getByRole('button', { name: 'Older' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: [askedCard], nextOffset: 3, hasMore: false }));
+ await expect.poll(kinds, { timeout: 4000 }).toBe('asked | msg | msg');
+ // A newest read of the same page lands: the question stays where the person read it.
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(found([turnPerson, turnReply]));
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(kinds()).toBe('asked | msg | msg');
 });
