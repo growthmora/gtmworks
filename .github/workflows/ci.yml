@@ -11,7 +11,8 @@ name: CI
 on:
   pull_request:
     # A draft runs what a ready pull request runs (#405): marking one ready starts nothing, so no ready_for_review type.
-    types: [opened, synchronize, reopened]
+    # An edit runs `check` alone, to read again a title or a body fixed in place (#2407); every suite skips it.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   # A group of the merge queue (#1219, vault decision 0100): main only takes a result tested together, so two pull requests that
@@ -29,7 +30,10 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A title or body edited alone (#2407) gets a group of its own: its quick `check` re-run must not cancel a suite run,
+  # and a bot edits the body too (CodeRabbit writes its summary there). An edit that retargets the pull request moves
+  # the diff and keeps the branch's group, as a push does.
+  group: ci-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -46,6 +50,7 @@ jobs:
       specs: ${{ steps.classify.outputs.specs }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
+      edit-only: ${{ steps.classify.outputs.edit-only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +63,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BASE_FROM: ${{ github.event.changes.base.ref.from }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           E2E: ${{ inputs.e2e }}
@@ -65,6 +72,12 @@ jobs:
         run: |
           areas=$'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true'
           main=
+          # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
+          # base branch moves the diff, so an edit that retargets the pull request classifies as a push does.
+          if [[ "$EVENT_NAME" == pull_request && "$EVENT_ACTION" == edited && -z "$BASE_FROM" ]]; then
+            printf 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nedit-only=true\ninstall-areas=[]\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
@@ -91,6 +104,7 @@ jobs:
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          echo 'edit-only=false' >> "$GITHUB_OUTPUT"
           # The install job's matrix (#2368): every area, none, or the areas the install level names (the Turn's own two).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
           install=$(sed -n 's/^install=//p' <<< "$areas")
@@ -110,7 +124,8 @@ jobs:
   # cold, as #218 found they must. Only the component step follows the first job's answer; an unknown answer runs it.
   fast:
     needs: [changes]
-    if: ${{ !cancelled() }}
+    # A title or body edited alone (#2407) skips every suite: `check` reads the text again, and nothing else changed.
+    if: ${{ !cancelled() && needs.changes.outputs.edit-only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -1068,15 +1083,34 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      # The edit-alone step reads this commit's check runs (#2407).
+      checks: read
     steps:
       - uses: actions/checkout@v4
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
-      # a body ticked later is read again by the next push.
+      # a body ticked later is read again by the next push or edit.
       - name: every box in the pull request body ticked
         if: ${{ github.event_name == 'pull_request' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/pr-body-ticked.mjs
+      # #2407: a title that does not follow Conventional Commits fails the one required check, so the history the squash
+      # merge writes can be counted by kind. A title edited to fix it is read by the next run, which is the edit's own.
+      - name: the pull request title follows Conventional Commits
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/pr-title-conventional.mjs
+      # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
+      # suites' newest result that is not skipped must be green, and a failed, cancelled or running one fails here.
+      - name: an edit alone passes on the commit's green suites
+        if: ${{ needs.changes.outputs.edit-only == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" --paginate --jq '.check_runs[] | {id, name, status, conclusion, details_url}' | node scripts/pr-edit-code-result.mjs
       - name: all required stages green
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
@@ -1097,4 +1131,6 @@ jobs:
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}
+          # #2407: a title or body edited alone runs `check` and no suite, so the fast job passes skipped there.
+          EDIT_ONLY: ${{ needs.changes.outputs.edit-only }}
         run: node scripts/ci-verdict.mjs

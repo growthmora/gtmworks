@@ -43,7 +43,7 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
-| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the body's boxes are ticked | yes | yes | | |
+| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the title follows Conventional Commits and the body's boxes are ticked | yes | yes | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 
@@ -62,6 +62,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
+- A title or body edited alone starts `changes` and `check` and no suite (#2407): the first job asks for none, the fast
+  job and every long suite skip, and `check` reads the title and the body again, so one fixed in place turns `check`
+  green without a push. It passes only on the commit's green code result: `check` reads the commit's check runs and
+  fails when the newest result of a judged job that is not skipped is failed, cancelled or still running
+  (`scripts/pr-edit-code-result.mjs`), so an edit can never turn a code failure green. It runs in a concurrency group of
+  its own, so its quick re-run cancels no suite run, a bot's body edit included. An edit that retargets the pull request
+  moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
@@ -245,7 +252,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   profile-size measurement is no stage: `check` never waits for it (#408). On a pull request, `check` first fails a
   body that leaves a box unticked (`scripts/pr-body-ticked.mjs`, #1332): the ticket's acceptance list, the Hermes
   charter included, is ticked before it opens. It reads the body the event carried, so a body ticked later is read by
-  the next push.
+  the next push or edit. It also fails a title that does not follow Conventional Commits
+  (`scripts/pr-title-conventional.mjs`, #2407): one of feat, fix, test, docs, refactor, perf, ci, build or chore, an
+  area in parentheses, `!` for a breaking change, then `: ` and a sentence. It reads the title the event carried, so a
+  title edited to fix it is read by the edit's own run.
 - Every test runs offline (#266). `tests/offline.mjs` holds one table of what is local: `localhost`, the special-use
   names `.localhost`, `.test`, `.example` and `.invalid` (RFC 6761, never delegated), loopback and unspecified
   addresses, and Unix sockets; everything else is outside, `example.com` and private LAN addresses included. `npm test`

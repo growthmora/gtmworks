@@ -50,8 +50,8 @@ import { addablePeople } from '@/lib/addable-people.mjs';
 import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
 import { counted } from '@/lib/i18n.mjs';
-import { outsideAssistantGrants, outsideAssistantUses } from '@/lib/outside-assistant.mjs';
-import { AssistantsWithAccess, type OutsideAssistant } from './settings-assistants';
+import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants } from '@/lib/outside-assistant.mjs';
+import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
@@ -77,7 +77,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -120,6 +120,9 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   // gtmworks's own row. A failed read draws the section as unread, never as "none".
   section==='account'?outsideAssistantGrants(db):null,
   section==='account'?outsideAssistantUses(db,userId):null,
+  // The Members' Outside assistants (#2140, ADR 0051): read by an Administrator alone through a function that checks
+  // that Role again. A failed read draws the panel as unread, never as "none".
+  section==='members'&&owner?companyOutsideAssistants(db,company.id):null,
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]);
@@ -140,7 +143,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
-  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
+  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
@@ -196,7 +199,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
 // removal (#1351), for an Administrator or a Manager; the names and Roles for anyone else; the change log of the Members for
 // everyone in a team; and, for a Company worked alone, the Owner's invitation to the first one.
-function MembersSection({t,company,solo,members,ended,links,agents,allowed,candidates,audit,userId,owner,canManage,roleNames,ro}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,userId:string,owner:boolean,canManage:boolean,roleNames:Record<string,string>,ro:ReactNode}) {
+function MembersSection({t,company,solo,members,ended,links,agents,allowed,candidates,audit,userId,owner,canManage,roleNames,ro,assistants}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,userId:string,owner:boolean,canManage:boolean,roleNames:Record<string,string>,ro:ReactNode,assistants:CompanyAssistant[]|null}) {
  const count=members.length;
  const table=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem" info={t('settingsTeamHint')}>{t('settingsMembersAgents')}</Label><div className="ta sov-ta">
   <SettingsTeamTable company={company.id} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner} candidates={candidates}/>
@@ -211,7 +214,8 @@ function MembersSection({t,company,solo,members,ended,links,agents,allowed,candi
  const list=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem">{t('members')} <span className="muted num">{count}</span></Label>
   <div className="panel-card">{members.map(member=><div className="panel-row" key={member.person_id}><span className="me__av pp-av" aria-hidden="true">{initial(member.people?.name||t('member'))}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="panel-row__d">{roleNames[member.role]||''}</span></span></div>)}</div></section>;
  const names=Object.fromEntries(members.map(member=>[member.person_id,member.people?.name||t('member')]));
- return <><Head title={t('members')}/>{ro}{solo?invite:<>{canManage?table:list}<MemberChangeLog t={t} audit={audit} names={names}/></>}</>;
+ const assistantsPanel=owner&&<CompanyAssistants company={company.id} assistants={assistants}/>;
+ return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}<MemberChangeLog t={t} audit={audit} names={names}/></>}</>;
 }
 
 
