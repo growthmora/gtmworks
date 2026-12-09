@@ -33,17 +33,26 @@ const betweenErrors: ClientError[] = [];
 let runningErrors: ClientError[] | undefined;
 let runningKeys = new Set<string>();
 const betweenKeys = new Set<string>();
-const noteError = (error: ClientError) => {
-  const key = `${error.source}\n${error.message}\n${error.path}`;
+// Chromium raises an unhandled rejection as a page error too, and the app reports the same occurrence with its own source
+// (`promise`): the app's report is the one kept, so a test declares the source the app names.
+const noteError = (error: ClientError, fromPageError = false) => {
+  const list = runningErrors ?? betweenErrors;
   const keys = runningErrors ? runningKeys : betweenKeys;
-  if (keys.has(key)) return; // the app's report and Chromium's own event for one error
+  const key = `${error.source}\n${error.message}\n${error.path}`;
+  if (keys.has(key)) return;
+  const sameEvent = (seen: ClientError) => seen.message === error.message && seen.path === error.path;
+  if (fromPageError) { if (list.some(sameEvent)) return; }
+  else {
+    const copy = list.findIndex(seen => seen.source === 'page' && sameEvent(seen));
+    if (copy >= 0) { keys.delete(`page\n${error.message}\n${error.path}`); list.splice(copy, 1); }
+  }
   keys.add(key);
-  (runningErrors ?? betweenErrors).push(error);
+  list.push(error);
 };
 const pagePath = (page: Page) => { try { return new URL(page.url()).pathname; } catch { return page.url(); } };
 const watchErrors = (context: BrowserContext) => {
   const watchPage = (page: Page) => {
-    page.on('pageerror', error => noteError({ source: 'page', message: error.message, path: pagePath(page) }));
+    page.on('pageerror', error => noteError({ source: 'page', message: error.message, path: pagePath(page) }, true));
     page.on('request', request => {
       try {
         if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/api/client-errors') return;

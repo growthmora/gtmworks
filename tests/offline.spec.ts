@@ -155,6 +155,27 @@ test('declares the errors it provokes', async ({ page, clientErrors }) => {
   });
  });
 });
+
+test('names one occurrence the app and Chromium both report once, with the app\\'s source', async ({ page, clientErrors }) => {
+ clientErrors.expect({ source: 'promise', message: 'reported after the page error' }, { source: 'promise', message: 'reported before the page error' });
+ const report = (message: string) => page.evaluate(async sent => {
+  await fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'promise', message: sent, path: '/somewhere' }) });
+ }, message);
+ const reject = (message: string) => page.evaluate(async sent => { void Promise.reject(new Error(sent)); }, message);
+ await withServer(async base => {
+  await page.goto(\`\${base}/somewhere\`);
+  // Chromium's page error first, then the app's own report of the same rejection: both sides of the dedupe.
+  let raised = page.waitForEvent('pageerror');
+  await reject('reported after the page error');
+  await raised;
+  await report('reported after the page error');
+  // And the other order: the app's report first, then the page error of the same rejection.
+  await report('reported before the page error');
+  raised = page.waitForEvent('pageerror');
+  await reject('reported before the page error');
+  await raised;
+ });
+});
 `);
     const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
       { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined } });
@@ -179,6 +200,7 @@ test('declares the errors it provokes', async ({ page, clientErrors }) => {
     expect(client?.status, output).toBe('failed');
     expect(client!.errors.join('\n')).toMatch(/source: error-page, path: \/somewhere, message: undeclared client error/);
     expect(resultOf('declares the errors it provokes')?.status, output).toBe('passed');
+    expect(resultOf("names one occurrence the app and Chromium both report once, with the app's source")?.status, output).toBe('passed');
     expect(run.status).not.toBe(0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
