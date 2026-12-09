@@ -15,6 +15,7 @@ export const movedSections = (slug: string): Record<string,string> => ({history:
  // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there.
  'settings/members':overlayHref(slug,'members')});
 // A sign-in may return to a Company page, or to the consent screen Supabase Auth sent an Outside assistant's person to
-// (#2134): that path and its one authorization id alone, never any other address.
-const consentNext = /^\/oauth\/consent\?authorization_id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// (#2134): that path and its one authorization id alone, never any other address. Auth makes that id from 32 letters and
+// digits, so a path, a query or a slash cannot hide in it.
+const consentNext = /^\/oauth\/consent\?authorization_id=[A-Za-z0-9]{1,64}$/;
 export function safeNext(value: string | null) { return value && !value.startsWith('//') && !value.includes('\\') && (/^\/c\/[^/]+\//.test(value) || consentNext.test(value)) ? value : '/'; }
