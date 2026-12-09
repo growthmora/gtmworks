@@ -45,6 +45,11 @@ test('a Turn a ChatGPT account refuses as an entitlement names cause model, and 
  assert.equal(scheduledRetry(conversation),null);
 });
 
+test('the Engine\'s model_entitlement code alone names cause model, without matching any error sentence',async()=>{
+ const {end}=await failedOn('ERROR model_entitlement The model call failed.');
+ assert.deepEqual([end.outcome,end.cause],['failed','model']);
+});
+
 test('a usage-limit end that is not a rate limit names access and the reset its words name',async()=>{
  const before=Date.now();
  const {conversation,end}=await failedOn('ERROR unknown The AI model service\'s usage limit is reached; it resets in ~2h. Use /retry after that.');

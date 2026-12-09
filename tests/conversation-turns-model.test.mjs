@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openTurns, rerunTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { openTurns, rerunTurn, scheduledRetry, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { noProviderError } from './fake-hermes.mjs';
 import { fake, connection, until, onTheFakeEngine, PROFILE } from './conversation-turns-helpers.mjs';
 
@@ -88,6 +88,67 @@ test('a message queued behind a Turn on the unserved model is switched before it
   fake.settings.subscriptionModels['openai-codex']=models;
   Object.assign(profile,kept);
  }
+});
+
+test('only the switched-on providers\' list counts: a model a switched-off provider still lists is not kept',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
+ const models=fake.settings.subscriptionModels['openai-codex'];
+ try {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
+  // As lib/provider-models.mjs reads the Company's access: A is switched off, B serves fake-model-b.
+  const sent=await sendTurn({conversation,text:'REPLY after the switch',offered:[{provider:'openai-codex',model:'fake-model-b'}]});
+  assert.equal(sent.state,'started');
+  assert.equal((await endOf(conversation,sent.turn)).outcome,'done');
+  assert.deepEqual(fake.settings.chat.modelSets.map(set=>set.model),['fake-model-b']);
+  assert.equal(liveOf(session).model,'fake-model-b');
+ } finally {
+  fake.settings.subscriptionModels['openai-codex']=models;
+  Object.assign(profile,kept);
+ }
+});
+
+test('a session the Engine moved to the Fallback model is allowed while that model is still offered',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
+ const models=fake.settings.subscriptionModels['openai-codex'];
+ try {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  // The Engine answers the first Turn on the Fallback model B, and its settled session.info names B (#642, #2103).
+  fake.settings.chat.fallbackFor=()=>({provider:'openai-codex',model:'fake-model-b'});
+  const first=await sendTurn({conversation,text:'REPLY answered on the fallback'});
+  assert.equal((await endOf(conversation,first.turn)).outcome,'done');
+  await until(()=>turnEvents(conversation,0).find(event=>event.kind==='served'&&event.turn===first.turn),'the served model');
+  fake.settings.chat.fallbackFor=null;
+  // A is gone; the Agent still names A, but the session is on B, which is offered.
+  fake.settings.subscriptionModels['openai-codex']=['fake-model-b'];
+  const next=await sendTurn({conversation,text:'REPLY after the fallback'});
+  assert.equal(next.state,'started');
+  assert.equal((await endOf(conversation,next.turn)).outcome,'done');
+  assert.deepEqual(fake.settings.chat.modelSets,[],'the session is not moved from a model that is offered');
+  assert.equal(liveOf(session).model,'fake-model');
+ } finally {
+  fake.settings.chat.fallbackFor=null;
+  fake.settings.subscriptionModels['openai-codex']=models;
+  Object.assign(profile,kept);
+ }
+});
+
+test('a send refused for no model keeps a scheduled rate-limit retry waiting at its reset',async()=>{
+ const credentials=fake.settings.defaultCredentials; const models=fake.settings.subscriptionModels;
+ try {
+  const conversation=randomUUID();
+  await openTurns(connection,{conversation,session:null});
+  const limited=await sendTurn({conversation,text:'LIMIT 60\nREPLY later'});
+  const end=await endOf(conversation,limited.turn);
+  assert.equal(end.cause,'rateLimit');
+  assert.ok(scheduledRetry(conversation),'the retry waits at its reset');
+  // No switched-on provider serves the Agent's model: the send is refused, and the retry it held is still waiting.
+  fake.settings.defaultCredentials={}; fake.settings.subscriptionModels={};
+  assert.deepEqual(await sendTurn({conversation,text:'Plan the launch week'}),{state:'modelGone',cause:'noModel'});
+  assert.ok(scheduledRetry(conversation),'the refused send did not lose the retry');
+ } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
 });
 
 test('a send while no switched-on provider serves any model is refused at once with a reason, and nothing is sent',async()=>{
