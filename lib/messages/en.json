@@ -2378,6 +2378,8 @@
   "searchKeysClose": "close",
   "searchKeysAnywhere": "opens this anywhere",
   "searchAgentPage": "Agent",
+  "searchAgentTools": "Tools and skills of {0}",
+  "searchAgentToolsWords": "skills tools",
   "searchMainAgentPage": "Main Agent",
   "searchInviteMember": "Invite a Member",
   "searchSettingIn": "Settings · {0}",

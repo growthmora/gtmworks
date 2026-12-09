@@ -7,7 +7,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
-import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
+import { pickSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, agentToolsAnchor, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
 import { OverlayChrome } from './settings-overlay-chrome';
 import { Group, Head, Label, SubLabel } from './settings-overlay-parts';
 import { BackLink, FocusReturn } from './settings-overlay-frame';
@@ -299,7 +299,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     {canManage&&<Group id="set-h-conversations" title={t('settingsGroupConversations')}>
      <ArchivePart company={company} agent={agent.id} asked={readAt}/>
     </Group>}
-    <Group id="set-h-tools" title={t('settingsGroupTools')}>
+    <Group id={agentToolsAnchor} title={t('settingsGroupTools')}>
      <SoonSec t={t} id="set-h-settingsTools" label={t('settingsTools')}/>
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
