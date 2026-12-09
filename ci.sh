@@ -139,10 +139,12 @@ case "${1:-check}" in
   if [[ $proxy == true ]]; then npm run test:e2e:proxy; fi
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
-  # TEMP (#2302): shard 4 runs the branch adoption test 12 times, each with a fresh app, fake Engine and seed, and no
-  # retry, for the flaky proof; reverted before the pull request's merge. Every other shard runs its own files as usual.
+  # TEMP (#2302): shard 4 also runs the branch adoption test 12 times, each with a fresh app, fake Engine and seed, and
+  # no retry, for the flaky proof; reverted before the pull request's merge. Shard 4's own files still run as assigned, so
+  # the suite keeps its coverage.
   if [[ $shard == 4/* ]]; then
     failed=0
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@" || failed=1
     for _ in $(seq 12); do
       GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/conversation-branch.spec.ts --retries=0 --grep "a branch whose row was lost is adopted" || failed=1
     done
