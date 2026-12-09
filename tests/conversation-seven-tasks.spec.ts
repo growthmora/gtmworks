@@ -340,13 +340,6 @@ async function pressSearchKey(page:Page) {
 test('7. The list: a Conversation is renamed, pinned, marked unread, searched for and found',async({page})=>{
  test.setTimeout(180000);
  const conversation=fresh();
- // TEMPORARY (#2050): the sidebar's poll answers this Conversation, kept for the repeat run; reverted before the last push.
- const polls:{at:number,status:number,chat?:unknown}[]=[];
- page.on('response',response=>{
-  if(!response.url().includes('/api/sidebar')) return;
-  const at=Date.now();
-  void response.json().then((body:{chats?:({id:string}|null)[]})=>{ polls.push({at,status:response.status(),chat:(body.chats??[]).find(chat=>chat?.id===conversation)}); },()=>{ polls.push({at,status:response.status()}); });
- });
  await opening(page,conversation);
  // The Turn is held before its first model call (`DELAY`): Nour leaves before the Agent's Step lands, so the Step is
  // newer than all she read, and the row says unread on its own (#2050).
@@ -367,15 +360,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect(page.locator('.thread-group--pin')).toContainText('Webinar invite',{timeout:20000});
  // The Agent's Step lands now, after Nour left: the row says so on its own.
  await release(conversation);
- try {
-  await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});
- } catch(error) {
-  // TEMPORARY (#2050): what the failure saw, for the repeat run; reverted before the last push.
-  const rows=await laneRowsAsync<{read_at:string|null,hermes_session_id:string|null,created_at:string}>(`select read_at,hermes_session_id,created_at from public.conversations where id='${conversation}'`);
-  const stored=rows[0]?.hermes_session_id??''; const session=stored?fake.settings.sessions.get(stored):undefined;
-  console.log('UNREAD DEBUG',JSON.stringify({now:Date.now(),rows,started:session?.started_at,times:session?.messages?.map((message:{role:string,timestamp?:number})=>({role:message.role,at:message.timestamp})),title:await row.textContent(),polls:polls.slice(-8)}));
-  throw error;
- }
+ await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});
  // A reload while the Turn runs keeps the name and the pin.
  expect(await running(conversation)).toBe(true);
  await page.reload();
