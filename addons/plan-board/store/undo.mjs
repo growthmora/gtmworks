@@ -6,7 +6,7 @@ import { assignedBack, changeDates, changeOne, memberOff, memberOn } from './car
 import { recordActivity } from './activity.mjs';
 import { watchOne } from './comments.mjs';
 import { labelOff, labelOn } from './labels.mjs';
-import { step } from './positions.mjs';
+import { stoodAt, step } from './positions.mjs';
 import { aboutCard, iso } from './rows.mjs';
 import { dateKinds, repeatable, undoable } from '../public/page/undo-kinds.js';
 
@@ -73,7 +73,7 @@ async function reverse(db,by,entries) {
    case 'card.renamed': await unlessChanged(db,card,'name',after.name); await changeOne(db,by,card,{name:before.name}); break;
    case 'card.described': await unlessChanged(db,card,'description',after.description); await changeOne(db,by,card,{description:before.description}); break;
    case 'card.moved':
-    await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:before.position});
+    await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:await stoodAt(db,before)});
     if(before.board) await assignedBack(db,by,card,before);
     break;
    // Only an undo's own entry (assignedBack): a redo takes the item's member off again.

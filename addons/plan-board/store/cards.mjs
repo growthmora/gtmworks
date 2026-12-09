@@ -5,7 +5,7 @@ import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { labelsThere, notErasing } from './copies.mjs';
-import { origin, positionOf, spreadAfter, step } from './positions.mjs';
+import { neighbours, origin, positionOf, spreadAfter, step } from './positions.mjs';
 import { aboutCard, cardColumns, cardRead, dateOf, iso, linked, nameOf, sameDate, locationColumns } from './rows.mjs';
 import { refuseOff } from './features.mjs';
 import { locationOf } from './map.mjs';
@@ -198,8 +198,11 @@ export async function changeOne(db,by,cardId,body) {
   const change=await recordActivity(db,by,{board,list:target,card:card.id,kind:'card.moved',...moved});
   spreadOut=await spreadAfter(db,change,'cards',target);
  } else if(target!==card.list||position!==card.position) {
+  // The cards it stood between go with what the move records, so its undo finds the place again after this move spreads
+  // the list out (#1838).
+  const around=await neighbours(db,card.list,card.id);
   await db.query('update plan_board.cards set list_id=$2,position=$3 where id=$1',[card.id,target,position]);
-  const change=await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position},after:{list:target,position}});
+  const change=await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position,...around},after:{list:target,position}});
   spreadOut=await spreadAfter(db,change,'cards',target);
  }
  const moved=await cardRead(db,card.id);

@@ -206,6 +206,37 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
  } finally { await Promise.all([context.close(),other.context.close(),viewer.context.close()]); }
 });
 
+test('through the gate, Z puts a Plan card back into the slot its own move spread the list out of (#1838)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Undo a spread'})).body.id as string;
+  const since=(await contents(request,board)).lastChange;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const add=async(name:string,position:number)=>(await call(request,'POST',`lists/${ideas}/cards`,{name,position})).body as Card;
+  const b=await add('B',100), a=await add('A',101), c=await add('C',110);
+  await add('D',500);
+  await add('E',501.5);
+  const order=async()=>((await contents(request,board)).lists[0].cards as Card[]).map(one=>one.name);
+  expect(await order()).toEqual(['B','A','C','D','E']);
+  // A dropped into the gap between D and E: too narrow for it, so the move spreads the list out and renumbers every card,
+  // the number A stood at among them.
+  const moved=(await call(request,'PATCH',`cards/${a.id}`,{position:500.75})).body;
+  expect(moved.spreadOut).toBeDefined();
+  expect(await order()).toEqual(['B','C','D','A','E']);
+  // The move's entry keeps the cards A stood between, so its undo can find that place again.
+  const entry=(await activity(request,board)).find(one=>one.kind==='card.moved'&&one.card===a.id);
+  expect(entry?.before).toMatchObject({list:ideas,position:101,previous:b?.id,next:c?.id});
+  // Z: A is back between B and C, not beside them; Shift+Z puts it back where it was moved, and Z again in its slot.
+  expect((await call(request,'POST',`boards/${board}/undo`,{since})).body).toEqual({act:'undo',entries:1});
+  expect(await order()).toEqual(['B','A','C','D','E']);
+  expect((await call(request,'POST',`boards/${board}/redo`,{since})).body).toEqual({act:'redo',entries:1});
+  expect(await order()).toEqual(['B','C','D','A','E']);
+  expect((await call(request,'POST',`boards/${board}/undo`,{since})).body).toEqual({act:'undo',entries:1});
+  expect(await order()).toEqual(['B','A','C','D','E']);
+ } finally { await context.close(); }
+});
+
 const inside=(page:Page)=>page.frameLocator('iframe');
 const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
 
