@@ -32,6 +32,8 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
+// A person's Drawer (#1394) as its own board: its owner's alone, named in their own words (#1810).
+const ownDrawer={id:'70000000-0000-4000-8000-000000000004',name:'Private',madeAt:'2026-12-05T00:00:00.000Z',drawer:true};
 const shown=({company:_,...board})=>board;
 /** The board each card is on. */
 const openCard='71000000-0000-4000-8000-000000000003', planCard='71000000-0000-4000-8000-000000000001';
@@ -44,6 +46,7 @@ const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
  board:async(by,id)=>{
+  if(id===ownDrawer.id) return {...shown(ownDrawer),visibility:'private',role:'member',member:false,reads:true};
   const found=boards.find(board=>board.company===by.company&&board.id===id);
   const visibility=found?.visibility??'company';
   return found?{...shown(found),visibility,role:by.role==='owner'?'admin':null,member:false,reads:by.role!=='visitor'||visibility==='public'}:null;
@@ -108,6 +111,15 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  // A Company Administrator is Admin of every board (#1370).
  assert.match(arabic,/دورك في البورد ده: أدمن/);
  assert.match(arabic,/data-can-change="true"/);
+ // A Drawer's own board page (#1810): named in the person's words, and no role, Share, Join board or visibility of a
+ // shared board; one that is not a Drawer keeps them.
+ const drawerPage=await (await ask(`/b/${ownDrawer.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
+ assert.match(drawerPage,/<h1 id="board-name"><bdi>Drawer<\/bdi><\/h1>/);
+ assert.match(drawerPage,/<main[^>]*id="board"[^>]*data-drawer="true"/);
+ assert.doesNotMatch(drawerPage,/id="your-role"/);
+ const sharedPage=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'contributor'}))).text();
+ assert.match(sharedPage,/<p class="role" id="your-role">[^<]+<\/p>/);
+ assert.doesNotMatch(sharedPage,/<main[^>]*data-drawer="true"/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
  assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
  assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer'})});
