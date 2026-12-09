@@ -7,7 +7,7 @@ import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne, memberOn } from './cards.mjs';
 import { commentOne } from './comments.mjs';
 import { labelOn } from './labels.mjs';
-import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
+import { emailEventKinds, emailsKind, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
 
 // The Plan board's email (#1396, spec #1365 stories 90 and 98, #1701).
 //
@@ -15,9 +15,9 @@ import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './no
 // came since in one email, the first of them waiting at most `period`, about an hour) or instantly (each within moments);
 // and of which events (store/notifications.mjs emailEventKinds, as the REA reading records them, and mentions). A person with
 // no choice yet is sent them periodically, of every event. A notification is marked to be sent when it is made
-// (store/notifications.mjs), while the install sends email; it is sent while it is still unread and its person still
-// reads its board, and is not sent once read, once its board is no longer theirs to read, or a day late. The sending
-// itself is ../mail-out.mjs's.
+// (store/notifications.mjs), while the install sends email; it is sent while it is still unread, its person still reads
+// its board and is still emailed its event, and is not sent once read, once its board is no longer theirs to read, once
+// that event is no longer emailed to them, or a day late. The sending itself is ../mail-out.mjs's.
 //
 // Email in. Each person has their own address for each board they may add Plan cards to: a message sent to it is a
 // card in the list and at the place (top or bottom) they chose, named by its subject and described by its text, made by
@@ -284,23 +284,24 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   // ---------- email out ----------
 
   /**
-   * The emails due now (../mail-out.mjs), for each Company: each person's notifications still to be sent, unread, of a
-   * board they still read, that are due — instantly, or periodically once the first of them is `period` old — with the
-   * person's address and language and the Company's address. A notification read, of a board no longer theirs to read,
-   * of a person with no address, or a day old is not sent, and is no longer to be.
+   * The emails due now (../mail-out.mjs), for each Company the Plan board is on for (#1798): each person's notifications
+   * still to be sent, unread, of a board they still read and of an event they are still emailed, that are due — instantly,
+   * or periodically once the first of them is `period` old — with the person's address and language and the Company's
+   * address. A notification read, of a board no longer theirs to read, of a person with no address, of an event they are
+   * no longer emailed, or a day old is not sent, and is no longer to be.
    * @param {{period:number}} options milliseconds
    * @returns {Promise<Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>>}
    */
   async mailDue({period}) {
    if(!mailing) return [];
-   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>/** @type {string} */(row.company_id));
+   const companies=(await pool.query('select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)')).rows.map(row=>/** @type {string} */(row.company_id));
    /** @type {Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>} */
    const due=[];
    for(const company of companies) {
     try {
      due.push(...await inCompany({company},async db=>{
       await db.query(`update plan_board.notifications n set mail_pending=false where n.company_id=$1 and n.mail_pending
-       and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads}
+       and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads} or not ${emailsKind}
         or not exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and p.email is not null))`,[company]);
       const rows=await db.query(`select ${noteColumns},p.email,p.language as "personLanguage" from ${noteFrom}
        join plan_board.people p on p.company_id=n.company_id and p.person_id=n.person_id
@@ -324,12 +325,14 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    return due;
   },
   /**
-   * Of these notifications of a person, those still to be sent now: unread, of a board they still read (../mail-out.mjs
-   * reads them again just before it sends them). @param {string} company @param {string} person @param {number[]} ids
+   * Of these notifications of a person, those still to be sent now: unread, of a board they still read, of an event they
+   * are still emailed, while the Plan board is still on for the Company (#1798; ../mail-out.mjs reads them again just
+   * before each recipient's email). A Company turned off after the batch was read sends none of it and loses nothing: the
+   * notifications stay to be sent when it is on again. @param {string} company @param {string} person @param {number[]} ids
    * @returns {Promise<number[]>}
    */
   stillDue:(company,person,ids)=>inCompany({company},async db=>(await db.query(`select n.id from plan_board.notifications n where n.company_id=$1
-   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and ${stillReads}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
+   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and public.plan_board_on(n.company_id,null) and ${stillReads} and ${emailsKind}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
   /** Notifications sent by email, or refused for good by the sending service: no longer to be sent. @param {string} company @param {number[]} ids */
   mailed:(company,ids)=>inCompany({company},async db=>{ await db.query('update plan_board.notifications set mail_pending=false where company_id=$1 and id=any($2::bigint[])',[company,ids]); },{fenced:false}),
   /**

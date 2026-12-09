@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { postMessageAnswer } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -67,11 +67,18 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
    setRerunning({row:asked.row,body:references?`${references} ${words.trim()}`:words});
   }
   // The Turn the Engine started is followed by its name (#1511), so one that fails at once is told by its own end.
+  // The cut starts a new generation of reads (#1914), as /undo's does: a read asked before it is dropped, and the cut's
+  // own read draws the page. A refusal above keeps the plain refresh: nothing was cut.
   const turn=(answer as {run?:unknown}|null)?.run;
-  cut(); follow(typeof turn==='string'?turn:undefined); refresh();
+  cut(); follow(typeof turn==='string'?turn:undefined);
   return true;
  };
- return {rerunning,retry:(asked=>run(asked)) satisfies Retry,rerun:{regenerate:asked=>void run(asked),edit:(asked,words)=>run(asked,words)} satisfies Rerun};
+ // The same functions for the page's life: the transcript keeps them in the live store it feeds the frame, and a new
+ // function each render would feed it a new value each render (#2215).
+ const latest=useRef(run); useEffect(()=>{ latest.current=run; });
+ const retry=useCallback((asked:ConversationMessage)=>latest.current(asked),[]) satisfies Retry;
+ const rerun=useMemo(()=>({regenerate:(asked:ConversationMessage)=>void latest.current(asked),edit:(asked:ConversationMessage,words:string)=>latest.current(asked,words)}),[]) satisfies Rerun;
+ return {rerunning,retry,rerun};
 }
 
 /** Regenerate under the latest reply: its icon and its name. */

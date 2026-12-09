@@ -78,16 +78,16 @@ export const homeStore=({inCompany})=>({
   }),
 
   /**
-   * The boards the person viewed lately that they still read, the latest first, at most `recentCount`: open, not a
-   * Drawer; each with its background, for its tile. @param {Asker} by
-   * @returns {Promise<Array<{id:string,name:string,starred:boolean,viewedAt:string,background:import('./backgrounds.mjs').Background}>>}
+   * The boards the person viewed lately that they still read, the latest first, at most `limit` (Home's four, the search
+   * page's five, #1866): open, not a Drawer; each with its background, for its tile. @param {Asker} by @param {{limit?:number}} [options]
+   * @returns {Promise<Array<{id:string,name:string,template:boolean,starred:boolean,viewedAt:string,background:import('./backgrounds.mjs').Background}>>}
    */
-  recent:by=>inCompany(by,async db=>{
+  recent:(by,{limit=recentCount}={})=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor) return [];
-   const rows=await db.query(`select b.id,b.name,v.viewed_at as "viewedAt",b.background_colour as colour,b.background_file as file,b.background_photo as photo,exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$2) as starred
+   const rows=await db.query(`select b.id,b.name,b.template,v.viewed_at as "viewedAt",b.background_colour as colour,b.background_file as file,b.background_photo as photo,exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$2) as starred
     from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
     where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('v.board_id')}
-    order by v.viewed_at desc,b.id limit $3`,[by.company,by.person,recentCount]);
+    order by v.viewed_at desc,b.id limit $3`,[by.company,by.person,limit]);
    return rows.map(({colour,file,photo,...row})=>({...row,viewedAt:iso(row.viewedAt),background:backgroundOf({colour,file,photo})}));
   },{snapshot:true}),
 
