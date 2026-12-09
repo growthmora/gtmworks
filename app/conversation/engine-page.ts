@@ -172,9 +172,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
     // After /undo the newest page is the whole of what is drawn: what the cut took is gone even when that page draws
     // nothing and older rows remain, which a later scroll reads from its cursor.
-    const next=overlaps&&!wasCut&&!cut?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+    // The knowledge the newest read carries (#2064) replaces what the page held, so a cleared page is cleared here too.
+    const next=overlaps&&!wasCut&&!cut?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore,...(readNow.knowledge?{knowledge:readNow.knowledge}:{})}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore,...(readNow.knowledge?{knowledge:readNow.knowledge}:{})};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
-    if(readNow.messages.length||cut) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore});
+    if(readNow.messages.length||cut) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore,...(readNow.knowledge?{knowledge:readNow.knowledge}:{})});
    } else if(modeRef.current==='engine'&&pageRef.current&&!cut) setFailed(false);
    else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); setFailed(false); if(cut) rememberPage(storage,empty); }
    return 'read';
