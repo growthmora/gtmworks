@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { knowledgeSkill, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
+import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 
 // The Company knowledge (#344) is the shared Skill "company-knowledge" in the Company's shared space, beside
@@ -9,6 +9,28 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 const company='10000000-0000-0000-0000-000000000001';
 const space=`cs-${company.replaceAll('-','')}`;
 const skillOf=fake=>fake.settings.skills.get(space)?.get('company-knowledge');
+
+// #2060: asked to save a fact, the Agent repeated the Engine's refusal for its own Desktop, which a gtmworks person does
+// not have. The head says where the knowledge is edited, by whom, and to hand the person the exact text: no command.
+test('the Skill says who edits the knowledge and where, and hands the person the text, never a command or a Desktop switch', () => {
+ for(const parts of [{},{voice:'Like a colleague.'}]) {
+  const content=knowledgeSkill(parts);
+  assert.match(content,/Administrators and Managers edit it in Settings › Company knowledge/);
+  assert.match(content,/hand them the exact text to paste in Settings › Company knowledge/);
+  assert.doesNotMatch(content,/hermes|desktop|curator/i,JSON.stringify(parts));
+ }
+});
+
+test('a Skill made before the new head takes it with every part as it was, once; a head gtmworks did not write stays', () => {
+ const old=`---\nname: company-knowledge\ndescription: What every agent of the company must know\n---\nThe company keeps the knowledge below for all of its agents. Follow it in all your work for this company. Its people keep it up to date, so do not save it to your memory.\n\n<!-- part: voice -->\n## Brand voice\nWarm, never pushy.\n`;
+ const updated=knowledgeSkillUpdated(old);
+ assert.equal(updated,knowledgeSkill({voice:'Warm, never pushy.'}));
+ assert.ok(updated.endsWith('<!-- part: voice -->\n## Brand voice\nWarm, never pushy.\n'),'the part byte for byte');
+ assert.equal(knowledgeSkillUpdated(updated),updated,'a second start writes nothing');
+ const own='---\nname: company-knowledge\ndescription: x\n---\nMine.\n';
+ assert.equal(knowledgeSkillUpdated(own),own,'a head gtmworks did not write is left as it is');
+});
+
 // The database as save sees it: check_company_knowledge refuses or trims, log_company_knowledge records each edit.
 function database({refuse,lost}={}) {
  const logged=[];

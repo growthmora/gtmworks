@@ -553,6 +553,7 @@
   "logTo": "to",
   "logSomeone": "Someone",
   "logNone": "None",
+  "logWithheld": "Withheld",
   "logCardPlace": "where the card’s work goes",
   "logActNote": "wrote a note",
   "logActCardCreated": "created the card",
