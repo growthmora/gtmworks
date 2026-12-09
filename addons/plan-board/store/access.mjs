@@ -236,7 +236,7 @@ export const lockedCard=async(db,by,id,{may='change',archived=false,board,cards=
   if(may==='comment'&&!mayComment(access,by)) throw new Refused(403,'commentRefused');
  }
  const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position,c.start_at,c.due_at,c.complete,c.repeat,c.repeat_zone,c.reminder,c.description,
-  c.cover_attachment,c.cover_colour,c.cover_size,c.number,c.template,c.mirror_of,c.archived_at
+  c.cover_attachment,c.cover_colour,c.cover_photo,c.cover_size,c.number,c.template,c.mirror_of,c.archived_at
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and l.archived_at is null
   ${archived==='any'?'':archived?'and c.archived_at is not null':'and c.archived_at is null'}`,[idOf(id)]);
  if(!card) throw notFound();
