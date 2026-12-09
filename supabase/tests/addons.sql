@@ -21,7 +21,7 @@ select ok(public.company_addons('10000000-0000-0000-0000-000000000001') is null,
 select throws_ok($$select public.remove_addon('10000000-0000-0000-0000-000000000001','plan-board')$$,'42501','addonNotAllowed','nor remove');
 reset role;
 -- The updater, as postgres, writes how the install ended.
-update public.install_addons set state='done', version='0.1.0', changed_at=now();
+update public.install_addons set state='done', version='0.2.0', changed_at=now();
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select is(public.addons_on('10000000-0000-0000-0000-000000000001'),'{plan-board}'::text[],'once installed it is on for every Member, a Viewer too');
