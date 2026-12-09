@@ -7,9 +7,10 @@ import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
 // #193: the Memory tab is a real tab of an Agent's Settings page. It has its own address, opens with the focus on it,
 // moves by the arrow keys, and draws the shared AgentMemory the details panel draws (notes or the empty state); the
-// Company knowledge card opens the memory of the first Agent that is not main, else the main Agent; a Viewer reads and
-// is offered no Reset, and an Agent hidden from a Member is not found, so they get the Agents list. RS Learning: Lead,
-// the main Agent, with two notes, and Ads with one. The Engine is the fake, as in agent-memory.spec.ts.
+// Company knowledge card opens the memory of the main Agent the reader sees, else the first Agent they see (#2067), in
+// both languages; a Viewer reads and is offered no Reset, and an Agent hidden from a Member is not found, so they get the
+// Agents list. RS Learning: Lead, the main Agent, with two notes, and Ads with one. The Engine is the fake, as in
+// agent-memory.spec.ts.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -93,21 +94,30 @@ test('a Viewer reads the notes with no buttons, and an Agent hidden from them op
  await expect(overlay.getByRole('tabpanel').locator('button:not(.info__btn)')).toHaveCount(0);
 });
 
-test('Company knowledge opens the memory of the first Agent that is not main, and the main Agent when it is the only one',async({page})=>{
+test('Company knowledge opens the memory of the main Agent, else the first Agent the reader sees',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=knowledge');
  const overlay=page.getByRole('dialog',{name:'Settings'});
- const link=overlay.getByRole('link',{name:'Open the memory of Ads'});
- await expect(link).toHaveAttribute('href',`/c/rs-learning/settings?agent=${ads}&tab=memory`);
+ // The Company holds Lead (main) and Ads: the card names and opens the main Agent, not the first other one (#2067).
+ const link=overlay.getByRole('link',{name:'Open the memory of Lead'});
+ await expect(link).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}&tab=memory`);
  await link.click();
- await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}&tab=memory$`));
- await expect(overlay.getByRole('tab',{name:'Memory',exact:true})).toBeFocused();
- await expect(overlay.getByRole('heading',{name:/^What Ads remembers/})).toContainText('1');
- // With no other Agent, the same card opens the main Agent's memory.
- query(`delete from public.hermes_agents where id='${ads}'`);
- await page.goto('/c/rs-learning/settings?section=knowledge');
- await overlay.getByRole('link',{name:'Open the memory of Lead'}).click();
  await expect(page).toHaveURL(new RegExp(`\\?agent=${lead}&tab=memory$`));
  await expect(overlay.getByRole('tab',{name:'Memory',exact:true})).toBeFocused();
  await expect(overlay.getByRole('heading',{name:/^What Lead remembers/})).toContainText('2');
+ await expect(overlay.locator('.mem-note__t')).toHaveText(notes);
  await expect(overlay.getByText('This is the main agent. Its memory also holds what the company’s agents remembered before each agent got its own profile.')).toBeVisible();
+ // With no main Agent in the list, the first Agent the reader sees is opened, as when the main one is hidden from them.
+ query(`update public.hermes_agents set is_default=false where id='${lead}'`);
+ await page.goto('/c/rs-learning/settings?section=knowledge');
+ await expect(overlay.getByRole('link',{name:'Open the memory of Ads'})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${ads}&tab=memory`);
+ query(`update public.hermes_agents set is_default=true where id='${lead}'`);
+ // In Arabic the same link names the same Agent.
+ query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
+ await page.goto('/c/rs-learning/settings?section=knowledge');
+ await expect(page.getByRole('link',{name:'افتح ذاكرة Lead'})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}&tab=memory`);
+ query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ // A reader who sees no Agent at all is offered no link; the Company knowledge page still opens (Aleem has none).
+ await page.goto('/c/aleem/settings?section=knowledge');
+ await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:/Open the memory of/})).toHaveCount(0);
 });
