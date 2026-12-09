@@ -322,6 +322,9 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
 test('a refused Regenerate still reads the session once and starts no new generation',async({page})=>{
  test.setTimeout(150000);
  const conversation=fresh();
+ // The sidebar's poll is held for this test: while the press's send is on its way it names that send as an open Turn, and
+ // the page then reads the session for it (#1947) — the sidebar's read, asked beside the refusal's (#2316).
+ await page.route(url=>url.pathname==='/api/sidebar',route=>route.abort());
  await threeTurns(page,conversation);
  // Every read of the session the page asks before the refusal is answered before it and held on its way to the page; the
  // refusal's own read fails.
