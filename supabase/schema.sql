@@ -4854,14 +4854,15 @@ ALTER FUNCTION public.end_permission_revoke(c uuid, agent uuid) OWNER TO postgre
 -- Name: engine_tools_due(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.engine_tools_due() RETURNS TABLE(company_id uuid, profile text)
+CREATE FUNCTION public.engine_tools_due() RETURNS TABLE(company_id uuid, profile text, name text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $_$
- select due.company_id,due.profile from (
-  select distinct a.company_id,a.profile,md5(a.profile||date_trunc('minute',now())::text) as turn
-  from public.hermes_agents a where a.profile ~ '^(co|ag)-[0-9a-f]{32}$') due
- order by due.turn limit 500;
+ select due.company_id,due.profile,due.name from (
+  select a.company_id,a.profile,min(a.name) as name
+  from public.hermes_agents a where a.profile ~ '^(co|ag)-[0-9a-f]{32}$'
+  group by a.company_id,a.profile) due
+ order by md5(due.profile||date_trunc('minute',now())::text) limit 500;
 $_$;
 
 ALTER FUNCTION public.engine_tools_due() OWNER TO postgres;

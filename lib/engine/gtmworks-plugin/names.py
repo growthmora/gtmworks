@@ -54,8 +54,11 @@ def clean(name) -> str:
     return kept
 
 
-def rename(target: str, name) -> dict:
-    """The profile's name to show changed to `name`; its id is kept. Answers the name it showed before and the new one."""
+def rename(target: str, name, only_if_empty: bool = False) -> dict:
+    """The profile's name to show changed to `name`; its id is kept. Answers the name it showed before and the new one.
+
+    With `only_if_empty`, a profile that shows a name already is left as it is: an install's pass over Agents writes a
+    name gtmworks made the profile without (#2391), and never changes one a person gave."""
     if not isinstance(target, str) or not PROFILE.match(target):
         raise Invalid("profile", "Not an Agent's profile.")
     kept = clean(name)
@@ -64,6 +67,6 @@ def rename(target: str, name) -> dict:
     if held is None:
         raise Unknown(target)
     old = (getattr(held, "display_name", "") or "").strip()
-    if old != kept:
+    if old != kept and not (only_if_empty and old):
         profiles.set_profile_display_name(target, kept)
     return {"profile": target, "old": old or None, "name": kept}

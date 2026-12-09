@@ -1,0 +1,6 @@
+{
+ "issue": 2391,
+ "date": "2026-12-09",
+ "en": { "title": "Lead sees every Agent by the name you gave it", "body": "An Agent made without the step that names its profile is given the name you gave it the first time the install starts after this update, so Lead's team tools can find it, message it and give it Apps." },
+ "ar": { "title": "Lead بقى بيشوف كل وكيل بالاسم اللي انت سميتهوله", "body": "أي وكيل اتعمل من غير الخطوة اللي بتسمّي بروفايله بياخد الاسم اللي انت سميتهوله أول مرة التركيب يبدأ بعد التحديث، عشان أدوات فريق Lead تلاقيه وتكلّمه وتديه تطبيقات." }
+}

@@ -17,9 +17,15 @@ const moneyRule='Publish or spend, on your screen or with any tool, only when a 
 const section=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n<!-- /gtmworks:rules -->`;
 const person='You write launch posts for the install check.\nKeep every line short.';
 const profile=()=>({soul:'',provider:'auto',model:'',key:'test-only-key',config:{},credentials:{}});
-const database=(agents,companies,at=company)=>({rpc:async name=>name==='engine_tools_due'
- ?{data:[...agents.map(profile=>({company_id:at,profile})),...companies.map(profile=>({company_id:at,profile}))],error:null}
- :{data:null,error:{message:`unexpected ${name}`}}});
+const database=(agents,companies,at=company,names={})=>({
+ rpc:async name=>{
+  if(name!=='engine_tools_due') return {data:null,error:{message:`unexpected ${name}`}};
+  const rows=[];
+  for(const profile of agents) rows.push({company_id:at,profile,name:names[profile]??''});
+  for(const profile of companies) rows.push({company_id:at,profile,name:names[profile]??''});
+  return {data:rows,error:null};
+ }
+});
 const soulOf=(fake,name)=>fake.settings.profiles.get(name).soul;
 const pluginFiles=(fake,name)=>{
  const folder=`/opt/data/profiles/${name}/plugins/gtmworks`;
@@ -30,8 +36,8 @@ const pluginFiles=(fake,name)=>{
 const writes=(fake,method,path)=>fake.settings.managementRequests.filter(request=>request.method===method&&request.path.startsWith(path)).length;
 
 test('the profile listing is the worker\'s granted RPC, never a select on the revoked table', async () => {
- const calls=[]; const db={rpc:async name=>{ calls.push(name); return {data:[{company_id:company,profile:main}],error:null}; }};
- assert.deepEqual(await engineProfiles(db),[{company,profile:main}]);
+ const calls=[]; const db={rpc:async name=>{ calls.push(name); return {data:[{company_id:company,profile:main,name:'Lead'}],error:null}; }};
+ assert.deepEqual(await engineProfiles(db),[{company,profile:main,name:'Lead'}]);
  assert.deepEqual(calls,['engine_tools_due']);
 });
 
@@ -100,6 +106,26 @@ test('a profile the Engine no longer holds is left for the next start, written n
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.
   assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:2,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),0);
+ } finally { await fake.close(); }
+});
+
+// #2391: a profile gtmworks made before it wrote an Engine name to show is an Agent Lead's team tools say does not exist.
+// The install's own pass over Agents gives it the name gtmworks keeps, once, and never changes a name a person gave.
+test('an Agent\'s profile that shows no Engine name gets the name its row keeps, once', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.bundledPlugin=true;
+  fake.settings.profiles.set(main,profile());
+  fake.settings.profiles.set(agent,{...profile(),display_name:null});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.equal(fake.settings.profiles.get(agent).display_name,'Writer','the name gtmworks keeps is on the profile');
+  assert.deepEqual(fake.settings.agentRenames,[{profile:agent,name:'Writer'}],'written once, through the plugin route the rename uses');
+  // A person's own name is never written over, and the next start writes nothing.
+  fake.settings.profiles.get(agent).display_name='Copywriter';
+  fake.settings.agentRenames.length=0;
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(fake.settings.agentRenames,[],'the name a person gave is left as it is');
+  assert.equal(fake.settings.profiles.get(agent).display_name,'Copywriter');
  } finally { await fake.close(); }
 });
 

@@ -1902,7 +1902,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const held=settings.profiles.get(target);
     if(!held) return send(response,404,{detail:{code:'missing'}});
     const old=typeof held.display_name==='string'&&held.display_name.trim()?held.display_name.trim():null;
-    if(old!==name) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
+    if(old!==name&&!(body?.only_if_empty===true&&old)) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
     if(turn==='lose') { request.socket.destroy(); return; }
     return send(response,200,{ok:true,profile:target,old,name});
    }

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(37);
 -- #29: an Agent's model choice and its sub-agents switch are the Owner's, checked in the database; a member reads them;
 -- and the worker's list carries the switch so its profile is written with the policy's delegation variant. Since #1097 the
 -- stored choices are read by the previous release only: each Agent's models (company_agent_models) name its profile and
@@ -66,6 +66,8 @@ select is((select count(*)::int from public.engine_tools_due() where profile='co
  'the health check lists the main Agent''s Company profile in one row');
 select is((select count(*)::int from public.engine_tools_due() where profile=public.agent_engine_profile('e9000000-0000-0000-0000-000000000002')),1,
  'and an Agent on its own profile in its own row');
+select is((select name from public.engine_tools_due() where profile=public.agent_engine_profile('e9000000-0000-0000-0000-000000000002')),'Writer',
+ 'the listing carries the name gtmworks keeps for the Agent, so the worker writes a profile''s missing Engine name (#2391)');
 select throws_ok($$select public.record_profile_tools('co-10000000000000000000000000000001',false)$$,
  '40001','agentProfileChanged','a health read-back without the main Agent''s sub-agents is never recorded as applied');
 select lives_ok($$select public.record_profile_tools('co-10000000000000000000000000000001',true)$$,'a read-back with them is recorded');
