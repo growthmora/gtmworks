@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
+import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, canDrop, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
 
 // The Engine's own workflow (#2154): its eight columns in its order, each with its label, and its manual move allow-list
 // (hermes_cli/kanban_workflow.py DEFAULT_WORKFLOW, as GET /workflow answers it). No test here writes a second copy of it.
@@ -100,25 +100,39 @@ test('a column\'s name is the Engine\'s label, or the Arabic catalogue\'s word f
  assert.equal(columnText({ ...workflow, columns: [...workflow.columns, { key: 'a-new-column', label: 'A new column', icon: '', dragTarget: true }] }, 'a-new-column', t, true), 'A new column');
 });
 
+test('the board drops a Task only where the workflow offers a drag target, though the Task window may move it further', () => {
+ assert.equal(canDrop(workflow, 'ready', 'done'), true);
+ assert.equal(canDrop(workflow, 'ready', 'blocked'), true);
+ // The Engine takes these from Ready, but its workflow offers them no drag target: they go by a verb of their own.
+ assert.equal(canDrop(workflow, 'ready', 'scheduled'), false, 'Scheduled is a person’s park in the Task window');
+ assert.equal(canDrop(workflow, 'ready', 'review'), false, 'Review asks a reviewer, from the Task window');
+ assert.equal(canMove(workflow, 'ready', 'scheduled'), true, 'the Task window’s status menu still schedules');
+ assert.equal(canMove(workflow, 'ready', 'review'), true, 'and still asks for review');
+ assert.equal(canDrop(workflow, 'todo', 'running'), false, 'Running goes by itself');
+ assert.equal(canDrop(workflow, 'todo', 'done'), false, 'Done is no move a Todo Task is allowed');
+ assert.equal(canDrop(null, 'todo', 'ready'), false);
+});
+
 test('Shift with the arrow moves a Task to the next column the workflow takes it into, past one it does not', () => {
  // Left to right in English: Triage, Todo, Scheduled, Ready, Running, Blocked, Review, Done.
  assert.equal(moveTarget(workflow, 'triage', 'ArrowRight', false), 'todo');
- assert.equal(moveTarget(workflow, 'todo', 'ArrowRight', false), 'scheduled', 'the workflow takes a Todo Task to Scheduled');
+ assert.equal(moveTarget(workflow, 'todo', 'ArrowRight', false), 'ready', 'past Scheduled, which is no drop target');
  assert.equal(moveTarget(workflow, 'scheduled', 'ArrowRight', false), 'ready');
  assert.equal(moveTarget(workflow, 'ready', 'ArrowRight', false), 'blocked', 'past Running, which no person moves into');
  assert.equal(moveTarget(workflow, 'done', 'ArrowRight', false), null);
  assert.equal(moveTarget(workflow, 'blocked', 'ArrowLeft', false), 'ready', 'past Running');
  assert.equal(moveTarget(workflow, 'review', 'ArrowLeft', false), 'ready', 'leaving Review reopens');
  // In Arabic the columns run right to left.
- assert.equal(moveTarget(workflow, 'todo', 'ArrowLeft', true), 'scheduled');
+ assert.equal(moveTarget(workflow, 'todo', 'ArrowLeft', true), 'ready', 'past Scheduled');
  assert.equal(moveTarget(workflow, 'planned', 'ArrowUp', false), null);
 });
 
-test('a refused move says why: a column the Engine moves a Task into itself, or the Engine did not take it', () => {
- assert.equal(refusalKey(workflow, 'running'), 'cardMoveOwn');
- assert.equal(refusalKey(workflow, 'scheduled'), 'cardMoveOwn');
- assert.equal(refusalKey(workflow, 'done'), 'cardMoveRefused');
- assert.equal(refusalKey(null, 'running'), 'cardMoveRefused');
+test('a refused move says why: a column the Engine moves a Task into itself, one the Task window reaches, or the Engine did not take it', () => {
+ assert.equal(refusalKey(workflow, 'todo', 'running'), 'cardMoveOwn');
+ assert.equal(refusalKey(workflow, 'ready', 'scheduled'), 'cardMoveWindow');
+ assert.equal(refusalKey(workflow, 'ready', 'review'), 'cardMoveWindow');
+ assert.equal(refusalKey(workflow, 'ready', 'done'), 'cardMoveRefused');
+ assert.equal(refusalKey(null, 'todo', 'running'), 'cardMoveRefused');
 });
 
 test('a Task\'s symbol says what it is doing: working now, a question, a review, stopped after failures, stopped, waiting for other Tasks', () => {

@@ -198,15 +198,21 @@ test('a drop into a column the Engine\'s workflow allows moves the Task on the E
  await page.keyboard.press('Shift+ArrowRight');
  await expect(inColumn(page,'todo',id)).toBeVisible();
  await expect(inColumn(page,'todo',id).locator('a')).toBeFocused();
+ // Scheduled is no drop target, so the arrow passes it: the next column the workflow takes the Task into is Ready.
  await page.keyboard.press('Shift+ArrowRight');
- await expect(inColumn(page,'scheduled',id)).toBeVisible();
- expect(task(id).status).toBe('scheduled');
- // The Task window's status: a menu of the Engine's columns, Running (In progress) not offered, saying why.
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ expect(task(id).status).toBe('ready');
+ // The Task window's status: a menu of the Engine's columns, Running (In progress) not offered, saying why, and the
+ // columns no board offers as a drop still reached from here.
  await cardOn(page,id).locator('a').click();
  const sheet=windowOf(page);
- await sheet.getByRole('button',{name:'Status: Scheduled'}).click();
+ await sheet.getByRole('button',{name:'Status: Ready'}).click();
  const menu=sheet.getByRole('menu',{name:'Status'});
  await expect(menu.getByRole('menuitemradio',{name:/^Running/})).toHaveAttribute('aria-disabled','true');
+ await menu.getByRole('menuitemradio',{name:'Scheduled'}).click();
+ await expect(sheet.getByRole('button',{name:'Status: Scheduled'})).toBeVisible();
+ expect(task(id).status).toBe('scheduled');
+ await sheet.getByRole('button',{name:'Status: Scheduled'}).click();
  await expect(menu.getByRole('menuitemradio',{name:/^Done/})).toHaveAttribute('aria-disabled','true');
  await menu.getByRole('menuitemradio',{name:'Ready'}).click();
  await expect(sheet.getByRole('button',{name:'Status: Ready'})).toBeVisible();
@@ -231,6 +237,18 @@ test('a drop the Engine does not take leaves the Task where it was and says why 
  await expect(toast(page)).toHaveText('The Engine didn’t take that move, so the task stayed where it is.');
  await expect(inColumn(page,'todo',then)).toBeVisible();
  expect(patches()).toBe(before);
+ // From Ready the Engine takes Scheduled and Review, but its workflow offers them no drag target: the board refuses the
+ // drop, says to move it from the Task window, and sends nothing.
+ const parkable=put({title:'Park the launch for next week',status:'ready'});
+ const parkablePatches=()=>fake.settings.managementRequests.filter(request=>request.method==='PATCH'&&String(request.path).endsWith(parkable)).length;
+ await expect(inColumn(page,'ready',parkable)).toBeVisible();
+ await carry(page,parkable,'scheduled');
+ await expect(toast(page)).toHaveText('The board doesn’t move a task into “Scheduled”. Move it from the task window.');
+ await expect(inColumn(page,'ready',parkable)).toBeVisible();
+ await carry(page,parkable,'review');
+ await expect(toast(page)).toHaveText('The board doesn’t move a task into “Review”. Move it from the task window.');
+ await expect(inColumn(page,'ready',parkable)).toBeVisible();
+ expect(parkablePatches()).toBe(0);
  // The Engine refuses Ready for a Task that waits for an open one: it stays in Todo.
  await carry(page,then,'ready');
  await expect(toast(page)).toHaveText('It waits for another task that isn’t done yet, so the Engine can’t move it.');

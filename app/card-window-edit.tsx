@@ -60,8 +60,8 @@ export function StatusMenu({company,card,column,lead,columns,manual,onBoard}:{co
   {open&&<div ref={menuRef} className="menu cw-pop cw-pop--start" id={id} role="menu" aria-label={t('cardStatus')} onKeyDown={keys}>
    {columns.map(value=>{ const allowed=canMove(workflow,column,value.key);
     return <button key={value.key} type="button" className="menu__item" role="menuitemradio" aria-checked={value.key===column} aria-disabled={!allowed&&value.key!==column||undefined}
-     title={!allowed&&value.key!==column?t(refusalKey(workflow,value.key),name(value.key)):undefined} onClick={()=>{ if(allowed) void choose(value.key); }}>
-     <span className="menu__t">{name(value.key)}{!allowed&&value.key!==column&&<span className="menu__d">{t(refusalKey(workflow,value.key),name(value.key))}</span>}</span>{value.key===column&&<ShellIcon name="check"/>}</button>; })}
+     title={!allowed&&value.key!==column?t(refusalKey(workflow,column,value.key),name(value.key)):undefined} onClick={()=>{ if(allowed) void choose(value.key); }}>
+     <span className="menu__t">{name(value.key)}{!allowed&&value.key!==column&&<span className="menu__d">{t(refusalKey(workflow,column,value.key),name(value.key))}</span>}</span>{value.key===column&&<ShellIcon name="check"/>}</button>; })}
   </div>}
  </span>;
 }

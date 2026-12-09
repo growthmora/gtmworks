@@ -9,7 +9,7 @@ import { AgentFace } from '@/components/agent-face';
 import { BoardPager, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
-import { canMove, columnText, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
+import { canDrop, columnText, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
 import { useBoard, type BoardCard, type BoardLine } from '@/app/board-read';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
@@ -38,9 +38,10 @@ const NewCard=lazy(()=>import('./new-card'));
 // search, and Restore. Without it they are on no column.
 //
 // A Member who may write moves a Task (#837; design-reference-card: boardMove, dragEnd, the Shift and arrow keys): carried
-// with the mouse or a finger, or Shift with Left or Right, into a column the Engine's workflow allows (its manual move
-// allow-list), told with Undo where the Engine takes the Task back. A column it does not allow (Running, where an Agent
-// starts it alone) shows refused and says why, and a Task dropped there stays where it was. The board filters by Assignee
+// with the mouse or a finger, or Shift with Left or Right, into a column the Engine's workflow offers as a drop target
+// (its manual move allow-list, and drag_target not false), told with Undo where the Engine takes the Task back. A column
+// it does not offer (Running or Review, where the work goes by itself; Scheduled, a person's park from the Task window)
+// shows refused and says why, and a Task dropped there stays where it was. The board filters by Assignee
 // and by Business line (app/board-filters.tsx, #1158); a Task made while a line is chosen is made in it, and select mode
 // and "Archive everything in Done" take the Tasks the filters show. A line value no longer offered (a name that is not a
 // line, whose last Task left) filters nothing.
@@ -107,7 +108,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const moving=useRef(false);
  const move=async(id:string,to:string):Promise<boolean>=>{
   const card=cards?.find(found=>found.id===id); if(!card||!writer||selected||moving.current||card.column===to) return false;
-  if(!canMove(workflow,card.column,to)) { toast(t(refusalKey(workflow,to),columnName(to)),{icon:'x'}); return false; }
+  if(!canDrop(workflow,card.column,to)) { toast(t(refusalKey(workflow,card.column,to),columnName(to)),{icon:'x'}); return false; }
   moving.current=true;
   try { return await moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}); }
   finally { moving.current=false; requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus({preventScroll:true})); }
@@ -118,7 +119,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   const to=moveTarget(workflow,card.column,event.key,language==='ar'); if(to) void move(card.id,to);
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
- const cardView=(card:BoardCard,isOverlay=false)=><KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer||!!selected} blocked={to=>!canMove(workflow,card.column,to)} role={isOverlay?undefined:'article'}
+ const cardView=(card:BoardCard,isOverlay=false)=><KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer||!!selected} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
   className={`${made===card.id?'is-flash':''}${selected?' is-sel':''}`} data-card={isOverlay?undefined:card.id} data-mine={card.waits?.mine||undefined} aria-label={isOverlay?undefined:labelOf(card)}>
   <BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} selecting={selected?{chosen:selected.has(card.id),flip:()=>flip(card.id)}:null}
    link={{draggable:false,tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>

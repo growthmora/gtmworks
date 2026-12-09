@@ -697,6 +697,7 @@
   "cardMoveWaiting": "“Waiting on you” fills up on its own when an Agent asks you something or hands in its work.",
   "cardMoveWaits": "It waits for another task that isn’t done yet, so the Engine can’t move it.",
   "cardMoveRefused": "The Engine didn’t take that move, so the task stayed where it is.",
+  "cardMoveWindow": "The board doesn’t move a task into “{0}”. Move it from the task window.",
   "cardMoveGone": "This task isn’t on your board any more.",
   "cardMoveFailed": "That didn’t go through. Try again.",
   "cardWaitRefused": "It can’t wait for that task: an Agent is working on this one now, or that task already waits for it.",
