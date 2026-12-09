@@ -14,20 +14,15 @@ import { extname, join, resolve, sep } from 'node:path';
 // The built steps also take `goto` (a built page opened as a document, captured while it still streams) and `finish` (a
 // selector whose own animations are ended at once); `builtSettle: false` captures right after the steps, without waiting
 // for the network to go quiet.
-// Every screen starts from the prototype's default state. Only the alone screens and a Member's screens touch the
-// "viewing as" switcher: the alone ones show the workspace of an Owner working alone (#10); built, that is seeded R&S
-// Consultations, its one Member Omar, with work_mode set to 'alone'. A Member's show Youssef, a Contributor in the team
-// (#17); built, that is the first Contributor, signed in with --sign-in reviewer@example.com. The request, access and
-// change screens left with the request queues (#930).
+// Every screen starts from the prototype's default state. Only the alone screens touch the "viewing as" switcher: they
+// show the workspace of an Owner working alone (#10); built, that is seeded R&S Consultations, its one Member Omar, with
+// work_mode set to 'alone'. The request, access and change screens left with the request queues (#930).
 const settings = [{ click: '#btn-me' }, { click: '[data-action="sov-open"]' }, { waitFor: '#sov[open] #sov-nav-company' }];
 const alone = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="solo"]' }, { waitFor: '#sb-recent' }];
-const asYoussef = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="youssef"][data-world="team"]' }, { waitFor: '#sb-recent' }];
 // #185. The Team table's invitation, the same on both sides: open the form, send one, see its "Invite sent" row, then
 // open the form again.
 const inviteSteps = [{ click: '#inv-toggle' }, { fill: ['#inv-email', 'nour.hassan@rslearning.com'] }, { click: '.inv-go' }, { waitFor: '.ta-pending' }, { click: '#inv-toggle' }, { waitFor: '#inv-email' }];
 const board = [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }];
-const pickChat = [{ click: '#sh-tab-chat' }, { waitFor: '.priv-sheet' }];
-const youssefAsks = 'Plan the Saudi ads for January';
 // #167. Youssef asks the main Agent for an article, the job of SEO & Content, which is hidden from him.
 const settingsSection = section => [...settings, { click: `#sov-nav-${section}` }, { waitFor: `#sov-nav-${section}[aria-current]` }];
 // The ids of the optional comparison fixture (design/COMPARE.md, "Representative captures"). The tool never applies
@@ -40,21 +35,11 @@ export const fixture = {
   newAgent: '61000000-0000-0000-0000-000000000003',
   // Analyst, for which Lead proposed a faster model (#19), waiting on Omar's OK (#178).
   analyst: '61000000-0000-0000-0000-000000000004',
-  conversation: '62000000-0000-0000-0000-000000000001',
-  // Omar's Conversation in which Lead made Ads (#13), as the reference's thread th-made-ads.
-  madeConversation: '62000000-0000-0000-0000-000000000002',
-  // Omar's Conversation in which Ads waits on his answer to its question (#138), as the reference's th-meta (message m3).
-  questionConversation: '62000000-0000-0000-0000-000000000005',
-  // Omar's Conversation in which Ads's reply shows its Run's four tool calls (#141), as the reference's th-meta (m3).
-  stepsConversation: '62000000-0000-0000-0000-000000000007',
-  // Omar's Conversation in which Ads's Run waits on his OK to publish the article (#163), as the reference's th-seo.
-  permissionConversation: '62000000-0000-0000-0000-000000000008',
 };
-// #172. The chat and Numbers while their waiting part is still on its way. The workflow first applies the screen's own
+// #172. Numbers while its waiting part is still on its way. The workflow first applies the screen's own
 // scripts/design-compare-<screen>.sql, which slows the one table that part reads; the tool itself never writes. The page
 // is then opened as a document, which streams its frame and placeholder first (a sidebar link would show the page it
 // had already prefetched whole), its 400ms hidden start is ended, and it is captured at once.
-const loading = n => `6f000000-0000-0000-0000-00000000000${n}`;
 const openSlowly = (page, placeholder) => [{ goto: page }, { finish: placeholder }, { waitFor: placeholder }];
 
 export const screens = {
@@ -71,10 +56,8 @@ export const screens = {
   // A Conversation with an Agent other than Lead, opened from its tile in the sidebar. In a team it starts with the
   // private line (#25).
   'agent-chat': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }] }, builtPath: null },
-  // #21. The details beside that chat: the Files tab of Ads; and the Activity tab of SEO, whose screen is asleep, the
-  // empty frame the product always shows. Built: the fixture's Ads, with the files of its Cards and of Omar's own
-  // Conversations with it.
-  'agent-files': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }, { click: '#dp-tab-files' }, { waitFor: '#dp-tab-files[aria-selected="true"]' }] }, builtPath: `/c/rs-learning/chat/${fixture.agent}?tab=files` },
+  // #21. The Activity tab of SEO, whose screen is asleep: the empty frame the product always shows. Built: the
+  // fixture's Ads.
   'agent-screen': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="seo"]' }, { waitFor: '.scr-card' }] }, builtPath: `/c/rs-learning/chat/${fixture.agent}` },
   // #204. Ads's details, Activity: "Connected tools" (Meta Ads and Google Ads connected, GA4 not), then Manage pressed.
   // Built: an Agent with apps in its own Engine profile and one it was made to use (pass --built-path).
@@ -121,15 +104,6 @@ export const screens = {
   // Lead makes it in the chat, and its card's Open opens it.
   // Built: the comparison fixture's SEO & Content, made from that role, which Omar has not written to.
   'new-agent-empty': { reference: { steps: [{ click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }, { click: '[data-action="open-gallery-alt"]' }, { waitFor: '#modal[open] .tpl' }, { click: '[data-action="tpl-add"][data-tpl="writer"]' }, { waitFor: '.card__actions [data-action="ac-open"]' }, { click: '.card__actions [data-action="ac-open"]' }, { waitFor: '.try-one' }] }, builtPath: `/c/rs-learning/chat/${fixture.newAgent}` },
-  // The Conversation in which Lead made Ads, with its card. Built: the fixture's madeConversation (pass --built-path).
-  'made-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-made-ads"]' }, { waitFor: '.ac-card' }] }, builtPath: null },
-  // #138. The Meta campaign chat (th-meta): Ads's question card, the angle to take, before it is answered. Built: the
-  // fixture's questionConversation with a live Run waiting on the question (pass --built-path): the card is the Run's
-  // live turn (#1059).
-  'question-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { waitFor: '.qcard' }, { scrollTo: '.qcard' }] }, builtPath: null },
-  // #163. The SEO article chat (th-seo): the approval card to publish the article, waiting. Built: the fixture's
-  // permissionConversation with a live Run waiting on the request (pass --built-path): the card is the Run's live turn.
-  'permission-card': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { waitFor: '[data-action="approve"]' }, { scrollTo: '.card__actions' }] }, builtPath: null },
   // #165. "Waiting on you" with the request Ads's Run waits on: the reference's board, its card waiting on Omar's OK to
   // publish the SEO article (c-seo); built, Approvals with the Engine board's own Card.
   'permission-waiting': { reference: { steps: [...board, { waitFor: '.kcard[data-card="c-seo"]' }, { scrollTo: '.kcard[data-card="c-seo"]' }] }, builtPath: '/c/rs-learning/approvals' },
@@ -142,10 +116,6 @@ export const screens = {
   'standing-settings': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { click: '[data-action="approve"][data-decision="always"]' },
    ...settingsSection('agents'), { click: '#sov-ag-seo' }, { waitFor: '#sov [data-action="revoke"]' }, { scrollTo: '#sov [data-action="revoke"]' }] }, builtPath: null,
    builtSteps: [{ waitFor: '#sov-agent-panel .sp' }, { scrollTo: '#sov-agent-panel .sp' }] },
-  // #141. The Meta campaign chat (th-meta): Ads's reply with "Used 4 tools · 41 sec" pressed, its four steps open, one
-  // skipped. Built: the fixture's stepsConversation (pass --built-path), its steps pressed open the same way.
-  'run-steps': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { click: '[data-action="toggle-steps"][data-msg="m3"]' }, { waitFor: '#st-th-meta-m3:not([hidden])' }, { scrollTo: '#st-th-meta-m3' }] },
-   builtPath: null, builtSteps: [{ click: '.steps__toggle' }, { waitFor: '.steps__list:not([hidden])' }, { scrollTo: '.steps' }] },
   // #144. A chat with Ads whose Card is on the board (`th-meta`), with the corner pill "On the board". Built: a
   // Conversation with an Agent other than the main one whose first reply put its Card In progress (pass --built-path).
   'chat-on-board': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { waitFor: '.corner-pill' }] }, builtPath: null },
@@ -162,27 +132,16 @@ export const screens = {
   // #202. The composer's "+" menu, Connect apps: the apps sheet over the Conversation with Lead, the keyboard in its search.
   'plus-apps': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { click: '[data-plus-menu]:not([hidden]) [data-action="open-apps"]' }, { waitFor: '#apps[open] #apps-q' }, { finish: '#apps[open]' }] }, builtPath: '/c/rs-learning/chat',
    builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { click: '.composer .menu [aria-haspopup="dialog"]' }, { waitFor: 'dialog.apps-sheet[open] #apps-q' }, { finish: 'dialog.apps-sheet[open]' }] },
-  // #145. A board Card's sheet on its Chat tab: the Card of Omar's own chat with Ads (th-meta), with that chat and its
-  // composer; an idea with an Agent and no chat yet (c-idea2), with the way to start one; and the Card of another
-  // Member's chat, the lock. The reference has no such Card until someone makes one, so Youssef starts a new chat to
-  // @Ads (its Card goes on the board) and Omar opens it. Built, with the fixture: the Card of Omar's chat with Ads,
-  // its idea with Ads, and the Card of the first Contributor's chat with Ads (`builtSteps` picks Chat there too).
-  'card-chat': { reference: { steps: [...board, { click: '.kcard[data-card="c-meta"]' }, { waitFor: '#sheet-transcript .turn' }] }, builtPath: '/c/rs-learning/work/board?card=640006' },
-  'card-chat-empty': { reference: { steps: [...board, { click: '.kcard[data-card="c-idea2"]' }, { waitFor: '#sheet-transcript .empty-chat' }] }, builtPath: '/c/rs-learning/work/board?card=640001' },
-  'card-chat-locked': { reference: { steps: [...asYoussef, { click: '#btn-newchat' }, { fill: ['#ta-main', `@Ads ${youssefAsks}`] },
-   { click: '[data-action="send"][data-key="main"]' }, { waitFor: '#chat-transcript .turn' }, { click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="team"]' },
-   { waitFor: '#sb-recent' }, { waitGone: '#toast-host .toast' }, ...board, { click: `.kcard[aria-label^="${youssefAsks}"]` }, ...pickChat] }, builtPath: '/c/rs-learning/work/board?card=640007', builtSteps: pickChat },
   // #173. The account menu moved through with the keyboard: Arrow Down from the chosen language shows the next entry's
   // focus ring.
   'account-menu-keys': { reference: { steps: [{ click: '#btn-me' }, { waitFor: '#me-menu:not([hidden])' }, { press: 'ArrowDown' }] }, builtPath: '/c/rs-learning/chat', builtSteps: [{ click: '#btn-me' }, { waitFor: '#me-menu' }, { press: 'ArrowDown' }] },
   // #173. "N" on the board opens the new chat with its composer focused. Built, the chat has a composer only when the
   // Company has an Agent (the comparison fixture's Lead).
   'new-chat-key': { reference: { steps: [...board, { press: 'n' }, { waitFor: '#ta-main:focus' }] }, builtPath: '/c/rs-learning/work/board', builtSteps: [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }] },
-  // #172. The placeholders the reference shows while a chat or the dashboard loads, held on screen (`hold`: the
-  // prototype's timers of 100ms or more never fire, so the content that replaces them never comes). Built: the same
-  // page while the one table its waiting part reads is slow (above).
-  'chat-loading': { reference: { hold: true, steps: [{ waitFor: '#chat-transcript [aria-busy="true"]' }] }, builtPath: '/c/rs-learning/home',
-   builtSteps: openSlowly(`/c/rs-learning/conversations/${loading(3)}`, '.chat .transcript[aria-busy="true"]'), builtSettle: false },
+  // #172. The placeholder the reference shows while the dashboard loads, held on screen (`hold`: the prototype's
+  // timers of 100ms or more never fire, so the content that replaces them never comes). Built: the same page while the
+  // one table its waiting part reads is slow (above). A chat's own loading placeholder is not compared: it needs a
+  // Conversation whose Engine session the compare tool cannot run.
   'numbers-loading': { reference: { hold: true, steps: [{ click: '#sb-nav [data-view="dashboard"]' }, { waitFor: '#view-dashboard [aria-busy="true"]' }] }, builtPath: '/c/rs-learning/home',
    builtSteps: openSlowly('/c/rs-learning/numbers', '.numbers-page [aria-busy="true"]'), builtSettle: false },
 };

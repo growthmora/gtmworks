@@ -1,0 +1,6 @@
+{
+ "issue": 1960,
+ "date": "2026-12-09",
+ "en": { "title": "A business line change reaches the conversations already open", "body": "When you add, edit or remove a business line, every agent reads the new lines from its next message, in the conversations already open too, not only in new ones." },
+ "ar": { "title": "تغيير خط العمل بيوصل للمحادثات المفتوحة", "body": "لما تضيف أو تعدّل أو تشيل خط عمل، كل وكيل بيقرا الخطوط الجديدة من رسالته الجاية، حتى في المحادثات المفتوحة، مش في الجديدة بس." }
+}

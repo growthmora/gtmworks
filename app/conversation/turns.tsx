@@ -282,10 +282,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {editable(message)&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}</MessageActions>}
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
-   {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
    {message.unsent&&<UnsentLine agent={conversation.agent_name} again={engineLive.sendAgain?.of(message.id)} busy={engineLive.sendAgain?.busy}/>}
-  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} onClick={event=>row.tap(event,drawn[index].element)}>
+  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} data-reply={message.id} onClick={event=>row.tap(event,drawn[index].element)}>
    <div className="sender">{readAloudable(message)?<ReplyFace reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {readAloudable(message)&&<SenderReading reply={message.id}/>}
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side

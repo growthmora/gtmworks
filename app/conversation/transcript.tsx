@@ -11,6 +11,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import { carriedOf, sentHere, sentTurn, takeSent, type Carried, type Sending } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
 import { isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
+import { keepsEnd, type Asked } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { ConversationTurns } from '@/app/conversation/turns';
@@ -24,6 +25,7 @@ import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
 import { engineKey, heldAsk, useEnginePage, useReadAgain } from '@/app/conversation/engine-page';
 import { useEngineRun, type MovedSteer } from '@/app/conversation/engine-run';
+import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
 // The transcript once its record is read, in place of the placeholder.
@@ -43,10 +45,10 @@ const emptyPage={messages:[],nextOffset:0,hasMore:false};
 // Put a transcript at its end, keeping the position this page asked for: the scroll it causes is the page's, not the
 // person's, and its event is not taken for them leaving the end (#1574). One that moves nothing leaves the request an
 // earlier one made pending, whose scroll event has not come yet.
-function toEnd(view:HTMLElement,asked:{current:number|null}) {
+function toEnd(view:HTMLElement,asked:{current:Asked|null}) {
  const before=view.scrollTop;
  view.scrollTop=view.scrollHeight;
- if(view.scrollTop!==before) asked.current=view.scrollTop;
+ if(view.scrollTop!==before) asked.current={top:view.scrollTop,client:view.clientHeight};
 }
 function placeIn(view:HTMLElement,oldest?:number):Held {
  const top=view.getBoundingClientRect().top;
@@ -195,11 +197,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const elsewhere=useMemo<ConversationMessage[]>(()=>{
   const mine=new Set(record.messages.flatMap(message=>message.kind==='sending'&&message.run?[message.run]:[]));
   const rows=new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[]));
-  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row===null||!rows.has(send.row))).map(send=>({
+  // A message another page sent whose Turn began but whose row the Engine had not written when its line was read: the
+  // session's read now holds its words, so the drawn copy goes with it (#2215).
+  const newestWord=(drawnPage?.messages??[]).findLast(message=>message.author==='person')?.body;
+  return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
- },[record.messages,drawnPage,run.sends,run.view]);
+ },[record.messages,drawnPage,run.sends,run.view,run.begun]);
  // The Engine's rows of the person's messages the session's read holds: a message another page sent is the session's from
  // then on, and the drawn copy is retired for good, so a cut that later takes its row back does not draw it again (#1589).
  const heldRows=useMemo(()=>new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[])),[drawnPage]);
@@ -317,6 +322,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const lastAsked=[...drawnRecord.messages].reverse().find(message=>message.author==='person');
  const session=useMemo(():Steer|undefined=>writer?{
   retry:async()=>{
+   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md,
+   // line 21.19): also before its stream is followed, where no Stop is offered yet (#1918).
+   if(run.working) return 'busy';
    if(!lastAsked) return 'nothing';
    // One sent here the Engine has not written yet, or a Regenerate still on its way, waits for the reply.
    if(lastAsked.row===undefined||rerunning.rerunning) return 'busy';
@@ -324,13 +332,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    return null;
   },
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
- }:undefined,[writer,lastAsked,rerunning.retry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+ }:undefined,[writer,lastAsked,rerunning.retry,rerunning.rerunning,record.messages,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
+ const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
   return {...session,
-   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md, line 21.19).
-   ...(run.working&&session?{retry:async()=>'busy' as const}:{}),
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.
@@ -340,6 +347,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
     const steered=(answer as {steered?:unknown}|null)?.steered;
     const back=run.steerSent(typeof steered==='string'?steered:null);
+    // eslint-disable-next-line react-hooks/refs -- inside the press's async answer, not during render
     if(back!==null&&writer&&!steersMoved.current.has(steered as string)) { steersMoved.current.add(steered as string); suggest(back,true); }
     return failure;
    }}:{}),
@@ -354,7 +362,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     } catch { return 'conversationFailed'; }
    }}:{}),
   };
- },[writer,followed,run.working,run.view,run.retry,waiting,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[writer,followed,run.working,viewShown,viewBackground,retryWaiting,waiting?.id,waitingParts,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.
@@ -367,7 +375,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const held=!!run.retry;
  // A message sent while the placeholder stood (#1896) is drawn as sent from here, before the composer sends through this.
  useLayoutEffect(()=>{ store.drawEarly(sending); },[]); // eslint-disable-line react-hooks/exhaustive-deps
- useLayoutEffect(()=>{ store.set({record:shown,asked:turn=>run.follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The value the frame, its title and its composer draw from; one object while nothing it holds changed, so feeding it
+ // never re-renders them for nothing (#2215).
+ const {follow}=run;
+ const live=useMemo<Parameters<LiveStore['set']>[0]>(()=>({record:shown,asked:(turn?:string)=>follow(false,false,turn??null),sending,engine:true,steer,turn:{busy,held}}),[shown,follow,sending,steer,busy,held]);
+ useEffect(()=>{ const frame=requestAnimationFrame(()=>store.set(live)); return ()=>cancelAnimationFrame(frame); },[live,store]);
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);
@@ -380,8 +392,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  if(sent.held.some(each=>!spent.has(each.by))) setSpent(new Map([...spent,...sent.held.map(each=>[each.by,each.id] as const)]));
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
  const box=useRef<HTMLDivElement>(null); const stick=useRef(true); const preserve=useRef<Held|null>(null);
- // The scrollTop this page set last, until its own scroll event comes: only the person's scroll leaves the end (#1574).
- const asked=useRef<number|null>(null);
+ // The scrollTop this page set last, and the height it set it in, until its own scroll event comes: only the person's
+ // scroll leaves the end (#1574).
+ const asked=useRef<Asked|null>(null);
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -538,9 +551,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; const wanted=asked.current; asked.current=null;
-  // A scroll this page made to the end is not the person leaving it, though content may have grown before its event
-  // came: only a scroll that position does not explain moves them (#1574).
-  if(wanted===null||view.scrollTop!==wanted) stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
+  // A scroll this page made to the end is not the person leaving it, though content may have shrunk or a frame changed
+  // before its event came: only a scroll that neither explains moves them (#1574, #2325).
+  stick.current=keepsEnd(wanted,view);
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();

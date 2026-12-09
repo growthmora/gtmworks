@@ -15,7 +15,6 @@
   "conversationNotFinishedRestart": "الرد ده مكملش: المحرك اشتغل من الأول.",
   "conversationBackgroundEndNotKnown": "نهاية المهمة دي لسه مش معروفة. الرد هيظهر هنا لما يتخزن.",
   "conversationAnswerNotDelivered": "موصلتش: الوكيل كان بطّل يستنى الإجابة دي. ابعتها تاني في رسالة جديدة.",
-  "conversationAddressed": "لـ {0} · الوكيل متسألش",
   "conversationStop": "وقّف {0}",
   "conversationStoppedMidReply": "وقّفته. {0} وقف في نص الرد",
   "conversationStoppedBefore": "وقّفته. {0} وقف قبل ما يرد",

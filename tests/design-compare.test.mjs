@@ -27,10 +27,13 @@ test('a full set of arguments gives the options with per-screen defaults', () =>
 test('the main screen of the reference is named home and maps to the built Conversation with the main Agent', () => {
   assert.equal(screens.home.builtPath, '/c/rs-learning/chat');
   assert.deepEqual(screens.home.reference.steps, [], 'home is the state the prototype opens on');
-  assert.deepEqual(Object.entries(screens).filter(([, screen]) => screen.reference.hold).map(([name]) => name), ['chat-loading', 'numbers-loading'], 'only the loading placeholders hold the prototype on screen');
 });
 
-test('the optional compare fixture holds the reference agent grid, Lead as the main Agent and a populated Conversation', () => {
+test('only the Numbers placeholder holds the prototype on screen', () => {
+  assert.deepEqual(Object.entries(screens).filter(([, screen]) => screen.reference.hold).map(([name]) => name), ['numbers-loading']);
+});
+
+test('the optional compare fixture holds the reference agent grid and Lead as the main Agent, and no chat', () => {
   const sql = readFileSync(fixture.file, 'utf8');
   // It refuses any database but the seeded local one before it writes anything, and the tool never applies it.
   const guard = sql.indexOf("raise exception 'design-compare fixture: only for the seeded local database");
@@ -48,10 +51,15 @@ test('the optional compare fixture holds the reference agent grid, Lead as the m
   assert.ok(sql.includes("x.n=1 and not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default)"), 'Lead is the main Agent');
   assert.equal(fixture.mainAgent, '61000000-0000-0000-0000-000000000001');
   assert.equal(fixture.agent, '61000000-0000-0000-0000-000000000002');
-  assert.equal(fixture.conversation, '62000000-0000-0000-0000-000000000001');
-  assert.ok(sql.includes(`('${fixture.conversation}','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','${fixture.mainAgent}','Lead')`), 'Omar’s Conversation with Lead');
-  assert.ok(sql.includes("(1,'person',") && sql.includes("(2,'agent',"), 'a message and its reply');
   assert.doesNotMatch(sql, /\b(delete|update|truncate|drop)\b/i, 'the fixture only adds');
+});
+
+test('the comparison fixture writes no row of the old Conversation record', () => {
+  const sql = readFileSync(fixture.file, 'utf8');
+  for (const table of ['conversations', 'conversation_messages', 'conversation_run_ends', 'conversation_attachments']) {
+    assert.doesNotMatch(sql, new RegExp(`\\b(?:public\\.)?${table}\\b`, 'i'), `the fixture writes no ${table} row`);
+  }
+  assert.equal(existsSync('scripts/design-compare-chat-loading.sql'), false, 'the chat loading screen and its setup are gone');
 });
 
 // Runs the workflow's own fixture step under bash -e (as Actions does) with fake docker and npx on PATH.
@@ -83,14 +91,14 @@ test('a loading screen\'s own setup goes to the same local database as the fixtu
   const step = workflow.match(/- name: slow the loading screen's read\n\s+env:\n\s+SCREEN: [^\n]+\n\s+run: \|\n((?:\s{10}[^\n]+\n)+)/)[1];
   const fixtureStep = workflow.match(/- name: load the comparison fixture\n\s+if: [^\n]+\n\s+run: ([^\n]+)\n/)[1];
   assert.ok(step.includes(fixtureStep.slice(0, fixtureStep.indexOf(' < '))), 'the fixture step\'s docker exec and psql');
-  for (const screen of ['chat-loading', 'numbers-loading']) {
+  for (const screen of ['numbers-loading']) {
     const sql = readFileSync(`scripts/design-compare-${screen}.sql`, 'utf8');
     const guard = sql.indexOf('raise exception');
     assert.ok(guard > 0 && guard < sql.indexOf('insert into') && guard < sql.indexOf('create policy'), `${screen}: refused before it writes`);
     assert.ok(sql.includes('begin;') && sql.trimEnd().endsWith('commit;'), `${screen}: one transaction`);
     assert.ok(Object.hasOwn(screens, screen), `${screen} is a screen`);
   }
-  assert.match(step, /chat-loading\|numbers-loading\)/, 'only the loading screens');
+  assert.match(step, /numbers-loading\)/, 'only the Numbers placeholder has a slowed read');
 });
 
 test('a refused or failed fixture fails the step, so no capture runs on a half-loaded database', () => {
@@ -101,7 +109,7 @@ test('a refused or failed fixture fails the step, so no capture runs on a half-l
 
 test('every screen says how to reach it in the reference and which built page it matches', () => {
   // A floor, not the full list: a screen removed from the map fails here, and adding one never edits this line (#113).
-  for (const name of ['account', 'agent', 'agent-chat', 'agents', 'board', 'home', 'home-alone', 'knowledge', 'learning', 'log', 'made-agent', 'made-card', 'new-agent', 'numbers', 'ready-roles', 'settings', 'settings-alone', 'waiting']) {
+  for (const name of ['account', 'agent', 'agent-chat', 'agents', 'board', 'home', 'home-alone', 'knowledge', 'learning', 'log', 'made-agent', 'new-agent', 'numbers', 'ready-roles', 'settings', 'settings-alone', 'waiting']) {
     assert.ok(Object.hasOwn(screens, name), `${name} is still a comparison screen`);
   }
   for (const [name, screen] of Object.entries(screens)) {
@@ -110,14 +118,8 @@ test('every screen says how to reach it in the reference and which built page it
     if (screen.builtSettle !== undefined) assert.equal(screen.builtSettle, false, `${name}: builtSettle is only ever false`);
     assert.ok(screen.builtPath === null || /^\/c\/rs-(learning|consultations)\/[a-z/]+(\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\/[1-9][0-9]*)?(\?[a-z]+=[a-z0-9-]+)?$/.test(screen.builtPath), `${name} built path`);
     assert.ok(Array.isArray(screen.reference.steps), `${name} steps`);
-    // The alone screens (#10) start by viewing the prototype as Omar working alone; the lock on another Member's Card
-    // chat (#145) has Youssef start the chat, then views it as Omar in the team again. Every other screen never touches it.
-    const youssef = '[data-action="set-as"][data-person="youssef"][data-world="team"]';
-    const omarInTeam = '[data-action="set-as"][data-person="omar"][data-world="team"]';
-    const asYoussef = name === 'card-chat-locked';
-    if (asYoussef) assert.ok(screen.reference.steps.some(step => step.click === youssef), `${name} views as Youssef`);
-    const switches = name === 'card-chat-locked' ? [youssef, omarInTeam] : [youssef];
-    const steps = [...(name.endsWith('-alone') ? screen.reference.steps.slice(3) : asYoussef ? screen.reference.steps.filter(step => !switches.includes(step.click)) : screen.reference.steps), ...(screen.builtSteps ?? [])];
+    // The alone screens (#10) start by viewing the prototype as Omar working alone; every other screen never touches it.
+    const steps = [...(name.endsWith('-alone') ? screen.reference.steps.slice(3) : screen.reference.steps), ...(screen.builtSteps ?? [])];
     for (const step of steps) {
       assert.equal(Object.keys(step).length, 1, `${name}: one action per step`);
       const [[action, value]] = Object.entries(step);
@@ -153,10 +155,13 @@ test('every screen says how to reach it in the reference and which built page it
   assert.equal(screens['settings-alone'].builtPath, '/c/rs-consultations/settings');
   // Lead makes an Agent (#13): the hint, the card in the Conversation and the Agent's page, beside the reference's Ads.
   assert.equal(screens['new-agent'].builtPath, '/c/rs-learning/chat?new=agent');
-  assert.equal(screens['made-card'].builtPath, null, 'the Conversation has a uuid path: pass the fixture\'s madeConversation');
-  // An Agent's question (#138) and the request its Run waits on (#163): the reference shows them in its chats; drawn from
-  // the Run's live turn, so the built screen is set up with a live Run and neither is stored by the fixture (#1059).
-  for (const screen of ['question-card', 'permission-card']) assert.equal(screens[screen].builtPath, null, screen);
+  // #986. A chat screen's messages are its Engine session's, and the compare tool runs no Engine: the screens that
+  // needed the old record's seeded Conversations are gone, and the fixture seeds none of them.
+  for (const screen of ['made-card', 'question-card', 'permission-card', 'run-steps', 'chat-loading']) assert.ok(!Object.hasOwn(screens, screen), screen);
+  // #2218. No fixture makes the old board's Cards (a Card's id is the Engine's, and the board is the Engine's own,
+  // ADR 0050), and the Files tab lists a Conversation's files only when opened from that Conversation (#1331): the
+  // compare tool runs no Engine, so the screens that could not show their reference's state are gone.
+  for (const screen of ['card-chat', 'card-chat-empty', 'card-chat-locked', 'agent-files']) assert.ok(!Object.hasOwn(screens, screen), screen);
   // gtmworks's own cards are gone (#1059): no screen compares a draft, a review, a handed step or a connect card.
   for (const screen of ['draft-card', 'review-card', 'hand-card', 'connect-card']) assert.ok(!Object.hasOwn(screens, screen), screen);
   assert.equal(screens['made-agent'].builtPath, `/c/rs-learning/settings?agent=${fixture.agent}`);
@@ -170,10 +175,9 @@ test('every screen says how to reach it in the reference and which built page it
   assert.deepEqual(screens['account-menu-keys'].reference.steps.at(-1), { press: 'ArrowDown' });
   assert.deepEqual(screens['new-chat-key'].reference.steps, [...screens.board.reference.steps, { press: 'n' }, { waitFor: '#ta-main:focus' }]);
   assert.deepEqual(screens['new-chat-key'].builtSteps, [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }]);
-  // #172. The built placeholders: the workflow's setup file adds the page's rows and slows its one waiting table, then
+  // #172. The built placeholder: the workflow's setup file adds the page's rows and slows its one waiting table, then
   // the page is opened, its hold ended, and it is captured without waiting for the slowed read.
   for (const [name, table, page, placeholder] of [
-    ['chat-loading', 'conversation_run_ends', '/c/rs-learning/conversations/6f000000-0000-0000-0000-000000000003', '.chat .transcript[aria-busy="true"]'],
     ['numbers-loading', 'company_log', '/c/rs-learning/numbers', '.numbers-page [aria-busy="true"]'],
   ]) {
     const screen = screens[name];

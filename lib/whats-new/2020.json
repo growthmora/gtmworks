@@ -1,0 +1,6 @@
+{
+ "issue": 2020,
+ "date": "2026-12-09",
+ "en": { "title": "A recurring task or setting saved before a wider secret check can still be changed", "body": "A routine or an engine setting saved before gtmworks began refusing a password written in a sentence can still be paused, renamed, deleted or replaced, and the Activity log says the text it left out was withheld instead of copying it." },
+ "ar": { "title": "مهمة متكررة أو إعداد اتسجل قبل ما فحص الأسرار يوسّع لسه ممكن يتغيّر", "body": "أي مهمة متكررة أو إعداد للمحرك اتسجل قبل ما gtmworks يبدأ يرفض الباسورد المكتوب في جملة، لسه ممكن توقفه أو تغيّر اسمه أو تمسحه أو تستبدله، والسجل بيقول إن النص اللي شاله محجوب بدل ما ينسخه." }
+}

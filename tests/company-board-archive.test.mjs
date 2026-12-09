@@ -130,6 +130,63 @@ test('a Card that waited on a person (a question or a review) comes back Planned
  } finally { await fake.close(); }
 });
 
+// #1971: a Card the Engine handed to a person after its Agent blocked for the same cause twice waits on a person as a
+// question (`triage`, `block_loop_detected`, #1883). It is no idea: archived and restored, by Restore or by Undo, it comes
+// back stopped with its Agent as a blocked Card does, and its Agent starts nothing. Archived and restored again, it stops
+// again.
+test('a Card archived while waiting on a person after a block loop comes back stopped with its Agent, not as work', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Thursday hooks',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.dispatch();
+  kanban.block(id,{reason:'Here is the first draft. OK?',kind:'needs_input'});
+  assert.equal(kanban.status(id,'ready'),null);
+  kanban.dispatch();
+  kanban.block(id,{reason:'Here is the draft with your two hooks. OK?',kind:'needs_input'});
+  const seen=async()=>(({column,symbol,agent})=>({column,symbol,agent}))((await readCompanyBoard(reader(),{company,me})).cards.find(card=>card.id===id));
+  assert.deepEqual(await seen(),{column:'waiting',symbol:{kind:'question'},agent:{id:ads,name:'Ads'}});
+  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[id],stop:true}),{state:'archived',archived:[id],left:[]});
+  // Undo: a question's Card comes back stopped with its Agent, and the Undo asks for no tick, since nothing was being worked.
+  const ticks=kanban.ticks;
+  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[id],undo:true}),{state:'restored',restored:[id],left:[]});
+  assert.equal(kanban.ticks,ticks,'the Undo starts nothing');
+  assert.deepEqual(await seen(),{column:'planned',symbol:{kind:'stopped'},agent:{id:ads,name:'Ads'}});
+  assert.deepEqual((({status,assignee})=>({status,assignee}))(kanban.tasks.find(task=>task.id===id)),{status:'scheduled',assignee:profileOf(ads)});
+  kanban.dispatch();
+  assert.equal(kanban.runs.filter(run=>run.task_id===id&&run.ended_at==null).length,0,'the dispatcher starts no Run on it');
+  // The second archive and restore: stopped again.
+  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[id]}),{state:'archived',archived:[id],left:[]});
+  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[id]}),{state:'restored',restored:[id],left:[]});
+  assert.deepEqual(await seen(),{column:'planned',symbol:{kind:'stopped'},agent:{id:ads,name:'Ads'}});
+ } finally { await fake.close(); }
+});
+
+// #1971: a Card in triage that is an idea (made there, or moved there by a person after a block loop) restores to triage,
+// where the Card the Engine handed over still waits on a person and comes back stopped.
+test('a Card in triage that is an idea, or one a person moved there after a block loop, restores to triage', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const idea=kanban.task({title:'A podcast',status:'triage'}).id;
+  const moved=kanban.task({title:'Friday hooks',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.dispatch();
+  kanban.block(moved,{reason:'OK?',kind:'needs_input'});
+  assert.equal(kanban.status(moved,'ready'),null);
+  kanban.dispatch();
+  kanban.block(moved,{reason:'OK now?',kind:'needs_input'});
+  assert.equal(kanban.status(moved,'triage'),null);
+  const seen=async id=>(({column,symbol,agent})=>({column,symbol,agent}))((await readCompanyBoard(reader(),{company,me})).cards.find(card=>card.id===id));
+  assert.deepEqual(await seen(idea),{column:'ideas',symbol:null,agent:null});
+  assert.deepEqual(await seen(moved),{column:'ideas',symbol:null,agent:{id:ads,name:'Ads'}});
+  assert.deepEqual(await archiveCompanyCards(reader(),{company,me,cards:[idea,moved]}),{state:'archived',archived:[idea,moved],left:[]});
+  assert.deepEqual(await restoreCompanyCards(reader(),{company,me,cards:[idea,moved]}),{state:'restored',restored:[idea,moved],left:[]});
+  assert.deepEqual(await seen(idea),{column:'ideas',symbol:null,agent:null});
+  assert.deepEqual(await seen(moved),{column:'ideas',symbol:null,agent:{id:ads,name:'Ads'}});
+  assert.deepEqual([kanban.tasks.find(task=>task.id===idea).status,kanban.tasks.find(task=>task.id===moved).status],['triage','triage']);
+ } finally { await fake.close(); }
+});
+
 test('a restore the Engine refuses part way starts nothing, a stopped Card that waits for an open one waits after Continue, and a done Card with nothing said comes back stopped', async () => {
  const fake=await engineServing(company);
  try {

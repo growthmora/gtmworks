@@ -36,6 +36,11 @@ const mine=(page:Page,text:string)=>page.locator('.msg[data-author=person]').fil
 const open=async(page:Page,conversation:string)=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
+ // The transcript itself, not its loading skeleton (#2185): a send pressed before it is on the page is kept aside until
+ // it arrives (#1896), and its Turn is only followed from there. A loaded shard lands the transcript after the press
+ // (16s, seen on #2185), so the page is waited for before anything is sent.
+ await expect(page.locator('.transcript:not(.sk-hold)')).toBeVisible({timeout:30000});
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 };
 
 test('a lost send offers Send again with its words and file, sends only on the press, and offers its words again after a reload',async({page,context})=>{
@@ -45,14 +50,17 @@ test('a lost send offers Send again with its words and file, sends only on the p
   ('${first}','${company}','${omar}','${lead}','Lead',null),('${second}','${company}','${omar}','${lead}','Lead',null)`);
  const other=await context.newPage();
  await Promise.all([open(page,first),open(other,second)]);
- // A file the first send carries, as the tab chose it.
+ // A file the first send carries, as the tab chose it. The send reads the files the box holds, so wait until the
+ // chosen one is in it (#2185): a loaded shard can still be reading the file, and a press before it lands sends the words alone.
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('The brief.')}]);
- // The send reads the files the box holds, so wait until the chosen one is in it (#2185): Enter before it lands sends the words alone.
  await expect(page.locator('.composer .att')).toContainText('brief.txt');
  // Both handles the submit without taking it or answering: the Engine's socket stays open, and the session keeps no row.
  fake.settings.chat.holdOnSubmit=2;
  await box(page).fill('Plan the lost launch');
- await box(page).press('Enter');
+ // The Send button is the box's own send after the file is in: Enter can reach a key handler from before the file was
+ // taken, and the message is then sent without it.
+ await expect(page.locator('.composer__send')).toBeEnabled({timeout:20000});
+ await page.locator('.composer__send').click();
  await box(other).fill('Plan the lost digest');
  await box(other).press('Enter');
  await expect(mine(page,'Plan the lost launch')).toBeVisible({timeout:20000});

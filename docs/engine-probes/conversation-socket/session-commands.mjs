@@ -32,9 +32,11 @@ function openSocket() {
   });
  });
  const call=(method,params={},timeout=60000)=>new Promise((resolve,reject)=>{
-  const at=++id; waiting.set(at,resolve);
+  const at=++id;
+  // The timer goes with its answer, or it keeps Node alive after the socket is closed: the last call waits 90 s.
+  const timer=setTimeout(()=>{ if(waiting.delete(at)) reject(new Error(`${method}: no answer in ${timeout/1000} s`)); },timeout);
+  waiting.set(at,frame=>{ clearTimeout(timer); resolve(frame); });
   ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
-  setTimeout(()=>{ if(waiting.delete(at)) reject(new Error(`${method}: no answer in ${timeout/1000} s`)); },timeout);
  });
  const must=async(method,params,timeout)=>{ const got=await call(method,params,timeout); if(got.error) fail(method,JSON.stringify(got.error)); return got.result; };
  const event=async(type,session,{from=0,match=()=>true,timeout=120000}={})=>{
