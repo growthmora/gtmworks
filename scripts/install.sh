@@ -211,9 +211,7 @@ prune_old_images() {
     [ -z "$prune_id" ] || prune_used="$prune_used$prune_id "
   done
   # An image belongs to a repository through its tag or through a digest it was pulled by, which stays after its tag
-  # moved on. The repository is compared whole, so one whose path only ends with one of these two is not taken for it,
-  # and an image another repository also names is left as it is. The image goes by the ID that passed the checks above,
-  # so a tag another Docker client moves meanwhile cannot take a different image's reference.
+  # moved on. The repository is compared whole, so one whose path only ends with one of these two is not taken for it.
   prune_removed=0
   prune_freed=0
   for prune_id in $(docker image ls --all --quiet --no-trunc 2> /dev/null | sort -u); do
@@ -221,24 +219,34 @@ prune_old_images() {
     prune_refs=$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}{{range .RepoDigests}}{{println .}}{{end}}' "$prune_id" 2> /dev/null) || continue
     prune_ours=no
     prune_other=no
+    prune_ours_refs=
     while IFS= read -r prune_ref; do
       [ -n "$prune_ref" ] || continue
       prune_repository=${prune_ref%%@*}
       case "${prune_repository##*/}" in *:*) prune_repository=${prune_repository%:*};; esac
       if [ "$prune_repository" = "$prune_app" ] || { [ -n "$prune_sandbox" ] && [ "$prune_repository" = "$prune_sandbox" ]; }
-      then prune_ours=yes
+      then prune_ours=yes; prune_ours_refs="$prune_ours_refs $prune_ref"
       else prune_other=yes
       fi
     done <<EOF
 $prune_refs
 EOF
-    [ "$prune_ours" = yes ] && [ "$prune_other" = no ] || continue
-    prune_size=$(docker image inspect --format '{{.Size}}' "$prune_id" 2> /dev/null || echo 0)
-    docker image rm "$prune_id" > /dev/null 2>&1 || true
-    # Only an image that is gone is counted: one a container gained meanwhile, or a child still needs, stays on disk.
-    if ! docker image inspect "$prune_id" > /dev/null 2>&1; then
-      prune_removed=$((prune_removed + 1))
-      prune_freed=$((prune_freed + ${prune_size:-0}))
+    [ "$prune_ours" = yes ] || continue
+    # An image only these two repositories name goes whole, by the ID that passed the checks above, so a tag another
+    # Docker client moves meanwhile cannot take a different image's reference. One another repository also names stays
+    # for it, and only its references in these two repositories go; a reference that moved to another image is left.
+    if [ "$prune_other" = no ]; then
+      prune_size=$(docker image inspect --format '{{.Size}}' "$prune_id" 2> /dev/null || echo 0)
+      docker image rm "$prune_id" > /dev/null 2>&1 || true
+      if ! docker image inspect "$prune_id" > /dev/null 2>&1; then
+        prune_removed=$((prune_removed + 1))
+        prune_freed=$((prune_freed + ${prune_size:-0}))
+      fi
+    else
+      for prune_ref in $prune_ours_refs; do
+        [ "$(docker image inspect --format '{{.Id}}' "$prune_ref" 2> /dev/null || true)" = "$prune_id" ] || continue
+        docker image rm "$prune_ref" > /dev/null 2>&1 || true
+      done
     fi
   done
   if [ "$prune_removed" = 1 ]; then prune_noun=image; else prune_noun=images; fi

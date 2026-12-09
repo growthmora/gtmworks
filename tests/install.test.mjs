@@ -2516,9 +2516,12 @@ prune_old_images
  assert.equal(updated.status,0,updated.stderr);
  assert.equal(updated.stdout.trim(),'Removed 2 old gtmworks images, freeing about 3 MiB.');
  const removed=readFileSync(commands,'utf8').split('\n').filter(line=>line.startsWith('image rm ')).sort();
- assert.deepEqual(removed,[`image rm ${images.oldApp}`,`image rm ${images.oldSandbox}`].sort(),'only the two images no container uses, by the ID that passed the checks, and not the previous ones, the running ones or another repository');
+ assert.deepEqual(removed,[`image rm ${images.oldApp}`,`image rm ${images.oldSandbox}`,`image rm ${app}:0.0.8-ci`].sort(),'the two images no container uses go by the ID that passed the checks, and a shared image loses only its references here');
  for(const kept of ['previousApp','currentApp','usedApp','previousSandbox','currentSandbox','hermes','foreign','shared']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
  for(const gone of ['oldApp','oldSandbox']) assert.equal(existsSync(join(fixture,'images',images[gone])),false,`the ${gone} image goes`);
+ const remainingRefs=readFileSync(join(fixture,'refs'),'utf8');
+ assert.equal(remainingRefs.includes(`mirror.example/customer/gtmworks:latest ${images.shared}`),true,'the shared image keeps the other repository\'s tag');
+ assert.equal(remainingRefs.includes(`${app}:0.0.8-ci`),false,'the shared image loses its tag in this repository');
  // A restore's final update runs the release it just put back: its previous image is its own, and it removes nothing.
  const restored=run(appRefs.currentApp);
  assert.equal(restored.status,0,restored.stderr);
