@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { knowledgeBlocks, knowledgeCharacters, knowledgeLimit, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
+import { knowledgeBlocks, knowledgeCharacters, knowledgeEnter, knowledgeLimit, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // The Company knowledge (#27): five parts in one order, each with a title in both languages, and a part's text read as
@@ -42,6 +42,32 @@ test('a long run of spaces is read in time', () => {
 test('a part asked for by its key is shown, and anything else shows the brand voice', () => {
  assert.equal(pickPart('banned'), 'banned');
  for (const other of [undefined, '', 'memory', 'Voice', ['banned']]) assert.equal(pickPart(other), 'voice', String(other));
+});
+
+// #2069: Enter on a "•" line starts the next "• " line, so a new item looks like the ones above it; Enter on a line
+// that holds only the bullet ends the list. Anything else is the browser's own Enter, and the saved text is untouched.
+test('Enter on a "•" line starts the next "• " line, and on a line of only the bullet it ends the list', () => {
+ // What the editor does with the rule: put `insert` in place of [from, to), the caret after it.
+ const enter = (text, caret) => {
+  const edit = knowledgeEnter(text, caret);
+  return edit ? { text: text.slice(0, edit.from) + edit.insert + text.slice(edit.to), caret: edit.from + edit.insert.length } : null;
+ };
+ // At the end of a line, and in its middle: the rest of the line moves behind the new "• ".
+ assert.deepEqual(enter('• a', 3), { text: '• a\n• ', caret: 6 });
+ assert.deepEqual(enter('• abcd', 4), { text: '• ab\n• cd', caret: 7 });
+ assert.deepEqual(enter('Lead\n• Egyptian ads', 10), { text: 'Lead\n• Egy\n• ptian ads', caret: 13 });
+ // Leading spaces before the bullet are allowed; the new bullet starts at the line's start.
+ assert.deepEqual(enter('  • a', 5), { text: '  • a\n• ', caret: 8 });
+ // A caret before the bullet is the browser's own Enter: the line above stays empty and the bullet is not doubled.
+ assert.equal(enter('• a', 0), null);
+ assert.equal(enter('  • a', 2), null);
+ // A line that holds only the bullet loses it and leaves an empty line, wherever the caret stands on it.
+ assert.deepEqual(enter('• a\n•', 4), { text: '• a\n', caret: 4 });
+ assert.deepEqual(enter('• a\n• ', 6), { text: '• a\n', caret: 4 });
+ assert.deepEqual(enter('• a\n  •  ', 9), { text: '• a\n', caret: 4 });
+ assert.deepEqual(enter('• \n• b', 1), { text: '\n• b', caret: 0 });
+ // A plain line, a dash line and a bullet that is not at the line's start are left to the browser.
+ for (const [text, caret] of [['plain', 5], ['- a', 3], ['- dash\nplain', 11], ['a • b', 5], ['', 0]]) assert.equal(enter(text, caret), null, JSON.stringify(text));
 });
 
 test('a part\'s text reads as paragraphs, and lines starting with a bullet or a dash as one list while they follow each other', () => {

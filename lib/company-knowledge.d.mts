@@ -5,3 +5,5 @@ export const knowledgeParts: ReadonlyArray<readonly [part: KnowledgePart, title:
 export function pickPart(requested: unknown): KnowledgePart;
 export type KnowledgeBlock = { kind: 'p', text: string } | { kind: 'ul', items: string[] };
 export function knowledgeBlocks(body: string): KnowledgeBlock[];
+export type KnowledgeEnter = { from: number, to: number, insert: string };
+export function knowledgeEnter(text: string, caret: number): KnowledgeEnter | null;
