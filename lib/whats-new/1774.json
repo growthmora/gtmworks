@@ -1,0 +1,6 @@
+{
+ "issue": 1774,
+ "date": "2026-12-09",
+ "en": { "title": "A copied board keeps its background image", "body": "A Plan board copied while its background is an uploaded image now gives the copy a file of its own, so both boards show the image and deleting either one leaves the other's image alone." },
+ "ar": { "title": "بورد الخطة المنسوخ بيحتفظ بصورة الخلفية", "body": "لما تنسخ بورد خطة خلفيته صورة مرفوعة، النسخة بقى ليها ملف خاص بيها، فالبوردين بيوروا الصورة، ومسح واحد منهم بيسيب صورة التاني." }
+}
