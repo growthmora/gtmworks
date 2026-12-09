@@ -56,20 +56,20 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'December ad copy',status:'ready',assignee:adsProfile});
  const seen=sockets(page);
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
- await expect(inColumn(page,'planned',card.id)).toBeVisible();
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  let reloaded=false;
  page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) reloaded=true; });
  // An Agent starts on it.
  const moved=Date.now();
  kanban.move(card.id,'running');
- await expect(inColumn(page,'progress',card.id)).toBeVisible({timeout:1000});
+ await expect(inColumn(page,'running',card.id)).toBeVisible({timeout:1000});
  expect(Date.now()-moved).toBeLessThan(1000);
- await expect(inColumn(page,'progress',card.id).getByRole('img',{name:'Working on it now'})).toBeVisible();
+ await expect(inColumn(page,'running',card.id).getByRole('img',{name:'Working on it now'})).toBeVisible();
  // Another Member comments on it.
  kanban.comment(card.id,'Mona','Use the new price.');
- await expect(inColumn(page,'progress',card.id).locator('.kt-m')).toHaveText('1',{timeout:1000});
+ await expect(inColumn(page,'running',card.id).locator('.kt-m')).toHaveText('1',{timeout:1000});
  expect(reloaded).toBe(false);
  // The board's socket is gtmworks's own; nothing the browser was sent on it holds the Engine's key or address.
  expect(seen.opened.length).toBeGreaterThan(0);
@@ -80,12 +80,12 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
 
 test('a board of Company A receives no change of Company B',async({page})=>{
  const seen=sockets(page);
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  const theirs=other.settings.kanban.task({title:'Aleem’s own launch plan',status:'ready'});
  other.settings.kanban.move(theirs.id,'running');
  const mine=fake.settings.kanban.task({title:'Weekly report',status:'ready',assignee:adsProfile});
- await expect(inColumn(page,'planned',mine.id)).toBeVisible({timeout:1000});
+ await expect(inColumn(page,'ready',mine.id)).toBeVisible({timeout:1000});
  // The board's first read can still be on its way when the Card is made and show it before the change does; the
  // change for the reader's own Company comes all the same.
  await expect.poll(()=>said(seen.frames(),message=>message.changed?.includes(mine.id)===true),{timeout:1000}).toBe(true);
@@ -97,10 +97,10 @@ test('with the Engine\'s stream cut the board still updates on its slow timer, a
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Google Ads numbers for October',status:'ready',assignee:adsProfile});
  const seen=sockets(page);
- await signIn(page,'omar@example.com','/c/rs-learning/work/board');
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  // Every timer of the page from here on is the test's, so the slow read comes when the test moves the clock.
  await page.clock.install(); await page.reload();
- await expect(inColumn(page,'planned',card.id)).toBeVisible();
+ await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  fake.settings.kanbanStreamDown=true;
  try {
@@ -108,28 +108,28 @@ test('with the Engine\'s stream cut the board still updates on its slow timer, a
   kanban.move(card.id,'blocked');
   // No change comes while the stream is down; the slow timer reads the board again.
   await page.waitForTimeout(1500);
-  await expect(inColumn(page,'planned',card.id)).toBeVisible();
+  await expect(inColumn(page,'ready',card.id)).toBeVisible();
   const read=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board');
   await page.clock.fastForward(31_000);
   expect((await read).status()).toBe(200);
-  await expect(inColumn(page,'waiting',card.id)).toBeVisible();
+  await expect(inColumn(page,'blocked',card.id)).toBeVisible();
  } finally { fake.settings.kanbanStreamDown=false; }
  // The web server follows the Engine's stream again on its own, and the board goes back to it.
  const before=seen.frames().length;
  await expect.poll(()=>said(seen.frames().slice(before),message=>message.stream==='open'),{timeout:20_000}).toBe(true);
  kanban.move(card.id,'ready');
- await expect(inColumn(page,'planned',card.id)).toBeVisible({timeout:1000});
+ await expect(inColumn(page,'ready',card.id)).toBeVisible({timeout:1000});
 });
 
 test('a person whose membership ended stops receiving the board\'s changes without reloading',async({page})=>{
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Meta campaign for the course',status:'ready',assignee:adsProfile});
  const seen=sockets(page);
- await signIn(page,'viewer@example.com','/c/rs-learning/work/board');
- await expect(inColumn(page,'planned',card.id)).toBeVisible();
+ await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
+ await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  kanban.move(card.id,'running');
- await expect(inColumn(page,'progress',card.id)).toBeVisible({timeout:1000});
+ await expect(inColumn(page,'running',card.id)).toBeVisible({timeout:1000});
  query(`update public.members set removed_at=now() where company_id='${rs}' and person_id='${viewer}';`);
  try {
   // Membership is asked again at most every two seconds before a change is sent.

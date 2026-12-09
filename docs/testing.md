@@ -36,6 +36,7 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the full browser suite | yes | yes | | |
 | `image` | the app image builds, once for the run | with the full browser suite or the install proof | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | one job on the specs the change touches or imports; every shard when a file that breaks everything changed | yes | yes | | |
+| `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec or a test helper changes | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the full browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the full browser suite | yes | yes | | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change (every area), or the code that starts an Agent's Turn (`agents` and `companies` only, #2368); the rest of the code it drives meets it in the merge queue (#1544) | yes | yes | | |
@@ -134,6 +135,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `chat-steps.spec.ts`, `message-drawn.spec.ts` and `face-frames.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
+- `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: the light
+  `integration` job runs them once, so a test that fails one run in three would still pass that run often enough to
+  reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` starts the lanes the workflow
+  sets, builds the app, and runs `npx playwright test --only-changed=<base> --repeat-each=10 --retries=0`. Playwright
+  takes the spec files that changed and the specs that import a changed test helper; its own report names the spec, the
+  line and how many repeats failed. It runs only on a pull request whose files include a browser spec or a test helper,
+  and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
+  not asked for (`scripts/ci-verdict.mjs`).
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
   `tests/chat-steps.spec.ts` measures the click-to-steps time with no other browser, stack or worker beside it. The
@@ -463,10 +472,25 @@ adds another comment to the same issue. A pull request's own run records nothing
 introduced is not filed as the test's. A run for a group of the merge queue (`merge_group`) records the same way. `check` does not wait for the job, and no step of it can
 change the run's verdict.
 
+Before a pull request reaches the queue, `specs` repeats every browser spec it adds or changes ten times with no retry
+(#2342). A test that fails one run in three is therefore red on the pull request, where the fault is still the change's,
+instead of passing its one run and then removing the pull request from the queue. The stage keeps Playwright's own
+report: each failed repeat names the spec and the line, and the run says how many repeats failed. It does not record
+anything and changes nothing about the retry below; it is the pull request's own proof, and the merge queue and `main`
+run the whole suite as before.
+
 The retry stays, and nothing is set aside by itself. Hermes reads every open `flaky` issue at its triage round (the
 system-design thread, 2026-12-03): a test recorded once or twice is labelled `needs-info` and keeps collecting its
 repeats on its issue; at three repeats within 7 days it moves to `ready-for-agent` with a brief, and its build session
 fixes the test at its cause. Triage may also set it aside for 7 days by the rule below.
+
+The job also closes a flaky issue that stopped repeating (#2398). After recording this run's tests — even when it
+records none — it reads the open `flaky` issues and closes each one that is labelled `needs-info`, that no
+`ready-for-agent`, `ready-for-human` or `priority:*` label holds, and that has not been updated for 7 days: an issue
+with no repeat in 7 days holds nothing the 7-day rule can use, and a later failure opens a fresh issue with a clean
+count. Each one gets a comment saying so, then closes as completed; the list is the one read the job already makes to
+record, so the sweep adds only that comment and close per issue. A close that fails leaves the others closed and does
+not change the run's verdict.
 
 ## Setting a test aside (#336)
 

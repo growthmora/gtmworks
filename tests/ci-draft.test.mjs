@@ -65,6 +65,20 @@ test('the image answer check reads agrees with the image job for every event, a 
   assert.equal(evaluate(env.IMAGE_RUN, manual), true, 'a manual run asks for the image the measurement loads');
 });
 
+// #2342: the repeated specs stage is a pull request's own, so a push or a merge group that falls back to `specs=true`
+// must not ask `check` for it; a pull request with an unknown change list still does.
+test('a push never asks check for the specs stage, even when classification falls back to true', () => {
+  const env = ci.jobs.check.steps.at(-1).env;
+  for (const event of ['push', 'merge_group', 'workflow_dispatch']) {
+    const context = { github: { event_name: event }, needs: { changes: { result: 'success', outputs: { specs: 'true' } } } };
+    assert.equal(evaluate(env.SPECS_RUN, context), false, event);
+  }
+  const pull = { github: { event_name: 'pull_request' }, needs: { changes: { result: 'success', outputs: { specs: 'true' } } } };
+  assert.equal(evaluate(env.SPECS_RUN, pull), true);
+  const none = { github: { event_name: 'pull_request' }, needs: { changes: { result: 'success', outputs: { specs: 'false' } } } };
+  assert.equal(evaluate(env.SPECS_RUN, none), false);
+});
+
 // next.config.mjs reads NEXT_SKIP_CHECKS when it loads, as Next does inside the image build (#403): each case loads it
 // in a process of its own, with the variable set as the build sets it.
 const configFor = value => JSON.parse(spawnSync(process.execPath, [
@@ -119,6 +133,17 @@ test('a draft and a ready pull request start the same jobs for the same files', 
   }
 });
 
+// #2342: a pull request that adds or changes a browser spec starts the repeated specs stage; the merge queue and main
+// never do, where the whole suite already runs.
+test('a pull request that changes a browser spec starts the repeated specs stage, and the merge queue and main never do', () => {
+  const pull = started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] });
+  assert.ok(pull.includes('specs'), 'the pull request starts the repeated specs stage');
+  assert.equal(started({ event: 'merge_group', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
+  assert.equal(started({ event: 'push', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
+  // A pull request with no browser spec or helper does not start it.
+  assert.equal(started({ event: 'pull_request', draft: false, files: heavyFiles }).includes('specs'), false);
+});
+
 test('a push to main runs every suite for a code change, and none of the heavy ones for documents only', () => {
   const code = started({ event: 'push', files: ['scripts/ci-fast.mjs'] });
   for (const job of ['changes', 'fast', 'check', 'budgets', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
@@ -165,13 +190,13 @@ test('the workflow runs for a group of the merge queue', () => {
   assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');
 });
 
-test('a group of the merge queue runs every suite for a code change, as a push to main does, and none for documents only', () => {
-  const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
+test('a group of the merge queue runs every long suite for a code change, as a push to main does, and none for documents only', () => {
+  const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
   const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas'));
   const group = classify('merge_group', ['app/page.tsx']);
   assert.deepEqual(suites(group), all, 'a screen alone runs every suite in the queue');
   assert.equal(JSON.parse(group['install-areas']).length, 20, 'and every install area');
-  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', install: 'false', 'install-areas': '[]' });
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', 'install-areas': '[]' });
   const code = started({ event: 'merge_group', files: ['app/page.tsx'] });
   for (const job of ['changes', 'fast', 'check', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', ...installJobs]) assert.ok(code.includes(job), job);
   // Only main measures: the budgets and the profile size stay on a push and a manual run.
@@ -230,8 +255,8 @@ test('the image job runs when the full browser suite or the install proof is ask
 
 // #2364: the light check is one browser job, on the specs the change touches or imports, and no image, chat, cloud or
 // install job. A change that breaks everything keeps the full check on the pull request.
-test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job and check', () => {
-  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration']);
+test('a pull request that changes a browser spec runs the light check: changes, fast, the browser job, the repeated specs stage and check', () => {
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'integration', 'specs']);
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['app/api/health/route.ts'] }), ['changes', 'check', 'fast', 'integration']);
   // The CI definition and scripts/ run every suite, so the full browser job and the image wait for no queue.
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['scripts/register.mjs'] }),
