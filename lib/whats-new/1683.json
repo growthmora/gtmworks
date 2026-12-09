@@ -2,5 +2,5 @@
  "issue": 1683,
  "date": "2026-12-09",
  "en": { "title": "A copied board keeps its labels, and each card copied with it keeps its dates, members and labels", "body": "A board copied from the board menu comes with the board's labels, and each card copied with it keeps its start, due date, repeat with its time zone, reminder, complete mark, members and labels." },
- "ar": { "title": "نسخة البورد بقت بتيجي بليبلز البورد، وكل بطاقة بتتنسخ معاها بمواعيدها وأعضائها وليبلزها", "body": "لما تعمل نسخة من بورد من القايمة، النسخة بقت بتيجي بليبلز البورد، وكل بطاقة بتتنسخ معاها بقت بتيجي بتاريخ البداية والاستحقاق والتكرار بالمنطقة الزمنية بتاعتها والتذكير وعلامة الإنجاز والأعضاء والليبلز." }
+ "ar": { "title": "نسخة البورد بقت بتيجي بليبلز البورد، وكل شغلانة بتتنسخ معاها بمواعيدها وأعضائها وليبلزها", "body": "لما تعمل نسخة من بورد من القايمة، النسخة بقت بتيجي بليبلز البورد، وكل شغلانة بتتنسخ معاها بقت بتيجي بتاريخ البداية والاستحقاق والتكرار بالمنطقة الزمنية بتاعتها والتذكير وعلامة الإنجاز والأعضاء والليبلز." }
 }
