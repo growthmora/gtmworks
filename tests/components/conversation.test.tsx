@@ -54,6 +54,15 @@ const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', wo
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></LanguageProvider>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
+// #2143: the usage line counts what the Engine counted as input, the cache reads and writes among it, and its hover
+// names the part read from the cache, so a long Conversation that mostly read its cache does not look cheap.
+test('a Conversation whose session read its input from the cache shows the full total, and its detail names the cached part', async () => {
+ const screen = await render(<div className="gw">{view(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'Here is the week.', created_at: at }], { usage: { input: 33878975, output: 626363, cached: 30514502 } }))}</div>);
+ const line = screen.container.querySelector('[data-usage]');
+ await expect.poll(() => line?.textContent).toBe('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ expect(line?.getAttribute('title')).toBe('Read from cache: 30,514,502 input tokens');
+});
+
 // #1133: an App's sign-in link an Agent says in its reply is a link the person can open, in a new tab, the words as the
 // Agent wrote them; a markdown link keeps its own words, and a sentence's punctuation is not the address's.
 test('a link an Agent says in its reply opens, and its words stay the reply\'s', async () => {

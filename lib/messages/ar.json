@@ -374,6 +374,7 @@
   "conversationUsageTwo": "استُخدم رمزين ({1} إدخال، {2} إخراج)",
   "conversationUsageFew": "استُخدم {0} رموز ({1} إدخال، {2} إخراج)",
   "conversationUsageMany": "استُخدم {0} رمز ({1} إدخال، {2} إخراج)",
+  "conversationUsageCached": "اتقرا من الكاش: {0} من رموز الإدخال",
   "navigation": "التنقل",
   "mainMenu": "القايمة الرئيسية",
   "openMenu": "افتح القايمة",
