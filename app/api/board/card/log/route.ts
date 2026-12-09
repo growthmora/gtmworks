@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { openCompanyCard } from '@/lib/company-card.mjs';
-import { readTaskLog } from '@/lib/engine/task-window.mjs';
+import { readTaskLog } from '@/lib/engine/handle/task-window.mjs';
 import { reading, reply } from '../../guard';
 
 // A Task's worker log (spec #2118, #2158): the last bytes its Agent's worker wrote on the Engine (GET /tasks/{id}/log),

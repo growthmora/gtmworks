@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { readModelOptions } from '@/lib/engine/task-window.mjs';
+import { readModelOptions } from '@/lib/engine/handle/task-window.mjs';
 import { reading, reply } from '../../guard';
 
 // The models a Task may be given (spec #2118, #2158): the Engine's own model options, read on its management listener
