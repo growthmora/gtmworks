@@ -33,6 +33,10 @@ const betweenErrors: ClientError[] = [];
 let runningErrors: ClientError[] | undefined;
 let runningKeys = new Set<string>();
 const betweenKeys = new Set<string>();
+// TEMP #2392: the page the app drew against its own server HTML.
+let runningHydration: { server: string | null, after: string }[] = [];
+let hydrationPending: Promise<void>[] = [];
+const documentOf = new WeakMap<Page, string>();
 // Chromium raises an unhandled rejection as a page error too, and the app reports the same occurrence with its own source
 // (`promise`): the app's report is the one kept, so a test declares the source the app names.
 const noteError = (error: ClientError, fromPageError = false) => {
@@ -49,16 +53,32 @@ const noteError = (error: ClientError, fromPageError = false) => {
   keys.add(key);
   list.push(error);
 };
+const noteHydration = (page: Page, error: ClientError) => {
+  if (!error.message.includes('#418')) return;
+  const hydration: { server: string | null, after: string } = { server: documentOf.get(page) ?? null, after: '' };
+  runningHydration.push(hydration);
+  hydrationPending.push((async () => { hydration.after = await page.content().catch(() => ''); })());
+};
 const pagePath = (page: Page) => { try { return new URL(page.url()).pathname; } catch { return page.url(); } };
 const watchErrors = (context: BrowserContext) => {
   const watchPage = (page: Page) => {
-    page.on('pageerror', error => noteError({ source: 'page', message: error.message, path: pagePath(page) }, true));
+    page.on('response', response => {
+      if (response.request().resourceType() !== 'document' || response.frame() !== page.mainFrame()) return;
+      void response.text().then(html => { documentOf.set(page, html); }, () => {});
+    });
+    page.on('pageerror', error => {
+      const seen = { source: 'page', message: error.message, path: pagePath(page) };
+      noteHydration(page, seen);
+      noteError(seen, true);
+    });
     page.on('request', request => {
       try {
         if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/api/client-errors') return;
         const body = request.postDataJSON() as { source?: unknown; message?: unknown; path?: unknown } | null;
         if (typeof body?.message !== 'string' || !body.message) return;
-        noteError({ source: typeof body.source === 'string' && body.source ? body.source : 'unknown', message: body.message, path: typeof body.path === 'string' ? body.path : pagePath(page) });
+        const seen = { source: typeof body.source === 'string' && body.source ? body.source : 'unknown', message: body.message, path: typeof body.path === 'string' ? body.path : pagePath(page) };
+        noteHydration(page, seen);
+        noteError(seen);
       } catch { /* a body the app did not write */ }
     });
   };
@@ -102,10 +122,15 @@ export const test = base.extend<{ outsideRequests: string[]; clientErrors: { exp
     const errors: ClientError[] = runningErrors = [];
     const expected: ExpectedClientError[] = [];
     runningKeys = new Set();
+    runningHydration = [];
+    hydrationPending = [];
     await use({ expect: (...declared) => { expected.push(...declared); } });
     const unexpected = undeclared(errors, expected);
     const test = testInfo.titlePath.slice(1).join(' › ');
     runningErrors = undefined;
+    // TEMP #2392: the page React drew against its own server HTML.
+    await Promise.allSettled(hydrationPending);
+    for (const [index, hydration] of runningHydration.entries()) await testInfo.attach(`hydration-${index}`, { body: JSON.stringify(hydration), contentType: 'application/json' });
     expect(unexpected.map(named), `the page reported errors "${test}" did not expect: ${unexpected.map(named).join('; ')} (tests/offline-browser.ts). Declare an error a test provokes with clientErrors.expect(...)`).toEqual([]);
   }, { auto: true }],
 });
