@@ -707,6 +707,56 @@ test('a move dropped next to a checklist whose add is then refused is saved amon
  } finally { await context.close(); }
 });
 
+// #1908: an item added on the page is there at once, and an item moved while its add waits may take it as a neighbour.
+// Its add refused, and the move refused too, the moved item goes back to its checklist, and an item dropped after it
+// stands among the saved items of the destination, not after a position from the checklist it left.
+test('an item move refused puts the item back by its saved position, and an item dropped after it is saved among the saved items in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Refused item move',visibility:'private'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  const a=(await call(request,'POST',`cards/${card}/checklists`,{name:'A'})).body.made.id as string;
+  const b=(await call(request,'POST',`cards/${card}/checklists`,{name:'B'})).body.made.id as string;
+  const item=async(checklist:string,name:string)=>(await call(request,'POST',`checklists/${checklist}/items`,{name})).body.made;
+  const m=await item(a,'m'), x=await item(b,'x'), y=await item(b,'y');
+  // B's saved items stand far apart, so an item dropped at B's end after m's refused move cannot land between x and y.
+  expect((await call(request,'PATCH',`items/${y.id}`,{position:x.position+3*step})).status).toBe(200);
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  const checklistNamed=(name:string)=>open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:new RegExp(`^${name}$`)})});
+  const itemNamed=(checklist:string,name:string)=>checklistNamed(checklist).locator('.item',{has:inner.locator('.item-name',{hasText:new RegExp(`^${name}$`)})});
+  const itemsOf=(checklist:string)=>checklistNamed(checklist).locator('.item .item-name').allTextContents();
+  await expect(open.locator('.checklist-title')).toHaveText(['A','B']);
+  await expect.poll(()=>itemsOf('B')).toEqual(['x','y']);
+  // P typed in B's composer, its add held and refused; m dragged just before it, its move held and refused; n dropped at B's end.
+  let releaseAdd=()=>{}, releaseMove=()=>{};
+  const addHeld=new Promise<void>(resolve=>{ releaseAdd=resolve; });
+  const moveHeld=new Promise<void>(resolve=>{ releaseMove=resolve; });
+  await context.route(`**/plan/addon/api/checklists/${b}/items`,async route=>{ await addHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await context.route(`**/plan/addon/api/items/${m.id}`,async route=>{ await moveHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await checklistNamed('B').getByRole('button',{name:en.addItem,exact:true}).click();
+  await checklistNamed('B').getByRole('textbox',{name:en.addItemPlaceholder}).fill('P');
+  await checklistNamed('B').getByRole('textbox',{name:en.addItemPlaceholder}).press('Enter');
+  await expect.poll(()=>itemsOf('B')).toEqual(['x','y','P']);
+  await checklistNamed('B').getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
+  const yBox=(await itemNamed('B','y').boundingBox())!;
+  await itemNamed('A','m').locator('.item-handle').dragTo(itemNamed('B','y'),{targetPosition:{x:20,y:yBox.height-4}});
+  await expect.poll(()=>itemsOf('B')).toEqual(['x','y','m','P']);
+  await itemNamed('A','n').locator('.item-handle').dragTo(checklistNamed('B').locator('.progress'));
+  await expect.poll(()=>itemsOf('B')).toEqual(['x','y','m','P','n']);
+  // Both refused: m goes back to A, and n stands after y, B's saved item, not after m's old position in A.
+  releaseAdd(); releaseMove();
+  await expect.poll(async()=>(await cardOf(request,board,card)).checklists.map(one=>[one.name,one.items.map(item=>item.name)]),{timeout:15000})
+   .toEqual([['A',['m']],['B',['x','y','n']]]);
+  await expect.poll(()=>itemsOf('A')).toEqual(['m']);
+  await expect.poll(()=>itemsOf('B')).toEqual(['x','y','n']);
+ } finally { await context.close(); }
+});
+
 test('one person\'s checklist changes appear on another\'s open card and card front within a second, without a reload (#1374)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

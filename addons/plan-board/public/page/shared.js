@@ -59,6 +59,28 @@ export function el(tag, attributes = {}, ...children) {
 /** The position between two neighbours' positions (either may be missing). */
 export const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
+/**
+ * The position of the one at `index` of `among`, worked out when its write's turn comes: the nearest neighbour saved on
+ * each side of it by then and still among them. Its neighbours are the ones it was moved between, so a later move does
+ * not change where this one goes; a neighbour whose add was refused, or whose move was and was put back elsewhere,
+ * anchors nothing, and a move with none saved on a side keeps its start or end (#1903, #1908).
+ */
+export const placedAmong = (among, index) => {
+  const before = among.slice(0, index).reverse(), after = among.slice(index + 1);
+  const nearest = side => side.find(one => one.position !== undefined && among.includes(one))?.position;
+  return () => between(nearest(before), nearest(after));
+};
+/**
+ * Puts `item` back among `from` at its saved position when the store refuses its move, out of `to` where the page showed
+ * it: the page's order is the saved one again, so a move made after it anchors on neighbours whose saved positions stand
+ * next to each other (#1908).
+ */
+export const putBack = (item, from, to) => {
+  const now = to.indexOf(item);
+  if (now !== -1) to.splice(now, 1);
+  const at = item.position === undefined ? -1 : from.findIndex(one => one.position !== undefined && one.position > item.position);
+  from.splice(at === -1 ? from.length : at, 0, item);
+};
 const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descriptionTooLong: 'descriptionTooLong', fileTooLarge: 'imageTooLarge', imageOnly: 'imageOnly',
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',

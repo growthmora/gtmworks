@@ -644,6 +644,88 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+// #1908: a card typed in a composer is on the list at once, and a card dropped beside it while its add waits may take it
+// as a neighbour. Its add refused, the dropped card stands among the saved cards in the order the person made.
+test('a card dropped beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Refused beside'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  for(const name of ['A','B']) await call(request,'POST',`lists/${ideas}/cards`,{name});
+  await page.goto(`${frame}/b/${boardId}`);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B']);
+  const list=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+  // X is typed in the list's composer: on the page at once, its add held, then refused.
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/lists/${ideas}/cards`,async route=>{ await holding; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await list.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await list.getByRole('textbox',{name:en.cardName}).fill('X');
+  await list.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B','X']);
+  await list.getByRole('textbox',{name:en.cardName}).press('Escape');
+  // B dropped below X, at the end, while X's add waits.
+  const x=await middle(list.locator('.card',{hasText:'X'}));
+  await drag(page,await middle(list.locator('.card',{hasText:'B'})),{x:x.x,y:x.box.y+x.box.height-4});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','X','B']);
+  // The add refused: B stands after A, the nearest saved card, not at the list's start.
+  release();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${boardId}`)).body.lists[0].cards.map((one:{name:string})=>one.name),{timeout:15000}).toEqual(['A','B']);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A','B']);
+ } finally { await context.close(); }
+});
+
+// #1908: a neighbour whose own move was refused kept the place the page gave it, its saved position elsewhere, so a move
+// made after it could land between two positions no longer next to each other. A refused move puts the card back where
+// its saved position places it, and a card that left the list anchors nothing.
+test('a card move refused puts the card back by its saved position, and a move made after it is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=inside(page);
+  const boardId=(await call(request,'POST','boards',{name:'Refused moves'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Ideas'})).body.id;
+  const doing=(await call(request,'POST',`boards/${boardId}/lists`,{name:'Doing'})).body.id;
+  const a=(await call(request,'POST',`lists/${ideas}/cards`,{name:'A'})).body.id;
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'B'});
+  const first=(await call(request,'POST',`lists/${doing}/cards`,{name:'X'})).body;
+  const far=(await call(request,'POST',`lists/${doing}/cards`,{name:'Y'})).body;
+  // Y stands far past X, so a card dropped at Doing's end cannot land between them by accident.
+  await call(request,'PATCH',`cards/${far.id}`,{position:first.position+5*16384});
+  await page.goto(`${frame}/b/${boardId}`);
+  const ideasList=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+  const doingList=board.locator('.list',{has:board.locator('.list-name:text-is("Doing")')});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y']);
+  // P typed in Doing's composer, its add held; A dropped before it, its move held; B dropped at Doing's end.
+  let releaseAdd=()=>{},releaseMove=()=>{};
+  const addHeld=new Promise<void>(resolve=>{ releaseAdd=resolve; });
+  const moveHeld=new Promise<void>(resolve=>{ releaseMove=resolve; });
+  await context.route(`**/plan/addon/api/lists/${doing}/cards`,async route=>{ await addHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await context.route(`**/plan/addon/api/cards/${a}`,async route=>{ await moveHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await doingList.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  await doingList.getByRole('textbox',{name:en.cardName}).fill('P');
+  await doingList.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','P']);
+  await doingList.getByRole('textbox',{name:en.cardName}).press('Escape');
+  const p=await middle(doingList.locator('.card',{hasText:'P'}));
+  await drag(page,await middle(ideasList.locator('.card',{hasText:'A'})),{x:p.x,y:p.box.y+4});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','A','P']);
+  const below=await middle(doingList.locator('.card',{hasText:'P'}));
+  await drag(page,await middle(ideasList.locator('.card',{hasText:'B'})),{x:below.x,y:below.box.y+below.box.height-4});
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','A','P','B']);
+  // Both refused: A goes back to Ideas and B stands after Y, Doing's saved cards, not after A's old position.
+  releaseAdd(); releaseMove();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${boardId}`)).body.lists.map((list:{name:string,cards:{name:string}[]})=>[list.name,list.cards.map(card=>card.name)]),{timeout:15000})
+   .toEqual([['Ideas',['A']],['Doing',['X','Y','B']]]);
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['A']);
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','B']);
+ } finally { await context.close(); }
+});
+
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member opens a Plan card at its own address and sets its title, list, members, labels and dates, in ${language==='en'?'English':'Arabic'} (#1372)`,async({browser})=>{
   query(`update public.people set language='${language}' where id='${reviewer}'`);
