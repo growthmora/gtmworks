@@ -200,6 +200,10 @@ for(const language of ['en','ar'] as const) {
    const board=(await call(request,'POST','boards',{name:`Filter ${language}`})).body.id as string;
    const list=(await call(request,'POST',`boards/${board}/lists`,{name:`Doing ${language}`})).body.id as string;
    const other=(await call(request,'POST',`boards/${board}/lists`,{name:`Done ${language}`})).body.id as string;
+   // A board starts with six unnamed colour labels. They are taken off so the labels this journey makes are the board's
+   // and the filter's first four are known (#1866).
+   for(const label of (await call(request,'GET',`boards/${board}`)).body.labels as Array<{id:string,name:string|null}>)
+    if(!label.name) expect((await call(request,'DELETE',`labels/${label.id}`)).status).toBe(200);
    // Five of the Company's people are on the board: the first three by name are checkboxes, Omar and Vic are in Select members.
    for(const member of [people.owner,people.manager,people.reviewer,people.multi,people.viewer].filter(id=>id!==person))
     expect((await call(request,'POST',`boards/${board}/members`,{person:member,role:member===people.viewer?'observer':'member'})).status).toBe(201);
