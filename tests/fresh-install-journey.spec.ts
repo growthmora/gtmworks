@@ -18,6 +18,8 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({baseURL})=>{
  resetFirstRun(baseURL);
  fake=await laneHermes();
+ // The install's plugin arrives with the Engine (#1056): an app write asks it to reload the profile (#2253).
+ fake.settings.bundledPlugin=true;
  // A tool that asks before it acts, as a plugin's pre_tool_call hook does on the Engine's socket (#1511).
  fake.settings.chat.tools.set('clean_exports',{approval:()=>({command:'rm -r /srv/exports',description:'delete the old exports',pattern_key:'clean_exports'}),run:()=>({cleaned:true})});
 });

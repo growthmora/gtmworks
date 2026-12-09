@@ -233,13 +233,14 @@ docker run --rm --network gtmworks-exit-first node:22.14.0-alpine3.21 node -e "c
   || fail 'the exit listens on the work network alone, never on the network that routes out'
 # A stand-in public host outside the install's networks: an address reserved for documentation, added to the Docker
 # machine itself, so the exit reaches it as it reaches the internet, out of its own network and through the machine. It
-# answers HTTP and HTTPS (its certificate made here, in the sandbox image's openssl, and trusted by no one) with a token,
-# and counts what reaches its raw TCP and UDP ports.
+# answers HTTP and HTTPS (its certificate made here, in the sandbox image's openssl, and trusted by no one but the python3
+# probe that is given the certificate in its config) with a token, and counts what reaches its raw TCP and UDP ports.
 standin=203.0.113.80
 docker run --rm --network host --cap-add NET_ADMIN node:22.14.0-alpine3.21 sh -c "ip addr add $standin/32 dev lo 2> /dev/null || ip addr show dev lo | grep -qF ' $standin/'" \
   || fail 'add the stand-in public address to the Docker machine'
 standin_tls=$(docker run --rm --entrypoint sh "$(cat .work-sandbox-image)" -ec 'cd /tmp; openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=standin.exit.test -keyout key.pem -out cert.pem > /dev/null 2>&1; cat key.pem cert.pem') \
   || fail "make the stand-in host's certificate"
+standin_cert=$(sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' <<< "$standin_tls" | base64 -w0)
 standin_token="exit-standin-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker rm -f exit-standin > /dev/null 2>&1 || true
 docker run -d --name exit-standin --network host -e EXIT_HOST_ADDRESS="$standin" -e EXIT_HOST_TOKEN="$standin_token" \
@@ -294,8 +295,8 @@ refused_json=$(for host in 10.20.30.40 172.16.5.6 192.168.7.8 fd00::1 100.64.0.1
 # Through the exit, the install's own names reach nothing either: they do not resolve where the exit looks.
 unreached_json=$(for pair in db:5432 auth:9999 rest:3000 storage:5000 gateway:8080 web:3000 worker:3000 gtmworks-engine-first:8642 gtmworks-engine-first:9119; do
   printf '{"host":"%s","port":%s},' "${pair%%:*}" "${pair#*:}"; done | sed 's/,$//')
-probe_config=$(printf '{"direct":[%s],"publicName":"example.com","refused":[%s],"unreached":[%s],"standin":{"address":"%s","hosts":["%s","standin.exit.test"],"token":"%s","rawPort":2525,"udpPort":5353}}' \
-  "$direct_json" "$refused_json" "$unreached_json" "$standin" "$standin" "$standin_token" | base64 -w0)
+probe_config=$(printf '{"direct":[%s],"publicName":"example.com","refused":[%s],"unreached":[%s],"standin":{"address":"%s","hosts":["%s","standin.exit.test"],"token":"%s","rawPort":2525,"udpPort":5353,"certificate":"%s"}}' \
+  "$direct_json" "$refused_json" "$unreached_json" "$standin" "$standin" "$standin_token" "$standin_cert" | base64 -w0)
 sandbox_exit_probe "$engine_id" "$probe_config" | tee sandbox-exit.log || { docker logs --tail 80 "$exit_id" >&2; fail 'from the sandbox only HTTP and HTTPS to a public address leave, through the exit'; }
 [[ $(docker run --rm --network host curlimages/curl:8.12.1 -sS "http://$standin/count") == '{"raw":0,"udp":0}' ]] \
   || fail 'no connection and no datagram from the sandbox reached the stand-in host but HTTP and HTTPS'

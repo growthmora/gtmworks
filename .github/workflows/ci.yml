@@ -40,6 +40,7 @@ jobs:
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
       install: ${{ steps.classify.outputs.install }}
+      install-areas: ${{ steps.classify.outputs.install-areas }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,8 +64,7 @@ jobs:
             # A manual run: static, the components and the database always; the browser and install suites only when asked.
             [[ $E2E == true ]] || E2E=false
             [[ $INSTALL == true ]] || INSTALL=false
-            printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL" | tee -a "$GITHUB_OUTPUT"
-            exit 0
+            areas=$(printf '%s\n' components=true database=true "integration=$E2E" "install=$INSTALL")
           fi
           # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
           # document. A push compares with main's last green push.
@@ -86,6 +86,17 @@ jobs:
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          # The install job's matrix (#2368): every area, none, or the areas the install level names (the Turn's own two).
+          all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
+          install=$(sed -n 's/^install=//p' <<< "$areas")
+          case $install in
+            true) run_areas=("${all_areas[@]}") ;;
+            false) run_areas=() ;;
+            *) IFS=, read -ra run_areas <<< "$install" ;;
+          esac
+          json=
+          if ((${#run_areas[@]})); then json=$(printf '"%s",' "${run_areas[@]}"); fi
+          echo "install-areas=[${json%,}]" >> "$GITHUB_OUTPUT"
 
   # The fast layers (#258, spec #255 D1): the static checks, the node tests and the component tests at the same time, in
   # one command (scripts/ci-fast.mjs) whose steps each report a result that `check` lists. The dependencies are restored
@@ -791,8 +802,10 @@ jobs:
   # Company's Engine backed up and restored (`./ci.sh install backup-engines`, split from the backup area by #553); the
   # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
-  # is the area that failed. An area adds its name to `matrix.area` and a case to scripts/ci-install-check.sh, and one
-  # that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too (#407–#409, #1446).
+  # is the area that failed. An area adds its name to the changes job's `all_areas` and a case to scripts/ci-install-check.sh,
+  # and one that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too
+  # (#407–#409, #1446). The matrix is the changes job's `install-areas` (#2368): every area on main and in the queue, and
+  # on a pull request the two areas that start an Agent's Turn when the change is the code that starts it.
   # Every entry loads the one app image the `image` job built (#403), under the tag a source install's compose file names,
   # and the installer skips its build because the image is already there (GTMWORKS_IMAGE_PREBUILT, tests only). The
   # isolated machine and that image are one composite action (.github/actions/install-machine, #411) the measurement also
@@ -806,10 +819,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
-      # Every area runs to its end, so one red area still shows the others' faults (#406).
+      # Every area runs to its end, so one red area still shows the others' faults (#406). The matrix is the first job's
+      # answer (#2368): the areas the install level names (the Turn's own two on a pull request), every area when it asked
+      # for the proof, and every area again when the first job never wrote an answer (its own setup broke): the install
+      # condition above still runs the proof then, and `check` is red on the first job's failure anyway.
       fail-fast: false
       matrix:
-        area: [first-install, companies, agents, agents-sandbox, backup, backup-engines, proxy, rollback, update, previous-archive, release-update, sandbox-update, sandbox-update-failed, staged-update, staged-update-failed, sandbox-rollback, sizes, engines-update, one-line, updater]
+        area: >-
+          ${{ fromJSON(needs.changes.outputs.install-areas || '["first-install","companies","agents","agents-sandbox","backup","backup-engines","proxy","rollback","update","previous-archive","release-update","sandbox-update","sandbox-update-failed","staged-update","staged-update-failed","sandbox-rollback","sizes","engines-update","one-line","updater"]') }}
     # 10.0 min measured for its slowest area, updater, on run 44967491326, once #553 split agents and backup in two (from
     # 11.3 min for backup, run 44897434186).
     permissions:

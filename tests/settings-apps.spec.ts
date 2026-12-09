@@ -31,6 +31,8 @@ test.use({actionTimeout:15000});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The install's plugin arrives with the Engine (#1056): an app write asks it to reload the profile (#2253).
+ fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
  const page=await browser.newPage();
