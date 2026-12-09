@@ -186,6 +186,9 @@ for(const language of ['en','ar'] as const) {
  const t=catalogues[language];
  const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
  test(`a Member filters a board and searches their boards, in ${language==='en'?'English':'Arabic'} (#1390)`,async({browser})=>{
+  // Two languages, six cards, five members, six labels and the search page's picks: the journey is longer than the
+  // project's minute on a loaded shard (#1866).
+  test.setTimeout(120000);
   // The people's names are the board filter's order: the first three as checkboxes and the last two in Select members
   // (#1866). Every test in this file is its own data, so the names are set again for each language.
   query(`update public.people set name=case id when '${people.owner}' then 'Omar Owner' when '${people.manager}' then 'Karim Manager' when '${people.reviewer}' then 'Mona Reviewer'
