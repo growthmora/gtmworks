@@ -199,8 +199,14 @@ test('a server with a file key keeps its stdio and exit status, and a stop signa
  const ended=new Promise(done=>child.on('exit',(code,signal)=>done({code,signal})));
  const within=(promise,ms)=>Promise.race([promise,new Promise((_,fail)=>setTimeout(()=>fail(new Error(`no answer within ${ms} ms`)),ms).unref())]);
  try {
-  for(let waited=0;waited<100&&!existsSync(at);waited++) await new Promise(done=>setTimeout(done,50));
-  const path=readFileSync(at,'utf8');
+  // writeFileSync creates its file before it writes it, so wait for the path it holds, not for an empty file (#2313).
+  const keyPath=/^\/dev\/shm\/gtmw-key-[^/]+\/GOOGLE_APPLICATION_CREDENTIALS$/;
+  let path='';
+  for(let waited=0;waited<100&&!keyPath.test(path);waited++){
+   try { path=readFileSync(at,'utf8'); } catch {}
+   if(!keyPath.test(path)) await new Promise(done=>setTimeout(done,50));
+  }
+  assert.match(path,keyPath,'the server wrote the path of its file key');
   assert.equal(readFileSync(path,'utf8'),'v');
   child.kill('SIGTERM');
   assert.deepEqual(await within(ended,10000),{code:0,signal:null},'the server got the signal and ended on its own');
