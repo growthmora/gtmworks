@@ -1405,6 +1405,8 @@ addon_sql() {
   printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}"
 }
 addon_version() { addon_sql "/* installed addons */ select coalesce(version,'') from public.install_addons where addon=:'addon';" "$1"; }
+# The tag the compose file names for an Add-on's service, which a prebuilt image is loaded under (#1817).
+addon_image_tag() { sed -n "/^  $1:\$/,/^  [a-z]/s/^    image: //p" docker-compose.install.yml | head -n 1; }
 # An Add-on's image made ready and its container started: a source checkout builds it from its own folder, a release
 # pulls the image it pins by digest (#1546). Its database role first gets the install's password for
 # it, so the role of a database put back by a restore logs in too. Prints the version now running.
@@ -1412,7 +1414,13 @@ addon_up() {
   addon_known "$1" || { echo "gtmworks's catalogue has no Add-on $1." >&2; return 1; }
   # The release files of a gtmworks from before #1546 carry no Add-on.
   if ! grep -q "^  $1:\$" docker-compose.install.yml; then echo "This release carries no $1 Add-on: update gtmworks first." >&2; return 1; fi
-  if [ -n "$release_image" ]; then compose pull "$1" || return 1; else compose build "$1" || return 1; fi
+  if [ -n "$release_image" ]; then
+    compose pull "$1" || return 1
+  # Tests only (#1817): the install lane builds the Add-on on the host through scripts/docker-build.sh, so a cloud
+  # session's CA reaches its npm step, and loads it under the compose tag. Nothing else has that image and builds as before.
+  elif [ "${GTMWORKS_IMAGE_PREBUILT:-}" = true ] && docker image inspect "$(addon_image_tag "$1")" > /dev/null 2>&1; then
+    echo "Using the prebuilt $1 image (GTMWORKS_IMAGE_PREBUILT=true); not building it."
+  else compose build "$1" || return 1; fi
   password=$(sed -n 's/^PLAN_BOARD_DATABASE_PASSWORD=//p' .env.install)
   case "$password" in *[!0-9a-f]*|'') echo 'PLAN_BOARD_DATABASE_PASSWORD is missing from .env.install: run the install command again.' >&2; return 1;; esac
   # Through stdin, never a command line another user of the server could read.

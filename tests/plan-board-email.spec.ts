@@ -34,18 +34,14 @@ let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
 // The largest file a card takes, read as the Add-on's own module with readMessage: a static import would have Playwright
 // compile contract.mjs to CommonJS for the other spec's native import of the Add-on's store.
 let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
-// The Add-on's store and mail pass, read as the Add-on reads them, for the case that proves `stillDue` against the real
-// schema (as plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
+// The Add-on's store, read as the Add-on reads it, for the case that proves `stillDue` against the real schema (as
+// plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
 let boardStore:typeof import('../addons/plan-board/db.mjs').boardStore;
-let mailOut:typeof import('../addons/plan-board/mail-out.mjs').mailOut;
-let mailSettings:typeof import('../addons/plan-board/smtp.mjs').mailSettings;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
  ({largestFile}=await import(pathToFileURL(resolve('addons/plan-board/contract.mjs')).href) as typeof import('../addons/plan-board/contract.mjs'));
  ({boardStore}=await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs'));
- ({mailOut}=await import(pathToFileURL(resolve('addons/plan-board/mail-out.mjs')).href) as typeof import('../addons/plan-board/mail-out.mjs'));
- ({mailSettings}=await import(pathToFileURL(resolve('addons/plan-board/smtp.mjs')).href) as typeof import('../addons/plan-board/smtp.mjs'));
  catcher=await smtpCatcher({host:mailHostOf(),port:2525});
 });
 test.afterAll(async()=>{ await catcher?.close(); });
@@ -250,18 +246,10 @@ test('a notification left to be sent when its person turned its event off is not
   // The notification a transaction that read their choice before the save and committed after it leaves: still to be sent.
   query(`update plan_board.notifications set mail_pending=true where id=${note}`);
   // The read mailOut makes just before it sends, against the real schema: still to be sent and unread, but not of an event
-  // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003).
+  // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003). Its send is
+  // the running pass's below: mail-out reads the page's words, which this spec loads as Playwright compiles it.
   const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
-  try {
-   expect(await store.stillDue(company,people.manager,[note])).toEqual([]);
-   const {notifications}=await store.notifications({company,person:people.manager,role:'member',onSince:null},{filter:'comments',limit:10});
-   const racedNote=notifications.find((notification:{id:number})=>notification.id===note)!;
-   let sent=0;
-   const mailed=await mailOut({store:{...store,mailDue:async()=>[{company,slug:'',person:people.manager,email:'manager@example.com',language:'en',notes:[racedNote]}]},
-    settings:mailSettings({...process.env,PLAN_BOARD_EMAIL_SMTP:'smtp://127.0.0.1:2525',PLAN_BOARD_EMAIL_FROM:'Plan board <plan@e2e.example.com>'})!,
-    origin:'',period:0,send:async()=>{ sent++; }});
-   expect({sent,mailed}).toEqual({sent:0,mailed:0});
-  } finally { await store.end(); }
+  try { expect(await store.stillDue(company,people.manager,[note])).toEqual([]); } finally { await store.end(); }
   const mails=()=>mailsTo('manager@example.com');
   const before=mails().length;
   // A card made on the board they watch is emailed instantly, after that row: that email is the one due next, with every

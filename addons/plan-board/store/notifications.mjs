@@ -257,7 +257,7 @@ export async function notifyReminded(db,company,reminded) {
 }
 
 /** @param {StoreFrame} frame */
-export const notificationsStore=({inCompany,noticers})=>({
+export const notificationsStore=({inCompany,noticers,pool})=>({
 
   /**
    * The person's notifications, newest first, of the boards they still read: a page of them (`before` the id of the
@@ -360,6 +360,11 @@ export const notificationsStore=({inCompany,noticers})=>({
   browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language,(extract(epoch from s.made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions s
    where s.company_id=$1 and s.person_id=$2 and exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf('$3::uuid')})`,
    [company,person,board]),{snapshot:true}),
+  /**
+   * Whether the Plan board is on for the Company, asked by the Add-on itself as its gate asks (public.plan_board_on): the
+   * push sends nothing for a Company it is off for (#1798). @param {string} company
+   */
+  companyOn:async company=>(await pool.query('select public.plan_board_on($1::uuid,null) as "on"',[company])).rows[0]?.on===true,
   /**
    * A browser its push service says is gone (404 or 410): it shows nothing more. Only the subscription that was sent to,
    * by its keys: one the browser made again since is kept. @param {string} company @param {{endpoint:string,p256dh:string}} browser
