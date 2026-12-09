@@ -42,6 +42,12 @@ export async function neighbours(db,list,card) {
 }
 
 /**
+ * The position between two, which two large enough numbers cannot add past the largest (a double's overflow).
+ * @param {number} lower @param {number} upper
+ */
+const middle=(lower,upper)=>lower+(upper-lower)/2;
+
+/**
  * Where something stood in its list before a move, found again between the neighbours it had then, by where they stand
  * now (#1838): the move's own spread may have given its recorded position to a neighbour. A neighbour gone, it stands
  * beside the one left; neither, at the position it recorded.
@@ -53,15 +59,17 @@ export async function stoodAt(db,{list,position,previous,next}) {
   (select w.position from plan_board.cards w where w.id=$2 and w.list_id=$1 and w.archived_at is null) as previous,
   (select w.position from plan_board.cards w where w.id=$3 and w.list_id=$1 and w.archived_at is null) as next`,[list,previous??null,next??null]);
  const lower=found?.previous??null, upper=found?.next??null;
- if(lower!==null&&upper!==null) return lower<upper?(lower+upper)/2:position;
+ if(lower!==null&&upper!==null) return lower<upper?middle(lower,upper):position;
  if(lower===null&&upper===null) return position;
  if(lower!==null) {
   const [{next:above}]=await db.query('select min(position) as next from plan_board.cards where list_id=$1 and archived_at is null and position>$2',[list,lower]);
-  return above===null?lower+step:(lower+above)/2;
+  if(above!==null) return middle(lower,above);
+  const after=lower+step;
+  return Number.isFinite(after)?after:position;
  }
  const top=/** @type {number} */(upper);
  const [{previous:below}]=await db.query('select max(position) as previous from plan_board.cards where list_id=$1 and archived_at is null and position<$2',[list,top]);
- return below===null?top/2:(below+top)/2;
+ return below===null?top/2:middle(below,top);
 }
 
 /**

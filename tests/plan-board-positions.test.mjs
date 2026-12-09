@@ -37,6 +37,9 @@ test('undo puts a card back between where its neighbours stand now, beside the o
  const stood={list,position:101,previous:B,next:C};
  // Both there: halfway between them, though the list was spread out since.
  assert.equal(await stoodAt(/** @type {any} */(connection({bounds:{previous:2**47,next:2**47+16384}})),stood),2**47+8192);
+ // Two neighbours so large their sum overflows a double: the place between them is still a number.
+ const huge=await stoodAt(/** @type {any} */(connection({bounds:{previous:1.5e308,next:1.7e308}})),stood);
+ assert.ok(Number.isFinite(huge)&&huge>1.5e308&&huge<1.7e308,`the middle of two huge positions is finite: ${huge}`);
  // The next card gone: just after the one before it, closing the gap it stood in.
  assert.equal(await stoodAt(/** @type {any} */(connection({bounds:{previous:100,next:null},above:150})),stood),125);
  assert.equal(await stoodAt(/** @type {any} */(connection({bounds:{previous:100,next:null},above:null})),stood),100+16384);
