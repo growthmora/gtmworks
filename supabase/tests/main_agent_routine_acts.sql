@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(11);
 -- #1352: a Routine the main Agent put on another Agent of the team becomes Settings' own routine_created row of the
 -- Activity log, with the Administrator whose session asked as the actor, written once by the plugin's own id for it.
 -- RS Learning's Owner (…01) and Manager (…02).
@@ -34,9 +34,13 @@ select throws_ok($$select public.record_main_agent_routine('10000000-0000-0000-0
 select throws_ok($$select public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','3123456789abcdef0123456789ab1352',
  '20000000-0000-0000-0000-000000000001','b1352000-0000-0000-0000-000000000001','Weekly','every thursday',extract(epoch from now()))$$,
  '22023','routineInvalid','a schedule Settings would not write is refused');
-select throws_ok($$select public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','4123456789abcdef0123456789ab1352',
- '20000000-0000-0000-0000-000000000001','b1352000-0000-0000-0000-000000000001','sk-abcdefghijklmnopqrstuvwx','0 9 * * 4',extract(epoch from now()))$$,
- '22023','routineInvalid','a name that looks like a credential is never logged');
+select is(public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','4123456789abcdef0123456789ab1352',
+ '20000000-0000-0000-0000-000000000001','b1352000-0000-0000-0000-000000000001','sk-abcdefghijklmnopqrstuvwx','0 9 * * 4',extract(epoch from now())),true,
+ 'an act whose name looks like a credential is recorded, as it already happened');
+reset role;
+select is((select row(details ? 'routine',(details->>'withheld')::boolean)::text from public.company_log where details->>'act'='4123456789abcdef0123456789ab1352'),
+ row(false,true)::text,'with the name kept out of the row and marked withheld');
+set local role service_role;
 reset role;
 select is((select count(*)::int from public.company_log where details->>'act'='0123456789abcdef0123456789ab1352'),1,'and is in the log once');
 select ok(not has_function_privilege('authenticated','public.record_main_agent_routine(uuid,text,uuid,uuid,text,text,double precision)','execute')

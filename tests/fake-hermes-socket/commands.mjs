@@ -43,6 +43,7 @@ export function commandCalls(ctx) {
  return [
   // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).
   [['commands.catalog'],({params,ok,fail,chatOf})=>{
+   if(state.failCatalog>0) { state.failCatalog--; return fail(-32603,'catalogue failed'),true; }
    const sessionless=params.session_id===undefined&&typeof params.profile==='string';
    if(sessionless&&!engine.hasProfile(params.profile)) return fail(4064,`profile not found: ${params.profile}`),true;
    const chat=sessionless?{profile:params.profile}:chatOf(); if(!chat) return true;

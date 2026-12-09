@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
+import { createServer } from 'node:net';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
@@ -26,7 +27,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
 // route and a socket.
 const key=randomBytes(32).toString('hex');
-const port=18000+Math.floor(Math.random()*1000);
+// The port the OS hands the server (#2150), so files running at once never take each other's.
+let port;
+/** A port the OS hands out, for a child told its port before it starts (#2150). */
+const freePort=()=>new Promise(resolve=>{ const probe=createServer(); probe.listen(0,'127.0.0.1',()=>{ const {port}=probe.address(); probe.close(()=>resolve(port)); }); });
 const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
@@ -69,7 +73,8 @@ const store={
 let addon;
 before(async()=>{
  addon=planBoardServer({key,store});
- await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve));
+ await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve));
+ port=addon.address().port;
 });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 
@@ -427,7 +432,7 @@ test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeou
 test('the Add-on refuses to start without the install\'s gate key, or with one that is not one, and without its database',async()=>{
  const database='postgresql://plan_board:x@127.0.0.1:1/postgres';
  for(const [given,url] of [['',database],['short',database],['g'.repeat(64),database],[key,''],[key,'http://elsewhere']]) {
-  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(port+1),HOST:'127.0.0.1'},stdio:'ignore'});
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(await freePort()),HOST:'127.0.0.1'},stdio:'ignore'});
   assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify([given,url]));
  }
 });
@@ -586,9 +591,9 @@ test('a Plan card\'s export carries its own email address only once the install 
  // The store says whether the person may change the card: a Member or Admin of its board, never a Company Viewer.
  const exporting={...store,card:async(by,id)=>({id,name:'Brief',number:3,changes:id===card&&by.role!=='viewer'})};
  const readOnly='70000000-0000-4000-8000-0000000000bb';
- const exportPort=port+1000;
  const server=planBoardServer({key,store:exporting});
- await new Promise(resolve=>server.listen(exportPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const exportPort=server.address().port;
  try {
   // The gate names the domain the install receives email at once its owner set receiving (contract.mjs gateHeaders.receiving).
   const receiving={'x-gtmworks-receiving':'in.gtm.example.com'};
@@ -733,8 +738,8 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
   removeGuest:async(by,id)=>{ asked.push(['removed',id]); guests.length=0; return {id}; },
  };
  const own=planBoardServer({key,store:guestStore});
- const ownPort=port+1000;
- await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
+ const ownPort=own.address().port;
  const at=(path,headers,init={})=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual',...init});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
@@ -776,8 +781,8 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
   importedArrived:async by=>{ asked.push(['importedArrived',by.role]); },
  };
  const own=planBoardServer({key,store:arrivingStore});
- const ownPort=port+1500;
- await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
+ const ownPort=own.address().port;
  const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
