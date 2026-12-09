@@ -233,7 +233,8 @@ test('the old agent API routes answer not found', async ({request}) => {
   for(const headers of [key,{}]) expect((await request.fetch(path,{method,headers,data:method==='GET'||method==='DELETE'?undefined:{}})).status(),`${method} ${path}`).toBe(404);
 });
 
-test('an error thrown in the page is reported to the server log endpoint',async({page})=>{
+test('an error thrown in the page is reported to the server log endpoint',async({page,clientErrors})=>{
+ clientErrors.expect({source:'page',message:'forced page error'});
  await page.goto('/sign-in');
  const reported=page.waitForRequest(request=>request.url().endsWith('/api/client-errors')&&request.method()==='POST');
  const answered=page.waitForResponse(response=>response.url().endsWith('/api/client-errors'));
@@ -244,7 +245,8 @@ test('an error thrown in the page is reported to the server log endpoint',async(
  expect((await answered).status()).toBe(204);
 });
 
-test('an error thrown right after load on a slow CPU is still reported to the server log endpoint',async({page})=>{
+test('an error thrown right after load on a slow CPU is still reported to the server log endpoint',async({page,clientErrors})=>{
+ clientErrors.expect({source:'page',message:'forced slow page error'});
  const session=await page.context().newCDPSession(page);
  await session.send('Emulation.setCPUThrottlingRate',{rate:8});
  await page.goto('/sign-in');

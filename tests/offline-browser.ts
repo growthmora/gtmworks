@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
 
 export * from '@playwright/test';
@@ -14,18 +14,66 @@ const note = (host: string) => { if (running) running.push(host); else betweenTe
 const watch = (context: BrowserContext) => watchOutside(context, note);
 const message = 'outside requests the browser made (tests/offline-browser.ts)';
 
-export const test = base.extend<{ outsideRequests: string[] }, { outsideBetweenTests: string[] }>({
+// The page reports what broke in it (#2343): the app sends it to POST /api/client-errors (a page that fell to its error
+// page, an unhandled rejection, a server action that could not be sent), and Chromium raises what nothing caught. A test
+// fails naming an error it did not declare, even when its own assertions passed: a page a person would meet broken is
+// this test's failure, not the thing it waited for later, and never a retry's flake. One a hook's page raised is kept for
+// the worker, with the test before it, and fails the worker when it ends.
+export type ClientError = { source: string; message: string; path: string };
+/** An error a test provokes on purpose: its message, or its source, or both. */
+export type ExpectedClientError = string | RegExp | { source?: string | RegExp; message?: string | RegExp };
+const same = (seen: string, wanted: string | RegExp) => (typeof wanted === 'string' ? seen === wanted : wanted.test(seen));
+const undeclared = (errors: ClientError[], expected: ExpectedClientError[]) => errors.filter(error => !expected.some(wanted =>
+  wanted instanceof RegExp || typeof wanted === 'string'
+    ? same(error.message, wanted)
+    : (!wanted.source || same(error.source, wanted.source)) && (!wanted.message || same(error.message, wanted.message))));
+const named = (error: ClientError) => `source: ${error.source}, path: ${error.path}, message: ${error.message}`;
+const betweenErrors: ClientError[] = [];
+let runningErrors: ClientError[] | undefined;
+let runningKeys = new Set<string>();
+const betweenKeys = new Set<string>();
+const noteError = (error: ClientError) => {
+  const key = `${error.source}\n${error.message}\n${error.path}`;
+  const keys = runningErrors ? runningKeys : betweenKeys;
+  if (keys.has(key)) return; // the app's report and Chromium's own event for one error
+  keys.add(key);
+  (runningErrors ?? betweenErrors).push(error);
+};
+const pagePath = (page: Page) => { try { return new URL(page.url()).pathname; } catch { return page.url(); } };
+const watchErrors = (context: BrowserContext) => {
+  const watchPage = (page: Page) => {
+    page.on('pageerror', error => noteError({ source: 'page', message: error.message, path: pagePath(page) }));
+    page.on('request', request => {
+      try {
+        if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/api/client-errors') return;
+        const body = request.postDataJSON() as { source?: unknown; message?: unknown; path?: unknown } | null;
+        if (typeof body?.message !== 'string' || !body.message) return;
+        noteError({ source: typeof body.source === 'string' && body.source ? body.source : 'unknown', message: body.message, path: typeof body.path === 'string' ? body.path : pagePath(page) });
+      } catch { /* a body the app did not write */ }
+    });
+  };
+  context.on('page', watchPage);
+  context.pages().forEach(watchPage);
+};
+
+export const test = base.extend<{ outsideRequests: string[]; clientErrors: { expect: (...errors: ExpectedClientError[]) => void } }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
   launchOptions: [async ({ launchOptions }, use) => use({ ...launchOptions, proxy: nowhere }), { scope: 'worker' }],
   outsideBetweenTests: [async ({}, use) => {
     await use(betweenTests);
     expect(betweenTests, message).toEqual([]);
   }, { scope: 'worker' }],
+  clientErrorsBetweenTests: [async ({}, use) => {
+    await use(betweenErrors);
+    expect(betweenErrors.map(named), `the page reported errors between tests, ${after} (tests/offline-browser.ts)`).toEqual([]);
+  }, { scope: 'worker' }],
   // The browser stays lazy: a worker that opens no page starts none.
-  browser: [async ({ browser, outsideBetweenTests }, use) => {
-    void outsideBetweenTests; // set up first, so it checks once the browser is gone
+  browser: [async ({ browser, outsideBetweenTests, clientErrorsBetweenTests }, use) => {
+    void outsideBetweenTests; void clientErrorsBetweenTests; // set up first, so they check once the browser is gone
     browser.on('context', watch);
+    browser.on('context', watchErrors);
     await use(browser);
     browser.off('context', watch);
+    browser.off('context', watchErrors);
   }, { scope: 'worker' }],
   // The test's own API client runs in this process, where the node guard refuses an outside call; this names it.
   request: [async ({ request }, use) => {
@@ -38,5 +86,16 @@ export const test = base.extend<{ outsideRequests: string[] }, { outsideBetweenT
     running = undefined;
     after = `after "${testInfo.titlePath.slice(1).join(' › ')}" in ${testInfo.file.split('/tests/').pop()}`;
     expect(hosts, message).toEqual([]);
+  }, { auto: true }],
+  // The errors this test expects, then the errors the page reported: one nobody declared fails the test, naming it.
+  clientErrors: [async ({}, use, testInfo) => {
+    const errors: ClientError[] = runningErrors = [];
+    const expected: ExpectedClientError[] = [];
+    runningKeys = new Set();
+    await use({ expect: (...declared) => { expected.push(...declared); } });
+    const unexpected = undeclared(errors, expected);
+    const test = testInfo.titlePath.slice(1).join(' › ');
+    runningErrors = undefined;
+    expect(unexpected.map(named), `the page reported errors "${test}" did not expect (tests/offline-browser.ts). Declare an error a test provokes with clientErrors.expect(...)`).toEqual([]);
   }, { auto: true }],
 });

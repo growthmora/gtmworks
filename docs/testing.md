@@ -227,6 +227,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   not guarded. The install suite, which drives a real install on purpose, is not guarded, nor yet the containers' network.
   `provider-hosts.test.mjs` fails `static` when a tracked file under `tests/` names a real model provider host
   (`scripts/provider-hosts.mjs`): tests talk to the fake engine, the fake Hermes or the install proof's fake provider.
+- A browser test fails when the page reports an error it did not expect (#2343). `tests/offline-browser.ts` reads what the
+  app already reports, with no new reporting added: every `POST /api/client-errors` a page sends (its message, its source
+  — `error-page`, `promise`, `server-action` — and the page's path) and Chromium's own `pageerror`. After the test's own
+  assertions it fails naming each error the test did not declare, so a page a person would meet broken is that test's
+  failure and never a retry's flake. A test that provokes an error on purpose (a thrown page error, an aborted request, an
+  offline step) declares it: `clientErrors.expect('Failed to fetch')` for a message, a string or a RegExp,
+  `clientErrors.expect({ source: 'error-page' })` for a source, or both. An error a hook's page raised is kept for the
+  worker, with the test before it, and fails the worker when it ends.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
