@@ -49,6 +49,7 @@ test('Recurring tasks and Company knowledge sit in the sidebar, at 1440 and in t
  const narrow = await render(sidebar('contributor'));
  expect(names()).toEqual(entries);
  await narrow.getByRole('button', { name: 'Open menu' }).click();
+ await expect.element(narrow.getByRole('link', { name: 'Recurring tasks' })).toBeVisible();
  await expect.element(narrow.getByRole('link', { name: 'Company knowledge' })).toBeVisible();
 });
 
@@ -88,6 +89,11 @@ test('the entries remember the page they were opened from, so closing Settings r
   expect(JSON.parse(sessionStorage.getItem('gw-settings-from')!)).toEqual({ from: `${location.pathname}${location.search}`, focus: null });
   await screen.unmount();
  }
+ // A modified press opens the overlay elsewhere, so it records no opener in this tab.
+ sessionStorage.removeItem('gw-settings-from');
+ const modified = await render(sidebar('owner'));
+ modified.getByRole('link', { name: 'Company knowledge' }).element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+ expect(sessionStorage.getItem('gw-settings-from')).toBeNull();
 });
 
 test('each entry is marked current while its Settings page is open, and on no other section', async () => {

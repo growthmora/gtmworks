@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Locator } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
+import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
@@ -139,6 +140,7 @@ test('the sidebar\'s Company knowledge entry opens its Settings section and is m
  const entry=nav.getByRole('link',{name:'Company knowledge'});
  await expect(entry).toBeVisible();
  await expect(nav.getByRole('link',{name:'Activity log'})).toBeVisible();
+ await hydrated(entry);
  await entry.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=knowledge$/);
  const overlay=page.getByRole('dialog',{name:'Settings'});
