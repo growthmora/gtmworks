@@ -407,7 +407,7 @@ for(const language of ['en','ar'] as const) {
    await panel.getByRole('checkbox',{name:t.filterCollapseLists}).check();
    await expect(inner.locator('.list.collapsed')).toContainText(`Doing ${language}`);
    await expect(inner.locator('.list:not(.collapsed)')).toContainText(`Done ${language}`);
-   await expect.poll(()=>filterInAddress(page)).toBe('complete:yes,collapse:yes');
+   await expect.poll(()=>filterInAddress(page)).toBe('complete:yes,match:exact,collapse:yes');
    const storedCollapse=async()=>((await call(request,'GET',`boards/${board}`)).body as {lists:Array<{id:string,collapsed:boolean}>}).lists.map(list=>list.collapsed);
    expect(await storedCollapse()).toEqual([false,false]);
    // The collapsed list opens on this page alone, writing nothing.
