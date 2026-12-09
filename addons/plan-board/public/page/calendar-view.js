@@ -61,7 +61,8 @@ function entriesByDay() {
 
 /**
  * A card's due date moved to another day at the same time of day, its start by as much; a due date moved is no longer
- * done, as the dates popover's is (store/cards.mjs).
+ * done, as the dates popover's is (store/cards.mjs). The move names the due date the person saw, so one made for an
+ * occurrence a completion has moved on from changes nothing (#1881).
  */
 function moveDue(card, key) {
   const due = new Date(card.due), [year, month, date] = key.split('-').map(Number);
@@ -69,6 +70,7 @@ function moveDue(card, key) {
   moved.setFullYear(year, month - 1, date);
   const by = moved.getTime() - due.getTime();
   if (!by || card.id.startsWith('pending-')) return;
+  const seen = card.due;
   card.due = moved.toISOString();
   // The Calendar follows the card to its new day, so the keyboard stays on it there.
   if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = moved;
@@ -76,8 +78,8 @@ function moveDue(card, key) {
   if (card.start) card.start = new Date(Date.parse(card.start) + by).toISOString();
   card.complete = false;
   draw();
-  saveCard(card, '', 'PATCH', { dates: { start: card.start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone } });
-  say(t('dueMovedTo', card.name, day(card.due)));
+  saveCard(card, '', 'PATCH', { dates: { start: card.start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone }, due: seen })
+    .then(made => { if (made?.due === moved.toISOString()) say(t('dueMovedTo', card.name, day(moved))); });
 }
 /** A card carried by the pointer to another day, and its due date moved to the day it is let go on. */
 // A finger picks it up when held still on it a moment (touch-drag.js, #1397).

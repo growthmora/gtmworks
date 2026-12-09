@@ -31,11 +31,15 @@ function descriptionOf(value) {
  * A Plan card's dates as the dates popover saves them (#1372): start, due (with its time), repeat and reminder, all four
  * at once, each one that changed its own activity entry. A repeating rule, a reminder or a done due date needs a due
  * date, and the start is not after the due; a repeating rule keeps the time zone it was set in. A changed due date is
- * no longer done.
- * @param {Connection} db @param {Asker} by @param {any} card the card as read locked @param {unknown} dates
+ * no longer done. A change made from the due date the person saw (`seen`) changes nothing when the card's due date is
+ * no longer that (#1881): it was made for an occurrence a completion has moved on from, and the caller answers the card
+ * as it is now. `seen` left out is a change read from the card locked in this transaction, which cannot have moved.
+ * @param {Connection} db @param {Asker} by @param {any} card the card as read locked @param {unknown} dates @param {Date|null} [seen]
  */
-export async function changeDates(db,by,card,dates) {
+export async function changeDates(db,by,card,dates,seen) {
  if(!dates||typeof dates!=='object'||Array.isArray(dates)) throw new Refused(400,'datesInvalid');
+ // A change for an occurrence the card no longer has is ignored whole, as a completion for one is (changeOne).
+ if(seen!==undefined&&!sameDate(seen,card.due_at)) return;
  const asked=/** @type {Record<string,unknown>} */(dates);
  for(const field of ['start','due','repeat','reminder']) if(!(field in asked)) throw new Refused(400,'datesInvalid');
  const start=dateOf(asked.start,'startInvalid'), due=dateOf(asked.due,'dueInvalid');
@@ -73,8 +77,10 @@ export async function changeDates(db,by,card,dates) {
  * - `{list?, position}`: moved to a position in its own list or in another open list of its board;
  * - `{name}`: its title;
  * - `{description}`: its description (#1373), the Markdown as the person wrote it, one entry with before and after;
- * - `{dates:{start, due, repeat, reminder, zone}}`: its dates as the dates popover saves them, all four at once, each
- *   one that changed an entry (null takes one off); a repeating rule needs the time zone it was set in;
+ * - `{dates:{start, due, repeat, reminder, zone}, due?}`: its dates as the dates popover saves them, all four at once,
+ *   each one that changed an entry (null takes one off); a repeating rule needs the time zone it was set in. `due`
+ *   names the due date the person saw, as a mark does: a change made from a due date the card no longer has (a
+ *   repeating card a completion has moved on from) changes nothing, and the answer is the card as it is now (#1881).
  * - `{complete, due}`: its due date marked done or not, naming the due date the person saw. A repeating card marked
  *   done is not left done: its due date (and its start, by as much) moves to the next one, written as `card.repeated`.
  *   A mark sent for a due date the card no longer has (two people marking one occurrence, or a retry after a lost
@@ -106,7 +112,7 @@ export async function changeOne(db,by,cardId,body) {
   card=await lockedCard(db,by,cardId,{board:found.board,archived});
  }
  card??=await lockedCard(db,by,cardId,{archived});
- if(asked.length!==1||((body.list!==undefined||body.board!==undefined)&&field!=='position')||(body.due!==undefined&&field!=='complete')) throw new Refused(400,'oneChange');
+ if(asked.length!==1||((body.list!==undefined||body.board!==undefined)&&field!=='position')||(body.due!==undefined&&field!=='complete'&&field!=='dates')) throw new Refused(400,'oneChange');
  if(to===undefined) throw new Refused(400,'boardInvalid');
  // A mirror card shows another card: its name, dates, description and template are that card's, never its own.
  if(card.mirror_of&&['name','dates','complete','description','template'].includes(field)) throw new Refused(400,'mirrorCard');
@@ -137,7 +143,8 @@ export async function changeOne(db,by,cardId,body) {
   return (await linked(db,by,[await cardRead(db,card.id)]))[0];
  }
  if(body.dates!==undefined) {
-  await changeDates(db,by,card,body.dates);
+  const seen=body.due===undefined?undefined:dateOf(body.due,'dueInvalid');
+  await changeDates(db,by,card,body.dates,seen);
   return cardRead(db,card.id);
  }
  if(body.description!==undefined) {

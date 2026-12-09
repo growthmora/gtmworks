@@ -222,6 +222,8 @@ function drawCardShare(card, shell) {
 // own or the person's uploads, are placed on the card's front, moved there by dragging and turned from here.
 function drawDatesPopover(card, close) {
   const shownCard = card;
+  // The due date the form shows: the occurrence a save is made for (#1881).
+  const seenDue = card.due;
   held.datesShown = datesOf(card);
   const now = new Date();
   const due = card.due ? new Date(card.due) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0);
@@ -246,7 +248,7 @@ function drawDatesPopover(card, close) {
     Object.assign(card, { start: dates.start, due: dates.due, repeat: dates.repeat, reminder: dates.reminder });
     if (!dates.due) card.complete = false;
     held.popover = null;
-    saveCard(card, '', 'PATCH', { dates: { ...dates, zone } });
+    saveCard(card, '', 'PATCH', { dates: { ...dates, zone }, due: seenDue });
     cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
   };
   // A date whose controls were left as they were keeps the instant it has, so saving from another time zone (or in

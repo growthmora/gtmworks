@@ -157,11 +157,13 @@ function dragBar(event, look, card, width) {
     queueMicrotask(idle);
     if (!released) { draw(); return; }
     if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
+    // The due date the bar showed: the occurrence the drag was made for (#1881).
+    const seen = card.due;
     const dates = movedDates({ start: card.start, due: card.due }, part, days);
     if (dates.start === card.start && dates.due === card.due) { draw(); return; }
     card.start = dates.start; card.due = dates.due;
     draw();
-    saveCard(card, '', 'PATCH', { dates: { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone } }, { draw: false }).then(redrawn);
+    saveCard(card, '', 'PATCH', { dates: { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone }, due: seen }, { draw: false }).then(redrawn);
   };
   const cancel = () => end(false);
   look.addEventListener('pointermove', move);
@@ -210,7 +212,7 @@ function drawAdding() {
       if (!made) { list.cards.splice(list.cards.indexOf(card), 1); draw(); return; }
       saved(card, made, 'card');
       card.number = made.number;
-      if (start || due) saveCard(card, '', 'PATCH', { dates: { start, due, repeat: null, reminder: null, zone } }, { draw: false }).then(redrawn);
+      if (start || due) saveCard(card, '', 'PATCH', { dates: { start, due, repeat: null, reminder: null, zone }, due: null }, { draw: false }).then(redrawn);
       else draw();
     });
   });
