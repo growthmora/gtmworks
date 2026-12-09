@@ -45,7 +45,7 @@ const inside=(page:Page)=>page.frameLocator('iframe');
 /** Writes comments on a card, oldest first, each its own second: enough of them to need more than one page (#1718). */
 function manyComments(board:string,card:string,count:number) {
  query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,made_at)
-  select company_id,'${board}','${card}','${people.reviewer}','Comment '||n,'2026-12-09T10:00:00Z'::timestamptz+(n||' seconds')::interval
+  select company_id,'${board}','${card}','${people.reviewer}','Comment '||n,now()-interval '1 day'+(n||' seconds')::interval
   from generate_series(1,${count}) n cross join plan_board.boards where id='${board}'`);
 }
 
