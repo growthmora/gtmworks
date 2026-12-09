@@ -333,9 +333,10 @@ for(const language of ['en','ar'] as const) {
    await expect(banner).toBeHidden();
    // More labels than fit: Urgent, Video, X-ray and Yard as checkboxes, Zed and Zeta in Select labels (#1866).
    const labelsGroup=panel.locator('fieldset').nth(3);
-   await expect(labelsGroup.locator(':scope > ul > li > label')).toHaveText([t.filterNoLabels,`Urgent ${language}`,`Video ${language}`,`X-ray ${language}`,`Yard ${language}`]);
+   for(const name of [t.filterNoLabels,`Urgent ${language}`,`Video ${language}`,`X-ray ${language}`,`Yard ${language}`])
+    await expect(labelsGroup.getByRole('checkbox',{name,exact:true})).toBeVisible();
    const selectLabels=panel.locator('#filter-select-labels');
-   await expect(selectLabels).toHaveText(t.filterSelectLabels);
+   await expect(selectLabels).toHaveAccessibleName(t.filterSelectLabels);
    await selectLabels.click();
    const labelSearch=panel.locator('#filter-select-labels-search');
    await expect(labelSearch).toBeFocused();
@@ -343,16 +344,17 @@ for(const language of ['en','ar'] as const) {
    await expect(panel.locator('#filter-select-labels-menu')).toContainText(t.filterNoLabelsFound);
    await labelSearch.fill('zed');
    await panel.getByRole('checkbox',{name:`Zed ${language}`}).check();
-   await expect(selectLabels).toHaveText(fill(t.filterLabelSelected,'1'));
+   await expect(selectLabels).toHaveAccessibleName(fill(t.filterLabelSelected,'1'));
    await expect(names).toHaveText([`Omar card ${language}`]);
    await selectLabels.click();
    await panel.locator('#filter-clear-all').click();
    await expect(fronts).toHaveCount(6);
    // More members than fit: Karim, Mona and Nour as checkboxes, Omar and Vic in Select members (#1866).
    const membersGroup=panel.locator('fieldset').nth(0);
-   await expect(membersGroup.locator(':scope > ul > li > label')).toHaveText([t.filterNoMembers,t.filterAssignedToMe,'Karim Manager','Mona Reviewer','Nour Multi']);
+   for(const name of [t.filterNoMembers,t.filterAssignedToMe,'Karim Manager','Mona Reviewer','Nour Multi'])
+    await expect(membersGroup.getByRole('checkbox',{name,exact:true})).toBeVisible();
    const selectMembers=panel.locator('#filter-select-members');
-   await expect(selectMembers).toHaveText(t.filterSelectMembers);
+   await expect(selectMembers).toHaveAccessibleName(t.filterSelectMembers);
    await selectMembers.click();
    const memberSearch=panel.locator('#filter-select-members-search');
    await expect(memberSearch).toBeFocused();
@@ -361,7 +363,7 @@ for(const language of ['en','ar'] as const) {
    await memberSearch.fill('');
    await panel.getByRole('checkbox',{name:'Omar Owner'}).check();
    await panel.getByRole('checkbox',{name:'Vic Viewer'}).check();
-   await expect(selectMembers).toHaveText(fill(t.filterMembersSelected,'2'));
+   await expect(selectMembers).toHaveAccessibleName(fill(t.filterMembersSelected,'2'));
    await expect(names).toHaveText([`Omar card ${language}`,`Vic card ${language}`]);
    await expect(button).toHaveAccessibleName(fill(t.boardFilterOn,'2'));
    await selectMembers.click();

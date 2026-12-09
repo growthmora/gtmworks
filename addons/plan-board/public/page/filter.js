@@ -121,7 +121,8 @@ function selectOf(part, options) {
   drawOptions();
   return el('li', { class: 'filter-select' },
     el('button', { type: 'button', class: 'filter-select-button', id: `filter-select-${part}`, 'aria-expanded': String(open), 'aria-controls': `filter-select-${part}-menu`,
-      text: selectWords(part, count), onclick: () => { if (openSelect === part) closeSelect(true, true); else openSelectOf(part); } }),
+      'aria-label': selectWords(part, count), text: selectWords(part, count),
+      onclick: () => { if (openSelect === part) closeSelect(true, true); else openSelectOf(part); } }),
     el('div', { class: 'filter-select-menu', id: `filter-select-${part}-menu`, hidden: !open }, search, list, empty));
 }
 /** Opens one of the panel's dropdowns, its search box with the focus. */
@@ -188,7 +189,10 @@ function syncPanel() {
   for (const box of panel.querySelectorAll('input[data-part]')) box.checked = held.filter[box.dataset.part].includes(box.dataset.value);
   for (const part of ['members', 'labels']) {
     const select = panel.querySelector(`#filter-select-${part}`);
-    if (select) select.textContent = selectWords(part, panel.querySelectorAll(`input[data-select="${part}"]:checked`).length);
+    if (!select) continue;
+    const words = selectWords(part, panel.querySelectorAll(`input[data-select="${part}"]:checked`).length);
+    select.textContent = words;
+    select.setAttribute('aria-label', words);
   }
   const collapse = panel.querySelector('#filter-collapse');
   if (collapse) collapse.checked = held.filter.collapse;
