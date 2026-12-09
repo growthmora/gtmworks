@@ -314,6 +314,8 @@ test('a Drawer card\'s page offers only its cards\' acts on the list menu, and t
 });
 
 test('a Drawer card\'s page shows its name and no Share, Join board, role or visibility, in English and in Arabic (#1810)',async({browser})=>{
+ // A layout left by a test before it may keep the board's panel closed, which hides the shared board's own tools.
+ query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
