@@ -42,7 +42,7 @@ test('the account menu opens Settings over the page, Escape and the close button
   await expect(overlay.getByRole('heading',{name:'What a backup holds'})).toBeVisible();
   if(close==='button') await overlay.getByRole('button',{name:'Close settings and go back'}).click();
   else await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
   await expect(overlay).toHaveCount(0);
  }
 });
@@ -78,7 +78,7 @@ test('Settings open over the board, which stays as it was left, and closing give
  await overlay.locator('#sov-nav-about').click();
  await expect(crumbs).toHaveText(['Settings','About']);
  await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  await expect(overlay).toHaveCount(0);
  await expect(board).toHaveAttribute('data-kept','yes');
  await expect(page.locator('[data-workspace]')).not.toHaveAttribute('inert');
@@ -115,7 +115,7 @@ test('on a phone, closing Settings opened from the account menu gives the focus 
  // The dialog takes the focus in the same pass that starts listening for Escape.
  await expect.poll(()=>overlay.evaluate(node=>node.contains(document.activeElement))).toBe(true);
  await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  await expect(overlay).toHaveCount(0);
  await expect(page.locator('.mobile-menu')).toBeFocused();
 });
@@ -185,7 +185,7 @@ test('the keyboard alone opens Settings from the account menu, moves between sec
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  await expect(overlay).toHaveCount(0);
 });
 
@@ -553,7 +553,7 @@ for(const who of [{role:'Owner',email:'omar@example.com',sections:['account','ag
  }
  expect(await seen()).toEqual([['gw-fade-in','/c/rs-learning/settings']]);
  await overlay.getByRole('button',{name:'Close settings and go back'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  await expect(overlay).toHaveCount(0);
  // The exit leaves from the last section's address; Company, the default section, has the bare one.
  const last=`/c/rs-learning/settings${who.sections.at(-1)==='company'?'':`?section=${who.sections.at(-1)}`}`;
@@ -575,7 +575,7 @@ test('with reduced motion Settings leave at once, with no exit, by Escape',async
   requestAnimationFrame(()=>resolve([!!document.querySelector('.sov-root:not([hidden])'),!!document.querySelector('.sov.is-closing')]));
  }));
  expect(after).toEqual([false,false]);
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
 });
 
 // Finding a setting by name (#613), through the app as the server draws each Role's Settings.

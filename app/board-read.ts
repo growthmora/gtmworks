@@ -120,7 +120,8 @@ export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} 
 export function useWaitingCards(company:string):BoardCard[]|undefined {
  const read=useBoard(company);
  if(!company) return noCards;
- if(read.board) return read.board.cards.filter(card=>card.waits?.mine);
+ // Waiting on you lists the newest first (ADR 0013): the board keeps the Engine's order, this list its own.
+ if(read.board) return read.board.cards.filter(card=>card.waits?.mine).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0));
  return read.state==='failed'?noCards:undefined;
 }
 const noCards:BoardCard[]=[];

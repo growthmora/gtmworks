@@ -274,7 +274,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
 
  // An archived Card of the removed line shows its old name, marked as not a line.
  await page.goto('/c/rs-learning/work/kanban');
- await page.getByRole('button',{name:/^Archived/}).click();
+ await page.getByRole('checkbox',{name:/Show archived/}).check();
  const archived=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem').filter({hasText:'Old webinar'});
  await expect(archived).toContainText('rs-learning-2');
  await expect(archived).toContainText('not a line');

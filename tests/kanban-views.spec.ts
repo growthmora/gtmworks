@@ -114,12 +114,12 @@ test('the list\'s filters by Assignee, status and line keep the same Cards as th
  const read=(await (await page.request.get(`/api/board?company=${rs}`)).json()).cards as {title:string,column:string,agent:{name:string}|null,person:{name:string}|null,line:{kind:string,name?:string}|null}[];
  const onColumn=async(column:string)=>(await board(page).locator(`.col[data-column="${column}"] .kcard__title`).allInnerTexts()).sort();
  const ofAgent=async(name:string)=>(await board(page).locator(`.kcard:has(.kt-face[title="${name}"]) .kcard__title`).allInnerTexts()).sort();
- const blocked=await onColumn('blocked'); const adsCards=await ofAgent('Ads'); const monaCards=await ofAgent('مدير');
+ const review=await onColumn('review'); const adsCards=await ofAgent('Ads'); const monaCards=await ofAgent('مدير');
  await page.goto('/c/rs-learning/work/list');
  await expect(listTitles(page)).toHaveCount(read.length);
  const listed=async()=>(await listTitles(page).allInnerTexts()).map(title=>title.trim()).sort();
- await page.getByRole('combobox',{name:'Status'}).selectOption({label:'Blocked'});
- await expect.poll(listed).toEqual(blocked);
+ await page.getByRole('combobox',{name:'Status'}).selectOption({label:'Review'});
+ await expect.poll(listed).toEqual(review);
  await page.getByRole('combobox',{name:'Status'}).selectOption({label:'All'});
  await page.getByRole('combobox',{name:'Assignee'}).selectOption({label:'Ads'});
  await expect.poll(listed).toEqual(adsCards);

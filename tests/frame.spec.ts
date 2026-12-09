@@ -141,7 +141,7 @@ test('Home has three parts in order and every figure shows its number or why it 
  await expect(page.locator('.stats .label')).toHaveText(["Waiting on you","Published this week","Bookings this week","Stopped tasks"]);
  // The old board's charts and log left with it (#846); its Cards are the Engine board's.
  await expect(page.locator('.home-charts')).toHaveCount(0);
- await expect(page.locator('.home-recent h2')).toHaveText(["Recent cards"]);
+ await expect(page.locator('.home-recent h2')).toHaveText(["Recent tasks"]);
  const figures=page.locator('.stats .stat:nth-child(n+2)');
  const missing=figures.locator('strong');
  await expect(missing).toHaveCount(3);
@@ -270,7 +270,7 @@ test('an account menu opened while the next page is still arriving stays open wh
   const menu=page.getByRole('menu');
   await expect(menu).toBeVisible();
   release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
   // The page landed in the same Shell, which the Company's layout keeps (#789), and the menu is still open on it.
   expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
   await expect(menu).toBeVisible();
@@ -358,7 +358,7 @@ test('a menu open while its own page lands keeps the item that had focus',async(
   await menu.getByRole('menuitemradio',{name:'Dark'}).focus();
   await expect(menu.getByRole('menuitemradio',{name:'Dark'})).toBeFocused();
   release();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
   // The Shell stays as the board lands (#789).
   expect(await shell!.evaluate(node=>node.isConnected)).toBe(true);
   await expect(menu).toBeVisible();
@@ -414,7 +414,7 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
   await idle(page);
   await page.keyboard.press('KeyN');
   await idle(page);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  } finally {
   query(`delete from public.conversations where id='${conversation}'`);
   query(`delete from public.hermes_agents where id='${agent}'`);

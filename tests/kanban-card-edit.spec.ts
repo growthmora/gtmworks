@@ -79,7 +79,7 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  await sheet.getByRole('button',{name:'December ad copy'}).click();
  await field.fill('  ');
  await sheet.getByRole('button',{name:'Save',exact:true}).click();
- await expect(sheet.getByRole('alert')).toHaveText('A card needs a title, even two words.');
+ await expect(sheet.getByRole('alert')).toHaveText('A task needs a title, even two words.');
  await field.press('Escape');
  await expect(sheet).toBeVisible();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
@@ -151,7 +151,7 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('button',{name:'Done',exact:true}).click();
   await expect.poll(()=>task(id).body).toBe('Tell the old students about the new group, with the price.');
   await theirs.getByRole('button',{name:'Done',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the task as it is now is below: check it, then save again.');
   await expect(theirs.getByRole('textbox',{name:'Description'})).toHaveValue('Only the 2025 group.');
   expect(task(id).body).toBe('Tell the old students about the new group, with the price.');
   // The description as it is now is drawn under their field, and their next Done is made over it and lands (#1743).
@@ -168,7 +168,7 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('textbox',{name:'Task title'}).press('Enter');
   await expect.poll(()=>task(id).title).toBe('Launch email with the price');
   await theirs.getByRole('button',{name:'Save',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the card as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the task as it is now is below: check it, then save again.');
   await expect(theirs.getByRole('textbox',{name:'Task title'})).toHaveValue('Launch email: 2025 group');
   await expect(theirs.locator('[data-now="title"]')).toHaveText('Launch email with the price');
   expect(task(id).title).toBe('Launch email with the price');
@@ -244,10 +244,10 @@ test('a Card set to wait for another stays out of the dispatcher\'s reach until 
  await signIn(page,'omar@example.com',`${board}?card=${then}`);
  const sheet=windowOf(page);
  const details=sheet.getByRole('complementary',{name:'Task details'});
- await details.getByRole('button',{name:'Wait for another card'}).click();
- await sheet.getByRole('menu',{name:'Wait for another card'}).getByRole('menuitem',{name:/^Landing page for the diploma/}).click();
+ await details.getByRole('button',{name:'Wait for another task'}).click();
+ await sheet.getByRole('menu',{name:'Wait for another task'}).getByRole('menuitem',{name:/^Landing page for the diploma/}).click();
  await expect(details.getByRole('link',{name:'Landing page for the diploma · Ready'})).toBeVisible();
- await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another card'})).toBeVisible();
+ await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another task'})).toBeVisible();
  expect(task(then).status).toBe('todo');
  // The dispatcher's own tick passes it by.
  kanban().dispatch();
@@ -355,7 +355,7 @@ test('a Viewer is offered none of these changes and is refused each on the serve
  await expect(sheet.getByRole('button',{name:/^Status/})).toHaveCount(0);
  await expect(sheet.getByRole('button',{name:'Webinar invite'})).toHaveCount(0);
  await expect(sheet.getByRole('button',{name:'Edit the description'})).toHaveCount(0);
- await expect(sheet.getByRole('button',{name:'Wait for another card'})).toHaveCount(0);
+ await expect(sheet.getByRole('button',{name:'Wait for another task'})).toHaveCount(0);
  await expect(sheet.locator('input, textarea')).toHaveCount(0);
  const asked=fake.settings.managementRequests.length;
  for(const change of [{title:'Mine',was:'Webinar invite'},{description:'x',was:'- [ ] Write it'},{tick:{index:0,text:'Write it',done:true}},{column:'done'},{waitFor:other},{publishOn:'2026-12-01'}]) {

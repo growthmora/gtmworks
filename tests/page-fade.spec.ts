@@ -108,7 +108,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   await open('.nav a.sb-item[href$="/work/kanban"]', '.board');
   // The current row and the current tile fade to their fill like any other change of their background.
   const current = page.locator('.nav .sb-item[aria-current="page"]');
-  await expect(current).toHaveAttribute('href', /\/work\/board$/);
+  await expect(current).toHaveAttribute('href', /\/work\/kanban$/);
   expect(await current.evaluate(pressFade)).toEqual(shared);
   await open(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`, '.chat');
   const tile = page.locator(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`);

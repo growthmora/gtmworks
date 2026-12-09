@@ -47,6 +47,7 @@ test('the board\'s archive icon lists archived Cards with their Assignee and whe
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.copy}"]`)).toHaveCount(0);
  await archivedToggle(page).check();
  await expect(archivedToggle(page)).toBeChecked();
+ await expect(archivedToggle(page)).toHaveAccessibleName('Show archived 1');
  await expect(page.locator('#board-cols')).toHaveCount(0);
  const row=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem').filter({hasText:'December ad copy'});
  await expect(row).toContainText('Ads');
@@ -68,7 +69,7 @@ test('the archive list shows fifty archived Cards, newest first, "Show more" add
  query(`insert into public.kanban_cards(company_id,task_id) values ${[...made].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
  await signIn(page,'reviewer@example.com',board);
  await archivedToggle(page).check();
- await expect(archivedToggle(page)).toHaveAccessibleName(/Show archived/);
+ await expect(archivedToggle(page)).toHaveAccessibleName('Show archived 60');
  const rows=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem');
  await expect(rows).toHaveCount(50);
  await expect(rows.first()).toContainText('Archived plan 60');

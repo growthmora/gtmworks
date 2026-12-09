@@ -10,7 +10,7 @@ test('the Projects page has no entry, and an old address of it opens the board',
  await expect(page.locator('a[href$="/projects"]')).toHaveCount(0);
  const opened = await page.goto('/c/rs-learning/projects');
  expect(opened?.status()).toBe(200);
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  await expect(page.locator('.board')).toBeVisible();
  await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
 });

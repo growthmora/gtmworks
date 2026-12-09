@@ -92,7 +92,7 @@ test('a person adds a file to the Card and it is listed; one past the Engine\'s 
  const sent:string[]=[];
  page.on('request',request=>{ if(request.url().includes('/api/board/card/files')) sent.push(request.url()); });
  await sheet.locator('input[type="file"]').setInputFiles({name:'film.mov',mimeType:'video/quicktime',buffer:Buffer.alloc(25*1024*1024+1)});
- await expect(sheet.getByRole('alert')).toHaveText('“film.mov” wasn’t added: a card’s file can be at most 25 MB.');
+ await expect(sheet.getByRole('alert')).toHaveText('“film.mov” wasn’t added: a task’s file can be at most 25 MB.');
  expect(sent).toEqual([]);
  expect(fake.settings.kanban.attachments.length).toBe(before);
  await expect(filesRow(page).getByRole('button',{name:'Add files'})).toBeVisible();

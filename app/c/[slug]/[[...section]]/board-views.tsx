@@ -64,8 +64,9 @@ export default function BoardViews({company,slug,view,writer}:{company:string,sl
  const save=async(card:BoardCard,day:string)=>{
   setDateFailed(false);
   const response=await fetch('/api/board/cards',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,publishOn:day})}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {cards?:unknown,main?:Board['main'],lines?:Board['lines']}|null;
-  if(response?.ok&&body&&Array.isArray(body.cards)) read.accept({cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines}:{}});
+  const body=await response?.json().catch(()=>null) as {cards?:unknown,main?:Board['main'],lines?:Board['lines'],columns?:Board['columns'],manual?:Board['manual']}|null;
+  if(response?.ok&&body&&Array.isArray(body.cards)) read.accept({cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines}:{},
+   ...Array.isArray(body.columns)?{columns:body.columns}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual}:{}});
   else setDateFailed(true);
  };
  const dateOf=(card:BoardCard)=>writer?<DateField card={card} label={t('viewDateOf',card.title)} save={save}/>:card.publishOn?<span className="num">{workDate(card.publishOn,language,{month:'short',year:'numeric'})}</span>:null;

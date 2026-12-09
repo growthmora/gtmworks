@@ -32,11 +32,12 @@ export async function moveCard({company,card,from,to,t,columnName,workflow,onBoa
  const answer=await changeCard(company,card,{column:to});
  if(!answer.ok) { toast(t(refusals[answer.error??'']??'cardMoveFailed'),{icon:'x'}); return false; }
  onBoard(answer);
- const shape={columns:workflow?.columns??[],manual:workflow?.manual??{},archived:'archived'};
- const undo=canMove(shape,to,from)?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:from}).then(back=>{
+ const landed=(answer.cards as {id:string,column:string}[]|undefined)?.find(found=>found.id===card)?.column??to;
+ const shape={columns:answer.columns??workflow?.columns??[],manual:answer.manual??workflow?.manual??{},archived:'archived'};
+ const undo=canMove(shape,landed,from)?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:from}).then(back=>{
   if(!back.ok) { toast(t('boardUndoRefused'),{icon:'x'}); return; }
   onBoard(back); toast(t('boardBackIn',columnName(from)));
  }); }}:undefined;
- toast(t('boardMoved',columnName(to)),{action:undo});
+ toast(t('boardMoved',columnName(landed)),{action:undo});
  return true;
 }

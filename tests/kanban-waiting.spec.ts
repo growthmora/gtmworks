@@ -76,7 +76,8 @@ async function as(browser:Browser,who:Reader,path=inbox) { const page=await brow
 // The reader's list holds the board's Tasks that wait on them, and the bell counts what the list holds.
 async function holds(page:Page,names:(keyof typeof titles)[]) {
  await expect.poll(async()=>(await listed(page).evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-card')))).sort()).toEqual(names.map(name=>cards[name]).sort());
- const shown=await bellCount(page);
+ const shown=await list(page).locator(':is(.kcard,.mcard)').count();
+ await expect(bell(page).locator('.sb-count__n')).toHaveText(String(shown));
  return shown;
 }
 

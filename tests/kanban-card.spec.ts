@@ -120,15 +120,15 @@ test('the window reads the Card from the Engine: its description with its to-dos
  await expect(details).not.toContainText('Project');
  await expect(details).not.toContainText('December campaign');
  // It waits for another Card, which its symbol and its details name; the chip opens that Card.
- await expect(sheet.locator('.cw-status')).toContainText('Planned');
- await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another card'})).toBeVisible();
+ await expect(sheet.locator('.cw-status')).toContainText('Todo');
+ await expect(sheet.locator('.cw-status').getByRole('img',{name:'Waiting for another task'})).toBeVisible();
  const waits=details.getByRole('link',{name:'Course page copy · Running'});
  await expect(waits).toBeVisible();
  await waits.click();
  await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
  await expect(sheet.locator('.cw-status')).toContainText('Running');
- await expect(details.getByRole('link',{name:'December ad copy · Planned'})).toBeVisible();
+ await expect(details.getByRole('link',{name:'December ad copy · Todo'})).toBeVisible();
  // Back returns to the Card it was opened from; Close then goes back to the board as it was.
  await page.goBack();
  await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
@@ -190,7 +190,7 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  expect(hidden.status()).toBe(404);
  expect(await hidden.text()).not.toContain('Seo keywords');
  await page.goto(`${board}?card=${cards.hidden}`);
- await expect(sheet.getByRole('alert')).toHaveText('This card isn’t on your board. It may have been taken off, or given to an Agent you can’t see.');
+ await expect(sheet.getByRole('alert')).toHaveText('This task isn’t on your board. It may have been taken off, or given to an Agent you can’t see.');
  await expect(sheet).not.toContainText('Seo keywords');
  // Aleem's board is closed to the Viewer, who is no Member there: the route finds no Card.
  expect((await page.request.get(`/api/board/card?company=10000000-0000-0000-0000-000000000003&card=${cards.report}`)).status()).toBe(404);
@@ -220,7 +220,7 @@ test('a tab the Engine stops answering for keeps what it last read, and the rest
   const again=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board/card'&&response.status()===503);
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   expect((await again).status()).toBe(503);
-  await expect(sheet.getByRole('status').filter({hasText:'Couldn’t refresh the card. Showing what it last read.'})).toBeVisible();
+  await expect(sheet.getByRole('status').filter({hasText:'Couldn’t refresh the task. Showing what it last read.'})).toBeVisible();
   await expect(panel.locator('.lg-row')).toHaveCount(2);
   await expect(sheet.locator('.cw-sum')).toBeVisible();
   // A Card opened while the Engine does not answer draws what the board holds of it, and its tabs say they wait.
@@ -228,7 +228,7 @@ test('a tab the Engine stops answering for keeps what it last read, and the rest
   await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
   await expect(sheet.locator('.cw-status')).toContainText('Running');
   await expect(sheet.getByRole('complementary',{name:'Task details'})).toContainText('Assignee:Ads');
-  await expect(panel.getByRole('alert')).toHaveText('The card couldn’t be read from the Engine. Trying again.');
+  await expect(panel.getByRole('alert')).toHaveText('The task couldn’t be read from the Engine. Trying again.');
   await expect(sheet.getByRole('tab')).toHaveCount(3);
  } finally { fake.settings.managedFail=null; }
 });
@@ -268,7 +268,7 @@ test('a Member who may write gives an open Card to a Member, to themselves, to a
  Object.assign(task,{status:'running',claim_lock:'host:1'});
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await menu.getByRole('menuitemradio',{name:'No one'}).click();
- await expect(sheet.getByRole('alert')).toHaveText('An Agent is working on this card now. Stop it first, then give it to someone else.');
+ await expect(sheet.getByRole('alert')).toHaveText('An Agent is working on this task now. Stop it first, then give it to someone else.');
  await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
  expect(task.assignee).toBe(adsProfile);
 });

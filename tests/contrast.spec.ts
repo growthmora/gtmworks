@@ -94,7 +94,7 @@ const screens: Screen[] = [
   { name: 'agent-details', path: `/c/rs-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
   { name: 'members', path: '/c/rs-learning/settings?section=members', ready: '.ta-change' },
   { name: 'numbers', path: '/c/rs-learning/numbers', ready: '.numbers-page' },
-  { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.approvals' },
+  { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.waiting-view' },
   { name: 'routines', path: '/c/rs-learning/settings?section=routines', ready: '.rt-row', state: 'routines' },
   { name: 'settings-standing', path: `/c/rs-learning/settings?agent=${standing(2)}`, ready: '.sp-row', state: 'settings-standing' },
 ];

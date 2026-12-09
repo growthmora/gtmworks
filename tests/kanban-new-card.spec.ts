@@ -115,12 +115,13 @@ test('a Contributor gives a Card to themselves: it has no Agent on the Engine, t
 // they run, a title, a description and a date typed at once are all on the Card made.
 test('New task cannot be opened or typed in before the page is ready, and what is typed at once is kept',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
- await expect(board(page).locator('.col__name')).toHaveCount(0);
+ await expect(board(page).locator('.col__name')).toHaveCount(8);
  const held:Route[]=[]; let holding=true;
  await page.route(/\/_next\/static\/.*\.js(\?|$)/,route=>{ if(holding) held.push(route); else void route.continue(); });
  // DOMContentLoaded comes once the whole answer, streamed parts and all, is parsed; the held scripts are async.
  await page.goto('/c/rs-learning/work/new',{waitUntil:'domcontentloaded'});
  await expect(board(page)).toHaveCount(1);
+ await expect(board(page).locator('.col__name')).toHaveCount(0);
  await expect(page.locator('#nc-t, #nc-d, #nc-date')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'New task'})).toBeDisabled();
  holding=false; for(const route of held.splice(0)) await route.continue();
