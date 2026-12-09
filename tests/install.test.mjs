@@ -2429,3 +2429,92 @@ esac
   assert.deepEqual(archives(),[]);
  }
 });
+
+test('an update removes the app and sandbox images it replaced, keeping the running ones, the release before and every image a container uses (#2110)', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-prune-images-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ // The function runs inside main() in install.sh, where every function is defined before the run touches the script
+ // on disk: the test takes that one function out, as CI's own proof reads the area it runs.
+ const installer=readFileSync('scripts/install.sh','utf8');
+ const start=installer.indexOf('prune_old_images() {');
+ const end=installer.indexOf('\n}\n',start);
+ assert.ok(start>=0&&end>start,'install.sh holds the images clean-up');
+ const fixture=join(directory,'fixture'),bin=join(directory,'bin'),commands=join(directory,'commands');
+ mkdirSync(join(fixture,'images'),{recursive:true}); mkdirSync(bin);
+ writeFileSync(join(bin,'docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+cmd=$1; shift
+case "$cmd" in
+ image)
+  sub=$1; shift
+  case "$sub" in
+   ls) ls "$FIXTURE/images";;
+   rm)
+    ref=$1
+    id=$(awk -v ref="$ref" '$1 == ref { print $2 }' "$FIXTURE/refs")
+    awk -v ref="$ref" '$1 != ref' "$FIXTURE/refs" > "$FIXTURE/refs.tmp" && mv "$FIXTURE/refs.tmp" "$FIXTURE/refs"
+    [ -z "$id" ] || awk -v id="$id" '$2 == id { found=1 } END { exit !found }' "$FIXTURE/refs" || rm -f "$FIXTURE/images/$id"
+    ;;
+   inspect)
+    if [ "$1" = --format ]; then tpl=$2; ref=$3; else ref=$1; [ -e "$FIXTURE/images/$ref" ] || exit 1; exit 0; fi
+    case "$tpl" in
+     *'.Id'*) id=$(awk -v ref="$ref" '$1 == ref { print $2 }' "$FIXTURE/refs"); [ -n "$id" ] || exit 1; printf '%s\\n' "$id";;
+     *'RepoTags'*) awk -v id="$ref" '$2 == id { print $1 }' "$FIXTURE/refs";;
+     *'.Size'*) awk -v id="$ref" '$1 == id { print $2 }' "$FIXTURE/sizes";;
+    esac;;
+  esac;;
+ ps) cat "$FIXTURE/containers";;
+ inspect) id=$(awk -v c="$3" '$1 == c { print $2 }' "$FIXTURE/container-images"); [ -n "$id" ] || exit 1; printf '%s\\n' "$id";;
+esac
+`,{mode:0o755});
+ const app='localhost:5000/gtmworks',sandbox='localhost:5000/gtmworks-sandbox';
+ const images={
+  oldApp:`sha256:${'0'.repeat(64)}`, previousApp:`sha256:${'1'.repeat(64)}`, currentApp:`sha256:${'2'.repeat(64)}`,
+  usedApp:`sha256:${'9'.repeat(64)}`, oldSandbox:`sha256:${'a'.repeat(64)}`, previousSandbox:`sha256:${'b'.repeat(64)}`,
+  currentSandbox:`sha256:${'c'.repeat(64)}`, hermes:`sha256:${'d'.repeat(64)}`,
+ };
+ const ref=(repository,digest)=>`${repository}@sha256:${digest}`;
+ const appRefs={ oldApp:ref(app,images.oldApp.slice(7)), previousApp:ref(app,images.previousApp.slice(7)), currentApp:ref(app,images.currentApp.slice(7)), usedApp:ref(app,images.usedApp.slice(7)) };
+ const sandboxRefs={ oldSandbox:ref(sandbox,images.oldSandbox.slice(7)), previousSandbox:ref(sandbox,images.previousSandbox.slice(7)), currentSandbox:ref(sandbox,images.currentSandbox.slice(7)) };
+ for(const id of Object.values(images)) writeFileSync(join(fixture,'images',id),'');
+ // Each image keeps the tag that pulled it and the digest it was pulled by, as an update's replaced image keeps its
+ // digest after its tag moved on; the Hermes image is the customer's own and is never looked at.
+ writeFileSync(join(fixture,'refs'),[
+  `${app}:0.0.0-ci ${images.oldApp}`, `${appRefs.oldApp} ${images.oldApp}`,
+  `${appRefs.previousApp} ${images.previousApp}`, `${appRefs.currentApp} ${images.currentApp}`,
+  `${app}:0.0.9-ci ${images.usedApp}`,
+  `${sandbox}:0.0.0-ci ${images.oldSandbox}`, `${sandboxRefs.oldSandbox} ${images.oldSandbox}`,
+  `${sandboxRefs.previousSandbox} ${images.previousSandbox}`, `${sandboxRefs.currentSandbox} ${images.currentSandbox}`,
+  `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`,
+ ].join('\n')+'\n');
+ writeFileSync(join(fixture,'sizes'),`${images.oldApp} 1048576\n${images.oldSandbox} 2097152\n${images.previousApp} 3145728\n`);
+ writeFileSync(join(fixture,'containers'),'container-1\n');
+ writeFileSync(join(fixture,'container-images'),`container-1 ${images.usedApp}\n`);
+ writeFileSync(join(directory,'.work-sandbox-image'),`${sandboxRefs.currentSandbox}\n`);
+ const run=previous=>{
+  writeFileSync(commands,'');
+  const script=`${installer.slice(start,end+3)}
+release_image=${appRefs.currentApp}
+sandbox_image=${sandboxRefs.currentSandbox}
+previous_release_image=${previous}
+previous_sandbox_image=${sandboxRefs.previousSandbox}
+prune_old_images
+`;
+  return spawnSync('sh',['-c',script],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${bin}:${process.env.PATH}`,COMMANDS:commands,FIXTURE:fixture}});
+ };
+ const updated=run(appRefs.previousApp);
+ assert.equal(updated.status,0,updated.stderr);
+ assert.equal(updated.stdout.trim(),'Removed 2 old gtmworks images, freeing about 3 MiB.');
+ const removed=readFileSync(commands,'utf8').split('\n').filter(line=>line.startsWith('image rm ')).sort();
+ assert.deepEqual(removed,[
+  `image rm ${app}:0.0.0-ci`, `image rm ${appRefs.oldApp}`,
+  `image rm ${sandbox}:0.0.0-ci`, `image rm ${sandboxRefs.oldSandbox}`,
+ ].sort(),'only the two images no container uses, and not the previous ones, the running ones or another repository');
+ for(const kept of ['previousApp','currentApp','usedApp','previousSandbox','currentSandbox','hermes']) assert.equal(existsSync(join(fixture,'images',images[kept])),true,`the ${kept} image stays`);
+ for(const gone of ['oldApp','oldSandbox']) assert.equal(existsSync(join(fixture,'images',images[gone])),false,`the ${gone} image goes`);
+ // A restore's final update runs the release it just put back: its previous image is its own, and it removes nothing.
+ const restored=run(appRefs.currentApp);
+ assert.equal(restored.status,0,restored.stderr);
+ assert.equal(restored.stdout,'',"a restore's final update removes nothing");
+ assert.equal(readFileSync(commands,'utf8'),'',"a restore's final update runs no Docker command for the images");
+});
