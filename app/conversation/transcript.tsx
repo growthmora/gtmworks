@@ -100,12 +100,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // runs (#1699); and a Turn that began and ended between two polls is no longer named, so the Conversation's newer
  // activity (`at`) alone says it happened, and the page reads the session and draws what the Turn left.
  const chatElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id);
+ console.info('#2316 sidebar effect',JSON.stringify(chatElsewhere??null),Date.now());
  const elsewhereSeen=useRef<{turn?:string,at?:string}|null>(null);
  useEffect(()=>{
   const now=chatElsewhere?{turn:chatElsewhere.turn,at:chatElsewhere.at}:null;
   const before=elsewhereSeen.current; elsewhereSeen.current=now;
   if(!now) return;
   if(now.turn) {
+   console.info('#2316 sidebar turn',JSON.stringify(now),JSON.stringify(before),Date.now());
    if(!run.following||run.view?.run!==now.turn&&run.retry?.run!==now.turn) run.follow(false,true);
    if(!before||before.turn!==now.turn||before.at!==now.at) void engine.refresh();
    return;
@@ -113,8 +115,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(run.following||before&&before.at===now.at) return;
   // A failed catch-up stays pending: retry it, as `useReadAgain` does for a followed Turn, until a read lands or the
   // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
+  console.info('#2316 sidebar catchup',JSON.stringify(now),JSON.stringify(before),Date.now());
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   const read=async(wait:number)=>{
+   console.info('#2316 sidebar read',wait,Date.now());
    if(await engine.refresh()!=='again'||stopped) return;
    timer=setTimeout(()=>void read(Math.min(wait*2,15000)),wait);
   };
