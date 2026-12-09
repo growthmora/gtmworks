@@ -720,11 +720,14 @@ test('an item move refused puts the item back by its saved position, and an item
   const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
   const a=(await call(request,'POST',`cards/${card}/checklists`,{name:'A'})).body.made.id as string;
   const b=(await call(request,'POST',`cards/${card}/checklists`,{name:'B'})).body.made.id as string;
-  const item=async(checklist:string,name:string)=>(await call(request,'POST',`checklists/${checklist}/items`,{name})).body.made;
-  const m=await item(a,'m'), x=await item(b,'x'), y=await item(b,'y');
+  const item=async(checklist:string,name:string)=>(await call(request,'POST',`checklists/${checklist}/items`,{name})).body.made.id as string;
+  const m=await item(a,'m'), y=await item(b,'y');
+  await item(b,'x');
   await item(a,'n');
   // B's saved items stand far apart, so an item dropped at B's end after m's refused move cannot land between x and y.
-  expect((await call(request,'PATCH',`items/${y.id}`,{position:x.position+3*step})).status).toBe(200);
+  // An add's answer names only the item it made: its position is read with the card.
+  const xAt=(await cardOf(request,board,card)).checklists.find(one=>one.name==='B')!.items.find(one=>one.name==='x')!;
+  expect((await call(request,'PATCH',`items/${y}`,{position:xAt.position+3*step})).status).toBe(200);
   await page.goto(`${frame}/c/${card}`);
   const inner=inside(page);
   const open=inner.getByRole('dialog',{name:'Brief'});
@@ -738,7 +741,7 @@ test('an item move refused puts the item back by its saved position, and an item
   const addHeld=new Promise<void>(resolve=>{ releaseAdd=resolve; });
   const moveHeld=new Promise<void>(resolve=>{ releaseMove=resolve; });
   await context.route(`**/plan/addon/api/checklists/${b}/items`,async route=>{ await addHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
-  await context.route(`**/plan/addon/api/items/${m.id}`,async route=>{ await moveHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
+  await context.route(`**/plan/addon/api/items/${m}`,async route=>{ await moveHeld; await route.fulfill({status:500,json:{error:'failed'}}); });
   await checklistNamed('B').getByRole('button',{name:en.addItem,exact:true}).click();
   await checklistNamed('B').getByRole('textbox',{name:en.addItemPlaceholder}).fill('P');
   await checklistNamed('B').getByRole('textbox',{name:en.addItemPlaceholder}).press('Enter');

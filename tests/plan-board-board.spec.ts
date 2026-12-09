@@ -538,6 +538,18 @@ async function drag(page:Page,from:{x:number,y:number},to:{x:number,y:number}) {
  for(let step=1;step<=12;step++) await page.mouse.move(from.x+(to.x-from.x)*step/12,from.y+(to.y-from.y)*step/12);
  await page.mouse.up();
 }
+/**
+ * A card carried with the mouse in two moves: down its own list to the height wanted, then across at that height. The
+ * place it is dropped at is read once, at the end, so cards that shift under the pointer on the way do not move it.
+ */
+async function carry(page:Page,from:ReturnType<FrameLocator['locator']>,to:{x:number,y:number}) {
+ const box=(await from.boundingBox())!;
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await page.mouse.down();
+ await page.mouse.move(box.x+box.width/2,to.y);
+ await page.mouse.move(to.x,to.y);
+ await page.mouse.up();
+}
 const middle=async(locator:ReturnType<FrameLocator['locator']>)=>{ const box=(await locator.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,box}; };
 const listNames=(board:FrameLocator)=>board.locator('.list .list-name').allTextContents();
 const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-title-text').allTextContents();
@@ -712,10 +724,10 @@ test('a card move refused puts the card back by its saved position, and a move m
   await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','P']);
   await doingList.getByRole('textbox',{name:en.cardName}).press('Escape');
   const p=await middle(doingList.locator('.card',{hasText:'P'}));
-  await drag(page,await middle(ideasList.locator('.card',{hasText:'A'})),{x:p.x,y:p.box.y+4});
+  await carry(page,ideasList.locator('.card',{hasText:'A'}),{x:p.x,y:p.box.y+4});
   await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','A','P']);
   const below=await middle(doingList.locator('.card',{hasText:'P'}));
-  await drag(page,await middle(ideasList.locator('.card',{hasText:'B'})),{x:below.x,y:below.box.y+below.box.height-4});
+  await carry(page,ideasList.locator('.card',{hasText:'B'}),{x:below.x,y:below.box.y+below.box.height-4});
   await expect.poll(()=>cardNames(board,'Doing')).toEqual(['X','Y','A','P','B']);
   // Both refused: A goes back to Ideas and B stands after Y, Doing's saved cards, not after A's old position.
   releaseAdd(); releaseMove();
