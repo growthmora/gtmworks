@@ -345,10 +345,27 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await section.getByLabel('Approved').check();
    await section.getByLabel('Budget').fill('1500');
    await section.getByLabel('Budget').press('Tab');
+   // The Admin's change draws the board and the open card again; this page holds another's change until its own save is
+   // answered, so that draw comes after the answer, and no redraw of the answer is left under the number typed below.
+   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:true})).status).toBe(200);
+   // The style the test set above: the board drawn again here is the Admin's change, not this page's own save.
+   await expect(theirs.locator('#canvas')).toHaveAttribute('data-aging','wear');
+   await expect(section.getByLabel('Budget')).toHaveValue('1500');
    // A half-typed number is refused and the saved one put back: never read as a clear.
    await section.getByLabel('Budget').click();
    await section.getByLabel('Budget').press('ControlOrMeta+a');
    await section.getByLabel('Budget').pressSequentially('1e');
+   await section.getByLabel('Budget').press('Tab');
+   await expect(theirs.locator('#status')).toHaveText(t.fieldNumberInvalid);
+   await expect(section.getByLabel('Budget')).toHaveValue('1500');
+   // The card drawn again under the half-typed number, by the Admin's change reaching this page, puts the saved one
+   // back too, and leaving it reads no clear (#1917).
+   await section.getByLabel('Budget').click();
+   await section.getByLabel('Budget').press('ControlOrMeta+a');
+   await section.getByLabel('Budget').pressSequentially('1e');
+   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:false})).status).toBe(200);
+   await expect(theirs.locator('#canvas')).toHaveAttribute('data-aging','off');
+   await expect(section.getByLabel('Budget')).toHaveValue('1500');
    await section.getByLabel('Budget').press('Tab');
    await expect(section.getByLabel('Budget')).toHaveValue('1500');
    await section.getByLabel('Hook line').fill('Three tips in   thirty seconds');

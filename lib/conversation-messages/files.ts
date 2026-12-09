@@ -3,7 +3,7 @@ import type { SessionMessage } from '../engine.mjs';
 import { agentEngine } from '../engine/handle.mjs';
 import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
 import { diffFiles } from '../turn-cards.mjs';
-import { fileKey, idOf, messageParts, pageMessages, type Database } from '../conversation-messages';
+import { fileKey, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
 
 // A Conversation's files (#880, #1331, #1753): one read by its key, and every file of the Conversation as its Files tab
 // lists them. Where each concern of the Conversation lives: docs/conversation-code.md.
@@ -25,10 +25,16 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(target.state!=='found') return {state:'notNow'};
  const {sessions}=target.engine; const session=found.hermes_session_id;
  if(key[1]==='i') {
-  // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words.
-  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each,target.engine.profile).images.length);
+  // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words, and
+  // one an imported Conversation's log wrote draws none (#2009).
+  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id);
   if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
-  const read=await target.engine.files.personImage(messageParts(sent.message,target.engine.profile).images[n]);
+  const trust=await personImageTrust(target.engine,session,[sent.message]);
+  // A marker image of a session whose record or images folder could not be read is not gone, only not readable now.
+  if(trust===null) return {state:'notNow'};
+  const parts=messageParts(sent.message,target.engine.profile,trust);
+  if(n>=parts.images.length) return {state:'missing'};
+  const read=await target.engine.files.personImage(parts.images[n]);
   if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
   return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
  }
@@ -75,7 +81,8 @@ export async function conversationFiles(db:Database,{company,person,conversation
  const raw=new Map<number,SessionMessage>(read.messages.map((message:SessionMessage)=>[idOf(message),message]));
  const taken=new Set<number>();
  const once=read.messages.filter((message:SessionMessage)=>{ const id=idOf(message); if(taken.has(id)) return false; taken.add(id); return true; });
- const shown=pageMessages(once,[],[],found.agent_name,{profile:engine.profile},true).filter(message=>message.files?.length);
+ const trusted=await personImageTrust(engine,found.hermes_session_id,once);
+ const shown=pageMessages(once,[],[],found.agent_name,{profile:engine.profile,images:trusted===null?new Set<string>():trusted},true).filter(message=>message.files?.length);
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
  const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();

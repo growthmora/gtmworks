@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(14);
 -- #1134: an act the main Agent's team tools carried out becomes one row of the Activity log with an Administrator as the
 -- actor, written once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
@@ -27,9 +27,13 @@ select throws_ok($$select public.record_main_agent_setting('10000000-0000-0000-0
 select throws_ok($$select public.record_main_agent_setting('10000000-0000-0000-0000-000000000001','2123456789abcdef0123456789abcdef',
  '20000000-0000-0000-0000-000000000001','b1340000-0000-0000-0000-000000000009','model',null,'"anthropic/claude"'::jsonb)$$,
  'P0002','settingAgentUnknown','an Agent of another Company writes nothing');
-select throws_ok($$select public.record_main_agent_setting('10000000-0000-0000-0000-000000000001','3123456789abcdef0123456789abcdef',
- '20000000-0000-0000-0000-000000000001','b1340000-0000-0000-0000-000000000001','model',null,'"sk-abcdefghijklmnopqrstuvwx"'::jsonb)$$,
- '22023','settingSecret','a value that looks like a credential is never logged');
+select is(public.record_main_agent_setting('10000000-0000-0000-0000-000000000001','3123456789abcdef0123456789abcdef',
+ '20000000-0000-0000-0000-000000000001','b1340000-0000-0000-0000-000000000001','model',null,'"sk-abcdefghijklmnopqrstuvwx"'::jsonb),
+ true,'an act whose value looks like a credential is recorded, as it already happened');
+reset role;
+select is((select row(details ? 'old',details ? 'new',(details->>'withheld_new')::boolean)::text from public.company_log where details->>'act'='3123456789abcdef0123456789abcdef'),
+ row(false,false,true)::text,'with the value kept out of the row and marked withheld');
+set local role service_role;
 select is(public.record_main_agent_setting('10000000-0000-0000-0000-000000000001','4123456789abcdef0123456789abcdef',
  '20000000-0000-0000-0000-000000000001','b1340000-0000-0000-0000-000000000001','instructions',null,null,'instructions'),
  true,'an instruction edit is one row');
