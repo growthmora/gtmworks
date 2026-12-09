@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { createHash } from 'node:crypto';
-import { findSessionMessage, readSessionMessages, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
+import { findSessionMessage, readSessionMessages, readSessionRecord, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
 import { readPersonImage } from '../lib/engine/files.mjs';
 
 // #875 on the fake Engine server, whose management listener serves a session's messages as the pinned release does
@@ -124,6 +124,22 @@ test('a session\'s token use is read from its detail on its own, cache tokens co
   assert.deepEqual(await readSessionUsage(connection(fake),'session-cached'),{input:33878975,output:626363,cached:30514502});
   assert.equal(await readSessionUsage(connection(fake),'unknown'),null);
   assert.equal(await readSessionUsage({...connection(fake),key:'wrong'},'session-use'),null);
+ } finally { await fake.close(); }
+});
+
+// #2009: a session's own row says the source it was made under and when it started, the facts an imported Conversation's
+// image read turns on.
+test('a session\'s own row is read for the source it was made under and its start, and missing or unreachable as a read is',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-import',{profile,messages:[],source:'claude-code',started_at:1700000000});
+  assert.deepEqual(await readSessionRecord(connection(fake),'session-import'),{state:'found',source:'claude-code',startedAt:1700000000});
+  fake.settings.sessions.set('session-own',{profile,messages:[]});
+  const own=await readSessionRecord(connection(fake),'session-own');
+  assert.equal(own.state,'found'); assert.equal(own.state==='found'&&own.source,null);
+  assert.equal((await readSessionRecord(connection(fake),'unknown')).state,'missing');
+  assert.equal((await readSessionRecord(connection(fake),'../profiles')).state,'unreachable');
+  assert.equal((await readSessionRecord({...connection(fake),key:'wrong'},'session-import')).state,'unreachable');
  } finally { await fake.close(); }
 });
 
