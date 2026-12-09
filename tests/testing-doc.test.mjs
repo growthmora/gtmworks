@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DOC, caseDecisions, caseRow, problems, readRows, rowProblems, rowPath, testFiles } from '../scripts/testing-doc.mjs';
 
@@ -55,6 +55,9 @@ test('every file under tests/ has exactly one row in tests/rows/, and docs/testi
   assert.match(doc, /node scripts\/testing-doc\.mjs --print/, 'docs/testing.md points at the command that prints the rows');
   assert.doesNotMatch(doc, /^\| File \| Promise \| Runtime \| Also guarded by \| Decision \|$/m, 'docs/testing.md carries no generated file table');
   assert.doesNotMatch(doc, /^\| Case \| Decision \| Why, and what guards it now \|$/m, 'docs/testing.md carries no generated case table');
+  // #2333: a fixed unstable test keeps its row in docs/unstable/<issue>.md, so two fixes never edit one table line.
+  assert.doesNotMatch(doc, /^\| #\d+/m, 'docs/testing.md carries no unstable-test row');
+  assert.ok(readdirSync('docs/unstable').some(name => name.endsWith('.md')), 'the unstable-test rows live in docs/unstable/');
 });
 
 // #229: the row travels with the test, so two branches that add different tests do not conflict in one table. Their new

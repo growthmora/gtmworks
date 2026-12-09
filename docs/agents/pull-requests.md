@@ -11,6 +11,13 @@ never write the same file to add their entries, so neither puts the other in con
 that reads the folder. The install owner reads the entry in Update ready and
 What's new (#442, #917).
 
+## A fixed unstable test's row
+
+A pull request that fixes an unstable test and records it writes only that test's file, `docs/unstable/<issue>.md`: one
+file per issue, named after the row's first issue, holding the row's four fields and its repeat note (`docs/testing.md`,
+"Flaky tests (#83)"). Two pull requests that fix different tests never write one file, so neither puts the other in
+conflict (#2333).
+
 ## A change that builds a line of `ROADMAP.md`
 
 The pull request does not edit `ROADMAP.md` or the README's Roadmap list (#1821): every feature's mark in that one file
