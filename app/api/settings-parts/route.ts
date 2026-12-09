@@ -15,8 +15,9 @@ import { readCompanyLearning } from '@/lib/company-learning.mjs';
 import { readCompanySkillPage } from '@/lib/company-skill-page.mjs';
 import { readCompanyRoutines } from '@/lib/agent-routines.mjs';
 import { readKnowledge } from '@/lib/company-knowledge-skill.mjs';
+import { knowledgePagesOf } from '@/lib/company-knowledge.mjs';
 import { readBusinessLines } from '@/lib/business-lines.mjs';
-import { readAgentAbout } from '@/lib/agent-about.mjs';
+import { readAgentAbout, readAgentAbouts } from '@/lib/agent-about.mjs';
 import { readAgentSkills } from '@/lib/company-skills.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
@@ -26,10 +27,11 @@ import { readAgentPresence } from '@/lib/agent-presence.mjs';
 import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
-// One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
-// no Settings page waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
+// One part a screen draws from the Engine (#791, #898, ADR 0030), read by the browser after its page is drawn, so no
+// screen waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
 // speech-to-text; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
-// on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. Each
+// on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. The Agents' presence and
+// About are read on any screen that shows the Shell. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
 // once (lib/settings-part-queue.mjs); a part that reads every Agent's profile holds a few Engine calls open at most
 // (lib/call-gate.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
@@ -55,12 +57,18 @@ const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boole
  sandbox:{section:'company',read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
  // The Agents whose Engine profile the Engine no longer holds (#1058): one read for the page and the list that draw them.
  presence:{section:'agents',read:({db,company})=>readAgentPresence(db,{company})},
+ // Every Agent's About, from the Engine's own profile list (#2104): one read for every screen that shows one, so a copy
+ // gtmworks used to keep is never shown.
+ abouts:{section:'agents',read:({db,company})=>readAgentAbouts(db,{company})},
  // The token use of the period of every Company the reader manages (#347, #32).
  usage:{section:'usage',read:({person,days})=>managedUsage(person,days)},
  learning:{section:'learning',read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{section:'learning',agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
  routines:{section:'routines',read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
  knowledge:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null}))},
+ // The pages that hold text (#2064), drawn under a Conversation's thread as the current Company knowledge its Agent is
+ // given: the same section, so the same Roles read it, and the text stays in the Engine.
+ knowledgePages:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null})).then(read=>({state:read.state,pages:read.parts?knowledgePagesOf(read.parts):[]}))},
  // The Company's Business lines (#1157), from the business-lines Skill of its shared space, for every Role.
  lines:{section:'lines',read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
  about:{section:'agents',agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},
