@@ -31,7 +31,7 @@ suite runs when its own files change, as the list below the table says.
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when the journeys' area changes | yes | yes | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | with the browser suite | yes | yes | | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | with the browser suite | yes | yes | | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change; the code it drives meets it in the merge queue (#1544) | yes | yes | | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when the install's own files change (every area), or the code that starts an Agent's Turn (`agents` and `companies` only, #2368); the rest of the code it drives meets it in the merge queue (#1544) | yes | yes | | |
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
@@ -184,6 +184,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   breaks an area is removed from the queue, and its session reads that group's run. Before #1544 such a change ran
   the areas on the pull request and again in the queue; with 20 jobs at once that left the queue's own runs waiting
   past their time limit (2026-12-04: one merge in six hours).
+  The one exception is the code that starts an Agent's Turn (#2368): a pull request that changes `lib/engine/**` (the
+  Engine driver and the socket holder), `lib/open-turns.mjs` (the state an open Turn is kept in) or
+  `lib/conversation-start.mjs` (the send that opens it) runs `install-agents` and `install-companies` only, the two
+  areas that start a Turn on a real install. A Turn one of them breaks otherwise meets the proof first in a group of
+  the merge queue, where one entry holds the whole queue (#2318, 2026-12-09); every other area still meets it there
+  and on `main`.
   Its profile proof (#126) runs on the pinned Engine: two Companies with a main and a second
   Agent each, every Agent on its own profile and every Company on its one shared space, the tools off and a Run on a
   shared space refused, memory and a shared Skill reaching only the first Company's Agents, a key set for one Company
@@ -255,8 +261,9 @@ measured, and past that margin the job still ends red at its own limit, but with
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'
-area builds the app image once and runs the whole browser suite on it. The install proof runs on a pull request only
-when the install's own files change (#1544): `lib/` outside the catalogues, `worker/`, the server and the migrations
+area builds the app image once and runs the whole browser suite on it. The install proof runs on a pull request when
+the install's own files change (#1544), every area, or when the code that starts an Agent's Turn changes (#2368),
+`install-agents` and `install-companies` only: `lib/` outside the catalogues, `worker/`, the server and the migrations
 meet it in a group of the merge queue. Screens alone get their journeys and install proof there too and on `main`,
 where every group and every push runs every suite unless every file is a document.
 

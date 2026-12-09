@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(60);
 -- Only the Owner connects and disconnects a Company's apps (#30); a Manager, a Contributor and a Viewer are refused.
 -- Each connect and disconnect is one row of the Company's log with who did it and the app; a refusal writes none. A
 -- sign-in is finished only by the person who started it while they are still the Company's Owner, and nobody writes
@@ -15,6 +15,11 @@ create temporary table before_apps as select pg_temp.app_rows() as rows;
 grant select on before_apps to authenticated;
 -- A sign-in the Manager started while an Owner, as the database keeps it.
 insert into public.company_app_sign_ins(company_id,app,flow_id,started_by) values ('10000000-0000-0000-0000-000000000001','notion','flow-manager-0001','20000000-0000-0000-0000-000000000002');
+-- #2193: an open sign-in a Turn's read observed, one whose App another start replaces before the answer arrives and one
+-- the answer replaces with nothing newer.
+insert into public.company_app_sign_ins(company_id,app,flow_id,started_by,started_at) values
+ ('10000000-0000-0000-0000-000000000001','loom','flow-observed-01','20000000-0000-0000-0000-000000000001','2026-01-01T00:00:00Z'),
+ ('10000000-0000-0000-0000-000000000001','figma','flow-observed-02','20000000-0000-0000-0000-000000000001','2026-01-02T00:00:00Z');
 -- RS Learning (1): Lead, its main Agent, on the Company's own profile; Writer moved to its own; Analyst not moved yet.
 -- R&S Consultations (2) has its own Lead. The second Contributor (5) owns Aleem (3). Written without the guards: the
 -- functions read only which profile is whose.
@@ -28,6 +33,11 @@ insert into public.company_profiles(company_id,profile,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002',true);
 insert into public.company_profile_keepers(company_id,agent_id) values ('10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000011');
 update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005';
+-- #2193: an open sign-in left in a Company the starter no longer owns. The person's own session cannot see it (the table
+-- shows a Company's Owners only), so it must not block the Turn's answer in a Company they still own.
+update public.members set role='manager' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000001';
+insert into public.company_app_sign_ins(company_id,app,flow_id,started_by,started_at) values
+ ('10000000-0000-0000-0000-000000000003','stripe','flow-hidden-0001','20000000-0000-0000-0000-000000000001','2026-01-03T00:00:00Z');
 create function pg_temp.audit_agents() returns jsonb language sql security definer as $$
  select jsonb_agg(jsonb_build_array(action,app,agent_id) order by created_at,action) from public.company_audit where company_id='10000000-0000-0000-0000-000000000001' and app='canva';
 $$;
@@ -95,6 +105,20 @@ select lives_ok($$select public.start_app_sign_in('10000000-0000-0000-0000-00000
 select is((select jsonb_agg(flow_id) from public.company_app_sign_ins where started_by='20000000-0000-0000-0000-000000000001' and app='notion' and finished_at is null),
  jsonb_build_array('flow-owner-0004'),'an Owner of two Companies keeps one open sign-in per app: the newest');
 select is((select count(*) from public.finish_app_sign_in('notion','flow-owner-0003')),0::bigint,'the replaced sign-in finishes nothing');
+-- #2193: a Turn's read passes the open sign-in it observed; a start that replaced it before the answer arrives is never
+-- itself replaced by the older answer, and with nothing newer the answer still replaces the observed one as before.
+select lives_ok($$select public.start_app_sign_in('10000000-0000-0000-0000-000000000001','loom','flow-newer-0002','3a000000-0000-0000-0000-000000000011')$$,'a newer sign-in of the App starts after the Turn read an older one');
+select is(public.start_app_sign_in('10000000-0000-0000-0000-000000000001','loom','flow-answer-0001','3a000000-0000-0000-0000-000000000011','flow-observed-01','2026-01-01T00:00:00Z'),false,'the older answer opens no row over the newer sign-in');
+select is((select jsonb_agg(flow_id order by flow_id) from public.company_app_sign_ins where started_by='20000000-0000-0000-0000-000000000001' and app='loom' and finished_at is null),
+ jsonb_build_array('flow-newer-0002'),'the newer sign-in stays open and the answer is not inserted');
+select is(public.start_app_sign_in('10000000-0000-0000-0000-000000000001','figma','flow-answer-0002','3a000000-0000-0000-0000-000000000011','flow-observed-02','2026-01-02T00:00:00Z'),true,'with nothing newer the answer replaces the sign-in its read observed');
+select is((select jsonb_agg(flow_id order by flow_id) from public.company_app_sign_ins where started_by='20000000-0000-0000-0000-000000000001' and app='figma' and finished_at is null),
+ jsonb_build_array('flow-answer-0002'),'the older open sign-in gives way to the Turn''s flow');
+-- A sign-in in a Company the person no longer owns is not one their own read could observe; the old start replaced it,
+-- and so does the Turn's, rather than refusing forever behind a row the person cannot see or finish.
+select is(public.start_app_sign_in('10000000-0000-0000-0000-000000000001','stripe','flow-answer-0003','3a000000-0000-0000-0000-000000000011',null,null),true,'a sign-in the person can no longer see does not block the answer');
+select is((select jsonb_agg(flow_id order by flow_id) from public.company_app_sign_ins where started_by='20000000-0000-0000-0000-000000000001' and app='stripe' and finished_at is null),
+ jsonb_build_array('flow-answer-0003'),'and the hidden row is replaced as the old start replaced it');
 select is((select jsonb_build_array(company_id,slug) from public.finish_app_sign_in('canva','flow-writer-0001')),jsonb_build_array('10000000-0000-0000-0000-000000000001','rs-learning'),'the Owner finishes the sign-in for one Agent');
 select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','canva','3a000000-0000-0000-0000-000000000021')$$,'the Owner disconnects it for that Agent');
 select is(pg_temp.audit_agents(),jsonb_build_array(jsonb_build_array('app_connected','canva','3a000000-0000-0000-0000-000000000021'),jsonb_build_array('app_disconnected','canva','3a000000-0000-0000-0000-000000000021')),

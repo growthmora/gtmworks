@@ -3,15 +3,15 @@ import { bodyOf, id, largestComment } from './requests.mjs';
 
 // The routes of a Plan card's comments, its history and watching it (#1376, #1701).
 /** @typedef {import('./requests.mjs').Route} Route */
-/** The cursor a card's history gives for its older comments (#1718), as the store writes it. */
-const cursorPattern=new RegExp(`^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z)\\|(${uuid.source.slice(1,-1)})$`,'i');
+/** The cursor a card's history gives for its older comments (#1718), as the store writes it: its time, its place among a copy's comments (#1788) and its id. */
+const cursorPattern=new RegExp(`^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z)\\|(\\d{1,9})\\|(${uuid.source.slice(1,-1)})$`,'i');
 /** The comments older than a cursor a card's history read asks for, or the first page when it is no cursor. @param {string|null} value */
 const beforeOf=value=>{
  const found=cursorPattern.exec(value??'');
  if(!found) return undefined;
  const at=found[1], read=new Date(at);
  // The store writes the comment's time in UTC: one that does not read back as its own day is no cursor (24:00, a 30 February).
- return Number.isNaN(read.getTime())||read.toISOString().slice(0,19)!==at.slice(0,19)?undefined:{at,id:found[2].toLowerCase()};
+ return Number.isNaN(read.getTime())||read.toISOString().slice(0,19)!==at.slice(0,19)?undefined:{at,order:Number(found[2]),id:found[3].toLowerCase()};
 };
 /** @type {Route[]} */
 export const commentsRoutes=[

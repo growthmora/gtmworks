@@ -1,4 +1,4 @@
-import { uuid } from '../contract.mjs';
+import { photoOf, uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, idOf, lockedCard, notFound, readBoard } from './access.mjs';
@@ -6,8 +6,8 @@ import { recordActivity } from './activity.mjs';
 import { listDropped, takeFile } from './copies.mjs';
 import { aboutCard, attachmentOf, cardRead } from './rows.mjs';
 
-// A Plan card's attachments and cover (#1375, #1701): a file the gate stored or a link, renamed or deleted, a cover set,
-// and who may read a file.
+// A Plan card's attachments and cover (#1375, #1701, #1775): a file the gate stored or a link, renamed or deleted, a cover
+// set (an attachment, a colour or the install's library photo), and who may read a file.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {import('./copies.mjs').Stored} Stored */
@@ -50,14 +50,21 @@ const lockedAttachment=async(db,by,id)=>{
 /**
  * A card's cover set as asked (null takes it off), and an activity entry with the cover before and after; the same
  * cover writes nothing. An AI act's cover the person adds (#1385, store/acts.mjs) is set by it too. @param {Connection} db @param {Asker} by @param {any} card the card as read locked
- * @param {{attachment:string|null,colour:string|null,size:string}|null} cover
+ * @param {{attachment?:string|null,colour?:string|null,photo?:unknown,size?:string}|null} cover
  */
 export const coverSet=async(db,by,card,cover)=>{
- const before=card.cover_attachment||card.cover_colour?{attachment:card.cover_attachment,colour:card.cover_colour,size:card.cover_size}:null;
- const after=cover&&(cover.attachment||cover.colour)?cover:null;
+ // A photo is kept as contract.mjs photoOf reads it, in its key order, so the same photo twice writes nothing.
+ const was=card.cover_photo?photoOf(card.cover_photo):null;
+ const is=cover?.photo?photoOf(cover.photo):null;
+ const before=card.cover_attachment||card.cover_colour||was
+  ?{attachment:card.cover_attachment,colour:card.cover_colour,...was?{photo:was}:{},size:card.cover_size}:null;
+ const after=cover&&(cover.attachment||cover.colour||is)
+  ?{attachment:cover.attachment??null,colour:cover.colour??null,...is?{photo:is}:{},size:cover.size??card.cover_size}:null;
  if(JSON.stringify(before)===JSON.stringify(after)) return;
- await db.query('update plan_board.cards set cover_attachment=$2,cover_colour=$3,cover_size=$4 where id=$1',[card.id,after?.attachment??null,after?.colour??null,after?.size??card.cover_size]);
- Object.assign(card,{cover_attachment:after?.attachment??null,cover_colour:after?.colour??null,cover_size:after?.size??card.cover_size});
+ await db.query('update plan_board.cards set cover_attachment=$2,cover_colour=$3,cover_size=$4,cover_photo=$5 where id=$1',
+  [card.id,after?.attachment??null,after?.colour??null,after?.size??card.cover_size,after?.photo&&JSON.stringify(after.photo)]);
+ Object.assign(card,{cover_attachment:after?.attachment??null,cover_colour:after?.colour??null,cover_photo:after?.photo??null,
+  cover_size:after?.size??card.cover_size});
  await recordActivity(db,by,{...aboutCard(card),kind:'card.cover_changed',before:{cover:before},after:{cover:after}});
 };
 
@@ -143,17 +150,23 @@ export const attachmentsStore=({inCompany})=>({
    return cardRead(db,card.id);
   }),
   /**
-   * A card's cover (story 46): one of its image attachments or a colour, and its size, half or full; null takes it off.
-   * A size alone changes the size of the cover the card has. An activity entry, with the cover before and after.
-   * @param {Asker} by @param {string} cardId @param {{attachment?:unknown,colour?:unknown,size?:unknown}|null} body
+   * A card's cover (story 46): one of its image attachments, a colour or a photo of the install's photo library, and its
+   * size, half or full; null takes it off. A size alone changes the size of the cover the card has. A photo is the one
+   * the gate read from the library for the request (contract.mjs photoHeaders), never one a page wrote. An activity
+   * entry, with the cover before and after.
+   * @param {Asker} by @param {string} cardId @param {{attachment?:unknown,colour?:unknown,photo?:unknown,size?:unknown}|null} body
    */
   setCover:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(body===null) { await coverSet(db,by,card,null); return cardRead(db,card.id); }
    if(body.size!==undefined&&body.size!=='half'&&body.size!=='full') throw new Refused(400,'sizeInvalid');
    const size=/** @type {string} */(body.size??card.cover_size);
-   if(body.attachment!==undefined&&body.colour!==undefined) throw new Refused(400,'oneChange');
-   if(body.attachment!==undefined) {
+   if([body.attachment,body.colour,body.photo].filter(one=>one!==undefined).length>1) throw new Refused(400,'oneChange');
+   if(body.photo!==undefined) {
+    const photo=photoOf(body.photo);
+    if(!photo) throw new Refused(400,'photoInvalid');
+    await coverSet(db,by,card,{attachment:null,colour:null,photo,size});
+   } else if(body.attachment!==undefined) {
     if(typeof body.attachment!=='string'||!uuid.test(body.attachment)) throw new Refused(400,'attachmentInvalid');
     const [image]=await db.query('select id,type from plan_board.attachments where id=$1 and card_id=$2',[body.attachment.toLowerCase(),card.id]);
     if(!image) throw new Refused(400,'attachmentInvalid');
@@ -164,8 +177,8 @@ export const attachmentsStore=({inCompany})=>({
     await coverSet(db,by,card,{attachment:null,colour:/** @type {string} */(body.colour),size});
    } else {
     if(body.size===undefined) throw new Refused(400,'oneChange');
-    if(!card.cover_attachment&&!card.cover_colour) throw new Refused(400,'noCover');
-    await coverSet(db,by,card,{attachment:card.cover_attachment,colour:card.cover_colour,size});
+    if(!card.cover_attachment&&!card.cover_colour&&!card.cover_photo) throw new Refused(400,'noCover');
+    await coverSet(db,by,card,{attachment:card.cover_attachment,colour:card.cover_colour,photo:card.cover_photo,size});
    }
    return cardRead(db,card.id);
   }),
@@ -173,8 +186,8 @@ export const attachmentsStore=({inCompany})=>({
   /**
    * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever reads its board; a person's uploaded sticker, that person,
    * and whoever reads a board where it is placed on a card. Its name, type and size, and `send`: the file the gate sends
-   * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774), as a description
-   * image's is (#1719). The missing page for anyone else.
+   * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774, #1788), as a
+   * description image's is (#1719). The missing page for anyone else.
    * @param {Asker} by @param {string} file the file's id in storage
    */
   fileOf:(by,file)=>inCompany(by,async db=>{
