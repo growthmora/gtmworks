@@ -259,7 +259,13 @@ case "${1:-check}" in
   # steps (#562), and never inside the machine, whose nested network stalls.
   web_tag=$(sed -n '/^  web:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
   bash scripts/docker-build.sh -q -t "$web_tag" "$work/src" > /dev/null
-  images="$images $sandbox_tag $web_tag"
+  # The Plan board Add-on's image the same way (#1817): a source install or the updater's `addon` step builds it through
+  # compose, inside the machine where a cloud session's CA cannot reach its npm step, so it is built here and loaded
+  # under the compose file's tag; install.sh skips that build when the image is there (GTMWORKS_IMAGE_PREBUILT), as it
+  # does for web.
+  addon_tag=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
+  bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board" > /dev/null
+  images="$images $sandbox_tag $web_tag $addon_tag"
   export GTMWORKS_IMAGE_PREBUILT=true
   # Behind an HTTPS proxy (a cloud session) Node reaches GitHub through it, as curl and git do.
   [[ -z ${HTTPS_PROXY:-}${https_proxy:-} ]] || export NODE_USE_ENV_PROXY=1

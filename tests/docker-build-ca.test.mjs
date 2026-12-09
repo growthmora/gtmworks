@@ -52,6 +52,19 @@ test('every npm step of the Dockerfile trusts the build CA only while it runs, a
   assert.doesNotMatch(line,/build-ca|NODE_EXTRA_CA_CERTS|proxy/i,line);
 });
 
+// #1817: the Plan board Add-on is built on the host by the install lane, so its one npm step trusts the same secret.
+test('the Plan board Add-on\'s npm step trusts the build CA only while it runs, and its image keeps nothing of it',()=>{
+ const dockerfile=read('addons/plan-board/Dockerfile');
+ const npm=dockerfile.split('\n').filter(line=>/^RUN\b/.test(line)&&/\bnpm (ci|run build)\b/.test(line));
+ assert.equal(npm.length,1,npm.join('\n'));
+ for(const line of npm) {
+  assert.match(line,/^RUN --mount=type=secret,id=build-ca\s/,line);
+  assert.match(line,/if \[ -f \/run\/secrets\/build-ca \]; then export NODE_EXTRA_CA_CERTS=\/run\/secrets\/build-ca; fi;/,line);
+ }
+ for(const line of dockerfile.split('\n').filter(line=>/^(ENV|ARG|COPY|ADD)\b/.test(line)))
+  assert.doesNotMatch(line,/build-ca|NODE_EXTRA_CA_CERTS|proxy/i,line);
+});
+
 test('the app image is built through the helper wherever a script builds it from a checkout',()=>{
  const scripts=['ci.sh','scripts/ci-image.sh','scripts/proxy-stack.sh','scripts/ci-install-lib.sh','scripts/ci-install-check.sh'];
  const builds=scripts.flatMap(path=>read(path).split('\n').filter(line=>/docker(-build\.sh| build)\b/.test(line)).map(line=>({path,line})));
@@ -61,6 +74,10 @@ test('the app image is built through the helper wherever a script builds it from
  const app=builds.filter(({line})=>checkoutContext.test(line));
  assert.ok(app.length>=5,JSON.stringify(app));
  for(const {path,line} of app) assert.match(line,/bash scripts\/docker-build\.sh /,`${path}: ${line}`);
+ // The Plan board Add-on's image, built from its own folder by the lane and by the release areas' publish (#1817).
+ const addon=builds.filter(({line})=>/addons\/plan-board/.test(line));
+ assert.ok(addon.length>=2,JSON.stringify(addon));
+ for(const {path,line} of addon) assert.match(line,/bash scripts\/docker-build\.sh /,`${path}: ${line}`);
 });
 
 test('the local install lane builds the app image on this host and hands it to the proof as prebuilt, as CI does',()=>{
@@ -68,7 +85,13 @@ test('the local install lane builds the app image on this host and hands it to t
  const build=lane.indexOf('bash scripts/docker-build.sh -q -t "$web_tag" "$work/src"');
  assert.ok(build>0,'the app image is built through the helper');
  assert.ok(build<lane.indexOf('docker save $images'),'before the images are loaded into the machine');
- assert.match(lane,/images="\$images \$sandbox_tag \$web_tag"/);
+ // The Plan board Add-on too (#1817): built on this host through the helper from the same checkout, under the compose
+ // file's tag, and loaded beside the app image so the installer neither builds it nor needs the session's CA.
+ const addon=lane.indexOf('bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board"');
+ assert.ok(addon>0,'the Add-on image is built through the helper');
+ assert.ok(addon<lane.indexOf('docker save $images'),'before the images are loaded into the machine');
+ assert.match(lane,/addon_tag=\$\(sed -n '\/\^  plan-board:\$\/,\/\^  \[a-z\]\/s\/\^    image: \/\/p' "\$work\/src\/docker-compose.install.yml"/);
+ assert.match(lane,/images="\$images \$sandbox_tag \$web_tag \$addon_tag"/);
  assert.match(lane,/export GTMWORKS_IMAGE_PREBUILT=true/);
  // Under the tag the compose file's web service names, which the installer runs instead of building (#411).
  assert.match(lane,/web_tag=\$\(sed -n '\/\^  web:\$\/,\/\^  \[a-z\]\/s\/\^    image: \/\/p' "\$work\/src\/docker-compose.install.yml"/);
