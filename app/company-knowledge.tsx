@@ -28,7 +28,7 @@ export async function CompanyKnowledge({slug,company,canManage,person,stored:{pa
  const {t}=await getI18n();
  const title=t(knowledgeParts.find(([key])=>key===part)![1]);
  // The Agents this reader sees (RLS): a Member is not told of an Agent hidden from them.
- // "Open the memory of {Agent}" (#193): the first Agent the reader sees that is not the main one, else the main Agent.
+ // "Open the memory of {Agent}" (#193, #2067): the main Agent the reader sees, else the first Agent they see.
  const memAgent=memoryAgent(agents);
  return <>
   <div className="know-vs"><div className="know-vs__c"><b><SettingsIcon name="book"/>{t('settingsKnowledge')}</b><p>{t('settingsKnowCompanyD')}</p></div>
