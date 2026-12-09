@@ -1,4 +1,4 @@
-import { api, between, el, placedAmong, rtl, say, t } from './shared.js';
+import { api, between, el, moveOf, placedAmong, rtl, say, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, load, moving, write } from './board.js';
 import { saved } from './changes.js';
@@ -183,8 +183,9 @@ export function placeListAt(list, index, focus = `[data-list="${list.id}"] .list
   // The position is worked out when the write's turn comes, from the nearest neighbour saved on each side by then; a
   // move the store refuses puts the list back where its saved position places it (#1908).
   const placed = placedAmong(held.board.lists.filter(one => one.pinned === list.pinned), index);
+  const owns = moveOf(list);
   write('PATCH', () => `lists/${list.id}`, () => ({ position: placed() }))
-    .then(made => { if (made) list.position = made.position; else { arrange(list); draw(focus); } })
+    .then(made => { if (made) list.position = made.position; else if (owns() && held.board.lists.includes(list)) { arrange(list); draw(focus); } })
     .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
 }
 /** A list moved to another board of the Company, with its cards, at a place among that board's lists. */

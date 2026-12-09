@@ -59,16 +59,29 @@ export function el(tag, attributes = {}, ...children) {
 /** The position between two neighbours' positions (either may be missing). */
 export const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
+/** The newest move of each item on the page, so a refused one does not put the item back over a newer one (#1908). */
+const newestMove = new WeakMap();
 /**
  * The position of the one at `index` of `among`, worked out when its write's turn comes: the nearest neighbour saved on
- * each side of it by then and still among them. Its neighbours are the ones it was moved between, so a later move does
- * not change where this one goes; a neighbour whose add was refused, or whose move was and was put back elsewhere,
- * anchors nothing, and a move with none saved on a side keeps its start or end (#1903, #1908).
+ * each side of it by then. Its neighbours are the ones it was moved between, so a later move does not change where this
+ * one goes; the nearest is the greatest saved position before it and the least after it, so a neighbour whose own move
+ * was refused and put back does not anchor it on that old place. A neighbour whose add was refused anchors nothing, and
+ * with none saved on a side it keeps its start or end (#1903, #1908).
  */
 export const placedAmong = (among, index) => {
-  const before = among.slice(0, index).reverse(), after = among.slice(index + 1);
-  const nearest = side => side.find(one => one.position !== undefined && among.includes(one))?.position;
-  return () => between(nearest(before), nearest(after));
+  const before = among.slice(0, index), after = among.slice(index + 1);
+  const nearest = (side, greatest) => side.reduce((at, one) => one.position === undefined ? at
+    : at === undefined || (greatest ? one.position > at : one.position < at) ? one.position : at, undefined);
+  return () => between(nearest(before, true), nearest(after, false));
+};
+/**
+ * Marks `item` as moving now: the returned test says whether a refused write is still the item's newest move, so one
+ * refused after a newer move of the same item puts nothing back over it (#1908).
+ */
+export const moveOf = item => {
+  const token = {};
+  newestMove.set(item, token);
+  return () => newestMove.get(item) === token;
 };
 /**
  * Puts `item` back among `from` at its saved position when the store refuses its move, out of `to` where the page showed

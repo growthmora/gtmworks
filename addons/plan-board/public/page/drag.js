@@ -1,4 +1,4 @@
-import { canvas, placedAmong, putBack, rtl } from './shared.js';
+import { canvas, moveOf, placedAmong, putBack, rtl } from './shared.js';
 import { idle, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { placeListAt } from './list-menu.js';
@@ -136,10 +136,11 @@ export function moveCardTo(card, target, index) {
   // The position is worked out when the write's turn comes, from the nearest neighbour saved on each side by then; a
   // move the store refuses puts the card back, so a later move anchors on saved ones (#1908).
   const placed = placedAmong(target.cards, index);
+  const owns = moveOf(card);
   write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: placed() }))
     .then(made => {
       if (made) card.position = made.position;
-      else { putBack(card, from.cards, target.cards); card.list = from.id; draw(); }
+      else if (owns()) { putBack(card, from.cards, target.cards); card.list = from.id; draw(); }
     });
   return true;
 }

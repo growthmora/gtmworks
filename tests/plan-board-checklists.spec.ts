@@ -722,6 +722,7 @@ test('an item move refused puts the item back by its saved position, and an item
   const b=(await call(request,'POST',`cards/${card}/checklists`,{name:'B'})).body.made.id as string;
   const item=async(checklist:string,name:string)=>(await call(request,'POST',`checklists/${checklist}/items`,{name})).body.made;
   const m=await item(a,'m'), x=await item(b,'x'), y=await item(b,'y');
+  await item(a,'n');
   // B's saved items stand far apart, so an item dropped at B's end after m's refused move cannot land between x and y.
   expect((await call(request,'PATCH',`items/${y.id}`,{position:x.position+3*step})).status).toBe(200);
   await page.goto(`${frame}/c/${card}`);

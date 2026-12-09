@@ -1,5 +1,5 @@
 import { drawPopoverAct } from './acts.js';
-import { placedAmong, putBack, canChange, el, say, t } from './shared.js';
+import { moveOf, placedAmong, putBack, canChange, el, say, t } from './shared.js';
 import { saved } from './changes.js';
 import { warnPast } from './lists.js';
 import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, when } from './card.js';
@@ -252,8 +252,9 @@ function moveChecklist(card, id, index) {
   card.checklists.splice(from, 1);
   card.checklists.splice(index, 0, checklist);
   const placed = placedAmong(card.checklists, index);
+  const owns = moveOf(checklist);
   checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: placed() }),
-    { refused: () => { putBack(checklist, card.checklists, card.checklists); drawCard(); } });
+    { refused: () => { if (!owns()) return; putBack(checklist, card.checklists, card.checklists); drawCard(); } });
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
 /**
@@ -270,8 +271,9 @@ function moveItem(card, id, to, index) {
   from.items.splice(was, 1);
   target.items.splice(index, 0, item);
   const placed = placedAmong(target.items, index);
+  const owns = moveOf(item);
   checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: placed() }),
-    { refused: () => { putBack(item, from.items, target.items); drawCard(); } });
+    { refused: () => { if (!owns()) return; putBack(item, from.items, target.items); drawCard(); } });
   say(t('itemMoved', item.name, target.name, String(index + 1)));
 }
 

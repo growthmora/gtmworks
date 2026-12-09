@@ -1,4 +1,4 @@
-import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, placedAmong, putBack, rtl, say, t, visitor } from './shared.js';
+import { api, between, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, rtl, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -91,10 +91,11 @@ function moveBeside(card, list, toward, top) {
   // The position is worked out when the write's turn comes, from the nearest neighbour saved on each side by then; a
   // move the store refuses puts the card back, so a later move anchors on saved ones (#1908).
   const placed = placedAmong(beside.cards, top ? 0 : beside.cards.length - 1);
+  const owns = moveOf(card);
   write('PATCH', () => `cards/${card.id}`, () => ({ list: beside.id, position: placed() }))
     .then(made => {
       if (made) card.position = made.position;
-      else { putBack(card, list.cards, beside.cards); card.list = list.id; draw(); }
+      else if (owns()) { putBack(card, list.cards, beside.cards); card.list = list.id; draw(); }
     });
   if (!held.opened) canvas.querySelector(`[data-card="${card.id}"]`)?.focus();
 }
