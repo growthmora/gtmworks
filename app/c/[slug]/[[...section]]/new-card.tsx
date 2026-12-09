@@ -123,7 +123,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
   // Hermes's numbers are whole numbers: a priority of 0 or more (blank is 0), and a turn limit of at least one.
   if(priority.trim()&&(!/^\d+$/.test(priority.trim())||!Number.isSafeInteger(Number(priority)))) { setFailed(t('ncNumberInvalid')); return; }
   const turns=goalTurns.trim();
-  if(goalMode&&turns&&(!/^\d+$/.test(turns)||Number(turns)<1||!Number.isSafeInteger(Number(turns)))) { setFailed(t('ncNumberInvalid')); return; }
+  if(goalMode&&turns&&(!/^\d+$/.test(turns)||Number(turns)<1||Number(turns)>1000||!Number.isSafeInteger(Number(turns)))) { setFailed(t('ncGoalTurnsInvalid')); return; }
   if(workspaceKind==='dir'&&!workspacePath.trim()) { setFailed(t('ncWorkspacePathMissing')); return; }
   setSaving(true); setFailed(''); setMadeBefore('');
   const skillList=skills.split(',').map(skill=>skill.trim()).filter(Boolean);
@@ -188,7 +188,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
      </select></div>
     <div className="nc-field nc-goal">
      <label className="nc-check" title={t('ncGoalHint')}><input type="checkbox" checked={goalMode} onChange={event=>{ setGoalMode(event.target.checked); setFailed(''); }}/><span>{t('ncGoalMode')}</span></label>
-     {goalMode&&<input type="number" className="set-input" id="nc-turns" min={1} step={1} inputMode="numeric" aria-label={t('ncGoalMaxTurns')} placeholder={t('ncGoalMaxTurns')} value={goalTurns} onChange={event=>setGoalTurns(event.target.value)}/>}
+     {goalMode&&<input type="number" className="set-input" id="nc-turns" min={1} max={1000} step={1} inputMode="numeric" aria-label={t('ncGoalMaxTurns')} placeholder={t('ncGoalMaxTurns')} value={goalTurns} onChange={event=>setGoalTurns(event.target.value)}/>}
      <span className="nc-hint">{t('ncGoalHint')}</span></div>
     {lines.length>0&&<div className="nc-field nc-line-field"><span className="nc-label">{t('businessLine')}</span>
      <button ref={linePick} type="button" className="nc-pick nc-line" id="nc-line" aria-haspopup="menu" aria-expanded={opened==='line'} aria-controls={opened==='line'?lineMenuId:undefined}

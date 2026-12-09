@@ -133,7 +133,7 @@ test('goal mode alone sends no turn limit', async () => {
  expect('goal_max_turns' in sent[0]).toBe(false);
 });
 
-test('a priority or turn limit that is no whole number is refused before anything is sent', async () => {
+test('a priority or a turn limit out of range is refused before anything is sent', async () => {
  const sent = engine();
  const screen = await open();
  await screen.getByLabelText('Title').fill('Another task');
@@ -145,7 +145,11 @@ test('a priority or turn limit that is no whole number is refused before anythin
  await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
  await screen.getByLabelText('max turns (default 20)').fill('0');
  await screen.getByRole('button', { name: 'Add task' }).click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number here.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number of turns from 1 to 1000.');
+ expect(sent).toEqual([]);
+ await screen.getByLabelText('max turns (default 20)').fill('1001');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number of turns from 1 to 1000.');
  expect(sent).toEqual([]);
 });
 

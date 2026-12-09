@@ -80,7 +80,7 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await dialog.getByLabel(/^Parent task/).selectOption(parent);
  await dialog.getByRole('checkbox',{name:'Goal mode'}).check();
  await dialog.getByLabel('max turns (default 20)').fill('12');
- await dialog.getByRole('button',{name:'Business line: RS Learning'}).click();
+ await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
  await dialog.getByRole('menuitemradio',{name:'RS Learning'}).click();
  await mkdir('test-results/screenshots',{recursive:true});
  for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/new-task-${width}.png`}); }
@@ -209,12 +209,14 @@ test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',as
  await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
  await openForm(page,'ready','Ready');
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
- await dialog.getByLabel('Title').fill('Ideas for Ramadan');
+ await dialog.getByLabel('Title').fill('Ramadan offers for the course');
  await dialog.getByRole('button',{name:'Add task'}).click();
- const made=task('Ideas for Ramadan')!;
+ await expect(dialog).toHaveCount(0);
+ const made=task('Ramadan offers for the course')!;
  expect([made.assignee,made.status]).toEqual([null,'ready']);
+ expect(row(made.id)).toEqual({made_by:manager});
  fake.settings.kanban.dispatch();
- expect(task('Ideas for Ramadan')?.status).toBe('ready');
+ expect(task('Ramadan offers for the course')?.status).toBe('ready');
 });
 
 test('giving a Task to an Agent removes a Member from its row and starts the Agent; a running Task keeps its Agent',async({page})=>{
@@ -232,6 +234,14 @@ test('giving a Task to an Agent removes a Member from its row and starts the Age
  const busy=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}});
  expect(busy.status()).toBe(409);
  expect(task('Meta campaign for the course')?.assignee).toBe(adsProfile);
+ // An Agent's Task not yet started, given to a Member: the Engine has no Agent on it, and no tick claims it.
+ const waiting=fake.settings.kanban.task({title:'Google Ads numbers for October',status:'ready',assignee:adsProfile});
+ const waitingToMember=await page.request.patch('/api/board/cards',{data:{company:rs,card:waiting.id,assignee:`member:${manager}`}});
+ expect(waitingToMember.status()).toBe(200);
+ expect(waiting.assignee).toBeNull();
+ expect(laneRows(`select assignee from public.kanban_cards where company_id='${rs}' and task_id='${waiting.id}'`)[0]?.assignee).toBe(manager);
+ fake.settings.kanban.dispatch();
+ expect(waiting.status).toBe('ready');
  // A Member is no Task's Assignee on creation, nor on its way in through a handcrafted request.
  expect((await make(page,{title:'A Member\'s Task',assignee:`member:${manager}`})).status()).toBe(400);
  expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${randomUUID()}`}})).status()).toBe(400);

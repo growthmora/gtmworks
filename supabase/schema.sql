@@ -6859,10 +6859,10 @@ $$;
 ALTER FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) OWNER TO postgres;
 
 --
--- Name: log_kanban_card_made(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_kanban_card_made(uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text) RETURNS void
+CREATE FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text, agent uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -6871,13 +6871,19 @@ begin
  if not public.work_can_edit(c) then raise exception 'cardNotAllowed' using errcode='42501'; end if;
  if task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' or named='' or char_length(named)>500
   or placed is null or placed !~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$' then raise exception 'cardInvalid' using errcode='22023'; end if;
- if exists(select 1 from public.company_log l where l.company_id=c and l.source='kanban_cards' and l.details->>'task_id'=log_kanban_card_made.task) then return; end if;
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
-  values (c,auth.uid(),'person',(select name from public.people where id=auth.uid()),'company','kanban_card_made',
-   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now());
+ if agent is not null and not exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c) then
+  raise exception 'cardInvalid' using errcode='22023';
+ end if;
+ if not exists(select 1 from public.kanban_cards k where k.company_id=c and k.task_id=task and k.made_by=auth.uid()) then
+  raise exception 'cardNotAllowed' using errcode='42501';
+ end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values (c,auth.uid(),'person',(select name from public.people where id=auth.uid()),'company',agent,'kanban_card_made',
+   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now())
+  on conflict do nothing;
 end $_$;
 
-ALTER FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text) OWNER TO postgres;
+ALTER FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text, agent uuid) OWNER TO postgres;
 
 --
 -- Name: log_library_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15602,6 +15608,12 @@ CREATE INDEX company_log_agent_act ON public.company_log USING btree (company_id
 CREATE INDEX company_log_by_card ON public.company_log USING btree (company_id, card_id, created_at DESC) WHERE (card_id IS NOT NULL);
 
 --
+-- Name: company_log_kanban_task; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_log_kanban_task ON public.company_log USING btree (company_id, ((details ->> 'task_id'::text))) WHERE (source = 'kanban_cards'::text);
+
+--
 -- Name: company_log_newest; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -20743,11 +20755,11 @@ GRANT ALL ON FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text
 REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) FROM PUBLIC;
 
 --
--- Name: FUNCTION log_kanban_card_made(c uuid, task text, title text, placed text); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_kanban_card_made(c uuid, task text, title text, placed text, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text) TO authenticated;
+REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, task text, title text, placed text, agent uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_library_change(c uuid, agent uuid, act text, root text, path text); Type: ACL; Schema: public; Owner: postgres

@@ -114,6 +114,10 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
    ['triage',profileOf(ads),3,['translation','github-code-review'],'worktree','/srv/repo',true,12]);
   assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
   assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,task_id:task.id,assignee:null,publish_on:null,made_by:omar}]);
+  // A retry that drops the parent is a different Task from the one the key made, and no link is changed.
+  assert.deepEqual(await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
+   skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',triage:true,goalMode:true,goalMaxTurns:12,line:''}),{state:'alreadyMade',id:task.id});
+  assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
   // The form's own defaults: a scratch workspace, no skills, no parent, goal mode off, and nothing but its title.
   const plain=await makeCompanyCard(db,{company,person:omar,key:crypto.randomUUID(),title:'Plain task',assignee:''});
   const bare=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(plain).id);
@@ -160,6 +164,10 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   // A Member is no Task's Assignee (ADR 0050 item 5): the write is refused before the Engine is asked.
   assert.deepEqual(await makeCompanyCard(db,{...first,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'assigneeInvalid'});
   assert.equal(kanban.tasks.length,count,'no second Card');
+  // A parent added on the retry is a change too: the stored Task has none, and no link is made.
+  const parent=kanban.task({title:'The plan',status:'ready'}).id;
+  assert.deepEqual(await makeCompanyCard(db,{...first,parents:[parent]}),{state:'alreadyMade',id});
+  assert.ok(!kanban.links.some(link=>link.child_id===id));
   const task=kanban.tasks.find(found=>found.id===id);
   assert.equal(task.title,'S3 run2 — typo titel');
   assert.ok(!task.body);

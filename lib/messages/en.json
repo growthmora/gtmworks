@@ -77,6 +77,7 @@
   "ncParentGone": "That parent task isn’t on your board any more. Choose another.",
   "ncGoalMode": "Goal mode",
   "ncGoalHint": "It keeps going until a judge agrees the task is done, or the turns run out.",
+  "ncGoalTurnsInvalid": "Use a whole number of turns from 1 to 1000.",
   "ncGoalMaxTurns": "max turns (default 20)",
   "ncNewIn": "Create task in {0}",
   "noSkillsYet": "No skills yet",
