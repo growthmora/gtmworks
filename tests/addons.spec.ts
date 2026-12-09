@@ -1,8 +1,10 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
-import { dbContainerOf } from './lane.mjs';
+import { dbContainerOf, portOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
 // #1367 (spec #1365, ADR 0045 item 3): an Administrator installs, removes and updates the Plan board Add-on from the
@@ -14,8 +16,12 @@ import { signIn } from './sign-in';
 //
 // The seed has the Add-on installed on the local install (scripts/web.sh runs it) and on for RS Learning only.
 const aleem='10000000-0000-0000-0000-000000000003', rsLearning='10000000-0000-0000-0000-000000000001';
+const consultations='10000000-0000-0000-0000-000000000002';
 const omar='20000000-0000-0000-0000-000000000001';
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-Atqc',sql],{encoding:'utf8'}).trim();
+/** The Add-on's store (addons/plan-board/db.mjs), as the Add-on runs it: its own role's connection to the lane's database. */
+const storeAt=async()=>(await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs'))
+ .boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
 const addonsPage='/c/aleem/settings?section=addons';
 
 test.describe.configure({mode:'serial'});
@@ -234,25 +240,29 @@ test('a socket asked for while the Add-on is off for the Company is refused',asy
  } finally { await context.close(); }
 });
 
-// The Add-on's own work too is for a Company it is on for alone (#1798): with it off there, a card whose reminder is
-// already due is never recorded, and turned on again the same card is. Only a real database and the Add-on's own clock
-// show that.
-test('while the Plan board is off for a Company, its reminder poll records no reminder; turned on again, it does',async()=>{
- query(`update public.company_addons set turned_on=false where company_id='${rsLearning}'`);
- // A pass that read the Companies before the turn-off is done well before the card exists.
- await new Promise(resolve=>setTimeout(resolve,3000));
- const board=query(`insert into plan_board.boards(company_id,name,made_by) values('${rsLearning}','Quiet plan','${omar}') returning id`);
- const list=query(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values('${rsLearning}','${board}','Ideas',1,'${omar}') returning id`);
+// The Add-on's own work too is for a Company it is on for alone (#1798): the poll called as the Add-on calls it records
+// no reminder for a Company that is off, and records the same card's once it is on. Only the real database shows it.
+test('the Add-on\'s own reminder poll records nothing for a Company the Plan board is off for, and records it once on',async()=>{
+ // A Company that has never had the Plan board on: its board arrives while it is off, so only the poll's own question
+ // can explain the reminder it does not record.
+ query(`insert into public.company_addons(company_id,addon,turned_on,changed_by) values('${consultations}','plan-board',false,'${omar}')
+  on conflict (company_id,addon) do update set turned_on=false,changed_at=now()`);
+ const board=query(`insert into plan_board.boards(company_id,name,made_by) values('${consultations}','Quiet plan','${omar}') returning id`);
+ const list=query(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values('${consultations}','${board}','Ideas',1,'${omar}') returning id`);
  const card=query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,created_by,due_at,reminder)
-  values('${rsLearning}','${board}','${list}','Due soon',1,'${omar}',now()+interval '10 minutes',1440) returning id`);
+  values('${consultations}','${board}','${list}','Due soon',1,'${omar}',now()+interval '10 minutes',1440) returning id`);
+ const store=await storeAt();
  try {
-  // A day's reminder on a card due in ten minutes is due now; the local Add-on looks every two seconds (#1372).
-  await new Promise(resolve=>setTimeout(resolve,5000));
+  // A day's reminder on a card due in ten minutes is due now: a poll calls it, while the Add-on is off for the Company.
+  await store.remind();
   expect(query(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('0');
-  query(`update public.company_addons set turned_on=true where company_id='${rsLearning}'`);
-  await expect.poll(()=>query(`select count(*) from plan_board.reminders where card_id='${card}'`),{timeout:15000}).toBe('1');
+  // On again, the same poll records it.
+  query(`update public.company_addons set turned_on=true,changed_at=now() where company_id='${consultations}' and addon='plan-board'`);
+  await store.remind();
+  expect(query(`select count(*) from plan_board.reminders where card_id='${card}'`)).toBe('1');
  } finally {
-  query(`update public.company_addons set turned_on=true where company_id='${rsLearning}'`);
+  await store.end();
   query(`delete from plan_board.boards where id='${board}'`);
+  query(`delete from public.company_addons where company_id='${consultations}' and addon='plan-board'`);
  }
 });
