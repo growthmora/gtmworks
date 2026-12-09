@@ -2472,7 +2472,7 @@ case "$cmd" in
  inspect) id=$(awk -v c="$3" '$1 == c { print $2 }' "$FIXTURE/container-images"); [ -n "$id" ] || exit 1; printf '%s\\n' "$id";;
 esac
 `,{mode:0o755});
- const app='ghcr.io/growthmora/gtmworks',sandbox='ghcr.io/growthmora/gtmworks-sandbox';
+ const app=`ghcr.io/${repository}`,sandbox=`ghcr.io/${repository}-sandbox`;
  const images={
   oldApp:`sha256:${'0'.repeat(64)}`, previousApp:`sha256:${'1'.repeat(64)}`, currentApp:`sha256:${'2'.repeat(64)}`,
   usedApp:`sha256:${'9'.repeat(64)}`, oldSandbox:`sha256:${'a'.repeat(64)}`, previousSandbox:`sha256:${'b'.repeat(64)}`,
