@@ -102,7 +102,7 @@ export default async function Shell({company,companies,personId,personName,role,
    {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
    </div>)}</div>
-   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,speciality:agent.speciality,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} team={team??{}}/>
+   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} team={team??{}}/>
    {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the team chats and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
    {writer&&<SidebarProjects slug={slug} chats={chats}/>}
@@ -134,7 +134,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;
  // The composer's "+" menu calls the Agents this Member sees, as the sidebar lists them (#153); the "@" list offers the
  // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).
- const callable=agents.map(({id,connection_id,name,speciality})=>({id,connection_id,name,speciality,status:states[id]??'idle'}));
+ const callable=agents.map(({id,connection_id,name})=>({id,connection_id,name,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
  const place=company?.id?{company:company.id,owner,person:personId}:null;
  return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;

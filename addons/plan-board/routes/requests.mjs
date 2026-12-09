@@ -1,9 +1,10 @@
 import { longestComment } from '../comments.mjs';
-import { uuid } from '../contract.mjs';
+import { photoHeaders, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 
 // What every route of the Add-on's API reads a request by (#1366, #1373, #1376, #1701): an id in its path, a JSON body or
-// a file's bytes, at most so large, and the open page a write came from. Each area's routes are in the file of its name.
+// a file's bytes, at most so large, a chosen photo the gate read from the library, and the open page a write came from.
+// Each area's routes are in the file of its name.
 const largestBody=64*1024;
 
 // A Plan card's change may carry its whole description: 16384 characters, each up to six bytes as JSON writes it (#1373).
@@ -39,6 +40,16 @@ export function bodyOf(request,largest=largestBody) {
  });
 }
 export const id=`(${uuid.source.slice(1,-1)})`;
+/**
+ * The photo gtmworks's gate read from the library for the request, as it wrote it (base64url JSON); undefined when the
+ * request names none. The gate writes it alone: a page's own header of that name never reaches the Add-on.
+ * @param {import('node:http').IncomingMessage} request
+ */
+export function photoOfRequest(request) {
+ const written=request.headers[photoHeaders.photo];
+ if(typeof written!=='string') return undefined;
+ try { return JSON.parse(Buffer.from(written,'base64url').toString('utf8')); } catch { return null; }
+}
 /** @typedef {ReturnType<typeof import('../db.mjs').boardStore>} BoardStore */
 /** @typedef {import('../db.mjs').Asker} Asker */
 /**

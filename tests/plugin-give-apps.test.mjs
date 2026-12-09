@@ -74,7 +74,12 @@ sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 recorded = []
 connects = []
-module.servers.ask_in = lambda home, names: connects.append([pathlib.Path(str(home)).name, list(names)])
+fail_ask = len(sys.argv) > 2 and sys.argv[2] == 'fail'
+def ask_in(home, names):
+    if fail_ask:
+        raise RuntimeError('the reload request was not taken')
+    connects.append([pathlib.Path(str(home)).name, list(names)])
+module.servers.ask_in = ask_in
 module.acts.add = lambda tool, session, person, profile, name, setting, **values: recorded.append([tool, session, person, profile, name, setting, values.get('new')])
 
 module.marks.read = lambda session: None
@@ -110,8 +115,8 @@ print(json.dumps({'moved_default': moved_default, 'unmarked': unmarked, 'untouch
                   'main_profile': main.name, 'analyst_profile': analyst.name, 'writer_profile': writer.name}))
 `;
 
-const run=()=>{
- const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
+const run=(fail=false)=>{
+ const ran=spawnSync('python3',['-c',script,plugin,...(fail?['fail']:[])],{encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr||ran.stdout);
  return JSON.parse(ran.stdout);
 };
@@ -161,8 +166,9 @@ test('a key App and a command server are given with their keys and work; a brows
   [writer_profile,'meta-ads','sign_in'],[writer_profile,'odoo','working'],
  ]);
  assert.ok(recorded.every(row=>['gtmworks_give_apps','gtmworks_make_agent'].includes(row[0])&&row[1]==='s'&&row[2]==='owner-1'));
- // Each Agent's working Apps are asked to connect at its next turn, so its next Run has them (servers.py).
- assert.deepEqual(connects.slice(0,2),[[analyst_profile,['klaviyo','odoo']],[writer_profile,['odoo']]]);
+ // Each Agent's Apps are asked into its next turn's reload, the ones it already had too so a second give retries a
+ // request that failed, and its next Run has them, an open Conversation included (servers.py).
+ assert.deepEqual(connects.slice(0,2),[[analyst_profile,['meta-ads','klaviyo','odoo']],[writer_profile,['klaviyo','odoo']]]);
  // No key and no token is in any answer.
  const said=JSON.stringify([one,every]);
  for(const secret of ['klaviyo-secret-value','b2Rvby1zZWNyZXQ=','meta-refresh-secret','run-key']) assert.ok(!said.includes(secret),`the answer holds no ${secret}`);
@@ -172,7 +178,7 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
  const {made,made_home,made_acts}=run();
  assert.equal(made.success,true,JSON.stringify(made));
  assert.deepEqual(made.apps,[{app:'meta-ads',state:'sign_in'},{app:'klaviyo',state:'working'},{app:'odoo',state:'working'}]);
- assert.match(made.note,/within a few minutes/);
+ assert.match(made.note,/on its next turn/);
  // Who sees the new Agent, and where an Administrator chooses (#1548): the plugin states gtmworks's rule, it reads no row.
  assert.equal(made.seen,'Only the Company\'s Administrators see Researcher until someone chooses who else does: tell the person so, and that they choose under "Who sees it" on the card under your reply, or in Settings › Members.');
  assert.deepEqual(Object.keys(made_home.config.mcp_servers),['meta-ads','klaviyo','odoo']);
@@ -190,4 +196,17 @@ test('an Agent the main Agent makes starts with its Apps, and the make tool\'s a
 test('a command server of a main Agent still on the Engine\'s default profile starts in the other Agent\'s folder', () => {
  const {moved_default,analyst_profile}=run();
  assert.equal(moved_default,`builtin cd -- /work/${analyst_profile} || exit 126; exec 'odoo-mcp'`);
+});
+
+// #2253: a reload request the Engine did not take is said, never hidden behind a promise of the next turn; a second give
+// asks again, and its HAD Apps are asked too.
+test('a reload request the Engine did not take is said, and giving the App again asks again', () => {
+ const {one,every,made}=run(true);
+ assert.equal(one.success,true,JSON.stringify(one));
+ assert.equal(one.given[0].reload_error,undefined,'a sign-in-only give asks no reload');
+ assert.ok(every.given.every(agent=>agent.reload_error),'every Agent whose working Apps were given says the request failed');
+ assert.match(every.note,/did not take their reload request/);
+ assert.doesNotMatch(every.note,/on its next turn/,'the failed request promises no next turn');
+ assert.ok(made.reload_error,'a made Agent whose reload request failed says so');
+ assert.doesNotMatch(made.note,/on its next turn/,'and its answer promises no next turn either');
 });

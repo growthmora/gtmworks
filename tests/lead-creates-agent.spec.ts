@@ -35,7 +35,8 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
  await openNavigation(page);
  const tile=(name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
  // Made in June with no work since, it sleeps (#699) until its chat is opened, which wakes it for this person.
- await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · New · Runs the Meta ads. · Asleep');
+ // No Engine answers this file, so the About is left out rather than drawn from a copy (#2104).
+ await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · New · Asleep');
  await expect(tile('Meta Ads').locator('.agent-tile__new')).toHaveText('New');
  await expect(tile('SEO').locator('.agent-tile__new')).toHaveText('New');
  await expect(tile('Lead').locator('.agent-tile__new')).toHaveCount(0);
@@ -46,7 +47,7 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
  expect(await (await opened).json()).toEqual({opened:true});
  await page.reload();
  await openNavigation(page);
- await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · Runs the Meta ads. · Idle');
+ await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · Idle');
  await expect(tile('Meta Ads').locator('.agent-tile__new')).toHaveCount(0);
  await expect(tile('SEO').locator('.agent-tile__new')).toHaveText('New');
 });

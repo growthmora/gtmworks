@@ -9,6 +9,8 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 // The work sandbox image's own acceptance check (#392). Given a built image, it proves in a container of that image what
 // an install owner and an Agent will see:
 //   - ffmpeg, Chromium, Node and Python run as the ordinary user and report a version;
+//   - a virtual environment, as uvx makes for a Python command server, imports the image's sitecustomize, which is what
+//     puts that server's own http.client HTTPS connections through the Company's exit (#2252);
 //   - a page with a line of Arabic, drawn by the image's Chromium, uses an installed Arabic font, joins its letters, has
 //     no empty box, and its width is the expected one; the page is captured as a PNG;
 //   - ffmpeg writes a short video with Arabic burned in, and its duration reads back as the expected one;
@@ -109,6 +111,19 @@ try {
   say('chromium', chromium);
   say('node', node);
   say('python', python);
+
+  // Criterion: a virtual environment imports the image's sitecustomize, which is what makes a Python command server
+  // reach the exit as Node's servers do (#2252). It has to sit in the standard library the Python itself reports,
+  // because that is the folder a venv, as uvx makes one, keeps on its path.
+  const customize = inside([
+    'mkdir -p /tmp/check',
+    'uv venv --quiet /tmp/check/venv',
+    '/tmp/check/venv/bin/python -c "import sitecustomize, sysconfig; print(sitecustomize.__file__); print(sysconfig.get_path(\'stdlib\'))"',
+  ].join('\n')).stdout.trim().split('\n');
+  if (customize.at(-2) !== `${customize.at(-1)}/sitecustomize.py`) {
+    throw new Failed(`a uv virtual environment imports ${customize.at(-2) ?? 'no sitecustomize'}, not the image's ${customize.at(-1)}/sitecustomize.py: a Python command server's HTTPS connection would still fail at the exit`);
+  }
+  say('python proxy', `sitecustomize imported in a uv virtual environment (${customize.at(-2)})`);
 
   // Criterion: an Arabic line, drawn by this Chromium in an installed Arabic font, joined, with the expected width and
   // captured as an image.

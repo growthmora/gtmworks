@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { modelFailure } from '../lib/engine/model-failure.mjs';
-import { noProviderError, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError, usageLimitFirstError, usageLimitError } from './fake-hermes.mjs';
+import { noProviderError, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError, modelEntitlementError, usageLimitFirstError, usageLimitError } from './fake-hermes.mjs';
 
 // A Turn's or Run's failure words read as the cause a retry cannot fix (#422, #457, #642), one reading for both since
 // every Company's Conversation runs on the socket (#1511).
@@ -12,6 +12,9 @@ test('each of the Engine\'s failure words names its cause, and words that name n
  assert.deepEqual(modelFailure(apiKeyRefusedError),{cause:'key'});
  assert.deepEqual(modelFailure(signInRefusedError),{cause:'key'});
  assert.deepEqual(modelFailure(modelMissingError),{cause:'model'});
+ // #2103: a ChatGPT account that cannot use the model, and the Engine's code for it.
+ assert.deepEqual(modelFailure(modelEntitlementError),{cause:'model'});
+ assert.deepEqual(modelFailure('model_entitlement'),{cause:'model'});
  assert.equal(modelFailure('HTTP 500: upstream error'),null);
  assert.equal(modelFailure('is rate-limiting requests. Wait a moment'),null);
 });
