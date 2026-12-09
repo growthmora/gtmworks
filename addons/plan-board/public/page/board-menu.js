@@ -76,13 +76,21 @@ const starButton = el('button', { type: 'button', class: 'star-button', id: 'sta
 const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher', text: t('boardsSwitcher'),
   onclick: () => toggleSwitcher() });
 const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'menu', 'aria-label': t('boardsSwitcher'), hidden: true });
+// The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
+// save is answered lists it last, unstarred (#2056, #2177).
+let starSave = Promise.resolve();
 async function toggleStar() {
   if (!held.board) return;
   const starred = !held.board.you.starred;
   held.board.you.starred = starred;
   drawHead();
-  try { await api('PUT', `boards/${boardId}/star`, { starred }); }
-  catch (error) { held.board.you.starred = !starred; drawHead(); say(failedWith(error)); }
+  starSave = starSave.then(() => api('PUT', `boards/${boardId}/star`, { starred }))
+    .catch(error => {
+      // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
+      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
+      say(failedWith(error));
+    });
+  await starSave;
 }
 async function toggleSwitcher() {
   const open = switcher.hidden;
@@ -91,6 +99,7 @@ async function toggleSwitcher() {
   if (!open) return;
   switcher.replaceChildren(el('p', { class: 'empty', text: '…' }));
   try {
+    await starSave;
     const boards = await api('GET', 'boards');
     switcher.replaceChildren(...boards.map(one => el('a', { role: 'menuitem', href: `b/${one.id}`, class: one.starred ? 'starred' : undefined, 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) }, el('bdi', { text: one.name }), one.starred ? el('span', { class: 'star-mark', 'aria-hidden': 'true', text: '★' }) : null)));

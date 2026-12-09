@@ -18,6 +18,9 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+// A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
+// and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
+const home='/c/rs-learning/home';
 const en=catalogues.en;
 const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
@@ -45,12 +48,12 @@ type Entry={kind:string,card:string|null,before:Record<string,unknown>|null,afte
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
 test('through the gate, each board setting changes what every role may do, and a refused change leaves no activity',async({browser})=>{
- const admin=await signedIn(browser,'reviewer@example.com');
- const member=await signedIn(browser,'manager@example.com');
- const observer=await signedIn(browser,'multi@example.com');
- const viewer=await signedIn(browser,'viewer@example.com');
- const owner=await signedIn(browser,'omar@example.com');
- const outsider=await signedIn(browser,'agent1@example.com');
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const member=await signedIn(browser,'manager@example.com',home);
+ const observer=await signedIn(browser,'multi@example.com',home);
+ const viewer=await signedIn(browser,'viewer@example.com',home);
+ const owner=await signedIn(browser,'omar@example.com',home);
+ const outsider=await signedIn(browser,'agent1@example.com',home);
  try {
   const board=(await call(admin.request,'POST','boards',{name:'Settings'})).body.id as string;
   for(const [person,role] of [[people.manager,'member'],[people.multi,'observer'],[people.viewer,'observer']]) {

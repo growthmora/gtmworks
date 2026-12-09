@@ -1,0 +1,6 @@
+{
+ "issue": 1641,
+ "date": "2026-12-09",
+ "en": { "title": "An Excel file opens as its sheet in the preview", "body": "A spreadsheet in an Agent’s Library now opens as its first sheet — its first rows, how many rows it has, and how many sheets — with date cells shown as dates, instead of only an icon and Download." },
+ "ar": { "title": "ملف الإكسل بيتفتح كشيت في المعاينة", "body": "الجدول في مكتبة الوكيل بقى بيتفتح كأول شيت — أول صفوفه، عدد صفوفه، وعدد الشيتات — وخلايا التواريخ بتظهر تواريخ، بدل أيقونة وتنزيل بس." }
+}

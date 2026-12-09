@@ -1,7 +1,7 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { lockedBoard } from './access.mjs';
-import { copyOne } from './card-actions.mjs';
+import { claimCopyRequest, copyOne, readCopyRequest, requestOf } from './card-actions.mjs';
 import { changeOne } from './cards.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { step } from './positions.mjs';
@@ -53,9 +53,20 @@ export const bulkStore=({inCompany})=>({
    * Archived cards are sent back or deleted together from the board's Archived items (board-menu.mjs `archivedAct`, #1381).
    * The board is locked first (a Member or Admin changes it), and every card must be of it.
    * @param {Asker} by @param {string} boardId
-   * @param {{cards?:unknown,act?:unknown,board?:unknown,list?:unknown,positions?:unknown,label?:unknown,on?:unknown,complete?:unknown,dues?:unknown}} body
+   * @param {{cards?:unknown,act?:unknown,board?:unknown,list?:unknown,positions?:unknown,label?:unknown,on?:unknown,complete?:unknown,dues?:unknown,request?:unknown}} body
    */
   bulkCards:(by,boardId,body)=>inCompany(by,async db=>{
+   if(typeof body.act!=='string'||!acts.includes(body.act)) throw new Refused(400,'actInvalid');
+   const act=body.act;
+   // A copy selection sent with a request key is made once (#1814): an earlier send of the key answers with its copies.
+   // The key is held before any board is locked, as a single copy holds it, so two sends of it never wait on each other's
+   // boards.
+   const request=act==='copy'?requestOf(body.request):'';
+   if(request===null) throw new Refused(400,'requestInvalid');
+   if(request) {
+    const before=await claimCopyRequest(db,by,request);
+    if(before) return {cards:await readCopyRequest(db,by,before),skipped:[],entries:0};
+   }
    // To another board, both are locked in their ids' order, as a card's own move locks them (cards.mjs), so a selection
    // and a single card moved between the same two boards never wait on each other.
    const across=(body.act==='move'||body.act==='copy')&&typeof body.board==='string'&&uuid.test(body.board)&&body.board.toLowerCase()!==String(boardId).toLowerCase()?body.board.toLowerCase():null;
@@ -64,8 +75,6 @@ export const bulkStore=({inCompany})=>({
    const ids=Array.isArray(body.cards)&&body.cards.every(id=>typeof id==='string'&&uuid.test(id))?body.cards.map(id=>/** @type {string} */(id).toLowerCase()):null;
    if(!ids||!ids.length||new Set(ids).size!==ids.length) throw new Refused(400,'cardsInvalid');
    if(ids.length>largestSelection) throw new Refused(400,'tooManyCards');
-   if(typeof body.act!=='string'||!acts.includes(body.act)) throw new Refused(400,'actInvalid');
-   const act=body.act;
    const cards=await db.query('select c.id,c.mirror_of,c.due_at,c.name from plan_board.cards c where c.id=any($1::uuid[]) and c.board_id=$2',[ids,board]);
    if(cards.length!==ids.length) throw new Refused(400,'cardsInvalid');
    const byId=new Map(cards.map(card=>[card.id,card]));
@@ -120,6 +129,8 @@ export const bulkStore=({inCompany})=>({
    } else {
     for(const card of ordered) keep(await changeOne(db,by,card.id,{archived:true}));
    }
+   if(request) await db.query('update plan_board.copy_requests set cards=$4 where company_id=$1 and person_id=$2 and request_key=$3',
+    [by.company,by.person,request,done.map(one=>/** @type {any} */(one).id)]);
    // How many changes this write sent on this board's socket, which the page that made it counts as its own; those on
    // another board a selection went to never come back to it.
    return {cards:done.map(card=>{ const rest={.../** @type {any} */(card)}; delete rest.spreadOut; return rest; }),skipped,entries:db.changes.filter(change=>change.entry.board===board).length,...(spreadOut.length?{spreadOut}:{})};
