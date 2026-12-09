@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { knowledgeBlocks, knowledgeCharacters, knowledgeEnter, knowledgeLimit, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
+import { knowledgeBlocks, knowledgeCharacters, knowledgeEnter, knowledgeLimit, knowledgePagesOf, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // The Company knowledge (#27): five parts in one order, each with a title in both languages, and a part's text read as
@@ -37,6 +37,15 @@ test('a long run of spaces is read in time', () => {
  assert.equal(knowledgeCharacters('x' + ' '.repeat(40000) + 'x'), 40002);
  assert.equal(knowledgeCharacters(' '.repeat(40000) + 'x' + ' '.repeat(40000)), 1);
  assert.ok(performance.now() - started < 200, `${performance.now() - started} ms`);
+});
+
+// #2064: the pages a reply is given are the pages that hold text, in the pages' order, whatever order the Skill kept them.
+test('the pages that hold text are the pages a reply was given, in their order', () => {
+ assert.deepEqual(knowledgePagesOf({ products: 'A workshop.', voice: 'Warm.' }), ['voice', 'products']);
+ assert.deepEqual(knowledgePagesOf({ decisions: 'One.', products: 'A workshop.' }), ['products', 'decisions']);
+ assert.deepEqual(knowledgePagesOf({}), []);
+ assert.deepEqual(knowledgePagesOf(null), []);
+ assert.deepEqual(knowledgePagesOf(undefined), []);
 });
 
 test('a part asked for by its key is shown, and anything else shows the brand voice', () => {

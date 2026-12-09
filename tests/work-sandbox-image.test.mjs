@@ -71,8 +71,9 @@ test('every release file the install proof writes for this release names the wor
   const run = installJob().steps.map(step => step.run || '').join('\n');
   const calls = [...run.matchAll(/node scripts\/release-assets\.mjs ([^|]*)\)? \|\|/g)].map(([, args]) => args);
   assert.ok(calls.length >= 5, 'the proof writes release files');
-  // The release that pins another work sandbox image (#399) names that one.
-  for (const args of calls.filter(args => !args.startsWith('"$previous"') && !args.startsWith('"$before"') && !args.includes('"$unpulled"'))) assert.match(args, /"\$(other_|broken_)?sandbox"/, args);
+  // The release that pins another work sandbox image (#399) names that one, and the updater area's releases each name the
+  // sandbox image it built (#2110).
+  for (const args of calls.filter(args => !args.startsWith('"$previous"') && !args.startsWith('"$before"') && !args.includes('"$unpulled"'))) assert.match(args, /"\$(other_|broken_)?sandbox(_[0-9]+)?"/, args);
 });
 
 // Playwright puts the base image's Chromium in a folder named for the platform: chrome-linux64 on amd64 and

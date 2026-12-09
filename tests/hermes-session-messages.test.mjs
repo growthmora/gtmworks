@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { createHash } from 'node:crypto';
-import { findSessionMessage, readSessionMessages, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
+import { findSessionMessage, readSessionMessages, readSessionRecord, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
 import { readPersonImage } from '../lib/engine/files.mjs';
 
 // #875 on the fake Engine server, whose management listener serves a session's messages as the pinned release does
@@ -113,13 +113,33 @@ test('a session the Engine does not know is missing, a read past its page size i
  } finally { await fake.close(); }
 });
 
-test('a session\'s token use is read from its detail on its own, and null when the Engine does not know it',async()=>{
+test('a session\'s token use is read from its detail on its own, cache tokens counted as input when it names them, and null when the Engine does not know it',async()=>{
  const fake=await fakeHermes();
  try {
   fake.settings.sessions.set('session-use',{profile,messages:[],input_tokens:29000,output_tokens:32});
-  assert.deepEqual(await readSessionUsage(connection(fake),'session-use'),{input:29000,output:32});
+  assert.deepEqual(await readSessionUsage(connection(fake),'session-use'),{input:29000,output:32},'a detail without cache fields reads as before');
+  // #2143: the pinned Engine counts what was read from its cache and written to it beside plain input; all of it is
+  // input the Agent read, and the part read from the cache is named for the line's detail.
+  fake.settings.sessions.set('session-cached',{profile,messages:[],input_tokens:286,cache_read_tokens:30514502,cache_write_tokens:3364187,output_tokens:626363});
+  assert.deepEqual(await readSessionUsage(connection(fake),'session-cached'),{input:33878975,output:626363,cached:30514502});
   assert.equal(await readSessionUsage(connection(fake),'unknown'),null);
   assert.equal(await readSessionUsage({...connection(fake),key:'wrong'},'session-use'),null);
+ } finally { await fake.close(); }
+});
+
+// #2009: a session's own row says the source it was made under and when it started, the facts an imported Conversation's
+// image read turns on.
+test('a session\'s own row is read for the source it was made under and its start, and missing or unreachable as a read is',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-import',{profile,messages:[],source:'claude-code',started_at:1700000000});
+  assert.deepEqual(await readSessionRecord(connection(fake),'session-import'),{state:'found',source:'claude-code',startedAt:1700000000});
+  fake.settings.sessions.set('session-own',{profile,messages:[]});
+  const own=await readSessionRecord(connection(fake),'session-own');
+  assert.equal(own.state,'found'); assert.equal(own.state==='found'&&own.source,null);
+  assert.equal((await readSessionRecord(connection(fake),'unknown')).state,'missing');
+  assert.equal((await readSessionRecord(connection(fake),'../profiles')).state,'unreachable');
+  assert.equal((await readSessionRecord({...connection(fake),key:'wrong'},'session-import')).state,'unreachable');
  } finally { await fake.close(); }
 });
 
