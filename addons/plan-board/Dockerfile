@@ -4,7 +4,9 @@ FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc
 WORKDIR /addon
 ENV NODE_ENV=production PORT=8080
 COPY --chown=node:node package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# The npm step trusts the build machine's extra CA, when scripts/docker-build.sh hands one over as the secret build-ca
+# (a cloud session's network, #562), for that step only: no layer keeps it, and a build without it sets nothing.
+RUN --mount=type=secret,id=build-ca if [ -f /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --chown=node:node *.mjs ./
 COPY --chown=node:node store ./store
 COPY --chown=node:node routes ./routes

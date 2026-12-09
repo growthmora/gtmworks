@@ -1,4 +1,4 @@
-import { api, boardPage, el, say, t } from './shared.js';
+import { api, boardPage, drawerBoard, el, say, t } from './shared.js';
 import { boardId, refresh } from './board.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
@@ -57,6 +57,7 @@ export async function changeVisibility(one) {
 const shareButton = el('button', { type: 'button', class: 'share-button primary', id: 'share-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'share', text: t('share'),
   onclick: () => { if (shareOpen) closeShare(); else openShare(); } });
 const share = el('div', { class: 'share', id: 'share', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'share-title', hidden: true });
+const head = boardPage.querySelector('.board-head');
 export const askButton = el('button', { type: 'button', class: 'ask-button', id: 'ask-button', text: t('askToJoin'), onclick: () => askToJoin() });
 
 export const readPeople = (turn = held.visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => say(t('loadFailed')));
@@ -70,8 +71,8 @@ async function askToJoin() {
   try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
   catch (error) { askButton.disabled = false; say(refusal(error)); }
 }
-function openShare() { shareOpen = true; shareButton.setAttribute('aria-expanded', 'true'); share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
-function closeShare() { shareOpen = false; shareButton.setAttribute('aria-expanded', 'false'); share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
+function openShare() { shareOpen = true; head.classList.add('share-open'); shareButton.setAttribute('aria-expanded', 'true'); share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
+function closeShare() { shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
 /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company, never Admin for a Guest. */
 const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
   const offered = companyRole === 'viewer' ? ['observer'] : companyRole === 'guest' ? roles.filter(one => one !== 'admin') : roles;
@@ -229,7 +230,7 @@ function drawShare() {
 
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
-  if (!visiting) {
+  if (!visiting && !drawerBoard) {
     tools.append(isAdmin ? visibilityButton : visibilityText, visibilityMenu, shareButton);
     if (!me.member) tools.append(askButton);
     boardPage.append(share);
@@ -244,5 +245,5 @@ export function start() {
     if (visibilityOpen) { event.preventDefault(); visibilityOpen = false; drawVisibility(); visibilityButton.focus(); }
     else if (shareOpen && share.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') { event.preventDefault(); closeShare(); }
   });
-  if (!visiting && !me.member) readPeople();
+  if (!visiting && !me.member && !drawerBoard) readPeople();
 }

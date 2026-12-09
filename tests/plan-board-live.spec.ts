@@ -367,6 +367,53 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
 
+test('Move all cards of three cards, and of none, leaves the page\'s count of its own changes on their way at zero (#1816)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ try {
+  const {board,lists}=await boardWith(one.page.request,'Move all counted',['Ideas','Done']);
+  for(const name of ['Two','Three']) await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name});
+  // What this page's own socket says came back from its own writes.
+  const own:number[]=[];
+  one.page.on('websocket',socket=>{
+   if(!socket.url().includes(`${addon}/live?board=${board}`)) return;
+   socket.on('framereceived',({payload})=>{
+    const message=JSON.parse(String(payload));
+    if(message.kind==='change'&&message.own) own.push(message.id);
+   });
+  });
+  await one.page.goto(`${frame}/b/${board}`);
+  const boardFrame=inside(one.page);
+  await expect(boardFrame.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>cardNames(boardFrame,'Ideas')).toEqual(['One','Two','Three']);
+  // The page's count of its own changes still on their way, as its own module holds it (page/state.js, read beside start.js).
+  const onTheirWay=()=>boardFrame.locator('body').evaluate(async()=>{
+   const start=[...document.querySelectorAll('script[type="module"]')].map(script=>(script as HTMLScriptElement).src).find(src=>/\/page\/start\.js$/.test(src));
+   if(!start) throw new Error('the board page has no start script');
+   const {held}=await import(new URL('state.js',start).href) as {held:{ownOnItsWay:number}};
+   return held.ownOnItsWay;
+  });
+  const moveAllTo=async(to:string)=>{
+   await boardFrame.getByRole('button',{name:fill(en.listActions,'Ideas'),exact:true}).click();
+   await boardFrame.getByRole('menuitem',{name:en.moveAllCards}).click();
+   await boardFrame.getByRole('dialog',{name:en.moveAllCards.replace(/…$/,'')}).getByRole('button',{name:to,exact:true}).click();
+  };
+  // Three cards moved: three changes come back on the socket, and the count is zero once all three arrived.
+  let answer=saved(one.page,'POST','lists/');
+  await moveAllTo('Done');
+  await answer;
+  await expect.poll(()=>own.length,{timeout:5000}).toBe(3);
+  await expect.poll(onTheirWay).toBe(0);
+  expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
+  // None moved: no change comes back, and the one write counted is taken away at once.
+  answer=saved(one.page,'POST','lists/');
+  await moveAllTo('Done');
+  await answer;
+  await expect.poll(onTheirWay).toBe(0);
+  expect(own).toHaveLength(3);
+  expect(await cardNames(boardFrame,'Done')).toEqual(['One','Two','Three']);
+ } finally { await one.context.close(); }
+});
+
 test('the open card\'s changes by one person, its members, labels, dates and a mark of done, appear on another\'s open card within a second, without a reload (#1372)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

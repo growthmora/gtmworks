@@ -53,14 +53,15 @@ const lockedChecklist=async(db,by,id)=>{
 };
 /**
  * An item of a checklist of an open Plan card (#1374), its board locked for the change and its card read once it is.
- * @param {Connection} db @param {Asker} by @param {string} id
+ * With `cards`, the change makes a card of it (#1811): a Drawer about to be erased takes none.
+ * @param {Connection} db @param {Asker} by @param {string} id @param {{cards?:boolean}} [options]
  */
-const lockedItem=async(db,by,id)=>{
+const lockedItem=async(db,by,id,{cards=false}={})=>{
  const items=`select i.id,i.name,i.position,i.checked,i.person_id as member,i.due_at as due,i.checklist_id as checklist,k.card_id as card
   from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id where i.id=$1`;
  const [found]=await db.query(`${items} and i.company_id=$2`,[idOf(id),by.company]);
  if(!found) throw notFound();
- const card=await lockedCard(db,by,found.card);
+ const card=await lockedCard(db,by,found.card,{cards});
  const [item]=await db.query(items,[idOf(id)]);
  // Moved to another card while the lock was waited for: the page reads the board again.
  if(!item) throw notFound();
@@ -232,7 +233,7 @@ export const checklistsStore=({inCompany})=>({
    * @param {Asker} by @param {string} itemId
    */
   convertItem:(by,itemId)=>inCompany(by,async db=>{
-   const {card,item}=await lockedItem(db,by,itemId);
+   const {card,item}=await lockedItem(db,by,itemId,{cards:true});
    const [{last}]=await db.query('select max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[card.list]);
    const position=last===null?origin:last+step;
    const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,due_at,created_by) values ($1,$2,$3,$4,$5,$6,$7) returning id`,

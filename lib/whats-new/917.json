@@ -1,0 +1,6 @@
+{
+ "issue": 917,
+ "date": "2026-12-08",
+ "en": { "title": "Update now and Backup are the install owner’s alone", "body": "Only the account that first set up the install now sees Update ready, Update now and Settings › Backup; an administrator of another company no longer updates the whole install or reads its backup commands." },
+ "ar": { "title": "حدّث دلوقتي والنسخ الاحتياطي لصاحب التثبيت بس", "body": "بقى الحساب اللي عمل التثبيت أول مرة هو اللي بيشوف «في تحديث جاهز» و«حدّث دلوقتي» والنسخ الاحتياطي في الإعدادات؛ مدير شركة تانية مبقاش يحدّث التنصيبة كلها ولا يشوف أوامر النسخ الاحتياطي." }
+}

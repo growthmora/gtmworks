@@ -1474,6 +1474,50 @@ esac
  assert.doesNotMatch(refusal.commands,nothingReplaced,'a release install refuses before it starts anything either');
 });
 
+// #1817: behind a cloud session's TLS proxy the Add-on's npm step cannot reach the registry inside the lane's machine,
+// so the lane builds its image on the host through scripts/docker-build.sh and loads it under the compose file's tag,
+// and the installer uses it and says so, as it does for the app image. CI loads no Add-on image and still builds it as
+// before, as does a source install anywhere else.
+test('an Add-on install uses a prebuilt image when one is there, and builds it as before when not', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-addon-prebuilt-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('docker-compose.install.yml',join(directory,'docker-compose.install.yml'));
+ writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
+ writeFileSync(join(directory,'.env.install'),Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n'));
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+echo "$*" >> "$COMMANDS"
+case "$*" in
+ *'image inspect'*) exit "\${IMAGE_MISSING:-0}";;
+ *'exec -T plan-board node'*) echo 0.1.0;;
+ *'exec -T db psql'*) case "$*" in
+   *to_regclass*) echo t;;
+   *'select name from gtmworks_install.schema_migrations'*) echo 001_first.sql;;
+   *'alter role plan_board'*) cat > /dev/null;;
+  esac;;
+esac
+`,{mode:0o755});
+ const run=extra=>{
+  rmSync(join(directory,'commands'),{force:true});
+  const result=spawnSync('sh',['scripts/install.sh','addon','plan-board'],{cwd:directory,encoding:'utf8',
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),...extra}});
+  return {result,commands:existsSync(join(directory,'commands'))?readFileSync(join(directory,'commands'),'utf8'):''};
+ };
+ const prebuilt=run({GTMWORKS_IMAGE_PREBUILT:'true'});
+ assert.equal(prebuilt.result.status,0,prebuilt.result.stderr);
+ assert.doesNotMatch(prebuilt.commands,/build plan-board/,'the loaded image is used, not built');
+ assert.match(prebuilt.result.stdout,/^Using the prebuilt plan-board image \(GTMWORKS_IMAGE_PREBUILT=true\); not building it\.$/m);
+ assert.equal(prebuilt.result.stdout.trim().split('\n').pop(),'0.1.0','its last line is the version that runs');
+ // The flag with no image there (CI's install jobs load the app image alone), and no flag at all: the Add-on is built.
+ for(const extra of [{GTMWORKS_IMAGE_PREBUILT:'true',IMAGE_MISSING:'1'},{}]){
+  const built=run(extra);
+  assert.equal(built.result.status,0,built.result.stderr);
+  assert.match(built.commands,/build plan-board/,'an install with no prebuilt Add-on image builds it');
+  assert.doesNotMatch(built.result.stdout,/prebuilt/);
+ }
+});
+
 // #981: an update applies its migrations while the previous release's app and worker keep reading, and a query locking
 // the tables a migration alters in the other order deadlocks with it. Postgres rolls the whole transaction back and names
 // the deadlock, so the installer runs the same migrations again, five attempts at most, as the first-run reset does

@@ -137,9 +137,10 @@ export function FilePreview({file,agent,close,remove,putBack}:{file:File,agent:s
  else if(preview.kind==='sheet') {
   const [head=[],...rows]=preview.rows; const width=Math.max(head.length,...rows.map(row=>row.length));
   const cells=(row:string[])=>Array.from({length:width},(_,at)=>row[at]??'');
+  const shown=Math.max(0,preview.rows.length-1);
   body=<><div className="apv-tablewrap" tabIndex={0}><table className="apv-table"><thead><tr>{cells(head).map((cell,at)=><th key={at} scope="col" dir="auto">{cell}</th>)}</tr></thead>
    <tbody>{rows.map((row,at)=><tr key={at}>{cells(row).map((cell,n)=><td key={n} dir="auto" className={/^-?[\d.,]+$/.test(cell)?'n':undefined}>{cell}</td>)}</tr>)}</tbody></table></div>
-   {(preview.total>preview.rows.length||preview.sheets>1)&&<p className="apv__more">{preview.total>preview.rows.length?t(...counted('attachSheetRows',preview.total,number(preview.total),number(preview.rows.length))):''}{preview.sheets>1?` ${t(...counted('attachSheetFrom',preview.sheets,number(preview.sheets)))}`:''}</p>}</>;
+   {(preview.total>shown||preview.sheets>1)&&<p className="apv__more">{preview.total>shown?t(...counted('attachSheetRows',preview.total,number(preview.total),number(shown))):''}{preview.sheets>1?` ${t(...counted('attachSheetFrom',preview.sheets,number(preview.sheets)))}`:''}</p>}</>;
  }
  else if(preview.kind==='text'||preview.kind==='document') body=<><div className={preview.kind==='text'?'apv-paste':'apv-doc'} dir="auto">{preview.kind==='text'?preview.lines.join('\n'):preview.lines.map((line,at)=><p key={at}>{line}</p>)}</div>
   {preview.total>preview.lines.length&&<p className="apv__more">{t('agentFilePreviewMore',t(...counted('attachLines',preview.total,number(preview.total))))}</p>}</>;

@@ -71,6 +71,8 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
+  // How many session.interrupt calls the Engine answered: a test knows a rerun sent no stop.
+  interrupts:0,
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
