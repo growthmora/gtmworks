@@ -96,11 +96,14 @@ export async function labelsThere(db,by,to,labelled) {
 export async function copyLabels(db,by,from,to) {
  /** @type {Map<string,string>} */
  const copied=new Map();
+ let made=0;
  for(const {id} of await db.query('select id from plan_board.labels where board_id=$1 order by created_at,id',[from])) {
-  const [made]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
-   select company_id,$2,name,colour,$3,created_at from plan_board.labels where id=$1 returning id,name,colour`,[id,to,by.person]);
-  await recordActivity(db,by,{board:to,kind:'label.created',after:{label:made.id,name:made.name,colour:made.colour}});
-  copied.set(id,made.id);
+  // Each a microsecond after the one before it, so the copy keeps their order where the source's share a created_at: a
+  // board reads its labels by created_at,id, and the copy's ids are new.
+  const [label]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+   select company_id,$2,name,colour,$3,created_at+($4::int*interval '1 microsecond') from plan_board.labels where id=$1 returning id,name,colour`,[id,to,by.person,made++]);
+  await recordActivity(db,by,{board:to,kind:'label.created',after:{label:label.id,name:label.name,colour:label.colour}});
+  copied.set(id,label.id);
  }
  return copied;
 }
