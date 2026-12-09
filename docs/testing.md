@@ -241,8 +241,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   failure. A retry does not hide it: an error that repeats fails every attempt; one only the first attempt met fails it,
   and the retry that passes is reported as flaky with the error named. A test that provokes an error on purpose (a thrown
   page error, an aborted request, an offline step) declares it: `clientErrors.expect('Failed to fetch')` for a message, a
-  string or a RegExp, `clientErrors.expect({ source: 'error-page' })` for a source, or both. An error a hook's page raised
-  is kept for the worker, with the test before it, and fails the worker when it ends.
+  string or a RegExp, `clientErrors.expect({ source: 'error-page' })` for a source, or both. One error is allowed in every
+  test while its issue is open: `Minified React error #418`, a Next.js hydration race the app reports (#2392), named once
+  in the fixture's `knownErrors`; a run that meets it fails no test, and every other undeclared error still does. An error
+  a hook's page raised is kept for the worker, with the test before it, and fails the worker when it ends.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
