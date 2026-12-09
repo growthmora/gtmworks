@@ -475,11 +475,13 @@ test('a list moved from its menu beside a list whose add is then refused is save
   await name.press('Enter');
   await expect.poll(()=>listNames(board)).toEqual(['A','B','P']);
   await name.press('Escape');
-  // A moved from its menu to the board's end, after P, while P's add waits.
+  // A moved from its menu to the board's end, after P, while P's add waits. The position is chosen by value: an
+  // option's label is its place, so "2" is also the label of the second option.
   await board.getByRole('button',{name:fill(en.listActions,'A'),exact:true}).click();
   await board.getByRole('menuitem',{name:en.moveList}).click();
   const panel=board.getByRole('dialog',{name:en.moveList.replace(/…$/,'')});
-  await panel.getByRole('combobox',{name:en.positionLabel}).selectOption('2');
+  await panel.getByRole('combobox',{name:en.positionLabel}).selectOption({value:'2'});
+  await expect(panel.getByRole('combobox',{name:en.positionLabel})).toHaveValue('2');
   await panel.getByRole('button',{name:en.moveListButton}).click();
   await expect.poll(()=>listNames(board)).toEqual(['B','P','A']);
   // The add refused: A stands after B, the nearest saved list, not at the board's start.
