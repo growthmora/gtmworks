@@ -97,9 +97,9 @@ def slow_engine(target):
     time.sleep(2)
     raise RuntimeError('the workspace never answered')
 
+settings['plugins']['hook_callback_timeout'] = 0.05
 module.generated.library._dial = real_dial
 module.generated.library._engine = slow_engine
-module.generated._deadline = lambda: 0.05
 said['slow_before'] = made('image', stopped_image)
 started = time.monotonic()
 said['slow'] = hooked('image_generate', said['slow_before'])
@@ -172,9 +172,9 @@ test('a copy that fails leaves the tool result as Hermes returned it, with one l
   assert.equal(existsSync(`${work}/${profile}/generated/images/openai_codex_20261209_133900.png`),false,'nothing was written');
   // A workspace dial that stalls on its thread inside Hermes's hook deadline comes back as the same line, not an abandoned callback.
   assert.equal(said.slow,said.slow_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','the deadline keeps the failure line');
-  assert.ok(said.slow_seconds<0.5,`the stalled dial is cut at the deadline, not after its 2 s sleep (${said.slow_seconds}s)`);
+  assert.ok(said.slow_seconds<0.05,`the stalled dial is cut inside the 0.05 s hook deadline, not after its 2 s sleep (${said.slow_seconds}s)`);
   assert.equal(said.script,said.script_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','a slow sandbox script is cut through filled');
-  assert.ok(said.script_seconds<0.5,`the script's whole tree is killed at the deadline (${said.script_seconds}s)`);
+  assert.ok(said.script_seconds<0.05,`the script's whole tree is killed inside the 0.05 s hook deadline (${said.script_seconds}s)`);
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });
 
