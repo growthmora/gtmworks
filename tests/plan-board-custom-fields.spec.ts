@@ -349,6 +349,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await section.getByLabel('Budget').click();
    await section.getByLabel('Budget').press('ControlOrMeta+a');
    await section.getByLabel('Budget').pressSequentially('1e');
+   // The board drawn again under the half-typed number (the Admin's change reaches this page) puts the saved one back,
+   // never the empty a refused number reads as (#1917).
+   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'map',on:true})).status).toBe(200);
+   await expect(section.getByLabel('Budget')).toHaveValue('1500');
+   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'map',on:false})).status).toBe(200);
    await section.getByLabel('Budget').press('Tab');
    await expect(section.getByLabel('Budget')).toHaveValue('1500');
    await section.getByLabel('Hook line').fill('Three tips in   thirty seconds');
