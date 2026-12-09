@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { expect } from '@playwright/test';
 import { dbContainerOf } from './lane.mjs';
 
 // A Plan board erasure held open in its own psql session (#1807, #1801, #1738): the Add-on's eraser
@@ -23,20 +24,13 @@ export async function holdErasure(company: string, requestedAt = 'now()') {
     await closed;
     clearTimeout(kill);
   };
+  let held: 'waiting'|'held'|'closed' = 'waiting';
+  holding.stdout.on('data', chunk => { if (String(chunk).includes('held')) held = 'held'; });
+  holding.once('close', () => { if (held === 'waiting') held = 'closed'; });
   try {
     holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${id} for key share;\nselect 'held';\n`);
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('holdErasure: the erasure was not held within 10 s')), 10_000);
-      holding.stdout.on('data', chunk => {
-        if (!String(chunk).includes('held')) return;
-        clearTimeout(timeout);
-        resolve();
-      });
-      holding.once('close', () => {
-        clearTimeout(timeout);
-        reject(new Error('holdErasure: psql ended before it held the erasure'));
-      });
-    });
+    await expect.poll(() => held, { timeout: 10_000, message: 'holdErasure: the erasure was not held within 10 s' }).not.toBe('waiting');
+    expect(held, 'holdErasure: psql ended before it held the erasure').toBe('held');
     // A column that is no key may be updated while `for key share` is held: the lock it takes does not conflict.
     query(`update public.addon_erasures set erased_at=null where id=${id}`);
   } catch (error) {
