@@ -180,6 +180,9 @@ case "$*" in
  *'config --services') printf 'db\\nweb\\nworker\\n';;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
  inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}") echo exited;; id-worker) echo running;; *) echo 'running healthy';; esac;;
+ # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES names the ones working, BUSY_FAIL an
+ # answer the check could not get at all.
+ *'exec -T web node scripts/engines-busy.mjs'*) cat > /dev/null; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"; exit 0;;
  *'exec -T web node'*) echo 'http://gateway:8080/api/health 200';;
  *'exec -i -u hermes gtmworks-engine-'*'hermes auth add anthropic'*) echo 'Open this address in a browser: https://claude.example/oauth';;
 esac
@@ -1786,6 +1789,72 @@ test('with the button off a request is ignored; with automatic updates on the up
  assert.equal(m.row(),'button=t auto=t state=updated due=f');
 });
 
+// #2119: an automatic update waits while an Agent is working, and goes on the first run after every Engine reports none.
+test('an automatic update waits while an Engine has an Agent working, then runs on the first run after it is idle', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
+ m.setRow('button=t auto=t state=idle due=t');
+ m.clear(); m.clearUpdates();
+ const waited=m.gtmworks(['updater'],{extra:busy});
+ ok(waited);
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.deepEqual(m.updates(),['read ']);
+ assert.equal(m.row(),'button=t auto=t state=idle due=t','the automatic update stays due');
+ assert.match(m.file('.gtmworks-auto-wait'),/^[0-9]+\n$/);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a working Agent: Engine gtmworks-engine-first: 1 Agent working$/m);
+ assert.deepEqual(m.installer(),[]);
+ // The next run asks again, and still waits.
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:busy}));
+ assert.deepEqual(m.updates(),['read ']);
+ assert.deepEqual(m.installer(),[]);
+ // Every Engine reports no Agent working: the same update runs on that run, and the wait goes.
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
+});
+
+// #2119: a busy Engine does not hold the update back for ever; the shortened wait is the test's only help.
+test('after the wait, an Engine still working: the automatic update goes ahead, and the log says so', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const busy={BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'};
+ m.setRow('button=t auto=t state=idle due=t');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:busy}));
+ assert.deepEqual(m.updates(),['read ']);
+ writeFileSync(join(m.dir,'.gtmworks-auto-wait'),`${Math.floor(Date.now()/1000)-120}\n`);
+ m.clear(); m.clearUpdates();
+ const over=m.gtmworks(['updater'],{extra:{...busy,GTMWORKS_UPDATE_BUSY_WAIT:'60'}});
+ ok(over);
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update goes ahead over a busy Engine after waiting \d+ seconds: Engine gtmworks-engine-first: 1 Agent working$/m);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-wait')),false);
+});
+
+test('an Engine that does not answer does not hold an automatic update, and Update now never waits', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ // The check itself gets no answer: nothing is known to be working, so the update runs.
+ m.setRow('button=t auto=t state=idle due=t');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{BUSY_FAIL:'1'}}));
+ assert.deepEqual(m.updates(),['read ','checked ','updated v1.10.0']);
+ assert.doesNotMatch(m.file('.gtmworks-updater.log'),/waits for a working Agent/);
+ // A person's Update now is their own moment: a working Agent is not even asked about.
+ const asked=machine(t);
+ ok(asked.line(['--version','v1.2.3']));
+ asked.setRow('button=t auto=t state=requested due=t');
+ asked.clear(); asked.clearUpdates();
+ ok(asked.gtmworks(['updater'],{extra:{BUSY_ENGINES:'Engine gtmworks-engine-first: 1 Agent working'}}));
+ assert.deepEqual(asked.updates(),['read ','updating ','updated v1.10.0']);
+ assert.doesNotMatch(asked.docker(),/engines-busy\.mjs/);
+ assert.doesNotMatch(asked.file('.gtmworks-updater.log'),/waits for a working Agent/);
+});
+
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -1835,6 +1904,7 @@ test('gtmworks update-button and auto-update write the switch, gtmworks status s
  const on=m.gtmworks(['auto-update','on']);
  ok(on);
  assert.match(on.stdout,/^Automatic updates are on:/m);
+ assert.match(on.stdout,/waits while an Agent is working, up to 60 minutes, before an automatic update\.$/m);
  assert.equal(m.row(),'button=f auto=t state=idle due=t');
  assert.match(m.gtmworks(['status']).stdout,/^Update now button: off\. Automatic updates: on\.$/m);
  ok(m.gtmworks(['update-button','on'])); ok(m.gtmworks(['auto-update','off']));
