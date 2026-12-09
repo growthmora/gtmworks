@@ -102,9 +102,13 @@ def _deadline() -> float:
             seconds = float(plugins["hook_callback_timeout"])
     except Exception:  # noqa: BLE001 - an unread setting leaves Hermes's default in place
         pass
-    if seconds <= 0:
+    if seconds < 0:  # Hermes treats a negative setting as its default, never as no cap
+        seconds = HOOK_SECONDS
+    if seconds == 0:  # Hermes runs the callback with no timeout
         return LONGEST_COPY_SECONDS
-    return max(0.1, min(seconds - MARGIN_SECONDS, seconds * 0.8, LONGEST_COPY_SECONDS))
+    if seconds <= MARGIN_SECONDS:
+        return seconds / 2
+    return min(seconds - MARGIN_SECONDS, seconds * 0.8, LONGEST_COPY_SECONDS)
 
 
 def _left(end: float) -> float:

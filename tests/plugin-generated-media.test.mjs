@@ -45,7 +45,8 @@ def stub(name, **values):
     return module
 
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
-stub('hermes_cli.config', read_user_config_raw=lambda path: {}, load_config_readonly=lambda: {'plugins': {'hook_callback_timeout': 10}})
+settings = {'plugins': {'hook_callback_timeout': 10}}
+stub('hermes_cli.config', read_user_config_raw=lambda path: {}, load_config_readonly=lambda: settings)
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils')
 
@@ -55,6 +56,13 @@ sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 module.generated.WORK = str(work)
 said = {'deadline': module.generated._deadline()}
+settings['plugins']['hook_callback_timeout'] = -5
+said['deadline_negative'] = module.generated._deadline()
+settings['plugins']['hook_callback_timeout'] = 0
+said['deadline_zero'] = module.generated._deadline()
+settings['plugins']['hook_callback_timeout'] = 0.05
+said['deadline_tiny'] = module.generated._deadline()
+settings['plugins']['hook_callback_timeout'] = 10
 real_dial = module.generated.library._dial
 
 async def sandbox(target, timeout=None):
@@ -129,6 +137,9 @@ test('an image the Agent generated is copied into its work folder and named ther
   assert.equal(result.model,'gpt-image-2','every other field is kept');
   assert.equal(said.image_again,null,'a second transform writes nothing more');
   assert.equal(said.deadline,5,'the copy stops below Hermes\'s own hook deadline');
+  assert.equal(said.deadline_negative,24,'a negative setting is Hermes\'s 30 s default, not no cap');
+  assert.equal(said.deadline_zero,115,'a zero setting is Hermes\'s no-timeout path');
+  assert.ok(Math.abs(said.deadline_tiny-0.025)<1e-9,`a tiny hook deadline keeps the copy below it (${said.deadline_tiny})`);
   assert.deepEqual(readFileSync(copied),Buffer.from('\x89PNG\r\n\x1a\nimage','binary'),'the same bytes');
   // An Agent's terminal, and an App in the sandbox, open it as an ordinary file of /work.
   const listed=spawnSync('sh',['-c',`ls -la ${JSON.stringify(copied)}`],{encoding:'utf8'});
