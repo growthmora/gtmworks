@@ -19,3 +19,16 @@ export const revokeOutsideAssistant=withActionLog('revokeOutsideAssistant',async
  if (forgetError) console.error('Outside assistant: its last use was not forgotten:', forgetError.message || 'unknown error');
  return '';
 });
+
+// An Administrator ends one Member's Outside assistant (#2140, ADR 0051): revoke_company_outside_assistant checks the
+// Administrator's Role and that the person is still a Member of the Company again, marks the grant revoked and deletes
+// its sessions, so the assistant's very next /mcp call is refused. The client stays, as another Member may hold it.
+export const revokeCompanyOutsideAssistant=withActionLog('revokeCompanyOutsideAssistant',async function revokeCompanyOutsideAssistant(company:string,person:string,clientId:string) {
+ const db = await supabase();
+ if (!await actionAllowed(db,'revokeCompanyOutsideAssistant',company)) return 'settingsAssistantFailed';
+ if (!isUuid(company)||!isUuid(person)||!isUuid(clientId)) return 'settingsAssistantFailed';
+ const { error } = await db.rpc('revoke_company_outside_assistant',{c:company,person,client:clientId});
+ if (error) return 'settingsAssistantFailed';
+ return '';
+});
+
