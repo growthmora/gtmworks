@@ -2,5 +2,5 @@
  "issue": 1917,
  "date": "2026-12-09",
  "en": { "title": "A number halfway typed in a Custom Field stays as it was saved", "body": "A card drawn again while you type in one of its Custom Fields’ number boxes no longer empties that box: it shows the number saved for it, and leaving it still refuses the half-typed number instead of reading it as a clear." },
- "ar": { "title": "رقم في حقل مخصص بتكتبه نصّه بيفضل زي ما اتسجل", "body": "الكارت لما يتّرسم تاني وإنت بتكتب رقم في حقل مخصص، الخانة مابقتش تفضل فاضية: بترجّع الرقم اللي اتسجل، ولسه سايبها بترفض الرقم الناقص بدل ما تحسبه مسح." }
+ "ar": { "title": "رقم في حقل مخصص بتكتبه نصّه بيفضل زي ما اتسجل", "body": "البطاقة لما بتترسم تاني وإنت بتكتب رقم في حقل مخصص، الخانة مابقتش تفضل فاضية: بترجّع الرقم اللي اتسجل، ولسه سايبها بترفض الرقم الناقص بدل ما تحسبه مسح." }
 }
