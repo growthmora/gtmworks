@@ -71,6 +71,23 @@ const python = (code, env) => new Promise(resolve => {
   child.on('close', status => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
 });
 const clientHello = hello => /^1603(01|02|03|04)[0-9a-f]{4}01$/.test(hello);
+// CPython 3.11 writes the tunnel request as HTTP/1.0 and 3.12 as HTTP/1.1; the destination is what is asserted.
+const tunnels = heads => heads.map(head => head.replace(/ HTTP\/1\.[01]$/, ''));
+/** A port on loopback nothing listens on. */
+const freePort = () => new Promise(resolve => {
+  const server = createServer();
+  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
+});
+
+/** A connection to a host on loopback, whose TLS the stand-in never finishes. */
+const toHost = port => [
+  'import http.client',
+  `c = http.client.HTTPSConnection("127.0.0.1", ${port})`,
+  'try:',
+  '    c.request("GET", "/")',
+  'except Exception:',
+  '    pass',
+].join('\n');
 
 test('a stdlib HTTPSConnection tunnels through the exit, and tunnels again after a close', async () => {
   const exit = await standIn();
@@ -87,7 +104,7 @@ test('a stdlib HTTPSConnection tunnels through the exit, and tunnels again after
       '        print(type(error).__name__)',
       '    c.close()',
     ].join('\n'), environment(`http://127.0.0.1:${exit.port}`, 'localhost,::1'));
-    assert.deepEqual(exit.heads, ['CONNECT standin.exit.test:443 HTTP/1.1', 'CONNECT standin.exit.test:443 HTTP/1.1'], `the exit was sent ${stdout}${stderr}`);
+    assert.deepEqual(tunnels(exit.heads), ['CONNECT standin.exit.test:443', 'CONNECT standin.exit.test:443'], `the exit was sent ${stdout}${stderr}`);
     assert.equal(exit.hellos.length, 2);
     for (const hello of exit.hellos) assert.ok(clientHello(hello), `the tunnel carried ${hello}`);
     // The name never had to resolve here: the connection reached the tunnel and stopped at the TLS the stand-in does not finish.
@@ -98,17 +115,47 @@ test('a stdlib HTTPSConnection tunnels through the exit, and tunnels again after
 test('a host NO_PROXY names is connected to directly, and the exit is not asked', async () => {
   const exit = await standIn(), host = await standIn({ exit: false });
   try {
-    const { stderr } = await python([
-      'import http.client',
-      `c = http.client.HTTPSConnection("127.0.0.1", ${host.port})`,
+    const { stderr } = await python(toHost(host.port), environment(`http://127.0.0.1:${exit.port}`, '127.0.0.1,localhost,::1'));
+    assert.deepEqual(exit.heads, [], `the exit was asked anyway: ${stderr}`);
+    assert.equal(host.hellos.length, 1, 'the host was connected to directly');
+  } finally { await exit.close(); await host.close(); }
+});
+
+test('NO_PROXY is read with the port: a host:port entry bypasses, and one for another port does not', async () => {
+  const exit = await standIn(), host = await standIn({ exit: false });
+  try {
+    const direct = await python(toHost(host.port), environment(`http://127.0.0.1:${exit.port}`, `127.0.0.1:${host.port}`));
+    assert.deepEqual(exit.heads, [], `the exit was asked anyway: ${direct.stderr}`);
+    assert.equal(host.hellos.length, 1, 'the host:port the entry names was connected to directly');
+    const proxied = await python(toHost(host.port), environment(`http://127.0.0.1:${exit.port}`, `127.0.0.1:${host.port + 1}`));
+    assert.deepEqual(tunnels(exit.heads), [`CONNECT 127.0.0.1:${host.port}`], `the exit was sent ${proxied.stderr}`);
+    assert.equal(host.hellos.length, 1, 'a port the entry does not name still reaches the exit');
+  } finally { await exit.close(); await host.close(); }
+});
+
+test('a tunnel this module opened is cleared once the connection would be made directly', async () => {
+  const exit = await standIn(), closed = await freePort();
+  try {
+    // The first request tunnels; after a close the process adds the host to NO_PROXY, so the next one must go direct —
+    // and carry no tunnel of the image's, which would send CONNECT to the origin over that direct socket.
+    const { stdout } = await python([
+      'import http.client, os',
+      `c = http.client.HTTPSConnection("127.0.0.1", ${closed})`,
       'try:',
       '    c.request("GET", "/")',
       'except Exception:',
       '    pass',
-    ].join('\n'), environment(`http://127.0.0.1:${exit.port}`, '127.0.0.1,localhost,::1'));
-    assert.deepEqual(exit.heads, [], `the exit was asked anyway: ${stderr}`);
-    assert.equal(host.hellos.length, 1, 'the host was connected to directly');
-  } finally { await exit.close(); await host.close(); }
+      'c.close()',
+      'os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1"',
+      'try:',
+      '    c.request("GET", "/")',
+      'except Exception:',
+      '    pass',
+      'print("tunnel", c._tunnel_host)',
+    ].join('\n'), environment(`http://127.0.0.1:${exit.port}`, 'localhost,::1'));
+    assert.deepEqual(tunnels(exit.heads), [`CONNECT 127.0.0.1:${closed}`], `the exit was sent ${stdout}`);
+    assert.match(stdout, /^tunnel None$/m);
+  } finally { await exit.close(); }
 });
 
 test('a connection that already set its tunnel, as urllib does, is not sent through the exit twice', async () => {
@@ -121,7 +168,7 @@ test('a connection that already set its tunnel, as urllib does, is not sent thro
       'except Exception:',
       '    pass',
     ].join('\n'), environment(`http://127.0.0.1:${exit.port}`, 'localhost,::1'));
-    assert.deepEqual(exit.heads, ['CONNECT standin.exit.test:443 HTTP/1.1'], `the exit was sent ${stderr}`);
+    assert.deepEqual(tunnels(exit.heads), ['CONNECT standin.exit.test:443'], `the exit was sent ${stderr}`);
     assert.equal(exit.hellos.length, 1);
   } finally { await exit.close(); }
 });

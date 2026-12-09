@@ -3,10 +3,10 @@
  "date": "2026-12-09",
  "en": {
   "title": "The Odoo card reaches Odoo from the work sandbox",
-  "body": "A Python app in the work sandbox, Odoo's server among them, now reaches the internet through the Company's exit as the Node ones already did, so its tools read Odoo instead of failing to find its name."
+  "body": "A Python app's own HTTPS connections, made with the standard library's http.client, now go through the Company's exit as Node's already did, so the Odoo card's tools read Odoo instead of failing to find its name."
  },
  "ar": {
   "title": "كارت Odoo بيوصل لأودو من صندوق الشغل",
-  "body": "أي تطبيق بايثون في صندوق الشغل، سيرفر أودو منهم، بقى يوصل للإنترنت من بوابة الشركة زي تطبيقات Node، فأدواته بتقرا من أودو بدل ما تفشل إنها تلاقي اسمه."
+  "body": "اتصالات HTTPS اللي بيعملها تطبيق بايثون بنفسه بمكتبة http.client بقت بتمر من بوابة الشركة زي تطبيقات Node، فأدوات كارت Odoo بقت بتقرا من أودو بدل ما تفشل إنها تلاقي اسمه."
  }
 }

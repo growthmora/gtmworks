@@ -7,9 +7,9 @@ environment made from that Python, so uvx's server imports it too. It opens the 
 the CONNECT the exit expects; the library's own TLS handshake and host name check then run over that tunnel as they would
 run directly.
 
-What is left alone: a host NO_PROXY names, the exit's own address, a connection whose tunnel the caller already set
-(urllib's own proxy handler calls set_tunnel), and a plain http:// connection, which http.client sends in origin form
-where the exit forwards only the absolute form a proxy client sends.
+What is left alone: a host (or host:port) NO_PROXY names, the exit's own address, a connection whose tunnel the caller
+already set (urllib's own proxy handler calls set_tunnel), and a plain http:// connection, which http.client sends in
+origin form where the exit forwards only the absolute form a proxy client sends.
 """
 
 import http.client
@@ -19,10 +19,15 @@ import urllib.request
 _original_init = http.client.HTTPConnection.__init__
 
 
-def _exit_address(host):
-    """The exit's (host, port) for a connection to host, or None to connect directly."""
+def _bypasses(host, port):
+    """True when NO_PROXY names this connection, as host:port, host alone, or an IPv6 address in either form."""
+    return urllib.request.proxy_bypass(f'{host}:{port}') or (':' in host and urllib.request.proxy_bypass(f'[{host}]:{port}'))
+
+
+def _exit_address(host, port):
+    """The exit's (host, port) for a connection to host:port, or None to connect directly."""
     proxy = urllib.request.getproxies().get('https', '')
-    if not proxy or urllib.request.proxy_bypass(host):
+    if not proxy or _bypasses(host, port):
         return None
     parsed = urllib.parse.urlsplit(proxy if '://' in proxy else 'http://' + proxy)
     # An https:// proxy is a TLS connection of its own before the tunnel, which this leaves to a library that can make it.
@@ -39,15 +44,23 @@ def _init_through_exit(self, *args, **kwargs):
 
     def create_connection(address, timeout=None, source_address=None):
         target = address[0], address[1]
-        # A tunnel the caller set is the caller's to open; the one this makes stays the tunnel of a reconnect.
-        if self._tunnel_host and not self.__dict__.get('_gtmworks_exit'):
+        # The tunnel this module set, while it is still the connection's: a caller's set_tunnel replaces it, and that
+        # tunnel is the caller's to open. The one this sets stays the tunnel of a reconnect.
+        ours = self.__dict__.get('_gtmworks_tunnel')
+        if ours is not None and (self._tunnel_host, self._tunnel_port) != ours:
+            del self._gtmworks_tunnel
+            ours = None
+        if self._tunnel_host and ours is None:
             return direct(address, timeout, source_address)
-        exit_address = _exit_address(target[0])
+        exit_address = _exit_address(*target)
         if exit_address is None or exit_address == target:
+            if ours is not None:
+                self._tunnel_host = self._tunnel_port = None
+                del self._gtmworks_tunnel
             return direct(address, timeout, source_address)
         sock = direct(exit_address, timeout, source_address)
         self._tunnel_host, self._tunnel_port = target
-        self._gtmworks_exit = True
+        self._gtmworks_tunnel = target
         return sock
 
     self._create_connection = create_connection
