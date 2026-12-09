@@ -8,6 +8,7 @@ import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import type { Thought } from '@/lib/conversations';
 import { useRouter } from 'next/navigation';
+import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import type { Refreshed } from '@/app/conversation/engine-page';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): read from gtmworks's own live
@@ -212,7 +213,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null});
        }
        else if('settled' in line) settle(line.settled);
-       else if('made' in line) routerRef.current.refresh();
+       else if('made' in line) { invalidateAgentAbouts(); routerRef.current.refresh(); }
        // A steer keeps its place among the others as a read again tells it once more; one that moved on leaves the Turn.
        else if('steer' in line) {
         const {id,text,state,after}=line.steer;

@@ -1,0 +1,6 @@
+{
+ "issue": 2104,
+ "date": "2026-12-09",
+ "en": { "title": "An Agent's About updates everywhere when you change it", "body": "A new About saved in Settings now shows in the Agent's chat, its details and the Agents list, because every screen reads it from the Agent engine." },
+ "ar": { "title": "وصف الوكيل بيتحدّث في كل مكان لما تغيّره", "body": "الوصف الجديد اللي بتحفظه في الإعدادات بقى بيبان في شات الوكيل وتفاصيله وقايمة الوكلاء، لأن كل شاشة بتقراه من محرك الوكلاء." }
+}

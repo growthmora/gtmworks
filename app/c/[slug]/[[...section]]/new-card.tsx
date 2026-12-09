@@ -65,7 +65,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
    // is measured at the row's start, where it has the row's whole width.
    Object.assign(list.style,{maxHeight:'',top:'',left:'',right:'',bottom:''});
    const style=getComputedStyle(list); const atEnd=style.getPropertyValue('--nc-menu-side').trim()==='end'; const rtl=style.direction==='rtl';
-   Object.assign(list.style,{left:'0px',right:'auto',bottom:'auto'});
+   Object.assign(list.style,{left:'0px',right:'auto'});
    const tallest=Math.min(list.scrollHeight+list.offsetHeight-list.clientHeight,Number.parseFloat(style.maxHeight)||Infinity);
    // Placed in the part of the page that is visible (a phone's keyboard or a pinch zoom shrinks and moves it), then moved
    // back to the page's own coordinates.

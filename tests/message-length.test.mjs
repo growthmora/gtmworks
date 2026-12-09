@@ -40,7 +40,7 @@ function loadRoute(file,given) {
 }
 // The modules the Conversation's route reads that are TypeScript, or reach the Engine, answer as the test says.
 const conversationRoute=()=>loadRoute('app/api/conversations/route.ts',{imports:{
- '@/lib/conversation-start.mjs':{},
+ '@/lib/conversation-start.mjs':{takenSend:()=>null},
  '@/lib/conversation-commands.mjs':{attachedCommandRefusal:async()=>null},
  '@/lib/engine.mjs':{},
 }, answers:{sendToEngine:()=>({state:'started',run:'run-1'}),unarchiveOnWrite:()=>null,readyRoleAsk:()=>''}});

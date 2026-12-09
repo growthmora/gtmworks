@@ -2,6 +2,8 @@ import { AgentFace } from '@/components/agent-face';
 import { describeEntry, type LogRow, type LogValue } from '@/lib/activity-log.mjs';
 import type { I18n, Language } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
+import Link from '@/lib/link';
+import { learningSkillHref } from '@/lib/settings-overlay.mjs';
 import { ReaderTime } from '@/app/agent-made';
 import { PageIcon, SystemMark } from './icons';
 
@@ -59,22 +61,28 @@ function entryLine(row:LogRow,people:LogPeople,t:I18n['t'],language:Language) {
 
 const quoteIn=(language:Language)=>(text:string)=>language==='ar'?`«${text}»`:`“${text}”`;
 
-export function FeedText({row,people,t,language}:{row:LogRow,people:LogPeople,t:I18n['t'],language:Language}) {
+// The page a row's quoted object opens (#2066): a learned or improved Skill's page, for a reader whose Role may read it.
+const skillHrefOf=(skill:{agent:string,name:string}|undefined,slug?:string,role?:string)=>
+ skill&&slug&&role?learningSkillHref(slug,role,skill):undefined;
+
+export function FeedText({row,people,t,language,slug,role}:{row:LogRow,people:LogPeople,t:I18n['t'],language:Language,slug?:string,role?:string}) {
  const who=whoOf(row,people,t); const line=entryLine(row,people,t,language);
- return <><b><bdi>{who.name}</bdi></b> {line.act}{line.obj&&<> <bdi>{quoteIn(language)(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
+ const href=skillHrefOf(line.skill,slug,role);
+ return <><b><bdi>{who.name}</bdi></b> {line.act}{line.obj&&<> <bdi>{href?<Link href={href}>{quoteIn(language)(line.obj)}</Link>:quoteIn(language)(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
 }
 
 // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is
 // no longer edited here.
-export function LogEntry({row,people,me,t,language,faceSize}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],language:Language,faceSize?:number}) {
+export function LogEntry({row,people,me,t,language,faceSize,slug,role}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],language:Language,faceSize?:number,slug?:string,role?:string}) {
  const who=whoOf(row,people,t);
  const line=entryLine(row,people,t,language);
+ const href=skillHrefOf(line.skill,slug,role);
  const quote=quoteIn(language);
  const note=line.note??(row.actor_kind==='person'&&row.body?row.body:null);
  return <>
   <WhoFace who={who} size={faceSize}/>
   <div className="lg-body">
-   <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act">{line.act}</span>{line.obj&&<> <span className="lg-obj"><bdi>{quote(line.obj)}</bdi></span></>}</p>
+   <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act">{line.act}</span>{line.obj&&<> <span className="lg-obj"><bdi>{href?<Link href={href}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></span></>}</p>
    {line.to!=null&&<p className="lg-change">{line.from!=null&&<><span className="sr-only">{t('logFrom')}</span><span className="lg-val lg-val--old" dir="auto">{line.from}</span><PageIcon name="arrow" className="lg-arrow"/><span className="sr-only">{t('logTo')}</span></>}<span className="lg-val" dir="auto">{line.to}</span></p>}
    {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><ReaderTime at={row.created_at} className="lg-time num" hour="numeric"/></p>
   </div>

@@ -18,7 +18,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // One of the Company's Agents as this page reads it, the details' `made` columns included.
-type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester?:unknown};
+type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester?:unknown};
 
 // Opening an Agent: its empty Conversation (design-reference: emptyChatHTML). Without an id it is the main Agent, Lead.
 // The first message starts the Conversation and the page moves to it. "New agent" opens it as ?new=agent (#13): for
@@ -34,7 +34,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // A new Conversation in one of the opened Agent's projects (#1497): the Engine's own id, checked again on the send.
  const inProject=parts&&typeof project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(project)?project:null;
  if(!company||(parts&&(parts.length!==1||!isUuid(parts[0])))) notFound();
- const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name');
+ const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name');
  const visible=orderAgents((agents||[]) as AgentRow[]);
  const agent=parts?visible.find(a=>a.id===parts[0]):visible.find(a=>a.is_default)||visible[0];
  if(parts&&!agent) notFound();
@@ -79,7 +79,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const pickers=empty.state==='known'?await Promise.all(visible.map(async row=>{
   const opened=row.id===agent?.id;
   const own=opened&&facts?facts:await emptyChatFacts(db,{company:company.id,agent:row.id,me:user.id,main:!!row.is_default,fresh:false,alone,owner,asks:false});
-  return {agent:{id:row.id,connection_id:row.connection_id,name:row.name,speciality:row.speciality,main:row.is_default,made:madeOf(row,user.id)},
+  return {agent:{id:row.id,connection_id:row.connection_id,name:row.name,main:row.is_default,made:madeOf(row,user.id)},
    // Only the opened Agent's details are read here; another Agent's are read when it is picked (#769).
    empty:opened?empty:emptyOf(own,row),details:opened?await detailsRead:null};
  })):null;
@@ -88,7 +88,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
+  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
  </Page>;
 }
 
