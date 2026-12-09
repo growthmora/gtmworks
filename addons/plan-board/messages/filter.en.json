@@ -29,5 +29,14 @@
   "filterTryAnother": "Try another search.",
   "filterListMatch": "{0} card matches filters",
   "filterListMatches": "{0} cards match filters",
-  "filterClose": "Close popover"
+  "filterClose": "Close popover",
+  "filterSelectMembers": "Select members",
+  "filterSelectLabels": "Select labels",
+  "filterMemberSelected": "{0} member selected",
+  "filterMembersSelected": "{0} members selected",
+  "filterLabelSelected": "{0} label selected",
+  "filterLabelsSelected": "{0} labels selected",
+  "filterNoMembersFound": "No members found",
+  "filterNoLabelsFound": "No labels found",
+  "filterCollapseLists": "Collapse lists with no matching cards"
 }

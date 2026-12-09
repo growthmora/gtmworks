@@ -22,6 +22,8 @@
 .search-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm) var(--pb-space-md); font-size: var(--pb-fs-sm); }
 .search-choice { display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
 .search-choice input { width: auto; }
+#search-board-find { max-width: 12rem; padding: 4px var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); background: var(--pb-pane); color: inherit; font: inherit; }
+#search-board option[hidden] { display: none; }
 .search-closed, .search-updated { font-size: var(--pb-fs-xs); }
 #search-more { margin-block-start: var(--pb-space-sm); }
 .search-section { margin-block-end: var(--pb-space-lg); }

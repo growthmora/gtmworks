@@ -17,6 +17,7 @@ const reactionSet = JSON.parse(document.getElementById('reactions')?.textContent
 const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /** The open card's history as last read, and what its comments' controls hold. */
 let cardHistory = null, historyFailed = false, historyTurn = 0, details = false;
+let readingOlder = false, olderTurn = 0, loadedOlder = false;
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
 let composerEditor = null, editEditor = null;
 export const historyBox = el('section', { class: 'card-history', 'aria-labelledby': 'card-activity' });
@@ -36,13 +37,27 @@ let runTimer = null;
 
 /** The history of a card just opened (or none, the card closed): read, with a box to comment in when the person may. */
 export function startHistory(id) {
-  historyTurn++;
-  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null;
+  historyTurn++; olderTurn++;
+  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(id, text) }) : null;
   scrollToComment = Boolean(linkedComment());
   // The card just opened shows that its history is on its way, and its own box, never the last card's.
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
+}
+/** Whether a comment comes after another in the card's history, newest first with the id as its tie-break (#1718). */
+const olderThan = (one, other) => one.madeAt < other.madeAt || (one.madeAt === other.madeAt && one.id < other.id);
+/**
+ * A page read anew with the older comments already loaded kept below it, when the page still meets them: the cursor of
+ * the last page loaded rather than the first page's (#1718). Null when none is kept, so the history starts again from the
+ * page: a page shifted past the loaded ones by more comments than it holds would leave a gap.
+ * @param {{card:string,comments:Array<any>,cursor:string|null}} read
+ */
+function keepOlder(read) {
+  const held = cardHistory?.card === read.card ? cardHistory : null, oldest = read.comments.at(-1);
+  if (!held || !oldest || !held.comments.some(one => one.id === oldest.id)) return null;
+  const older = held.comments.filter(one => !read.comments.some(fresh => fresh.id === one.id) && olderThan(one, oldest));
+  return older.length ? { ...read, comments: [...read.comments, ...older], cursor: held.cursor } : null;
 }
 export function readHistory() {
   const id = held.opened;
@@ -50,6 +65,11 @@ export function readHistory() {
   const turn = ++historyTurn;
   api('GET', `cards/${id}/history`).then(read => {
     if (turn !== historyTurn || held.opened !== id) return;
+    if (loadedOlder) {
+      const kept = keepOlder(read);
+      loadedOlder = kept !== null;
+      if (kept) read = kept;
+    }
     // A read that brings nothing new draws nothing: drawing the same history again under a press would lose it.
     if (!historyFailed && JSON.stringify(read) === JSON.stringify(cardHistory)) return;
     cardHistory = read; historyFailed = false;
@@ -61,6 +81,34 @@ export function readHistory() {
     clearTimeout(runTimer);
     if (held.opened === id && cardHistory?.runs?.some(run => run.state === 'waiting' || run.state === 'working')) runTimer = setTimeout(() => { if (held.opened === id) readHistory(); }, runPoll);
   });
+}
+/**
+ * The comments older than the page held, read with the cursor it gave, and put below it (#1718). With `untilLinked`, the
+ * pages are read until the comment the card's address names is in, or none is left to say it is gone.
+ */
+async function readOlder(untilLinked = false) {
+  const id = held.opened, from = cardHistory?.cursor;
+  if (!id || !from || readingOlder) return;
+  const turn = historyTurn, mine = ++olderTurn;
+  readingOlder = true;
+  let failed = false;
+  try {
+    const read = await api('GET', `cards/${id}/history?before=${encodeURIComponent(from)}`);
+    // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
+    if (held.opened === id && historyTurn === turn && cardHistory?.cursor === from) {
+      cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
+      cardHistory.cursor = read.cursor;
+      if (read.comments.length) loadedOlder = true;
+    }
+  } catch { failed = true; }
+  finally { if (mine === olderTurn) readingOlder = false; }
+  // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
+  if (mine !== olderTurn || held.opened !== id) return;
+  if (failed) { say(t('loadFailed')); drawHistory(); return; }
+  drawHistory();
+  if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
+    if (cardHistory.cursor) readOlder(true); else say(t('linkedCommentGone'));
+  }
 }
 
 /** What an entry of the card's activity says, after its author's name. */
@@ -119,16 +167,20 @@ function drawHistory() {
     for (const one of shown) items.append(one.comment ? drawComment(one.comment) : one.run ? drawRun(one.run) : drawEntry(one.entry));
     if (!shown.length) items.append(el('li', { class: 'empty', text: t(details ? 'noCardActivity' : 'noComments') }));
   }
+  // The comments older than the page held, offered a page at a time (#1718).
   historyBox.replaceChildren(head, composerEditor?.element ?? (visiting ? null : el('p', { class: 'note', text: t('commentsClosed') })), items);
+  if (cardHistory?.cursor) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
+    text: t('loadOlderComments'), onclick: () => readOlder() }));
   // Focus stays where it was: in the same box being typed in, or on the control drawn in the place of the one pressed.
   if (focusedIn?.isConnected) { focusedIn.focus(); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
   else if (focusedIn) (focusKey && historyBox.querySelector(`[data-focus="${focusKey}"]`) || historyBox.querySelector('.details'))?.focus();
-  // A comment's address opens the card at that comment.
+  // A comment's address opens the card at that comment, reading the older pages until it is in (#1718).
   const linked = linkedComment();
   if (cardHistory && linked && scrollToComment) {
-    scrollToComment = false;
     const item = historyBox.querySelector(`[data-comment="${linked}"]`);
-    if (item) item.scrollIntoView({ block: 'center' }); else say(t('linkedCommentGone'));
+    if (item) { scrollToComment = false; item.scrollIntoView({ block: 'center' }); }
+    else if (cardHistory.cursor) readOlder(true);
+    else { scrollToComment = false; say(t('linkedCommentGone')); }
   }
 }
 

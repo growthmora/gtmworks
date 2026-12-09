@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, rerunTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
-import { fake, connection, until, rows, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { fake, connection, until, rows, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs).
 // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, the session cut before its
@@ -115,6 +115,26 @@ test('a cut refused busy is sent again only after the session is read again: a m
  fake.settings.chat.busyCut=()=>{ held.push({role:'user',content:'written meanwhile',row_id:Math.max(...held.map(each=>each.row_id??0))+1}); };
  assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY again',latest:true})).state,'missing');
  assert.equal(held.filter(each=>each.role==='user').map(each=>each.content.split('\n').at(-1)).join('|'),'REPLY reply one|written meanwhile');
+});
+
+test('a busy retry whose row is gone stops nothing: another client\'s Turn runs on',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ const row=userRowIds(session)[0];
+ const live=liveOf(session);
+ const held=fake.settings.sessions.get(session).messages;
+ fake.settings.chat.busyCut=chat=>{
+  fake.settings.chat.begin(chat,'meanwhile\nDELAY 1\nREPLY meanwhile');
+  held.splice(held.findIndex(each=>each.role==='user'&&each.row_id===row),1);
+ };
+ const interrupts=fake.settings.chat.interrupts;
+ assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY again'})).state,'missing');
+ assert.equal(live.running,true,'the Turn another client began runs on');
+ assert.notEqual(openTurn(conversation),null,'the Turn is still the Conversation\'s');
+ assert.equal(fake.settings.chat.interrupts,interrupts,'no stop was sent');
+ fake.settings.chat.release(live.live);
+ await until(()=>!live.running,'the Turn to end');
 });
 
 test('an edit refused busy is sent again once the session is read again, and goes on from its words',async()=>{

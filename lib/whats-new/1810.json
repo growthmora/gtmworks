@@ -1,0 +1,6 @@
+{
+ "issue": 1810,
+ "date": "2026-12-09",
+ "en": { "title": "A card in your Drawer opens without Share or Join board", "body": "A Drawer is yours alone, so its card's page now shows only its name and the controls that act on its cards, in English and in Arabic." },
+ "ar": { "title": "الشغل اللي في الدرج بتاعك بيفتح من غير «شارك» أو «انضم للبورد»", "body": "الدرج بتاعك محدش بيشوفه غيرك، فصفحة أي شغل فيه بقت بتعرض اسمه والأدوات اللي بتغيّره بس، بالعربي والإنجليزي." }
+}

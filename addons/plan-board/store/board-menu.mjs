@@ -1,7 +1,7 @@
 import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, readsBoard, roleOn, settingColumns, visibilities } from './access.mjs';
-import { recordActivity } from './activity.mjs';
+import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
 import { boardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
@@ -54,6 +54,8 @@ export const boardMenuStore=({inCompany})=>({
    if(field==='visibility') {
     if(typeof body.visibility!=='string'||!visibilities.includes(/** @type {any} */(body.visibility))) throw new Refused(400,'visibilityInvalid');
     await set('visibility',body.visibility,access.visibility,'board.visibility');
+    // Who reads the board changed: the boards showing a card of it as a mirror read again once this commits (#1688).
+    if(body.visibility!==access.visibility) await mirrorsOfBoard(db,access.id);
     return {id:access.id,visibility:body.visibility};
    }
    if(field==='closed') {

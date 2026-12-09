@@ -1,13 +1,13 @@
 import { api, between, el, rtl, say, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
-import { boardId, load, moving, write } from './board.js';
+import { boardId, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
 import { openCard } from './card.js';
 import { held } from './state.js';
 import { editRule, sortKeyFields, sortListRule } from './automation.js';
 import { isAdmin } from './who.js';
-import { closed } from './board-menu.js';
+import { closed, readArchived } from './board-menu.js';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
@@ -215,6 +215,9 @@ function moveAllCards(list, target) {
   warnPast(target);
   write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id, board: boardId })).then(made => {
     if (!made) return;
+    // Each card moved is a change of its own that comes back on the socket; a move of none writes none, and write
+    // counted one (#1816).
+    held.ownOnItsWay += made.cards.length - 1;
     inSavedOrder(target, made.cards);
   });
 }
@@ -243,8 +246,9 @@ function sortCards(list, by) {
 /** A list's cards archived: all of them, or the complete ones. */
 function archiveCards(list, which) {
   const gone = card => which === 'all' || card.complete;
+  const taken = list.cards.filter(gone);
   // Among the board's archived cards (#1379), to be opened from Archived items.
-  held.board.archivedCards.unshift(...list.cards.filter(gone).map(card => Object.assign(card, { archivedAt: new Date().toISOString() })));
+  held.board.archivedCards.unshift(...taken.map(card => Object.assign(card, { archivedAt: new Date().toISOString() })));
   list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !gone(card)));
   draw(`[data-list="${list.id}"] .list-menu-button`);
   write('POST', () => `lists/${list.id}/archive-cards`, { which, board: boardId }).then(made => {
@@ -252,6 +256,11 @@ function archiveCards(list, which) {
     // Each card archived is a change of its own that comes back on the socket; write counted one (#1808).
     held.ownOnItsWay += made.cards.length - 1;
     const archived = new Set(made.cards);
+    // A card the store did not archive (it moved away in another tab first) cannot be put back on the page safely: it
+    // may be on another board now, so the board is read again (#1818).
+    if (taken.some(card => !archived.has(card.id))) refresh();
+    // Archived items open meanwhile is read again, its cards archived offered for restore at once (#1818).
+    if (held.menuOpen && held.menuPanel === 'archived') readArchived();
     if (list.cards.some(card => archived.has(card.id))) { list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !archived.has(card.id))); draw(); }
   });
 }
