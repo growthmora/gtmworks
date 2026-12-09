@@ -137,13 +137,18 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.equal(env.SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}");
   assert.equal(env.SPECS_RESULT, '${{ needs.specs.result }}');
   assert.ok(jobs.check.needs.includes('specs'), 'the required check waits for the stage');
-  // The arm runs the changed specs ten times with no retry, on the base commit the pull request names.
+  // The arm runs the changed specs ten times with no retry, on the base the pull request's merge commit tests against.
   const ci = readFileSync('ci.sh', 'utf8');
   const start = ci.indexOf('\n specs)');
   assert.ok(start >= 0, 'ci.sh has a specs arm');
   const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
   assert.match(arm, /shift\n  base=\$\{1:-\}/, 'the base is the argument after specs');
-  assert.match(arm, /npx playwright test --only-changed="\$base" --repeat-each=10 --retries=0/);
+  assert.match(arm, /second=\$\(git rev-parse --verify -q 'HEAD\^2'\) && tested=\$second/);
+  assert.match(arm, /npx playwright test --only-changed="\$tested" --repeat-each=10 --retries=0/);
+  // #2432: a helper every spec imports selects the whole suite, more than the job's hour of repeats. Then only the
+  // spec files the pull request itself changed repeat; the whole suite still runs once in `integration`.
+  assert.match(arm, /--only-changed="\$tested" --list --reporter=json/);
+  assert.match(arm, /npx playwright test "\$\{changed\[@\]\}" --repeat-each=10 --retries=0/);
   // The alone and measured projects stay in, each with its one worker: a changed chat-steps or navigation spec is
   // repeated there too, as `chat-open` and `budgets` give it the machine to itself.
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);

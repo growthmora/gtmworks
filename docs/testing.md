@@ -140,7 +140,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` starts the lanes the workflow
   sets, builds the app, and runs `npx playwright test --only-changed=<base> --repeat-each=10 --retries=0`. Playwright
   takes the spec files that changed and the specs that import a changed test helper; its own report names the spec, the
-  line and how many repeats failed. It runs only on a pull request whose files include a browser spec or a test helper,
+  line and how many repeats failed. A change to a helper every spec imports (the shared browser fixture,
+  `tests/offline-browser.ts`) makes that selection the whole suite, which ten repeats cannot fit in the job's hour: then
+  only the spec files the pull request itself changed repeat, and the whole suite still runs once in `integration`
+  (#2432). It runs only on a pull request whose files include a browser spec or a test helper,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
