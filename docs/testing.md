@@ -24,7 +24,7 @@ suite runs when its own files change, as the list below the table says.
 | Check | What it proves | Pull request | Merge queue | Push to `main` | Nightly | Release |
 |---|---|---|---|---|---|---|
 | `changes` | which suites a change needs | yes | yes | yes | | |
-| `fast` | lint, types, unused code, the catalogues, OpenAPI, the node tests, the screens as components | yes; the component step when screens, `lib/` or their tests change | yes | yes | `Time zones`: the node and component tests in two zones | |
+| `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the node tests, the screens as components | yes; the component step when screens, `lib/` or their tests change | yes | yes | `Time zones`: the node and component tests in two zones | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with `database` or the browser suite | yes | yes | | |
 | `image` | the app image builds, once for the run | with the browser suite or the install proof | yes | yes | | |
@@ -51,7 +51,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
-  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, and the screens as components in headless
+  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
+  `docs/engine-probes/` (#2209), and the screens as components in headless
   Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). The files share one
   browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
   starts them all at once (`scripts/ci-fast.mjs`), prints each one's output whole when it ends and lists each one's
