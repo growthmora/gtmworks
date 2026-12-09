@@ -216,6 +216,64 @@ test('an Agent\'s "Thinks with" rows change its own profile\'s model, and an Age
   expect(document.getElementById('set-model')?.textContent).toContain('gpt-5.5');
 });
 
+// #1545: the Engine kept the change but the Company log row the database did not take is said on the page, as a save that
+// failed says it, instead of a success toast alone.
+test('a save the Engine kept whose log row failed says so on the page', async () => {
+  stub({ model: opus, running: opus, logged: false });
+  const screen = await renderNode(<><ToastHost/><AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={gpt} options={options} choosable owner/></>);
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.element(screen.getByText(en.settingNotLogged)).toBeVisible();
+  expect(screen.container.textContent).not.toContain(en.settingsModelsSaved);
+  await screen.unmount();
+  stub({ model: opus, running: opus });
+  const logged = await renderNode(<><ToastHost/><AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={gpt} options={options} choosable owner/></>);
+  await logged.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.element(logged.getByText(en.settingsModelsSaved)).toBeVisible();
+  await logged.unmount();
+});
+
+// The warning offers the same save again: the Engine already holds the value, so the save changes nothing and completes
+// the missing row.
+test('a save whose log row failed offers the same save again, and says so once the row is written', async () => {
+  const sent: object[] = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)) as object);
+    const body = sent.length === 1 ? { model: opus, running: opus, logged: false } : { model: opus, running: opus };
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  });
+  const screen = await renderNode(<><ToastHost/><AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={gpt} options={options} choosable owner/></>);
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.element(screen.getByText(en.settingNotLogged)).toBeVisible();
+  await screen.getByRole('button', { name: en.tryAgain }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toEqual(sent[0]);
+  await expect.element(screen.getByText(en.changeSaved)).toBeVisible();
+  await expect.poll(() => document.body.textContent?.includes(en.settingNotLogged)).toBe(false);
+  await screen.unmount();
+});
+
+// A save overtaken by a newer one still says its row is missing: both were the Engine's, and the older one's row is not
+// there. Its warning carries no retry, as its value is no longer the one the Engine holds.
+test('a save overtaken by a newer one still says its log row is missing', async () => {
+  const waiting: (() => void)[] = [];
+  const sent: object[] = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)) as object);
+    return new Promise<Response>(resolve => waiting.push(() => resolve(new Response(JSON.stringify(sent.length === 1 ? { model: opus, running: opus, logged: false } : { model: gpt, running: gpt }), { status: 200 }))));
+  });
+  const screen = await renderNode(<><ToastHost/><AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model={gpt} options={options} choosable owner/></>);
+  await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await screen.getByRole('radio', { name: /gpt-5\.5/ }).click();
+  waiting[0]();
+  await expect.element(screen.getByText(en.settingNotLogged)).toBeVisible();
+  expect(screen.getByRole('button', { name: en.tryAgain }).query()).toBeNull();
+  await expect.poll(() => waiting.length).toBe(2);
+  waiting[1]();
+  await expect.element(screen.getByText(en.settingsModelsSaved)).toBeVisible();
+  await screen.unmount();
+});
+
 test('the model choices are one Tab stop and the arrow keys move and select them, left in Arabic', async () => {
  const sent = stub();
  const screen = await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000944" owner agents={crew([gpt])} options={options}/>);

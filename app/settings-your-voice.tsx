@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { longestRecordings, turnEnds, type VoicePreferences } from '@/lib/voice-preferences.mjs';
 import { Label } from './settings-overlay-parts';
@@ -20,16 +20,6 @@ const noChange=()=>()=>{};
 const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.userAgent||'');
 // Listen plays the chosen sound for three seconds, made in the page (the reference's preview does the same).
 const LISTEN_MS=3000;
-
-function arrows(event:KeyboardEvent<HTMLElement>) {
- if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
- const items=[...event.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')];
- const at=items.indexOf(document.activeElement as HTMLElement); if(at<0) return;
- event.preventDefault();
- // Up and Down go back and on whatever the direction; Left and Right follow the page's reading order.
- const forward=event.key==='ArrowDown'||(event.key!=='ArrowUp'&&(event.key==='ArrowLeft')===(document.documentElement.dir==='rtl'));
- const next=items[(at+(forward?1:-1)+items.length)%items.length]; next.focus(); next.click();
-}
 
 export default function YourVoice({preferences,save}:{preferences:VoicePreferences,save:Save}) {
  const {t}=useI18n();
@@ -79,10 +69,9 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
   <section className="dp-sec" aria-labelledby="yv-live"><Label id="yv-live">{t('yourVoiceLive')}</Label>
    <ul className="panel-card" aria-busy={pending||undefined}>
     {row('pause',t('yourVoiceTurnEnd'),t('yourVoiceTurnEndSub'),
-     <span className="segmented segmented--field vseg" role="radiogroup" aria-labelledby="yv-pause-t" aria-describedby="yv-pause-d" onKeyDown={arrows}>
-      {turnEnds.map((value,index)=>{ const on=current.turnEnd===value; return <button key={value} type="button" role="radio" className="num" aria-checked={on}
-       tabIndex={on||(current.turnEnd===null&&index===0)?0:-1} aria-disabled={pending||undefined} onClick={()=>{ if(!on) change({turnEnd:value},t('yourVoiceSavedTurn',pauseText(value))); }}>{pauseText(value)}</button>; })}
-     </span>)}
+     <select className="set-input vsel" id="yv-pause" value={current.turnEnd??''} aria-labelledby="yv-pause-t" aria-describedby="yv-pause-d" aria-disabled={pending||undefined}
+      onChange={event=>{ const value=event.target.value?Number(event.target.value):null; change({turnEnd:value},value===null?t('yourVoiceSavedTurnOwn'):t('yourVoiceSavedTurn',pauseText(value))); }}>
+      {ownOption}{turnEnds.map(value=><option key={value} value={value}>{pauseText(value)}</option>)}</select>)}
     {row('sound',t('yourVoiceSound'),t('yourVoiceSoundSub'),
      <span className="vctl"><select className="set-input vsel" id="yv-sound" value={sound??''} aria-labelledby="yv-sound-t" aria-describedby="yv-sound-d" aria-disabled={pending||undefined}
        onChange={event=>{ quiet(); const value=(event.target.value||null) as VoicePreferences['thinkingSound']; change({thinkingSound:value},t('yourVoiceSavedSound')); }}>

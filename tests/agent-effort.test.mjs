@@ -8,6 +8,7 @@ import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writ
 import { readProfileModels, readModels } from '../lib/engine/models.mjs';
 import { engineSettings, readSettings, writeSetting, readCompanyModels } from '../lib/engine-settings.mjs';
 import { changeAgentEffort } from '../lib/agent-effort.mjs';
+import { settingLog } from './setting-log.mjs';
 import { effortDefault, effortHintKey, effortLabelKey, effortLevels, knownEffort } from '../lib/engine-effort.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 // A profile's handle on the Company's Engine, as the settings reader and writer take it.
@@ -49,17 +50,18 @@ const agentRows=()=>[
  {agent:helper,name:'Helper',profile:co,own:false,choosable:false,model_choice:null},
 ];
 function database({agents=agentRows(),refuse=null,target=true}={}) {
+ const log=settingLog();
  const calls=[];
  const db={rpc:async(name,args)=>{
   calls.push({name,args});
+  const logged=log.answer(name,args); if(logged) return logged;
   if(name==='company_engine_target') return {data:target?[{profile:co,profiles:[]}]:[],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
   if(name==='company_agent_models') return {data:agents,error:null};
   if(name==='check_agent_owner_setting') return {data:null,error:refuse?{message:refuse}:null};
-  if(name==='log_engine_setting') return {data:null,error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
- return {db,calls,logged:()=>calls.filter(call=>call.name==='log_engine_setting').map(call=>call.args)};
+ return {db,calls,log,logged:()=>log.args('log_engine_setting')};
 }
 
 test('the eight levels are the Engine\'s own, with the reference\'s words and lines only where it words them', () => {
@@ -125,6 +127,27 @@ test('the Owner saves a level: the Engine holds it and one log row has the old a
   assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeAgentEffort(db,{company,agent:lead,effort:'high'})),
    {state:'written',effort:'high'});
   assert.equal(logged().length,1);
+ } finally { await fake.close(); }
+});
+
+// #1545: a save whose row the database did not take says it failed, and the same save again completes the one row.
+test('a save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,co,{agent:{reasoning_effort:'medium'}});
+  const {db,log,logged}=database();
+  log.failWrite();
+  assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeAgentEffort(db,{company,agent:lead,effort:'high'})),
+   {state:'failed',effort:null},'the save says its row is missing');
+  assert.equal(fake.settings.profiles.get(co).config.agent.reasoning_effort,'high','the Engine still holds the change');
+  assert.deepEqual(logged(),[]);
+  assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeAgentEffort(db,{company,agent:lead,effort:'high'})),
+   {state:'written',effort:'high'});
+  assert.deepEqual(logged().map(row=>[row.old_value,row.new_value]),[[null,'high']],
+   'the same save again completes the one row, naming no value before it (none was logged)');
+  assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeAgentEffort(db,{company,agent:lead,effort:'high'})),
+   {state:'written',effort:'high'});
+  assert.equal(logged().length,1,'a third save writes none');
  } finally { await fake.close(); }
 });
 

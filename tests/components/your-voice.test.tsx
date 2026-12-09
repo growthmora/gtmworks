@@ -11,8 +11,9 @@ import '@/app/shell.css';
 import '@/app/settings.css';
 
 // #1481: Your voice. A Member's own voice preferences, saved as each is made: each choice is their own override, and
-// "Each Agent's own" is none, so the Agent profile's value holds (Omar, 2026-12-05). The save is a prop, so no server
-// action runs here; the page's own words come from both catalogues.
+// "Each Agent's own" is none, so the Agent profile's value holds (Omar, 2026-12-05). The pause is a select like the
+// other two rows (Omar, 2026-12-08, #1580). The save is a prop, so no server action runs here; the page's own words
+// come from both catalogues.
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const none: VoicePreferences = { longestRecording: null, turnEnd: null, thinkingSound: null };
 function draw(preferences: VoicePreferences = none, answer = '', language: Language = 'en') {
@@ -26,8 +27,11 @@ test('with no override every choice reads as each Agent\'s own, the shortcut is 
  const { screen } = draw();
  const page = await screen;
  await expect.element(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('');
+ await expect.element(page.getByRole('combobox', { name: 'End of your turn' })).toHaveValue('');
  await expect.element(page.getByRole('combobox', { name: 'Thinking sound' })).toHaveValue('');
- expect(page.container.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(0);
+ // The pause's own first, then the four pauses, as the reference draws them.
+ const pause = page.container.querySelector('#yv-pause') as HTMLSelectElement;
+ expect(Array.from(pause.options).map(option => option.textContent)).toEqual(['Each Agent’s own', '0.5s', '1s', '1.5s', '2.5s']);
  // The first key is the platform's own: ⌘ on a Mac, Ctrl elsewhere.
  const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
  expect(Array.from(page.container.querySelectorAll('kbd')).map(key => key.textContent)).toEqual([mac ? '⌘' : 'Ctrl', 'Shift', 'Space']);
@@ -40,18 +44,32 @@ test('with no override every choice reads as each Agent\'s own, the shortcut is 
 test('each choice is saved at once with the other two, says what was saved, and Each Agent\'s own clears it', async () => {
  const { screen, forms } = draw({ longestRecording: null, turnEnd: 1, thinkingSound: 'none' });
  const page = await screen;
+ const pause = page.getByRole('combobox', { name: 'End of your turn' });
  await userEvent.selectOptions(page.getByRole('combobox', { name: 'Longest recording' }), '120');
  await expect.poll(() => forms.length).toBe(1);
  expect(forms[0]).toEqual({ longestRecording: '120', turnEnd: '1', thinkingSound: 'none' });
  await expect.element(page.getByText('Saved: recordings stop at 2 minutes')).toBeVisible();
- await userEvent.click(page.getByRole('radio', { name: '1.5s' }));
+ await userEvent.selectOptions(pause, '1.5');
  await expect.poll(() => forms.length).toBe(2);
  expect(forms[1]).toEqual({ longestRecording: '120', turnEnd: '1.5', thinkingSound: 'none' });
- await expect.element(page.getByRole('radio', { name: '1.5s' })).toHaveAttribute('aria-checked', 'true');
  await expect.element(page.getByText('Saved: your turn ends after a 1.5s pause')).toBeVisible();
- await userEvent.selectOptions(page.getByRole('combobox', { name: 'Longest recording' }), '');
+ await expect.element(pause).toHaveValue('1.5');
+ await userEvent.selectOptions(pause, '');
  await expect.poll(() => forms.length).toBe(3);
- expect(forms[2].longestRecording).toBe('');
+ expect(forms[2]).toEqual({ longestRecording: '120', turnEnd: '', thinkingSound: 'none' });
+ await expect.element(page.getByText('Saved: your turn ends after each Agent’s own pause')).toBeVisible();
+ await expect.element(pause).toHaveValue('');
+ await userEvent.selectOptions(page.getByRole('combobox', { name: 'Longest recording' }), '');
+ await expect.poll(() => forms.length).toBe(4);
+ expect(forms[3].longestRecording).toBe('');
+});
+
+test('the pause is reached by Tab after the longest recording and is the keyboard\'s own select', async () => {
+ const { screen } = draw();
+ const page = await screen;
+ (page.getByRole('combobox', { name: 'Longest recording' }).element() as HTMLElement).focus();
+ await userEvent.tab();
+ await expect.element(page.getByRole('combobox', { name: 'End of your turn' })).toHaveFocus();
 });
 
 test('Listen plays the chosen thinking sound, turns into Stop and says what plays; None offers no Listen', async () => {
@@ -75,36 +93,32 @@ test('Listen plays the chosen thinking sound, turns into Stop and says what play
 });
 
 test('a refused save puts the choice back and says why', async () => {
- const { screen } = draw({ longestRecording: 30, turnEnd: null, thinkingSound: null }, 'Could not save the change.');
+ const { screen } = draw({ longestRecording: 30, turnEnd: 1.5, thinkingSound: null }, 'Could not save the change.');
  const page = await screen;
+ const pause = page.getByRole('combobox', { name: 'End of your turn' });
+ await expect.element(pause).toHaveValue('1.5');
  await userEvent.selectOptions(page.getByRole('combobox', { name: 'Longest recording' }), '300');
  await expect.element(page.getByRole('alert')).toHaveTextContent('Could not save the change.');
  await expect.element(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('30');
+ await userEvent.selectOptions(pause, '2.5');
+ await expect.element(page.getByRole('alert')).toHaveTextContent('Could not save the change.');
+ await expect.element(pause).toHaveValue('1.5');
 });
 
-test('in Arabic the page speaks the catalogue\'s words, and the arrow keys move and choose the pause', async () => {
+test('in Arabic the page speaks the catalogue\'s words, the pause select included', async () => {
  const { screen, forms } = draw(none, '', 'ar');
  const page = await screen;
  await expect.element(page.getByRole('combobox', { name: 'أطول تسجيل' })).toBeVisible();
  await expect.element(page.getByText('الإملاء بيقف لوحده عند الطول ده، وبيحتفظ باللي قلته.')).toBeVisible();
- const first = page.getByRole('radio', { name: '0.5s' });
- (first.element() as HTMLElement).focus();
- await userEvent.keyboard('{ArrowDown}');
+ const pause = page.getByRole('combobox', { name: 'آخر دورك' });
+ await expect.element(pause).toHaveValue('');
+ expect(Array.from((pause.element() as HTMLSelectElement).options).map(option => option.textContent)).toEqual(['اللي متظبط لكل وكيل', '0.5s', '1s', '1.5s', '2.5s']);
+ await userEvent.selectOptions(pause, '1.5');
  await expect.poll(() => forms.length).toBe(1);
- expect(forms[0].turnEnd).toBe('1');
- await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد سكوت 1s')).toBeVisible();
-});
-
-test('in English Up goes back and Right goes on, whatever the page\'s direction', async () => {
- const { screen, forms } = draw({ longestRecording: null, turnEnd: 1.5, thinkingSound: null });
- const page = await screen;
- (page.getByRole('radio', { name: '1.5s' }).element() as HTMLElement).focus();
- await userEvent.keyboard('{ArrowUp}');
- await expect.poll(() => forms.length).toBe(1);
- expect(forms[0].turnEnd).toBe('1');
- await expect.element(page.getByRole('radio', { name: '1s' })).toHaveFocus();
- await expect.element(page.getByText('Saved: your turn ends after a 1s pause')).toBeVisible();
- await userEvent.keyboard('{ArrowRight}');
+ expect(forms[0].turnEnd).toBe('1.5');
+ await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد سكوت 1.5s')).toBeVisible();
+ await userEvent.selectOptions(pause, '');
  await expect.poll(() => forms.length).toBe(2);
- expect(forms[1].turnEnd).toBe('1.5');
+ expect(forms[1].turnEnd).toBe('');
+ await expect.element(page.getByText('اتحفظ: دورك بيخلص بعد السكوت اللي متظبط لكل وكيل')).toBeVisible();
 });

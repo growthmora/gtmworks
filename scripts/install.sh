@@ -917,15 +917,17 @@ engine_stop() {
   done
   [ -f "$(engine_folder first)/.env" ] || docker stop "$(engine_project first)" > /dev/null 2>&1 || true
 }
-# A stop Docker did not carry out is named, and the backup stops before it copies a volume a live Engine still writes to
-# (#378, C9). What was stopped starts again from the exit handler, and no archive is written. A container that outlasts
+# A stop Docker did not carry out is named, and the backup or restore stops before it copies or replaces a volume a live
+# Engine still writes to (#378, C9; #1805). What was stopped starts again from the exit handler, and nothing is written or
+# replaced. The closing words name the operation, and are the backup's when none is given. A container that outlasts
 # Docker's kill window fails its stop while dockerd is still killing it, and exits seconds later: each is read again for
 # up to GTMWORKS_STOP_WAIT seconds (60 by default) before it counts as still running (#1804).
 engines_stopped() {
+  stopped_message=${1:-Nothing was archived, and what was stopped starts again.}
   seconds=${GTMWORKS_STOP_WAIT:-60}
   until engines_all_stopped; do
     [ "$seconds" -gt 0 ] || {
-      echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
+      echo "This Engine or work sandbox did not stop:$running. $stopped_message" >&2
       return 1
     }
     sleep 1
@@ -1869,6 +1871,7 @@ elif [ "$operation" = restore ]; then
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
   resume=yes
   engine_stop
+  engines_stopped 'Nothing was restored, and what was stopped starts again.' || exit 1
   compose stop web worker gateway auth rest storage
   empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
     'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);')

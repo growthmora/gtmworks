@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
+import { settingLog } from './setting-log.mjs';
 import { readFileSync } from 'node:fs';
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { engineSettings, engineOwnsSetting, settingsSchemaProblems, readSettings, writeSetting, readAgentSettings, changeCompanySetting } from '../lib/engine-settings.mjs';
@@ -36,15 +37,15 @@ const rows=[
 ];
 const rowsByCompany={[company]:rows.filter(row=>[lead,writer,helper].includes(row.agent)),[other]:rows.filter(row=>![lead,writer,helper].includes(row.agent))};
 function database({agents=rowsByCompany,owner=true,logFails=false}={}) {
- const logged=[];
+ const log=settingLog(); if(logFails) log.failWrite(99);
  const db={rpc:async(name,args)=>{
+  const logged=log.answer(name,args); if(logged) return logged;
   if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_engine_target') return {data:[{profile:companyProfile(args.c),profiles:[]}],error:null};
   if(name==='company_app_agents') return {data:agents[args.c]||[],error:null};
-  if(name==='log_engine_setting') { if(logFails) return {data:null,error:{code:'42501',message:'settingNotAllowed'}}; logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  }};
- return {db,logged};
+ return {db,log,logged:()=>log.args('log_engine_setting')};
 }
 // The service reaches the fake through these, as it reaches the bundled Engine's listener in the app.
 const driver=fake=>({
@@ -223,7 +224,7 @@ test('a Company-wide write reaches every Agent profile and the shared space, nam
    assert.equal(fake.settings.profiles.get(untouched).config.memory?.memory_char_limit,undefined,`${untouched} is another Company's`);
   const paths=requestsOf(fake,'PUT').slice(before).map(request=>request.path);
   assert.equal(paths.some(path=>path.includes(companyProfile(other))||path.includes(agentProfile('3a000000-0000-0000-0000-000000000061'))||path.includes(spaceOther)),false,'no request names another Company');
-  assert.deepEqual(logged.map(entry=>[entry.agent,entry.setting,entry.old_value,entry.new_value]),[
+  assert.deepEqual(logged().map(entry=>[entry.agent,entry.setting,entry.old_value,entry.new_value]),[
    [lead,'memory.memory_char_limit',2200,2400],
    [helper,'memory.memory_char_limit',2200,2400],
   ],'one log row per changed Agent, with the setting and both values');
@@ -250,6 +251,30 @@ test('a change the Engine holds is not called logged when its log row fails, one
   const all=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({logFails:true}).db,{company,setting:'memory.memory_char_limit',value:2600}));
   assert.equal(all.state,'written',JSON.stringify(all));
   assert.equal(all.logged,false);
+ } finally { await fake.close(); }
+});
+
+// #1545: the Engine holds a listed setting but its row failed; the same save again completes the row, once.
+test('a setting save whose log row failed is completed by the same save again, and a third writes no second row', async () => {
+ const fake=await engineServing(company);
+ try {
+  setup(fake);
+  profileOn(fake,agentProfile(writer));
+  const {db,log,logged}=database();
+  log.failWrite();
+  const first=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'memory.memory_char_limit',value:2400}));
+  assert.equal(first.state,'written');
+  assert.equal(first.logged,false,'the page is told its row is missing');
+  assert.equal(fake.settings.profiles.get(agentProfile(writer)).config.memory.memory_char_limit,2400,'the Engine still holds the change');
+  assert.deepEqual(logged(),[]);
+  const second=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'memory.memory_char_limit',value:2400}));
+  assert.equal(second.state,'written');
+  assert.notEqual(second.logged,false);
+  assert.deepEqual(logged().map(row=>[row.old_value,row.new_value]),[[null,2400]],
+   'the same save again completes the one row, naming no value before it (none was logged)');
+  const third=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,agent:writer,setting:'memory.memory_char_limit',value:2400}));
+  assert.equal(third.state,'written');
+  assert.equal(logged().length,1,'a third save writes none');
  } finally { await fake.close(); }
 });
 
@@ -310,14 +335,14 @@ test('a setting only the Engine describes is written to one Agent\'s profile, ch
    assert.equal(at(held(),setting),value,setting);
    assert.deepEqual(requestsOf(fake,'PUT').at(-1).body,{config:{[setting.split('.')[0]]:{[setting.split('.')[1]]:value}}},`${setting}: one key alone`);
   }
-  assert.deepEqual(logged.map(entry=>[entry.agent,entry.setting,entry.old_value,entry.new_value]),[
+  assert.deepEqual(logged().map(entry=>[entry.agent,entry.setting,entry.old_value,entry.new_value]),[
    [writer,'display.skin','default','slate'],[writer,'compression.threshold',0.5,0.7],[writer,'display.show_reasoning',null,true],[writer,'agent.service_tier','','fast'],
   ],'one log row per kept change, with the Agent, the setting and the value before and after');
   // A key with a dot in one of its own parts is written where the config holds it (S1).
   assert.equal((await change('monitoring.attrs.service.name','gtm')).state,'written');
   assert.deepEqual(requestsOf(fake,'PUT').at(-1).body,{config:{monitoring:{attrs:{'service.name':'gtm'}}}});
   // A value of the wrong type or outside the choices is refused, with why, and nothing is written or logged.
-  const puts=requestsOf(fake,'PUT').length; const rowsBefore=logged.length;
+  const puts=requestsOf(fake,'PUT').length; const rowsBefore=logged().length;
   for(const [setting,value,problem] of [['compression.threshold','many','type'],['display.show_reasoning','no','type'],['display.skin',3,'type'],['agent.service_tier','warp','choice']])
    assert.deepEqual(await change(setting,value),{state:'invalid',problem},`${setting} ${String(value)}`);
   // A list and a group stay read-only; a key the description does not name is unknown.
@@ -335,10 +360,10 @@ test('a setting only the Engine describes is written to one Agent\'s profile, ch
   // A person who is not an Administrator changes nothing.
   assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({owner:false}).db,{company,agent:writer,setting:'display.skin',value:'x'})),{state:'notAllowed'});
   assert.equal(requestsOf(fake,'PUT').length,puts,'no refused write reached the Engine');
-  assert.equal(logged.length,rowsBefore,'and none was logged');
+  assert.equal(logged().length,rowsBefore,'and none was logged');
   // A write the Engine did not keep is not kept, and leaves no log row.
   fake.settings.staleConfig=true;
   assert.equal((await change('display.skin','ember')).state,'mismatch');
-  assert.equal(logged.length,rowsBefore,'a write the Engine dropped is not logged');
+  assert.equal(logged().length,rowsBefore,'a write the Engine dropped is not logged');
  } finally { await fake.close(); }
 });
