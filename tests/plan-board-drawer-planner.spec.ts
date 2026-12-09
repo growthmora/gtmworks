@@ -611,7 +611,7 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
   query(`update plan_board.person_settings set layout='{"open":["drawer","board"],"widths":{"drawer":320,"planner":360}}' where person_id='${reviewer}'`);
   await page.reload();
   await expect(inner.locator('#board-panel')).toBeVisible();
-  await bar.getByRole('button',{name:en.splitBoard,exact:true}).click();
+  await bar.getByRole('button',{name:en.splitBoards,exact:true}).click();
   await expect(inner.locator('#board-panel')).toBeVisible();
   await expect.poll(()=>laneRows(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{open:['board']}]);
  } finally { await context.close(); }
