@@ -75,5 +75,9 @@ test('an imported session\'s rule reads the Engine\'s own source and start and e
   // A session the socket made reads every marker as it always did.
   fake.settings.sessions.set('own-session',{profile:'default',messages:[person(1,words)],source:'tui',started_at:started});
   assert.equal(await personImageTrust(engine,'own-session',[person(1,words)]),undefined);
+  // A record or a folder that cannot be read is not a session known not to be imported: nothing is drawn until it can be.
+  assert.equal(await personImageTrust(engine,'unknown-session',[person(1,words)]),null);
+  fake.settings.filesUnreadable.add(folder);
+  assert.equal(await personImageTrust(engine,'imported-session',[person(1,words)]),null);
  } finally { await fake.close(); }
 });

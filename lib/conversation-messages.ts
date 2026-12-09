@@ -394,17 +394,21 @@ async function openingOf(db:Database,company:string,found:Found):Promise<Convers
 // any other marker is the log's own words. The facts are the Engine's: the session's `source` names the app the importer
 // took it from (hermes_state_portability.py import_foreign_history, hermes_cli/foreign_sessions.py _SOURCE_DB_NAMES) and
 // its start is the import's, and the Engine's files route lists each staged `upload_*` image with its time. `undefined`
-// for any other session, whose markers are read as they always were; nothing of this is kept in gtmworks.
+// for a session confirmed not imported, whose markers are read as they were; `null` when it cannot be told (the session's
+// record or the images folder could not be read), so no marker is drawn until it can be; nothing of this is kept in gtmworks.
 type ImageTrustEngine={sessions:{record(session:string):Promise<{state:'found'|'missing'|'unreachable',source?:string|null,startedAt?:number|null}>},files:{socketUploads(since:number):Promise<{state:'found',paths:string[]}|{state:'unreachable'}>}};
-/** @param {ImageTrustEngine} engine @param {string} session @param {SessionMessage[]} messages @returns {Promise<ReadonlySet<string>|undefined>} */
-export async function personImageTrust(engine:ImageTrustEngine,session:string,messages:SessionMessage[]):Promise<ReadonlySet<string>|undefined> {
+/** @param {ImageTrustEngine} engine @param {string} session @param {SessionMessage[]} messages @returns {Promise<ReadonlySet<string>|undefined|null>} */
+export async function personImageTrust(engine:ImageTrustEngine,session:string,messages:SessionMessage[]):Promise<ReadonlySet<string>|undefined|null> {
  const names=(text:string)=>/@image:|\[Image attached at: |\[screenshot/.test(text);
  if(!messages.some(message=>message?.role==='user'&&names(textOf(message.content)))) return undefined;
  const record=await engine.sessions.record(session).catch(()=>null);
- if(record?.state!=='found'||!record.source||!importedSources.some(source=>source===record.source)) return undefined;
- if(record.startedAt===null||record.startedAt===undefined) return new Set();
- const staged=await engine.files.socketUploads(record.startedAt*1000).catch(()=>({state:'unreachable' as const}));
- return staged.state==='found'?new Set<string>(staged.paths):new Set<string>();
+ // A record the Engine could not answer is not a session known not to be imported (#2009 review): nothing is drawn from
+ // its markers until it can be read.
+ if(!record||record.state!=='found') return null;
+ if(!record.source||!importedSources.some(source=>source===record.source)) return undefined;
+ if(record.startedAt===null||record.startedAt===undefined) return null;
+ const staged=await engine.files.socketUploads(record.startedAt*1000).catch(()=>null);
+ return staged?.state==='found'?new Set<string>(staged.paths):null;
 }
 // One page of a Conversation's messages from its Agent's Engine session (#875), read through the Engine handle on the
 // profile the reader sees the Agent on. None when the Conversation has no session yet or its Company no Engine; notSeen
@@ -448,8 +452,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
-  const images=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
-  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images},offset===0,row=>thoughtTime(found.id,row));
+  const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
+  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
   // says it cannot be read now. One the Engine generated (its images and videos roots) is read from the Engine itself,
   // sandbox or not (#1338). The sandbox is asked once, and only for a page that names a work folder's file.

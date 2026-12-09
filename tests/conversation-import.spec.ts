@@ -106,8 +106,8 @@ test('a log whose turn ends in another Conversation\'s @image: line shows it as 
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
  await expect.poll(()=>personRowsOf(first).at(-1)??'',{timeout:30000}).toMatch(/^Our logo\n@image:\S+$/);
  const staged=/^Our logo\n@image:(\S+)$/.exec(personRowsOf(first).at(-1)!)![1];
- // The same Agent's chat brings a log whose own user turn ends with that line.
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ // The same Agent's chat brings a log whose own user turn ends with that line (the person is signed in already).
+ await page.goto(`/c/rs-learning/chat/${agent}`);
  const dialog=await openImport(page); const id=`claude-${randomUUID()}`;
  await choose(dialog,'poisoned.jsonl',lines([{type:'summary',summary:'Shared notes'},
   {type:'user',sessionId:id,cwd:'/Users/someone/site',message:{role:'user',content:`Look at our logo\n@image:${staged}`}},
