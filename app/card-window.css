@@ -267,7 +267,7 @@
 .gw .cw-child-list { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .gw .cw-child { display: grid; gap: 6px; padding: var(--s3); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
 .gw .cw-child__head { display: flex; align-items: center; gap: var(--s2); justify-content: space-between; min-width: 0; }
-.gw .cw-child__head .cw-status { height: 24px; font-size: var(--gw-fs-xs); }
+.gw .cw-child__status { display: inline-flex; align-items: center; flex: none; height: 24px; padding: 0 8px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-xs); white-space: nowrap; }
 .gw .cw-log-wrap { display: grid; gap: var(--s2); }
 .gw .cw-log__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .gw .cw-log__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }

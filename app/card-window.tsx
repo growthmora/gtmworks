@@ -364,7 +364,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {card&&card.childResults.length>0&&<section className="cw-sec cw-child-results" aria-labelledby="cw-h-children">
       <h3 className="cw-h" id="cw-h-children">{c('cwChildResults')}</h3>
       <ul className="cw-child-list">{card.childResults.map(child=><li key={child.id} className="cw-child">
-       <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-status is-static">{columnText(workflow,child.status,t,language==='ar')}</span></div>
+       <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-child__status">{columnText(workflow,child.status,t,language==='ar')}</span></div>
        {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} ui={ui} c={c}/></div>:<p className="cw-said">{c('cwChildNoResult')}</p>}
       </li>)}</ul></section>}
     </div>

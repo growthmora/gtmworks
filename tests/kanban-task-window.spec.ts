@@ -114,7 +114,7 @@ test('a Member who may write changes the priority and the model in place, and th
  await details(page).getByRole('button',{name:'Model: The agent’s model'}).click();
  const models=details(page).getByRole('group',{name:'Model'});
  await expect(models.locator('optgroup')).toHaveCount(2);
- await expect(models.locator('optgroup')).toContainText(['OpenRouter','Anthropic']);
+ expect(await models.locator('optgroup').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('label')))).toEqual(['OpenRouter','Anthropic']);
  await models.getByRole('combobox').selectOption('openrouter::fake-model-pro');
  await expect(details(page).getByRole('button',{name:'Model: openrouter: fake-model-pro'})).toBeVisible();
  expect([task(id).model_override,task(id).provider_override]).toEqual(['fake-model-pro','openrouter']);
