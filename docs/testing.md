@@ -49,7 +49,8 @@ there and leaves the queue, the trade-off the ticket accepts.
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says.
 
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
-  A change to the CI definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile`, the install's
+  A change to the CI definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile` and
+  `.dockerignore`, the install's
   own path (its compose files, env examples, work sandbox image and the CI machine the install areas run on), the proxy
   suite's files, `package.json` or its lock runs every suite; an empty, malformed or unreadable change list runs every
   suite; a push to `main` runs every suite unless every changed file is a document, and so does a group of the merge

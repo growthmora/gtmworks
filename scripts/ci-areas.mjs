@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 // files, env examples, work sandbox image and the CI machine every install area runs on). A pull request that touches
 // one runs the full check, as the merge queue and main do (#2364).
 const everything = [
-  /^\.github\/workflows\/ci\.yml$/, /^ci\.sh$/, /^scripts\//, /^Dockerfile$/, /^package(-lock)?\.json$/,
+  /^\.github\/workflows\/ci\.yml$/, /^ci\.sh$/, /^scripts\//, /^Dockerfile$/, /^\.dockerignore$/, /^package(-lock)?\.json$/,
   /^docker-compose[^/]*\.ya?ml$/, /^\.env[^/]*\.example$/, /^sandbox\//, /^\.github\/actions\/install-machine\//,
   /^playwright\.proxy\.config\.ts$/, /^tests\/proxy\//,
 ];

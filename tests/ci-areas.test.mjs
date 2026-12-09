@@ -28,7 +28,7 @@ test('a change to the CI definition, ci.sh, scripts/, the Dockerfile or the inst
   for (const path of [
     '.github/workflows/ci.yml', 'ci.sh', 'scripts/ci-areas.mjs', 'scripts/register.mjs', 'scripts/install.sh',
     'scripts/local-db.sh', 'scripts/browser-shards.mjs', 'scripts/web-server.mjs', 'playwright.proxy.config.ts',
-    'tests/proxy/production-shape.spec.ts', 'Dockerfile', 'docker-compose.install.yml', '.env.install.example',
+    'tests/proxy/production-shape.spec.ts', 'Dockerfile', '.dockerignore', 'docker-compose.install.yml', '.env.install.example',
     'sandbox/Dockerfile', '.github/actions/install-machine/action.yml', 'package.json', 'package-lock.json',
   ]) assert.deepEqual(areas(path), all, path);
 });
