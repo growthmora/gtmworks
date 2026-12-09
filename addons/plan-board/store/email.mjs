@@ -24,7 +24,9 @@ import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './no
 // them. It is taken only from their own email address: a message from anyone else to it is refused, and nothing is
 // written. Each person also has their own address for each Plan card (routes/card-actions.mjs cardEmail): a message sent
 // to it from their own email is a comment by them on the card, when they may comment on it; anyone else's is refused.
-// A refused message is dropped (app.mjs). The gate passes each message on (contract.mjs).
+// A refused message is dropped (app.mjs). The gate passes each message on (contract.mjs). A message's key is kept with
+// the card or comment it made, at the address it was sent to, so a handover the mail service tries again writes nothing
+// and answers the first answer (#1840).
 //
 // A message's files (#1834) are the card's attachments, or the attachments of the card a comment is emailed into, each
 // stored by the gate in the address's Company first and attached as an upload is, as the sender, in the transaction that
@@ -45,6 +47,34 @@ const tokenPattern=/^[a-z2-7]{24}$/;
 const newToken=()=>[...randomBytes(24)].map(byte=>'abcdefghijklmnopqrstuvwxyz234567'[byte&31]).join('');
 /** A message's subject as a card's name when it has none: the first line of its text. @param {string} subject @param {string} text */
 const cardName=(subject,text)=>(subject.replace(/^(?:(?:re|fwd?|aw|wg|رد|إعادة توجيه)\s*:\s*)+/i,'').trim()||text.split('\n').find(line=>line.trim())?.trim()||'').slice(0,16384);
+/**
+ * The address a message's key is kept under (#1840): a board address's token, or a card address's card and person, so
+ * the same message to two addresses is two messages.
+ * @param {{token?:string,card?:string,person?:string}} to
+ */
+const keyAddress=to=>to.token??`${to.card}:${to.person}`;
+/**
+ * A message's key at one address, taken for this transaction, or the answer of the handover that took it first (#1840).
+ * @param {import('./frame.mjs').Connection} db @param {string} company @param {string} address @param {string} key
+ * @returns {Promise<{card:string,comment?:string}|null>} the first answer, or null when this handover took the key
+ */
+async function takeKey(db,company,address,key) {
+ for(;;) {
+  const [taken]=await db.query(`insert into plan_board.emailed_in(company_id,address,key) values ($1,$2,$3)
+   on conflict (company_id,address,key) do nothing returning address`,[company,address,key]);
+  if(taken) return null;
+  const [first]=await db.query('select card_id as card,comment_id as comment from plan_board.emailed_in where company_id=$1 and address=$2 and key=$3',[company,address,key]);
+  // Its card or comment may have been deleted since, taking the key with it: this is a new handover then.
+  if(first) return first.comment?{card:first.card,comment:first.comment}:{card:first.card};
+ }
+}
+/**
+ * Names on the key this handover took, the card or comment it made (#1840).
+ * @param {import('./frame.mjs').Connection} db @param {string} company @param {string} address @param {string} key
+ * @param {{card:string,comment?:string}} made
+ */
+const keepKey=(db,company,address,key,made)=>db.query('update plan_board.emailed_in set card_id=$4,comment_id=$5 where company_id=$1 and address=$2 and key=$3',
+ [company,address,key,made.card,made.comment??null]);
 
 /**
  * What a sender emailed in, written as them; refused as a sender the address does not take (422 unknownSender) when they
@@ -189,15 +219,21 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    * person's chosen list and place, its subject's `@` people and `#` labels on it, or a person's address for a card (its
    * id and theirs): a comment by them on the card. Its files the gate stored are the card's attachments (#1834). Refused
    * (404 noSuchAddress) for an address that is nobody's, and (422 unknownSender) for a sender it does not take; nothing
-   * is written then.
+   * is written then. A message handed over again, whose key is already kept at that address, writes nothing and answers
+   * what the first handover wrote (#1840).
    * @param {{token?:string,card?:string,person?:string}} to
-   * @param {{from:string,subject:string,text:string,files?:MailFile[]}} message
+   * @param {{from:string,subject:string,text:string,key:string,files?:MailFile[]}} message
    * @returns {Promise<{card:string}|{comment:string,card:string}>}
    */
   async emailIn(to,message) {
    const {by,board:found,card}=await this.addressOf(to,message);
    const files=message.files??[];
+   const address=keyAddress(to);
    if(found) return takenAs(()=>inCompany(by,async db=>{
+    // The message's key, taken before the board is locked: a handover tried again answers the first card, even once the
+    // board is closed, and it writes nothing (#1840).
+    const first=await takeKey(db,by.company,address,message.key);
+    if(first) return {card:first.card};
     // The address's board is locked first, as every change of a list locks its board before the list (store/lists.mjs):
     // no list moves off it until the card is made (#1836).
     await lockedBoard(db,by,found.board,{cards:true});
@@ -217,9 +253,13 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     for(const person of said.people) await memberOn(db,by,made.id,{person});
     for(const label of said.labels) await labelOn(db,by,made.id,{label});
     if(files.length) await filesOn(db,by,await lockedCard(db,by,made.id),files);
+    await keepKey(db,by.company,address,message.key,{card:made.id});
     return {card:made.id};
    }));
    return takenAs(()=>inCompany(by,async db=>{
+    // The message's key first, before its files and its comment: a handover tried again writes neither of them (#1840).
+    const first=await takeKey(db,by.company,address,message.key);
+    if(first) return first;
     // Its files first, in a savepoint: only while its sender may change the card, as an upload; else they are left out
     // and the comment is taken alone. A message that wrote nothing names the files it brought, since a comment needs words.
     /** @type {string[]} */
@@ -236,6 +276,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
      }
     }
     const comment=(await commentOne(db,by,/** @type {string} */(card),{body:message.text||attached.join('\n')})).id;
+    await keepKey(db,by.company,address,message.key,{card:/** @type {string} */(card),comment});
     return {comment,card:/** @type {string} */(card)};
    }));
   },
