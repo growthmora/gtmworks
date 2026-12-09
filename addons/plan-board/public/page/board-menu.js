@@ -303,15 +303,16 @@ function drawSettings(body) {
 
 // Activity: All, or its Comments alone; newest first, fifty at a time.
 export async function readArchived() {
-  const turn = ++archiveTurn;
+  const turn = ++archiveTurn, asked = archiveQuery;
   try {
-    const read = await api('GET', `boards/${boardId}/archived${archiveQuery.trim() ? `?q=${encodeURIComponent(archiveQuery)}` : ''}`);
-    if (turn !== archiveTurn) return;
+    const read = await api('GET', `boards/${boardId}/archived${asked.trim() ? `?q=${encodeURIComponent(asked)}` : ''}`);
+    // An answer to a search the person has changed meanwhile is not taken for the one they search now (#1690).
+    if (turn !== archiveTurn || asked !== archiveQuery) return;
     archive = read;
     // What was chosen and is no longer there is no longer chosen.
     for (const id of chosen.cards) if (!read.cards.some(one => one.id === id)) chosen.cards.delete(id);
     for (const id of chosen.lists) if (!held.board?.archivedLists.some(one => one.id === id)) chosen.lists.delete(id);
-  } catch { if (turn === archiveTurn) held.menuSaid = t('loadFailed'); }
+  } catch { if (turn === archiveTurn && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'archived') drawBoardMenu();
 }
 async function archiveAct(act, cards, lists) {
@@ -329,7 +330,14 @@ async function archiveAct(act, cards, lists) {
 }
 function drawArchive(body) {
   const search = el('input', { type: 'search', id: 'archive-search', dir: 'auto', value: archiveQuery, placeholder: t('searchArchive'), 'aria-label': t('searchArchive') });
-  search.addEventListener('input', () => { archiveQuery = search.value; clearTimeout(archiveSearch); archiveSearch = setTimeout(readArchived, 200); });
+  search.addEventListener('input', () => {
+    if (search.value === archiveQuery) return;
+    // Results, choices and a confirmation belong to the search that asked for them alone (#1690): another search takes
+    // none of them, and the results it shows are none until its own arrive.
+    archiveQuery = search.value; archive = null; chosen.cards.clear(); chosen.lists.clear(); confirmDelete = null;
+    clearTimeout(archiveSearch); archiveSearch = setTimeout(readArchived, 200);
+    drawBoardMenu();
+  });
   body.append(search, el('div', { class: 'tabs', role: 'tablist', 'aria-label': t('archivedItems') }, ['cards', 'lists'].map(one => el('button', { type: 'button', role: 'tab', id: `archive-${one}`,
     'aria-selected': String(archiveTab === one), 'aria-controls': 'archive-list', text: t(one === 'cards' ? 'archivedCards' : 'archivedLists'),
     onclick: () => { archiveTab = one; confirmDelete = null; drawBoardMenu(); document.getElementById(`archive-${one}`)?.focus(); } }))));
@@ -381,12 +389,16 @@ function drawCopy(body) {
   const name = el('input', { type: 'text', id: 'copy-board-name', dir: 'auto', maxlength: '200', value: held.board.name });
   // The copy is first offered to whom this board is seen by: a private board's copy is shared only by a choice.
   const seen = el('select', { id: 'copy-board-visibility' }, ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one), selected: one === held.visibility })));
+  // Only a Visibility the person chose is sent; untouched, the store takes the source's audience as it reads it under its
+  // lock when the copy is made, so a board made private while this form is open keeps its copy private (#1690).
+  let chose = null;
+  seen.addEventListener('change', () => { chose = seen.value; });
   const keep = el('input', { type: 'checkbox', id: 'copy-board-cards', checked: true });
   const go = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
     held.menuSaid = '';
-    try { const made = await api('POST', `boards/${boardId}/copy`, { name: named, visibility: seen.value, cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
+    try { const made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
     catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
