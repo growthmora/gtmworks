@@ -152,7 +152,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   reach the merge queue, where every pull request behind it paid. `./ci.sh specs <base>` starts the lanes the workflow
   sets, builds the app, and runs `npx playwright test --only-changed=<base> --repeat-each=10 --retries=0`. Playwright
   takes the spec files that changed and the specs that import a changed test helper; its own report names the spec, the
-  line and how many repeats failed. It runs only on a pull request whose files include a browser spec or a test helper,
+  line and how many repeats failed. A change to a helper every spec imports (the shared browser fixture,
+  `tests/offline-browser.ts`) makes that selection the whole suite, which ten repeats cannot fit in the job's hour: then
+  only the spec files the pull request itself changed repeat, and the whole suite still runs once in `integration`
+  (#2432). It runs only on a pull request whose files include a browser spec or a test helper,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
@@ -278,6 +281,17 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   not guarded. The install suite, which drives a real install on purpose, is not guarded, nor yet the containers' network.
   `provider-hosts.test.mjs` fails `static` when a tracked file under `tests/` names a real model provider host
   (`scripts/provider-hosts.mjs`): tests talk to the fake engine, the fake Hermes or the install proof's fake provider.
+- A browser test fails when the page reports an error it did not expect (#2343). `tests/offline-browser.ts` reads what the
+  app already reports, with no new reporting added: every `POST /api/client-errors` a page sends (its message, its source
+  — `error-page`, `promise`, `server-action` — and the page's path) and Chromium's own `pageerror`. After the test's own
+  assertions it fails naming each error the test did not declare, so a page a person would meet broken is that test's
+  failure. A retry does not hide it: an error that repeats fails every attempt; one only the first attempt met fails it,
+  and the retry that passes is reported as flaky with the error named. A test that provokes an error on purpose (a thrown
+  page error, an aborted request, an offline step) declares it: `clientErrors.expect('Failed to fetch')` for a message, a
+  string or a RegExp, `clientErrors.expect({ source: 'error-page' })` for a source, or both. One error is allowed in every
+  test while its issue is open: `Minified React error #418`, a Next.js hydration race the app reports (#2392), named once
+  in the fixture's `knownErrors`; a run that meets it fails no test, and every other undeclared error still does. An error
+  a hook's page raised is kept for the worker, with the test before it, and fails the worker when it ends.
 - The nightly `Time zones` workflow (`time-zones.yml`, #266) runs the node tests (`npm test`) and `./ci.sh components`
   under `TZ=Africa/Cairo` and `TZ=America/Sao_Paulo`. The day boundary is checked with fixed instants in the runner's
   zone, so it holds whatever the hour; the run is set for an hour when Sao Paulo is still on the day before Cairo and
