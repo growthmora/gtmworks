@@ -19,6 +19,9 @@ test('a Skill\'s text with front matter gives its steps and description without 
   'a header with no description shows none');
  assert.deepEqual(skillContent('---\nname: weekly-recap\ndescription: "A quoted description"\n---\nDo it.').description, 'A quoted description',
   'the description\'s YAML quotes are not shown');
+ assert.deepEqual(skillContent('---\nname: weekly-recap\ndescription: >-\n  Writes the Friday recap.\n  For the team.\n---\nDo it.'),
+  { description: 'Writes the Friday recap. For the team.', steps: ['Do it.'] },
+  'a block-scalar description shows its text, never the YAML indicator');
 });
 
 test('no front matter, a divider in the body, and CRLF line ends all give the right steps', () => {
@@ -32,6 +35,9 @@ test('no front matter, a divider in the body, and CRLF line ends all give the ri
 test('Markdown marks leave plain steps, and an Arabic line keeps its characters', () => {
  assert.deepEqual(skillLines('# How\n## Before you send\n- Send it\n* Check it\n1. Done\n**Bold** and *italic* and `code`'),
   ['How', 'Before you send', 'Send it', 'Check it', 'Done', 'Bold and italic and code']);
+ assert.deepEqual(skillLines('Open [documentation](https://example.com).\nRead `*.csv` files.\n5 * 3 = 15.'),
+  ['Open documentation.', 'Read *.csv files.', '5 * 3 = 15.'],
+  'a link shows its label, and a literal asterisk outside emphasis or in a code span stays');
  assert.deepEqual(skillLines('# خطوات\n- استخدم **النبرة** الصحيحة'), ['خطوات', 'استخدم النبرة الصحيحة'],
   'Arabic text keeps its letters');
 });
