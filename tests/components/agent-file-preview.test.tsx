@@ -13,10 +13,12 @@ vi.mock('@/app/toast', () => ({ toast }));
 
 // #195, design-reference: openPreview, previewBodyHTML, the #preview close handler, closeDlg, toast. A file's row opens a
 // read-only dialog with the keyboard on Download; a raster is a picture, text and Markdown are plain text, a CSV is a
-// table, and a vector image or a page is never drawn. The close button, Escape and a press on the backdrop each close it
-// and give the row its keyboard back, and the download is the row's own file with the reference's toast.
+// table, an Excel workbook's first sheet is the same table (#1641), and a vector image or a page is never drawn. The
+// close button, Escape and a press on the backdrop each close it and give the row its keyboard back, and the download is
+// the row's own file with the reference's toast.
 type Row = { name: string, isFolder: boolean, size: number | null, time: string | null, files: number | null, latest: string | null };
-type Body = { name: string, kind: 'image' | 'text' | 'table' | 'none', type: string, byteSize: number, truncated: boolean, text: string | null };
+type Body = { name: string, kind: 'image' | 'text' | 'table' | 'sheet' | 'none', type: string, byteSize: number, truncated: boolean, text: string | null,
+ sheet?: { head: string[] | null, rows: string[][], total: number, sheets: number } };
 const at = '2026-11-18T09:37:00.000Z';
 const script = '# Notes\n\n<script>alert("x")</script>\n';
 const rows: Row[] = [
@@ -25,6 +27,7 @@ const rows: Row[] = [
  { name: 'long.txt', isFolder: false, size: 614400, time: at, files: null, latest: null },
  { name: 'q3.csv', isFolder: false, size: 26, time: at, files: null, latest: null },
  { name: 'posts.csv', isFolder: false, size: 208, time: at, files: null, latest: null },
+ { name: 'course-plan.xlsx', isFolder: false, size: 5662, time: at, files: null, latest: null },
  { name: 'shot.png', isFolder: false, size: 4096, time: at, files: null, latest: null },
  { name: 'logo.svg', isFolder: false, size: 29, time: at, files: null, latest: null },
  { name: 'kept.md', isFolder: false, size: 12, time: at, files: null, latest: null },
@@ -40,6 +43,8 @@ const bodies: Record<string, Body> = {
  'long.txt': { name: 'long.txt', kind: 'text', type: 'text/plain', byteSize: 614400, truncated: true, text: 'a'.repeat(512 * 1024) },
  'q3.csv': { name: 'q3.csv', kind: 'table', type: 'text/csv', byteSize: 26, truncated: false, text: 'name,spend\nA,10\nB,20\n' },
  'posts.csv': { name: 'posts.csv', kind: 'table', type: 'text/csv', byteSize: 208, truncated: false, text: '\uFEFFالتاريخ,اليوم,المنصة,الفكرة,الكابشن\n2026-12-05,السبت,LinkedIn,Excel في أسبوعين,"أول درس: الجداول، من غير ما تحفظ ولا معادلة."\n' },
+ 'course-plan.xlsx': { name: 'course-plan.xlsx', kind: 'sheet', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', byteSize: 5662, truncated: false, text: null,
+  sheet: { head: ['Lecture', 'Date', 'Price'], rows: [['1', '2027-01-04', '299'], ['2', '2027-01-11', '299'], ['3', '2027-01-18', '299'], ['4', '2027-01-25', '299']], total: 9, sheets: 4 } },
  'shot.png': { name: 'shot.png', kind: 'image', type: 'image/png', byteSize: 4096, truncated: false, text: null },
  'plan.csv': { name: 'plan.csv', kind: 'table', type: 'text/csv', byteSize: 300, truncated: false, text: days(14) },
  'week.csv': { name: 'week.csv', kind: 'table', type: 'text/csv', byteSize: 120, truncated: false, text: days(7) },
@@ -209,6 +214,21 @@ test('a CSV longer than its first rows says how many of how many it shows (#1604
  expect(dialog()!.textContent).not.toMatch(/The first \d+ of/);
 });
 
+test('an Excel workbook is drawn as its first sheet\'s table, counted, and says when more sheets follow (#1641)', async () => {
+ engine();
+ const screen = await drawn();
+ await open(screen, 'course-plan.xlsx');
+ await expect.poll(() => dialog()!.querySelectorAll('table th').length).toBe(3);
+ const table = dialog()!.querySelector('table')!;
+ expect([...table.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['Lecture', 'Date', 'Price']);
+ expect([...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent)))
+  .toEqual([['1', '2027-01-04', '299'], ['2', '2027-01-11', '299'], ['3', '2027-01-18', '299'], ['4', '2027-01-25', '299']]);
+ // Read whole, the sheet counts its rows and the workbook its sheets, as the box's own sheet preview says.
+ await expect.element(screen.getByText('The first 4 of 9 rows. From the first of 4 sheets.')).toBeVisible();
+ await expect.element(screen.getByRole('link', { name: 'Download' })).toBeVisible();
+ expect(dialog()!.querySelector('.pv-none')).toBeNull();
+});
+
 // Direction follows the chosen language; content keeps its own (#1605): the table runs in the direction of its header's
 // first letter, whatever the interface, so its first column is at the start side and the sideways scroll starts there.
 const headerRunsRightToLeft = () => {
@@ -267,6 +287,10 @@ test('in Arabic the preview reads as the reference words it', async () => {
  await expect.poll(() => dialog()).toBeNull();
  await open(screen, 'plan.csv');
  await expect.element(screen.getByText('أول 7 من 14 صف.')).toBeVisible();
+ await screen.getByRole('button', { name: 'اقفل' }).click();
+ await expect.poll(() => dialog()).toBeNull();
+ await open(screen, 'course-plan.xlsx');
+ await expect.element(screen.getByText('أول 4 من 9 صفوف. من أول شيت من 4 شيتات.')).toBeVisible();
 });
 
 test('a file whose work sandbox is stopped says so in the preview, in English and in Arabic, and still offers Download', async () => {

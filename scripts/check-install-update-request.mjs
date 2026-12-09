@@ -1,7 +1,8 @@
-// Update now (#443) on a real install: the first run's Owner, signed in with their password through the gateway, asks for
-// an update exactly as /api/install-update does (request_install_update, as that person). Run with node from the install
-// machine's network: `request` asks and prints the state it left; `refused` expects the switch to refuse it; `read`
-// prints the state an Owner reads. A request that tries to name a version is refused by the database, whatever it says.
+// Update now (#443, #917) on a real install: the install owner, the first run's Owner, signed in with their password
+// through the gateway, asks for an update exactly as /api/install-update does (request_install_update, as that person).
+// Run with node from the install machine's network: `request` asks and prints the state it left; `refused` expects the
+// switch to refuse it; `read` prints the state the install owner reads. A request that tries to name a version is refused
+// by the database, whatever it says.
 import assert from 'node:assert/strict';
 
 const origin=process.env.APP_ORIGIN||'http://localhost:3000';
@@ -17,7 +18,7 @@ if(step==='request') {
  const named=await rpc('request_install_update',{version:'v0.0.0',channel:'main'});
  assert.ok(named.status>=400,`a request that names a version is refused (${named.status})`);
  const asked=await rpc('request_install_update');
- assert.equal(asked.status,200,`the Owner's request is recorded (${asked.status})`);
+ assert.equal(asked.status,200,`the install owner's request is recorded (${asked.status})`);
  console.log(await asked.json());
 } else if(step==='refused') {
  const asked=await rpc('request_install_update');

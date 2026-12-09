@@ -1,0 +1,6 @@
+{
+ "issue": 1814,
+ "date": "2026-12-08",
+ "en": { "title": "A copy sent again after a lost answer no longer makes a second card", "body": "When a card's copy, or a set of up to 20 copied together, is sent again because its answer never came back, the board now brings the copies the first send made instead of making them again." },
+ "ar": { "title": "نسخة الشغلانة اللي تتبعت تاني بعد ما الإجابة ضاعت مابقتش تعمل شغلانة تانية", "body": "لما تنسخ شغلانة، أو مجموعة لحد 20 شغلانة مع بعض، وتتبعت تاني عشان الإجابة مارجعتش، البورد بقى بيجيب النسخ اللي أول مرة عملتها بدل ما يعملها تاني." }
+}

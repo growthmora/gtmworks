@@ -172,15 +172,20 @@ export const attachmentsStore=({inCompany})=>({
 
   /**
    * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever reads its board; a person's uploaded sticker, that person,
-   * and whoever reads a board where it is placed on a card. Its name, type and size, and `send`: the file in the Company's
-   * folder the gate sends, its own or, while a copied background is not written yet, the one it is copied from (#1774);
-   * the missing page for anyone else.
+   * and whoever reads a board where it is placed on a card. Its name, type and size, and `send`: the file the gate sends
+   * from the Company's folder, its own or, while a copy is not written yet, its source's (#1655, #1774), as a description
+   * image's is (#1719). The missing page for anyone else.
    * @param {Asker} by @param {string} file the file's id in storage
    */
   fileOf:(by,file)=>inCompany(by,async db=>{
    const id=idOf(file);
    const [attached]=await db.query('select board_id as board,name,type,size from plan_board.attachments where file=$1 and company_id=$2',[id,by.company]);
-   if(attached) { await readBoard(db,by,attached.board); return {name:attached.name,type:attached.type,size:Number(attached.size)}; }
+   if(attached) {
+    await readBoard(db,by,attached.board);
+    // A copy is read from where its source is until the worker has written it, so a copied attachment is there at once.
+    const [waiting]=await db.query('select coalesce(w.source,w.file) as send from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2',[by.company,id]);
+    return {name:attached.name,type:attached.type,size:Number(attached.size),send:waiting?.send??id};
+   }
    // A file an Agent handed with its comment (#1384), read by whoever reads its board, as an attachment is.
    const [handed]=await db.query('select board_id as board,name,type,size from plan_board.comment_files where file=$1 and company_id=$2',[id,by.company]);
    if(handed) { await readBoard(db,by,handed.board); return {name:handed.name,type:handed.type,size:Number(handed.size)}; }
@@ -189,8 +194,8 @@ export const attachmentsStore=({inCompany})=>({
    const [ground]=await db.query('select id,name,background_type as type from plan_board.boards where background_file=$1 and company_id=$2',[id,by.company]);
    if(ground) {
     await readBoard(db,by,ground.id);
-    const [waiting]=await db.query('select source from public.plan_board_file_writes where company_id=$1 and file=$2',[by.company,id]);
-    return {name:`background.${ground.type.slice(6)}`,type:ground.type,size:null,send:waiting?.source??id};
+    const [waiting]=await db.query('select coalesce(w.source,w.file) as send from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2',[by.company,id]);
+    return {name:`background.${ground.type.slice(6)}`,type:ground.type,size:null,send:waiting?.send??id};
    }
    const [upload]=await db.query('select id,person_id as person,type from plan_board.sticker_uploads where file=$1 and company_id=$2',[id,by.company]);
    if(!upload) throw notFound();

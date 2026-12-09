@@ -1,0 +1,11 @@
+# Default owner for everything
+*                   @omarabdo516
+
+# Decisions and the vocabulary are the maintainer's alone
+/docs/adr/          @omarabdo516
+/GLOSSARY.md        @omarabdo516
+/ROADMAP.md         @omarabdo516
+
+# Release, install and CI changes
+/.github/           @omarabdo516
+/scripts/           @omarabdo516

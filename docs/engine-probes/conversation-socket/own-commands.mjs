@@ -5,7 +5,7 @@
 // `/bg` and `/btw` with their own methods (`prompt.background`, `prompt.btw`), `/agents` with `subagent.list` and
 // `process.list`, the others with `slash.exec`. On a throwaway Engine of the pinned image with the fake model; run it
 // through own-commands.sh beside it. It prints one line per answer, with no ids and no times in it, so two runs print the
-// same lines.
+// same lines. #1757 adds 17.35 to 17.39: a /bg whose asking socket closed, heard again by a resumed session.
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {engine,main,fail,must,manage,makeProfile,sleep} from '../engine-stack/engine.mjs';
@@ -174,5 +174,47 @@ await main(async()=>{
  await exec('17.32','/skills pending');
  await exec('17.33','/memory pending');
  await exec('17.34','/skills approve nothing-held');
+
+ // 1b. A /bg whose asking socket closed (#1757): the task runs on, and a new socket resumes the session that asked.
+ // Does its end still reach the session, live when a resume comes before it ends, and in the missed events a resume asks
+ // for by sequence number (section 8) when it ended while away?
+ const gone=await socket.must('session.create',{profile:PROFILE});
+ const goneLive=gone.session_id;
+ const away=await socket.call('prompt.background',{session_id:goneLive,text:`${mark()}\nDELAY 8\nREPLY the background reply after the drop`});
+ const awayTask=away.result?.task_id;
+ await sleep(500);
+ await socket.close();
+ const back=openSocket();
+ await back.ready;
+ await back.must('client.capabilities',{server_requests:true});
+ const resumedAway=await back.must('session.resume',{session_id:gone.stored_session_id,profile:PROFILE});
+ answer('17.35','session.resume on a new socket after the asking socket closed, its task still running',`same live session id: ${resumedAway.session_id===goneLive?'yes':'no'}`);
+ const arrived=await (async()=>{ const until=Date.now()+20000; for(;;){ const found=back.events.find(event=>event.type==='background.complete'&&event.session_id===resumedAway.session_id&&event.payload?.task_id===awayTask); if(found) return found; if(Date.now()>until) return null; await sleep(100); } })();
+ answer('17.36','a task still running when its asking socket closed',`background.complete arrives on the resumed socket: ${arrived?'yes':'no'}`);
+ answer('17.37','the background session\'s stored reply after the drop',rowsOf(await storedMessages(awayTask)));
+ await back.close();
+
+ // 1c. A task that ended while its asking socket was away: is its end played back to the resumed session?
+ const slept=openSocket();
+ await slept.ready;
+ await slept.must('client.capabilities',{server_requests:true});
+ const endedAway=await slept.must('session.create',{profile:PROFILE});
+ const endedLive=endedAway.session_id;
+ const endedSeen=slept.events.filter(event=>event.session_id===endedLive).reduce((most,event)=>Math.max(most,Number(event.seq)||0),0);
+ const finished=await slept.call('prompt.background',{session_id:endedLive,text:`${mark()}\nDELAY 3\nREPLY the background reply while away`});
+ const finishedTask=finished.result?.task_id;
+ await sleep(500);
+ await slept.close();
+ await sleep(5000);
+ const again2=openSocket();
+ await again2.ready;
+ await again2.must('client.capabilities',{server_requests:true});
+ const resumedEnded=await again2.must('session.resume',{session_id:endedAway.stored_session_id,profile:PROFILE});
+ const missedEnded=await again2.must('session.events.since',{session_id:resumedEnded.session_id,last_seen:endedSeen});
+ const held=(missedEnded.events??[]).find(event=>event.type==='background.complete'&&event.payload?.task_id===finishedTask);
+ answer('17.38','a task that ended while its asking socket was away, the missed events after a resume',held?`hold its background.complete; text "${short(held.payload?.text)}"`:`hold no background.complete (${[...new Set((missedEnded.events??[]).map(event=>event.type))].join(', ')||'none'})`);
+ answer('17.39','the background session\'s stored reply while away',rowsOf(await storedMessages(finishedTask)));
+ await again2.close();
+
  await socket.close();
 });

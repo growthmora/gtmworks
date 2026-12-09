@@ -65,14 +65,14 @@ test('a copied board\'s background is served from the file it is copied from unt
    if(/^select b\.id,b\.name,b\.visibility/.test(sql)) return [{id:board,name:'Grounds',visibility:'company',description:'',template:false,drawerOf:null,closedAt:null,
     madeAt:'2026-12-05T00:00:00.000Z',madeBy:person,commenting:'members',addingMembers:'admins',companyEditing:false,showComplete:true,covers:true,cardCounts:false,cardAging:'off'}];
    if(/^select role from plan_board\.members/.test(sql)) return [];
-   if(/^select source from public\.plan_board_file_writes/.test(sql)) return waiting;
+   if(/^select coalesce\(w\.source,w\.file\) as send from public\.plan_board_file_writes/.test(sql)) return waiting;
    return [];
   }};
   return attachmentsStore(/** @type {any} */({inCompany:(/** @type {unknown} */ _by,/** @type {(db:unknown)=>unknown} */ work)=>work(db)}));
  };
  const by={person,company,role:'contributor'};
  // A background the copy names but the worker has not written yet is sent from the file it is copied from.
- assert.deepEqual(await reader([{source}]).fileOf(by,image),{name:'background.png',type:'image/png',size:null,send:source});
+ assert.deepEqual(await reader([{send:source}]).fileOf(by,image),{name:'background.png',type:'image/png',size:null,send:source});
  // Written, it is sent from its own file; one not of this Company's boards is the missing page.
  assert.deepEqual(await reader([]).fileOf(by,image),{name:'background.png',type:'image/png',size:null,send:image});
  await assert.rejects(reader([]).fileOf(by,'70000000-0000-4000-8000-0000000000f2'),error=>/** @type {any} */(error).status===404);
