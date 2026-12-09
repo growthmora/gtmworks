@@ -5,7 +5,7 @@
   "conversationNoReply": "No reply",
   "conversationNoRefresh": "Couldn’t refresh. Showing what was last read.",
   "conversationEngineSummary": "The Engine’s summary of earlier messages",
-  "conversationKnowledge": "Company knowledge · {0}",
+  "conversationKnowledge": "{0} reads the Company knowledge: {1}",
   "conversationImage": "Image {0}",
   "conversationTryAgain": "Try again",
   "conversationNotFinished": "This reply didn’t finish.",

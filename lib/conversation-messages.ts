@@ -20,9 +20,7 @@ import { changedFiles, compactedMessage, delegationRow, subagentCards } from './
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
-// `knowledge` (#2064) is the Company knowledge's pages that hold text, which every reply of the page was given: the
-// route reads them for the newest page alone.
-type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean,knowledge?:string[]}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
+type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
 // The Engine's Kanban notifier wakes the session a Card was made from with a user turn of its own (#844: "[kanban] Task
 // <id> completed. Title: … Assignee: @<profile> Result: …"). It is the Engine's, never the person's words, and it names a

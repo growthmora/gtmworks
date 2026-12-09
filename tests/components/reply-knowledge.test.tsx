@@ -1,19 +1,17 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-// #2064: a reply says the Company knowledge it was given, as one quiet line under its words: the pages that hold text,
-// in the pages' order and the interface's language. The Engine reports no use of an auto-loaded Skill, so the line names
-// the knowledge the reply's Run was given.
+// #2064: a Conversation says the Company knowledge its Agent is given as one quiet line after its turns, the pages that
+// hold text in the pages' order and the interface's language. It is current Company knowledge, read as its own
+// Engine-backed part after the page, never a claim about what a finished reply used.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const at = '2026-06-10T10:14:00Z';
@@ -25,38 +23,30 @@ const record: ConversationRecord = {
  ],
  usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
 };
-const drawn = (language: 'en' | 'ar', knowledge?: string[]) => render(<LanguageProvider language={language}><div className="gw"><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} knowledge={knowledge} live={{ view: null, reply: '', working: false }}/></div></div></LanguageProvider>);
+const drawn = (language: 'en' | 'ar', pages: string[] | 'refused') => {
+ vi.stubGlobal('fetch', async (url: string) => url.includes('/api/settings-parts')
+  ? pages === 'refused' ? new Response(null, { status: 403 }) : Response.json({ data: { state: 'found', pages }, readAt: Date.now() })
+  : new Promise<Response>(() => {}));
+ return render(<LanguageProvider language={language}><div className="gw"><div className="chat">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></LanguageProvider>);
+};
 
-test('a reply names the Company knowledge pages it was given, in their order, in English and Arabic', async () => {
+test('the Agent\'s current Company knowledge is one line after the thread, in English and Arabic', async () => {
  const en = await drawn('en', ['products', 'voice']);
- await expect.element(en.getByText('Company knowledge · Brand voice and Products and prices')).toBeVisible();
- expect(en.getByText(/Write a post about the workshop/).element().closest('li')?.textContent, 'not under the person\'s message').not.toContain('Company knowledge');
+ const line = en.getByText('Mona reads the Company knowledge: Brand voice and Products and prices');
+ await expect.element(line).toBeVisible();
+ expect(line.element().closest('li'), 'never under a reply, as current knowledge is not that reply\'s').toBeNull();
+ expect(line.element().closest('.turns')).toBeNull();
  const ar = await drawn('ar', ['products', 'voice']);
- await expect.element(ar.getByText('معرفة الشركة · صوت البراند والمنتجات والأسعار')).toBeVisible();
+ await expect.element(ar.getByText('Mona بيقرا معرفة الشركة: صوت البراند والمنتجات والأسعار')).toBeVisible();
 });
 
-test('a Company with no page that holds text, or a knowledge the read did not give, shows no line', async () => {
+test('a Company with no page that holds text, or a refused read, shows no line', async () => {
  const empty = await drawn('en', []);
+ await expect.element(empty.getByText('Here is the post.')).toBeVisible();
  expect(empty.getByText(/Company knowledge/).elements()).toHaveLength(0);
- const none = await drawn('en');
- expect(none.getByText(/Company knowledge/).elements()).toHaveLength(0);
-});
-
-// The page's own read (#875) carries the pages to the transcript, and a later read that gives none clears the line, rather
-// than the browser keeping the pages it last saw (#2064).
-test('the messages read carries the knowledge to the reply, and a read without it clears the line', async () => {
- let knowledge: string[] = ['products'];
- const page = () => Response.json({ state: 'found', messages: record.messages, nextOffset: record.messages.length, hasMore: false, ...(knowledge.length ? { knowledge } : {}) });
- vi.stubGlobal('fetch', async (url: string) => url.includes('&intent=read') ? page() : url.includes('&intent=usage') || url.includes('&intent=branches') ? Response.json({}) : new Promise<Response>(() => {}));
- const id = crypto.randomUUID();
- const frame: ConversationRecord = { ...record, conversation: { ...record.conversation, id }, messages: [] };
- const view = await render(<LanguageProvider language="en"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider>);
- await expect.element(view.getByText('Company knowledge · Products and prices')).toBeVisible();
- view.unmount();
- knowledge = [];
- const second = { ...frame.conversation, id: crypto.randomUUID() };
- const cleared = await render(<LanguageProvider language="en"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={second} title="" writer><EngineLoaded initial={{ ...frame, conversation: second }} team={false}/></ConversationView></LanguageProvider>);
- await expect.element(cleared.getByText('Here is the post.')).toBeVisible();
- expect(cleared.getByText(/Company knowledge/).elements()).toHaveLength(0);
+ empty.unmount();
+ const refused = await drawn('en', 'refused');
+ await expect.element(refused.getByText('Here is the post.')).toBeVisible();
+ expect(refused.getByText(/Company knowledge/).elements()).toHaveLength(0);
 });

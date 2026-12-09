@@ -8,8 +8,6 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { attachedLink, bodyLengthRefused, imageMarkerRefusal, imageMarkerWords, maxLinkedChats, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
-import { knowledgePagesOf } from '@/lib/company-knowledge.mjs';
-import { readKnowledge } from '@/lib/company-knowledge-skill.mjs';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
@@ -169,17 +167,10 @@ async function messages(db:Database,person:string,company:string,conversation:st
  const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle();
  if(error) return refuse('conversationUnread',503);
  if(!found) return refuse('conversationNotFound',404);
- // The Company knowledge a reply's Run is given (#2064), read beside the newest page alone: the pages that hold text, as
- // the Engine holds them. The pages before it keep what the page already drew, and a read that failed or gave no pages
- // says nothing rather than claiming one.
- const [read,knowledge]=await Promise.all([
-  conversationMessagesPage(db,company,found,{offset:from,limit:size}).catch(()=>null),
-  from===0?readKnowledge(db,company).catch(()=>null):null,
- ]);
+ const read=await conversationMessagesPage(db,company,found,{offset:from,limit:size}).catch(()=>null);
  if(!read) return refuse('conversationUnread',503);
  if(read.state==='notSeen') return refuse('conversationNotFound',404);
- const pages=knowledge?.state==='found'&&knowledge.parts?knowledgePagesOf(knowledge.parts):null;
- return reply(read.state==='found'&&pages?.length?{...read,knowledge:pages}:read);
+ return reply(read);
 }
 
 // The Conversation's token use (#347), its Engine session's detail read on its own request after the messages (ADR 0030).
