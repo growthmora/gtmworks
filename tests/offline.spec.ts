@@ -178,7 +178,7 @@ test('names one occurrence the app and Chromium both report once, with the app\\
 });
 `);
     const run = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'],
-      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined } });
+      { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_OFFLINE_LOG: undefined, GTMWORKS_OFFLINE_LOG_OWNER: undefined, PLAYWRIGHT_JSON_OUTPUT_FILE: undefined } });
     const output = run.stdout + run.stderr;
     expect(existsSync(join(dir, 'report.json')), `playwright ended (${run.status ?? 'killed'}) with no report:\n${output}`).toBe(true);
     const results: { title: string; status: string; errors: string[] }[] = [];
