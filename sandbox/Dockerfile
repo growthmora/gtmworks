@@ -60,11 +60,20 @@ COPY work-shell /usr/local/bin/work-shell
 # The Company's exit (#394): the HTTP proxy the template runs from this same image as a container of its own, so an install
 # carries no second image for it and the exit is pinned with the release as the sandbox is. The sandbox never runs it.
 COPY exit.py /usr/local/lib/gtmworks/exit.py
+# A Python command server reaches a public HTTPS host through the exit, as a Node one already does by NODE_USE_ENV_PROXY
+# (#2252): Python has no such switch, so the image ships a sitecustomize that tunnels http.client's HTTPS connections
+# through HTTPS_PROXY. It sits in the standard library's folder, which a virtual environment uv or venv makes from this
+# Python keeps on its path, so uvx's server imports it; a base image already shipping one stops the build here.
+COPY sitecustomize.py /usr/local/lib/gtmworks/sitecustomize.py
+RUN set -eux; \
+    stdlib=$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))'); \
+    test ! -e "$stdlib/sitecustomize.py"; \
+    cp /usr/local/lib/gtmworks/sitecustomize.py "$stdlib/sitecustomize.py"
 # The Company's work disk (#507, ADR 0032): the installer's one-off helper runs this fixed command from this image, as root
 # with a loop device and the Docker daemon's mount namespace; the sandbox itself, its user and its Agents never run it.
 COPY work-disk /usr/local/bin/work-disk
 RUN chmod 0755 /usr/local/bin/work-sandbox-entrypoint /usr/local/bin/work-shell /usr/local/bin/work-disk \
- && chmod 0644 /usr/local/lib/gtmworks/exit.py
+ && chmod 0644 /usr/local/lib/gtmworks/exit.py /usr/local/lib/gtmworks/sitecustomize.py
 # sshd starts every session through the user's login shell, which is where an Agent's own start folder is made before the
 # Engine's command runs (work-shell, #393).
 RUN set -eux; \

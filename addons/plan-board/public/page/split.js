@@ -1,5 +1,6 @@
 import { api, el, failedWith, rtl, say, t } from './shared.js';
-import { readDrawer, startDrawer } from './drawer.js';
+import { held } from './state.js';
+import { drawerChanged, readDrawer, startDrawer } from './drawer.js';
 import { readPlanner, startPlanner } from './planner.js';
 
 // The split screen (#1394, spec #1365 story 85): the Drawer, the Planner and the page's own (a board, or the Company's
@@ -46,6 +47,8 @@ mainPanel.append(main);
 document.body.append(bar);
 document.body.classList.add('split-screen');
 if (drawerPanel) startDrawer(drawerPanel);
+// A change of the Drawer made on its board's page beside the panel reads it again (drawer.js, #1815).
+held.drawerChanged = drawerChanged;
 startPlanner(plannerPanel);
 
 const panelOf = { drawer: drawerPanel, planner: plannerPanel, board: mainPanel };

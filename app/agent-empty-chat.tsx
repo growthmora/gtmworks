@@ -6,6 +6,7 @@ import { SharedFace } from '@/app/sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
 import { LeadWelcome } from '@/app/lead-welcome';
 import { MadeLine } from '@/app/agent-made';
+import { useAgentAbout } from '@/app/agent-abouts';
 import type { Made } from '@/lib/agent-made';
 
 // Which empty chat an Agent shows its reader (design-reference: emptyChatHTML), decided once on the server (#170).
@@ -32,7 +33,7 @@ export type AgentPicker={agents:PickerAgent[],onPick:(id:string)=>void,disabled?
 // to try (design-reference: canWrite). `picker` is how this reader moves to another Agent from a known empty chat: the
 // pressed chip takes the focus back once the page has followed (#171; design-reference: pick-new-agent).
 export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Agent,empty:EmptyChat,askOf?:string[]|null,suggest?:(text:string)=>void,picker?:AgentPicker}) {
- const {t,language}=useI18n();
+ const {t,language}=useI18n(); const about=useAgentAbout(agent.id)??agent.speciality;
  if(empty.state==='fresh') return <LeadWelcome agent={agent} askOf={askOf} suggest={suggest}/>;
  const face=<div className="empty-chat__faces" aria-hidden="true" data-greet><SharedFace agent={agent.id} size={96}/></div>;
  // design-reference: mainEmptyHTML. Its daily check-in, its handing work to another Agent and the suggestion that
@@ -47,7 +48,7 @@ export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Ag
   return <div className="empty-chat empty-chat--agent">
    {face}
    <h2 className="main-h" tabIndex={-1}><bdi>{agent.name}</bdi><span className="badge main-badge">{t('mainAgent')}</span></h2>
-   {agent.speciality&&<p className="empty-chat__role" dir="auto">{agent.speciality}</p>}
+   {about&&<p className="empty-chat__role" dir="auto">{about}</p>}
    <p>{line}</p>
    {suggest&&<div className="suggest">{suggestions.map(([title,second,text])=><button key={title} type="button" onClick={()=>suggest(text)}><b>{title}</b><span>{second}</span></button>)}</div>}
   </div>;
@@ -56,7 +57,7 @@ export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Ag
  if(empty.state==='new') return <div className="empty-chat empty-chat--agent">
   {face}
   <h2 tabIndex={-1}><bdi>{agent.name}</bdi></h2>
-  <p className="empty-chat__role">{agent.speciality&&<><bdi>{agent.speciality}</bdi>{' · '}</>}{empty.works==='you'?t('agentWorksWithYou'):empty.works==='part'?t('agentWorksWithPart'):t('agentWorksWithTeam')}</p>
+  <p className="empty-chat__role">{about&&<><bdi>{about}</bdi>{' · '}</>}{empty.works==='you'?t('agentWorksWithYou'):empty.works==='part'?t('agentWorksWithPart'):t('agentWorksWithTeam')}</p>
   {empty.made&&<MadeLine made={empty.made} where="empty"/>}
   <p>{empty.line||t('agentEmptyChat')}</p>
   {empty.handoff&&<p className="empty-chat__hand"><ShellIcon name="hand"/><span>{empty.handoff}</span></p>}

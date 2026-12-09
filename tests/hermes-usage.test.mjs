@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { startRun, readRun } from '../lib/engine/runs.mjs';
+import { startRun, readRun, usageOf } from '../lib/engine/runs.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 
 const connection=fake=>({address:fake.address,profile:'writer',key:'test-only-key'});
@@ -19,6 +19,13 @@ test('a stopped run keeps what Hermes reported, and a run with no report has unk
  } finally { await fake.close(); }
 });
 
+
+// #2143: what the provider served from its cache and wrote to it is input the Agent read, and the part read from the
+// cache is named beside it; a report without the cache fields counts as it did.
+test('a usage report with cache tokens counts them as input and names the cache read, and one without them counts as before',()=>{
+ assert.deepEqual(usageOf({input_tokens:29000,output_tokens:32}),{input:29000,output:32});
+ assert.deepEqual(usageOf({input_tokens:286,cache_read_tokens:30514502,cache_write_tokens:3364187,output_tokens:626363}),{input:33878975,output:626363,cached:30514502});
+});
 
 // #347: an Agent's token use is its Hermes profile's own (the management listener's usage analytics over the last days,
 // hermes_cli/web_routers/analytics.py get_usage_analytics); gtmworks keeps no count. Another profile's sessions and a

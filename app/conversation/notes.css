@@ -40,3 +40,20 @@
 .gw .turn--user.is-queued .bubble--user { opacity: .72; }
 /* A message just sent, drawn before the send is answered (#756): as a waiting turn is, until it is in. */
 .gw .turn--user.is-sending .bubble--user, .gw .turn--user.is-sending .msg-files { opacity: .72; }
+/* The Engine's compaction summary (#2142): the model's own notes, so one folded line — the words it kept and the time —
+   that opens to the summary's text and closes again. Never open on load. */
+.gw .sumfold { max-width: 100%; text-align: center; }
+.gw .sumfold__line { gap: 6px; padding: 4px 12px; border: 0; border-radius: var(--gw-r-full); background: var(--gw-bg-subtle); cursor: pointer; font: inherit; font-size: var(--gw-fs-xs); line-height: 1.5; }
+.gw .sumfold__line > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.gw .sumfold__line > span > b { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .sumfold__time { color: var(--gw-text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gw .sumfold__chev { width: 14px; height: 14px; color: var(--gw-text-3); transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .sumfold__line[aria-expanded="true"] { background: var(--gw-bg-tertiary); }
+.gw .sumfold__line[aria-expanded="true"] > .sumfold__chev { transform: rotate(180deg); }
+@media (hover: hover) { .gw .sumfold__line:hover { background: var(--gw-bg-hover); } }
+@media (prefers-reduced-motion: reduce) { .gw .sumfold__chev { transition: none; } }
+.gw .sumfold__body {
+  max-width: 560px; margin: 8px auto 0; padding: 10px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle);
+  font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-2); text-align: start; white-space: pre-wrap;
+  overflow-wrap: anywhere; unicode-bidi: plaintext;
+}

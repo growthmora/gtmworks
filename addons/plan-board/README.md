@@ -54,7 +54,7 @@ new area named by the rule adds no row.
 | The open card's actions: copy, mirror, merge, votes, delete, export, share | `card-actions.mjs` | `card-actions.mjs` | `card-popovers.js` |
 | Labels | `labels.mjs` | `labels.mjs` | `labels.js` |
 | A card's description and its images | `description-files.mjs` | `description-files.mjs` | `description.js` |
-| Attachments and covers | `attachments.mjs` | `attachments.mjs` | `attachments.js` |
+| Attachments and covers | `attachments.mjs` | `attachments.mjs` | `attachments.js`; a cover's library photos `photo-library.js` |
 | Stickers | `stickers.mjs` | `stickers.mjs` | `attachments.js` |
 | Checklists and their items | `checklists.mjs` | `checklists.mjs` | `checklists.js` |
 | Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
@@ -67,7 +67,7 @@ new area named by the rule adds no row.
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
-| A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`) | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js` |
+| A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`), shared with a card's cover | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js`, `photo-library.js` |
 | A board's Timeline (bars by scale and group, dragged to move dates, Add) and Dashboard (its tiles, their counts), two of its views (`views.js`) | `dashboard.mjs` (the tiles; their words `../public/tiles.mjs`, read by the page too) | `dashboard.mjs` | `timeline.js` (its reckoning `../timeline.mjs`), `dashboard.js`; their look `../views.css` |
 | A board's print, JSON and CSV export, and its link's QR code | (the board's read; `../export.mjs`) | `board-export.mjs` | `board-export.js` |
 | Board templates and the gallery (the boards page lists them, `../../pages.mjs`) | `templates.mjs` | `templates.mjs` | `templates.js` |

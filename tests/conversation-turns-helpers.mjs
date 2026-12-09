@@ -27,6 +27,10 @@ export function onTheFakeEngine() {
  before(async()=>{
   fake=await fakeHermes();
   fake.settings.profiles.set(PROFILE,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+  // The profile's model is served by a switched-on provider (#2103), as Settings would leave it: a Conversation on
+  // `fake-model` is never moved unless a test stops serving it.
+  fake.settings.defaultCredentials['openai-codex']='test-only-codex-token';
+  fake.settings.subscriptionModels['openai-codex']=['fake-model'];
   connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY,profile:PROFILE};
  });
  after(()=>{ forgetTurns(); return fake.close(); });
