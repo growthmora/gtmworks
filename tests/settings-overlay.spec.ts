@@ -247,7 +247,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   await overlay.locator('#set-g-advanced').click();
   await expect(overlay.getByText('There’s no undo. Its memory, Skills, Routines, keys and every chat with it go for good.',{exact:true})).toBeVisible();
   await overlay.locator('#danger-delete').click();
-  await expect(overlay.getByText('This deletes Ads for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and cards keep its name and face.',{exact:true})).toBeVisible();
+  await expect(overlay.getByText('This deletes Ads for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and tasks keep its name and face.',{exact:true})).toBeVisible();
   await overlay.locator('#del-confirm').fill('Ads');
   fake.settings.managedFail=(method,path)=>method==='DELETE'&&path.startsWith('/api/profiles/')?500:null;
   await overlay.locator('#del-go').click();
