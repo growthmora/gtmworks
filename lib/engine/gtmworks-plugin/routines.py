@@ -42,7 +42,9 @@ SECRET_CASE_SENSITIVE = [
 ]
 SECRET_CASE_INSENSITIVE = [
     r"""(password|passwd|pwd|passphrase|secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|refresh[ _-]?token|client[ _-]?secret|private[ _-]?key|token)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
-    r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
+    # A user and password inside an address (postgresql://user:password@host), each part bounded so a long run of letters
+    # with no `://` costs a look of the same length from each one, not a read of the rest from each (#2019).
+    r"[a-z][a-z0-9+.-]{0,31}://[^\s/:@]{1,128}:[^\s/@]{1,128}@",
     r"bearer\s+[A-Za-z0-9._~+/-]{20,}",
     r"""(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
     # #1926: a password written in a sentence: a password word (English or Arabic), then within about 40 characters on the

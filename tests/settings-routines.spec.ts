@@ -239,7 +239,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  await weekly.getByRole('button',{name:'Edit “Weekly ads”'}).click();
  await weekly.getByLabel('Model').selectOption('anthropic/claude-haiku');
  await weekly.getByRole('button',{name:'Save'}).click();
- await expect(weekly.getByRole('alert')).toHaveText('Not kept: the Engine answered without this change, so the task shows what it holds.');
+ await expect(weekly.getByRole('alert')).toHaveText('Not kept: the Engine answered without this change, so the routine shows what it holds.');
  await expect(weekly.locator('.rt-uses')).toHaveCount(0);
  fake.settings.cronDrops.clear();
  await weekly.getByRole('button',{name:'Cancel'}).click();
