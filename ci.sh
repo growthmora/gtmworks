@@ -143,7 +143,7 @@ case "${1:-check}" in
   # the flaky proof. Reverted before the pull request merges; every other shard runs its files as usual.
   if [[ $shard == 7/* ]]; then
     GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/conversation-rerun.spec.ts --retries=0
-    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/conversation-rerun.spec.ts --grep 'a refused Regenerate still reads the session once' --repeat-each=20 --retries=0
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- tests/conversation-rerun.spec.ts --grep 'a refused Regenerate still reads the session once' --repeat-each=60 --retries=0
     exit $?
   fi
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.

@@ -341,6 +341,15 @@ test('a refused Regenerate still reads the session once and starts no new genera
  });
  await comeBack(page,()=>held>0);
  log('COMEBACK held',held,'read',heldRead);
+ // Every read the page itself asks, as the page asks it, beside the requests the browser sent.
+ await page.evaluate(()=>{
+  const real=window.fetch;
+  (window as unknown as {__gwReads:number[]}).__gwReads=[];
+  window.fetch=((input:RequestInfo|URL,init?:RequestInit)=>{
+   try { const url=new URL(typeof input==='string'?input:(input as Request).url,location.href); if(url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read') (window as unknown as {__gwReads:number[]}).__gwReads.push(Date.now()); } catch { /* not a read */ }
+   return real(input,init);
+  }) as typeof window.fetch;
+ });
  await expect.poll(()=>heldRead,{timeout:20000}).toBeGreaterThan(0);
  // The Engine refuses the cut: nothing is cut or sent, and the page reads the session once.
  fake.settings.chat.refuseCut=-32603;
@@ -353,7 +362,7 @@ test('a refused Regenerate still reads the session once and starts no new genera
  await expect(page.locator('.toast')).toContainText('The run again could not be confirmed',{timeout:20000});
  await expect.poll(()=>failed,{timeout:20000}).toBe(true);
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
- log('ASSERT',asked);
+ log('ASSERT',asked,'fetches',await page.evaluate(()=>(window as unknown as {__gwReads:number[]}).__gwReads));
  expect(asked,'a refused rerun reads the session once').toBe(1);
  // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
