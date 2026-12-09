@@ -2,5 +2,5 @@
  "issue": 1718,
  "date": "2026-12-09",
  "en": { "title": "A Plan card's history opens with its newest comments", "body": "A card's history now reads its comments a page at a time, so a card with many comments opens like any other; Show older comments brings the rest, and a comment's link opens the card at it however old it is." },
- "ar": { "title": "سجل كارت الخطة بيفتح بأحدث تعليقاته", "body": "سجل الكارت بقى بيقرا التعليقات صفحة صفحة، فالكارت اللي عليه تعليقات كتير بيفتح زي أي كارت تاني؛ «ورّيني تعليقات أقدم» بتيجي بالباقي، ولينك أي تعليق بيفتح الكارت عليه مهما كان قديم." }
+ "ar": { "title": "سجل شغلانة بورد الخطة بيفتح بأحدث تعليقاته", "body": "سجل الشغلانة بقى بيقرا التعليقات صفحة صفحة، فالشغلانة اللي عليها تعليقات كتير بتفتح زي أي شغلانة تانية؛ «ورّيني تعليقات أقدم» بتيجي بالباقي، ولينك أي تعليق لسه بيفتح الشغلانة عليه مهما كان قديم." }
 }

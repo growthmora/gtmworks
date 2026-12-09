@@ -363,6 +363,9 @@ for(const language of ['en','ar'] as const) {
    await more.click();
    await expect(page1).toHaveCount(total);
    await expect(more).toHaveCount(0);
+   // A change to the card keeps those older comments below the newest page (#1718).
+   await call(author.request,'POST',`cards/${card}/comments`,{body:'A newer comment'});
+   await expect(page1).toHaveCount(total+1);
    // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
    const oldest=laneRows(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`)[0].id;
    const deepLink=await author.context.newPage();
