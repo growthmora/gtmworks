@@ -90,3 +90,9 @@ test('a changed browser-area file no spec imports runs every spec, and so does a
   // A component or a document starts no browser spec, and is not the light check's to place.
   assert.deepEqual(affectedSpecs(['docs/testing.md', 'components/shell/sidebar.tsx'], specs), []);
 });
+
+test('a change under addons/plan-board runs the Add-on\'s browser specs, not the whole suite (#2402)', () => {
+  const specs = ['addons.spec.ts', 'board.spec.ts', 'frame.spec.ts', 'framing.spec.ts', 'plan-board-board.spec.ts', 'plan-board-card-actions.spec.ts'];
+  for (const path of ['addons/plan-board/public/styles/card.css', 'addons/plan-board/pages.mjs', 'addons/plan-board/messages/card.en.json'])
+    assert.deepEqual(affectedSpecs([path], specs), ['addons.spec.ts', 'frame.spec.ts', 'framing.spec.ts', 'plan-board-board.spec.ts', 'plan-board-card-actions.spec.ts'], path);
+});
