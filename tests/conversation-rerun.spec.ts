@@ -47,6 +47,20 @@ const sessionUser=async(conversation:string)=>{
  return (fake.settings.sessions.get(stored)?.messages??[]).filter((row:{role:string})=>row.role==='user') as {content:string,row_id:number}[];
 };
 const sessionSaid=async(conversation:string)=>(await sessionUser(conversation)).map(row=>row.content);
+// What this browser kept of the Conversation's last read, as a reload would draw it before any read lands.
+const keptPage=(page:Page,conversation:string)=>page.evaluate((key:string)=>sessionStorage.getItem(key)??'',`gw-conversation:${company}:${conversation}`);
+// #1914: a read of the session asked before a Regenerate or an Edit may still hold the rows the rerun cut. Its answer,
+// landing after the cut's, draws none of them, as /undo's does (#1906).
+const reads=(url:URL)=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read';
+// A tab that comes back asks once a second at most: it comes back until the page asks (`asked`).
+const comeBack=async(page:Page,asked:()=>boolean)=>{
+ await expect.poll(async()=>{
+  await page.evaluate(()=>{ window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+  return asked();
+ },{timeout:20000,intervals:[200]}).toBe(true);
+};
+// The page has handled an answer it was given once its next frames are drawn.
+const drawn=(page:Page)=>page.evaluate(()=>new Promise<void>(resolve=>{ let frames=3; const next=()=>--frames?requestAnimationFrame(next):resolve(); requestAnimationFrame(next); }));
 async function threeTurns(page:Page,conversation:string) {
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -203,4 +217,129 @@ test('a message of only an image is run again, not refused as empty',async({page
  const again=await sessionUser(conversation);
  expect(again).toHaveLength(1);
  expect(again[0].content).toMatch(/@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+});
+
+// #1914: a Regenerate cuts the session and starts a new generation of reads, as /undo does. A read asked before it that
+// lands after it draws none of the rows it cut.
+test('a read asked before Regenerate that lands after it draws none of the rows it cut',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await threeTurns(page,conversation);
+ const cut=await said(page).nth(2).getAttribute('data-prompt');
+ // A tab that comes back asks the session: the Engine answers before the Regenerate, and the answer is held until after it.
+ let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
+ let held:'waiting'|'asked'|'read'='waiting';
+ await page.route(reads,async route=>{
+  if(held!=='waiting') return route.continue();
+  held='asked'; const response=await route.fetch(); held='read';
+  await gate; await route.fulfill({response});
+ });
+ await comeBack(page,()=>held!=='waiting');
+ await expect.poll(()=>held,{timeout:20000}).toBe('read');
+ const before=(await sessionUser(conversation)).at(-1)!.row_id;
+ await replies(page).nth(2).hover();
+ await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
+ await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ // The cut's own read lands and draws the Engine's new row.
+ expect(cut).not.toBeNull();
+ await expect(said(page).nth(2)).not.toHaveAttribute('data-prompt',cut!,{timeout:20000});
+ const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
+ open(); await late; await drawn(page);
+ // The row Regenerate cut is still gone: the page draws the Engine's new row, never the held read's old one.
+ await expect(said(page).nth(2)).not.toHaveAttribute('data-prompt',cut!);
+ await expect(replies(page)).toHaveCount(3);
+ await page.unroute(reads);
+});
+
+// #1914: the same for an Edit, whose cut takes the person's later message and the reply to it.
+test('a read asked before an Edit that lands after it draws none of the rows it cut',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await threeTurns(page,conversation);
+ let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
+ let held:'waiting'|'asked'|'read'='waiting';
+ await page.route(reads,async route=>{
+  if(held!=='waiting') return route.continue();
+  held='asked'; const response=await route.fetch(); held='read';
+  await gate; await route.fulfill({response});
+ });
+ await comeBack(page,()=>held!=='waiting');
+ await expect.poll(()=>held,{timeout:20000}).toBe('read');
+ const second=said(page).nth(1);
+ const edited=await second.getAttribute('data-prompt');
+ await second.hover();
+ await second.getByRole('button',{name:'Edit',exact:true}).click();
+ await page.getByRole('textbox',{name:/^Edit your .+ message$/}).fill('REPLY Edited answer.');
+ await page.getByRole('button',{name:'Rerun from this prompt'}).click();
+ await expect(replies(page)).toHaveCount(2,{timeout:20000});
+ await expect(replies(page).nth(1)).toContainText('Edited answer.',{timeout:20000});
+ // The cut's own read lands and draws the edited message on its new row.
+ expect(edited).not.toBeNull();
+ await expect(said(page).nth(1)).not.toHaveAttribute('data-prompt',edited!,{timeout:20000});
+ const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
+ open(); await late; await drawn(page);
+ // The reply the Edit cut is gone, though the held read still holds it.
+ await expect(page.getByText('Third answer.')).toHaveCount(0);
+ await expect(replies(page)).toHaveCount(2);
+ await page.unroute(reads);
+});
+
+// #1914: the page's last good read holds the rows before the cut, and a reload draws it until a read that lands holds
+// the session. A cut asked before the reload forgets it, so a read that has not landed draws none of what the cut took.
+test('after Regenerate whose read failed, a reload draws none of the rows it cut',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await threeTurns(page,conversation);
+ // The page's kept read holds the reply the cut takes; every read fails from the cut on, the reload's own included.
+ await expect.poll(async()=>(await keptPage(page,conversation)).includes('Third answer.'),{timeout:20000}).toBe(true);
+ await page.route(reads,async route=>{ await route.abort(); });
+ const before=(await sessionUser(conversation)).at(-1)!.row_id;
+ await replies(page).nth(2).hover();
+ await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
+ await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
+ await page.reload();
+ await expect(page.locator('.transcript.sk-hold')).toHaveCount(0,{timeout:20000});
+ await drawn(page);
+ await expect(said(page)).toHaveCount(0);
+ await expect(replies(page)).toHaveCount(0);
+ // A read that lands draws the session as the cut left it: three turns, the last on the Engine's new row.
+ await page.unroute(reads);
+ let again=false; page.on('request',request=>{ if(reads(new URL(request.url()))) again=true; });
+ await comeBack(page,()=>again);
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ await expect(said(page)).toHaveCount(3);
+});
+
+// #1914: a refused Regenerate cuts nothing, so it keeps a plain read and starts no new generation: a read asked before
+// it that lands after still draws the session.
+test('a refused Regenerate still reads the session once and starts no new generation',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await threeTurns(page,conversation);
+ // A read of the session asked and answered before the refusal, held on its way to the page; the refusal's own read fails.
+ let open:()=>void=()=>{}; const gate=new Promise<void>(resolve=>{ open=resolve; });
+ let held:'waiting'|'asked'|'read'='waiting'; let failed=false;
+ await page.route(reads,async route=>{
+  if(held==='waiting') { held='asked'; const response=await route.fetch(); held='read'; await gate; return route.fulfill({response}); }
+  if(!failed) { failed=true; return route.abort(); }
+  return route.continue();
+ });
+ await comeBack(page,()=>held!=='waiting');
+ await expect.poll(()=>held,{timeout:20000}).toBe('read');
+ // The Engine refuses the cut: nothing is cut or sent, and the page reads the session once.
+ fake.settings.chat.refuseCut=-32603;
+ let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked+=1; });
+ await replies(page).nth(2).hover();
+ await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
+ await expect(page.locator('.toast')).toContainText('The run again could not be confirmed',{timeout:20000});
+ await expect.poll(()=>failed,{timeout:20000}).toBe(true);
+ await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ expect(asked,'a refused rerun reads the session once').toBe(1);
+ // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
+ const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
+ open(); await late; await drawn(page);
+ await expect(page.locator('[data-outcome=refresh]')).toHaveCount(0,{timeout:20000});
+ await expect(replies(page)).toHaveCount(3);
+ await page.unroute(reads);
 });

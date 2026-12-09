@@ -35,6 +35,12 @@ function rememberPage(storage:string,page:EnginePage) {
  engineReads.set(storage,page);
  try { sessionStorage.setItem(storage,JSON.stringify(page)); } catch { /* The last read stays in memory. */ }
 }
+// A cut asks a read of its own, and until that read lands what this browser kept is the page before the cut, which a
+// reload would draw again (#1914): the remembered page goes as the cut is asked, not once a read lands.
+function forgetPage(storage:string) {
+ engineReads.delete(storage);
+ try { sessionStorage.removeItem(storage); } catch { /* Nothing kept. */ }
+}
 // The messages' own read, kept beside the frame: `page` is what is drawn, `mode` whether it was read (`unread`: a first
 // read failed), `failed` a read that failed after a good one, and `more` the 50 before the oldest drawn.
 export function useEnginePage(company:string,conversation:string,besides?:()=>void) {
@@ -95,7 +101,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // lands, #1906) is its whole history now, even an empty one, not a page that adds to what is drawn: what was drawn goes.
  // `stale`: a cut was asked after this read began, so its answer was dropped and a read asked since draws the page.
  const readNewest=async(cutNow:boolean,order:number):Promise<Refreshed|'stale'>=>{
-  if(cutNow) { generation.current+=1; owedCut.current=true; }
+  if(cutNow) { generation.current+=1; owedCut.current=true; forgetPage(storage); }
   const asked=generation.current;
   const held=rememberedPage(storage);
   if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
