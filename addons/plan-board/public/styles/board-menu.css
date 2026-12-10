@@ -81,15 +81,15 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 [dir="rtl"] .board-menu .panel-body input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(45deg) scaleX(-1); }
 .board-menu .panel-body input[type="radio"]:checked::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pb-primary-fg); }
 .board-menu .panel-body input:disabled, .board-menu .panel-body textarea:disabled, .board-menu .panel-body select:disabled { color: var(--pb-list-fg-subtle); background: var(--pb-pressed); cursor: not-allowed; }
-.board-menu .panel-body :where(button:not(.menu-item)) { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn-bg); color: var(--pb-btn-fg);
+.board-menu .panel-body :where(button:not(.menu-item)) { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background-color: var(--pb-btn-bg); color: var(--pb-btn-fg);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.board-menu .panel-body :where(button:not(.menu-item)):hover { background: var(--pb-btn-hover); }
-.board-menu .panel-body :where(button.primary:not(.menu-item)) { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
-.board-menu .panel-body :where(button.primary:not(.menu-item)):hover { background: var(--pb-primary-bg-hover); }
-.board-menu .panel-body :where(button.danger:not(.menu-item)) { background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
-.board-menu .panel-body :where(button.danger:not(.menu-item)):hover { background: var(--pb-danger-hover); }
+.board-menu .panel-body :where(button:not(.menu-item)):hover { background-color: var(--pb-btn-hover); }
+.board-menu .panel-body :where(button.primary:not(.menu-item)) { background-color: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.board-menu .panel-body :where(button.primary:not(.menu-item)):hover { background-color: var(--pb-primary-bg-hover); }
+.board-menu .panel-body :where(button.danger:not(.menu-item)) { background-color: var(--pb-danger-bg); color: var(--pb-danger-fg); }
+.board-menu .panel-body :where(button.danger:not(.menu-item)):hover { background-color: var(--pb-danger-hover); }
 .board-menu .panel-body :where(button.wide:not(.menu-item)) { width: 100%; }
-.board-menu .panel-body :where(button:not(.menu-item)):disabled { background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); opacity: .6; cursor: not-allowed; }
+.board-menu .panel-body :where(button:not(.menu-item)):disabled { background-color: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); opacity: .6; cursor: not-allowed; }
 .board-menu .panel-body .note, .board-menu .panel-body .empty { margin: 0 0 8px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
 .board-menu .panel-body .share-said { margin: 8px 0 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
 .board-menu .panel-body h3 { margin: 16px 0 4px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
@@ -110,7 +110,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .visibility-panel > p { padding-inline: 12px; }
 .visibility-panel .choices { display: grid; gap: 0; margin: 8px 0 0; padding: 0; }
 .visibility-panel .choices button { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: start; gap: 0 12px; height: auto; min-height: 56px;
-  padding: 8px 12px; border-radius: var(--pb-r-6); background: none; color: var(--pb-card-fg); text-align: start; }
+  padding: 8px 12px; border-radius: var(--pb-r-6); background: none; color: var(--pb-card-fg); text-align: start; white-space: normal; }
 .visibility-panel .choices button:hover { background: var(--pb-hover); }
 .visibility-panel .choices button[aria-checked="true"] { background: var(--pb-selected-bg); }
 .visibility-panel .choices .choice-icon, .visibility-panel .choices .choice-check { padding-block-start: 2px; color: var(--pb-list-fg-subtle); }
@@ -154,7 +154,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .activity-face { width: 32px; height: 32px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
   color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); }
 .board-menu .activity-words { min-width: 0; display: grid; gap: 2px; }
-.board-menu .activity p { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.board-menu .activity p { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); overflow-wrap: anywhere; }
 .board-menu .activity time { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
 .board-menu .activity .empty { border: 0; }
 
@@ -164,8 +164,8 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-archive .bulk label { display: flex; align-items: center; gap: 8px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .board-archive .bulk .note { margin: 0; font-size: var(--pb-fs-12); }
 .board-archive .archive-items { margin: 0; padding: 0; gap: 0; }
-.board-archive .archive-items li { padding: 8px 0; border-block-end: 1px solid var(--pb-divider); border-radius: 0; background: none; align-items: center; gap: 8px; }
-.board-archive .archive-items .item-name { gap: 2px; }
+.board-archive .archive-items li { display: flex; padding: 8px 0; border-block-end: 1px solid var(--pb-divider); border-radius: 0; background: none; align-items: center; gap: 8px; }
+.board-archive .archive-items .item-name { flex: 1 1 auto; min-width: 0; display: grid; overflow-wrap: anywhere; gap: 2px; }
 .board-archive .archive-items .item-name .note { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
 .board-archive .archive-items button { height: auto; padding: 0; background: none; color: var(--pb-selected-fg); font-weight: var(--pb-fw-500); text-decoration: underline; }
 .board-archive .archive-items button:hover { background: none; text-decoration: none; }
