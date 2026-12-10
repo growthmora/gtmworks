@@ -2,7 +2,7 @@ import { api, boardPage, canChange, canvas, drawerBoard, el, failedWith, rtl, sa
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList } from './list-menu.js';
-import { colourBlindSwitch, openCard } from './card.js';
+import { colourBlindSwitch, initials, openCard, personOf } from './card.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { askButton, changeVisibility, people, readPeople, refusal, tools } from './sharing.js';
@@ -73,7 +73,8 @@ function drawBoardTitle() {
 
 // The star beside its name, and the Boards switcher: the person's boards, their starred ones first.
 const starButton = el('button', { type: 'button', class: 'star-button', id: 'star-button', 'aria-pressed': 'false', onclick: () => toggleStar() });
-const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher', text: t('boardsSwitcher'),
+const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher',
+  'aria-label': t('boardsSwitcher'), title: t('boardsSwitcher'), text: '▦',
   onclick: () => toggleSwitcher() });
 const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'menu', 'aria-label': t('boardsSwitcher'), hidden: true });
 // The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
@@ -114,8 +115,18 @@ const joinButton = el('button', { type: 'button', class: 'join-button primary', 
   catch (error) { joinButton.disabled = false; say(refusal(error)); }
 } });
 
-const menuButton = el('button', { type: 'button', class: 'board-menu-button', id: 'board-menu-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'board-menu', text: t('boardMenu'),
+const menuButton = el('button', { type: 'button', class: 'board-menu-button', id: 'board-menu-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'board-menu', 'aria-label': t('boardMenu'), text: '⋯',
   onclick: () => { if (held.menuOpen) closeBoardMenu(); else openBoardMenu('menu'); } });
+// The board's members at the head's end (#2351), as Trello draws its facepile: up to five faces, then how many more.
+const facepile = el('span', { class: 'facepile', id: 'board-members', role: 'group', 'aria-label': t('boardMembers') });
+function drawFacepile() {
+  const members = (held.board?.members ?? []).map(personOf);
+  const shown = members.length > 5 ? members.slice(0, 4) : members;
+  const more = members.length - shown.length;
+  facepile.replaceChildren(...shown.map(person => el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, text: initials(person.name),
+    onclick: () => openBoardMenu('about') })), more > 0 ? el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') }) : null);
+  facepile.hidden = !members.length;
+}
 const drawer = el('aside', { class: 'board-menu', id: 'board-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'board-menu-title', hidden: true });
 const closedBanner = el('div', { class: 'closed-banner', id: 'closed-banner', role: 'status', hidden: true });
 
@@ -123,6 +134,7 @@ const closedBanner = el('div', { class: 'closed-banner', id: 'closed-banner', ro
 export function drawHead() {
   if (!held.board) return;
   drawBoardTitle();
+  drawFacepile();
   starButton.setAttribute('aria-pressed', String(Boolean(held.board.you?.starred)));
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
@@ -435,10 +447,10 @@ export function gone() { held.board = null; canvas.replaceChildren(el('p', { cla
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
   if (!visiting) {
-    boardPage.querySelector('.back')?.after(switcherButton, switcher);
     title.after(starButton);
-    tools.append(menuButton);
-    boardPage.append(drawer);
+    tools.prepend(facepile);
+    tools.append(switcherButton, menuButton);
+    boardPage.append(switcher, drawer);
   }
   boardPage.querySelector('.board-head').after(closedBanner);
 

@@ -40,7 +40,11 @@ const edges = { drawer: hasDrawer ? edge('drawer') : null, planner: edge('planne
 const split = el('div', { class: 'split', id: 'split' }, drawerPanel, edges.drawer, plannerPanel, edges.planner, mainPanel);
 const buttons = Object.fromEntries(panels.map(panel => [panel, el('button', { type: 'button', class: 'split-toggle', 'data-panel': panel, 'aria-controls': `${panel}-panel`,
   text: names[panel], onclick: () => toggle(panel) })]));
-const bar = el('nav', { class: 'split-bar', id: 'split-bar', 'aria-label': t('split') }, panels.map(panel => buttons[panel]));
+const bar = el('nav', { class: 'split-bar panel-nav', id: 'split-bar', 'aria-label': t('split') }, panels.map(panel => buttons[panel]));
+// On a board, the bar's last control opens the person's boards (#2351), as Trello's "Switch boards" does.
+if (onBoard && !drawerBoardGuard()) bar.append(el('span', { class: 'vsep', 'aria-hidden': 'true' }),
+  el('button', { type: 'button', class: 'split-toggle split-switch', 'aria-controls': 'switcher', text: t('switchBoards'), onclick: () => document.getElementById('switcher-button')?.click() }));
+function drawerBoardGuard() { return main.dataset.drawer === 'true'; }
 
 main.before(split);
 mainPanel.append(main);

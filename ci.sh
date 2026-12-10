@@ -171,20 +171,52 @@ case "${1:-check}" in
  specs)
   # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
   # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
-  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
-  # --retries=0 makes every failed repeat count, and its own report names the spec, the line and how many repeats failed.
-  # The whole suite runs in `integration`; this stage repeats only what the pull request touched. `alone` and `measured`
-  # stay in: their projects run one worker, so a changed chat-steps, message-drawn, face-frames or navigation spec is
-  # repeated with the machine to itself, as `chat-open` and `budgets` give it.
+  # --retries=0 makes every failed repeat count, and Playwright's own report names the spec, the line and how many
+  # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
+  # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the light `integration`
+  # job already runs those specs once; the merge queue runs the whole suite. A helper-only change has nothing to repeat
+  # and skips the stage. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
+  # message-drawn, face-frames or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
+  # give it.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
+  # The checkout is GitHub's pull request merge commit, "Merge <head> into <base>": its first parent is the base branch
+  # this run tests against. The event's base commit is where the branch was cut, so a branch that merged main would
+  # count main's own changes too.
+  tested=$base
+  if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
+  # Added or changed spec files, never a deleted one (a path Playwright cannot find fails the run) nor the proxy suite's
+  # (`integration` runs those on the proxy stack). The diff's own status is read: a base the checkout lacks fails the
+  # stage, not a silent empty list.
+  changed_file=$(mktemp)
+  if ! git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"; then
+    rm -f "$changed_file"
+    echo "the specs stage cannot read the diff against $tested" >&2
+    exit 1
+  fi
+  changed=()
+  while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
+  rm -f "$changed_file"
+  if (( ${#changed[@]} == 0 )); then
+    echo 'this pull request adds or changes no browser spec; the light integration job runs the specs its change touches' >&2
+    exit 0
+  fi
+  # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with
+  # a regex character still selects its own file. The files it lists are then checked against the pull request's before
+  # the repeats count as passed: a spec the filter missed would otherwise pass unrun.
+  filters=()
+  for spec in "${changed[@]}"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
+  expected=$(printf '%s\n' "${changed[@]##*/}" | sort)
+  listed=$(npx playwright test "${filters[@]}" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  [[ $listed == "$expected" ]] || { echo "the specs stage selected other files than the pull request's specs: $listed" >&2; exit 1; }
   load_images
   images_loaded
   start_lanes
   wait_lanes
   LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test --only-changed="$base" --repeat-each=10 --retries=0
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's

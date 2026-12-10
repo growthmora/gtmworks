@@ -65,7 +65,8 @@ test('the old all-companies address is not found through the proxy', async ({ pa
   expect((await page.goto('/all-brands'))?.status()).toBe(404);
 });
 
-test('a server action whose request fails shows an error and reports it', async ({ page }) => {
+test('a server action whose request fails shows an error and reports it', async ({ page, clientErrors }) => {
+  clientErrors.expect({ source: 'server-action', message: 'Failed to fetch' }); // the aborted save below
   watch(page);
   await signIn(page, 'manager@example.com', '/c/rs-learning/settings?section=members');
   await page.route('**/c/rs-learning/settings*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
@@ -79,7 +80,8 @@ test('a server action whose request fails shows an error and reports it', async 
   expect((await reported).postDataJSON()).toMatchObject({ source: 'server-action', path: '/c/rs-learning/settings' });
 });
 
-test('a rejection nobody handled is shown on the page', async ({ page }) => {
+test('a rejection nobody handled is shown on the page', async ({ page, clientErrors }) => {
+  clientErrors.expect({ source: 'promise', message: 'forced failure' });
   await page.goto('/sign-in');
   await expect(alerts(page)).toHaveCount(0);
   // The notice listens once React has hydrated the page; a rejection forced before that has no listener yet.
