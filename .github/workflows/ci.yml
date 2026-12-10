@@ -629,7 +629,10 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A pull request that changes ten Plan board specs repeats 960 tests: 55.5 minutes of tests on run 48607156510, which the
+    # hour of a three-minute setup just held, and the next run on a slower runner was cancelled at the hour (run 48621945363,
+    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it.
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
