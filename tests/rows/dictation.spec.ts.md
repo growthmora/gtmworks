@@ -1,4 +1,11 @@
-| `dictation.spec.ts` | Voice dictation on the whole stack (#160): a fake microphone device records on a hold, the route sends that one recording to the Engine for the Agent's own profile, and its words land in the composer, and the same by Ctrl+Shift+Space with the route answering the profile's longest recording, and a Member's own longest recording from Your voice governing their dictation alone while another person keeps the profile's and the profile is untouched (#1481); a Contributor is answered not found for a hidden Agent and for another Company, and for the language read too. | 4 s | components/message-box.test.tsx (hold, click, the shortcut, Escape, the cross, the longest recording, send, the waveform, reduced motion); dictation.test.mjs (the driver); supabase/tests/member_agent_visibility.sql (who reads which Agent) | new |
+file: `dictation.spec.ts`
+promise: Voice dictation on the whole stack (#160): a fake microphone device records on a hold, the route sends that one recording to the Engine for the Agent's own profile, and its words land in the composer, and the same by Ctrl+Shift+Space with the route answering the profile's longest recording, and a Member's own longest recording from Your voice governing their dictation alone while another person keeps the profile's and the profile is untouched (#1481)
+promise; a Contributor is answered not found for a hidden Agent and for another Company, and for the language read too.
+runtime: 4 s
+also guarded by: components/message-box.test.tsx (hold, click, the shortcut, Escape, the cross, the longest recording, send, the waveform, reduced motion)
+also guarded by; dictation.test.mjs (the driver)
+also guarded by; supabase/tests/member_agent_visibility.sql (who reads which Agent)
+decision: new
 
 ## Cases
 

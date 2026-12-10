@@ -1,4 +1,10 @@
-| `lead-creates-agent.spec.ts` | What people see when Lead has made an Agent (#13): the "new" mark until the Agent is opened, when and at whose request on its page and in its details, and "New agent" opening Lead's chat ready to type. The card under Lead's reply was the old Conversation record's, gone with #883. | 30.7 s | engine-conversation.spec.ts (the tool call that makes the rows), sidebar.test.mjs (who sees the mark) | keep (#218, case by case above) |
+file: `lead-creates-agent.spec.ts`
+promise: What people see when Lead has made an Agent (#13): the "new" mark until the Agent is opened, when and at whose request on its page and in its details, and "New agent" opening Lead's chat ready to type.
+promise: The card under Lead's reply was the old Conversation record's, gone with #883.
+runtime: 30.7 s
+also guarded by: engine-conversation.spec.ts (the tool call that makes the rows)
+also guarded by, sidebar.test.mjs (who sees the mark)
+decision: keep (#218, case by case above)
 
 ## Cases
 

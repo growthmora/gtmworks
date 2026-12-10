@@ -1,4 +1,9 @@
-| `company-assistants.spec.ts` | An Administrator sees the Outside assistants of their Company's Members in Settings › Members, each with when it was granted and last used, and Revoke ends one so its next `/mcp` call is refused; an Administrator of another Company sees none of them. | 25 s | outside-assistant.spec.ts (the account page's own list and Revoke), supabase/tests/company_outside_assistants.sql (the database functions that guard the same list and revoke) | new (#2140) |
+file: `company-assistants.spec.ts`
+promise: An Administrator sees the Outside assistants of their Company's Members in Settings › Members, each with when it was granted and last used, and Revoke ends one so its next `/mcp` call is refused; an Administrator of another Company sees none of them.
+runtime: 25 s
+also guarded by: outside-assistant.spec.ts (the account page's own list and Revoke)
+also guarded by, supabase/tests/company_outside_assistants.sql (the database functions that guard the same list and revoke)
+decision: new (#2140)
 
 ## Cases
 

@@ -1,4 +1,13 @@
-| `frame.spec.ts` | The company frame as journeys through the server: where an old section's address leads, what a settings page draws, a Card's breadcrumb naming Work and leading back to the board (moved from app.spec.ts), the Viewer's navigation on every address, Home's three parts and the waiting count across pages, the Owner's agent-role assignment, recent cards per person and Company, the switcher's Companies, and the account menu while pages land; every button on the Conversation, the board and the settings overlay is a listed moving part or swaps at once (#128, #271); "N" opening a new chat with its composer focused from the board, Numbers, the Activity log and a Conversation, and nothing for a Viewer (#173). | — | components/frame.test.tsx (the drawer), components/motion.test.tsx (each part on its own), components/new-chat-key.test.tsx (the key) | keep 11 of its 15 cases and add four; 4 moved (#218, case by case above; #128; #173) |
+file: `frame.spec.ts`
+promise: The company frame as journeys through the server: where an old section's address leads, what a settings page draws, a Card's breadcrumb naming Work and leading back to the board (moved from app.spec.ts)
+promise, the Viewer's navigation on every address, Home's three parts and the waiting count across pages, the Owner's agent-role assignment, recent cards per person and Company, the switcher's Companies, and the account menu while pages land; every button on the Conversation, the board and the settings overlay is a listed moving part or swaps at once (#128, #271)
+promise; "N" opening a new chat with its composer focused from the board, Numbers, the Activity log and a Conversation, and nothing for a Viewer (#173).
+runtime: —
+also guarded by: components/frame.test.tsx (the drawer)
+also guarded by, components/motion.test.tsx (each part on its own)
+also guarded by, components/new-chat-key.test.tsx (the key)
+decision: keep 11 of its 15 cases and add four
+decision; 4 moved (#218, case by case above; #128; #173)
 
 ## Cases
 

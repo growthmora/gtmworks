@@ -1,1 +1,5 @@
-| `agent-page.test.mjs` | The Agent page's secret check runs after the Company permission check: a signed-in person with no Role in the Company is refused 403 before their 600,000-character About is read for secrets or anything is written, and a Manager's text with a key in it is still refused 400 before any write, their ordinary text saved (#2019). | 0.3 s | agent-settings.spec.ts (the page and the route) | new |
+file: `agent-page.test.mjs`
+promise: The Agent page's secret check runs after the Company permission check: a signed-in person with no Role in the Company is refused 403 before their 600,000-character About is read for secrets or anything is written, and a Manager's text with a key in it is still refused 400 before any write, their ordinary text saved (#2019).
+runtime: 0.3 s
+also guarded by: agent-settings.spec.ts (the page and the route)
+decision: new

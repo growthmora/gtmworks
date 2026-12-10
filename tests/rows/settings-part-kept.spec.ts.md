@@ -1,4 +1,10 @@
-| `settings-part-kept.spec.ts` | Settings › Models opened a second time after a reload, with an Engine whose every call takes three seconds, shows what it read the first time with no «Reading…» a second after the page drew and then the new read (#2477, ADR 0030 point 4); the server writes a `settings_part_read` line for the kept read (answered at once) and for each Engine read (its three seconds), and a save written to the Engine drops what the web process kept, so the next open says «Reading…» again. | 25 s | settings-part-kept.test.mjs (the memory itself) | new |
+file: `settings-part-kept.spec.ts`
+promise: Settings › Models opened a second time after a reload, with an Engine whose every call takes three seconds, shows what it read the first time with no «Reading…» a second after the page drew and then the new read (#2477, ADR 0030 point 4)
+promise; the kept read comes with the page, drawn in its first bytes, with no second request for it; the server writes a `settings_part_read` line for the kept read (answered at once) and for each Engine read (its three seconds)
+promise, and a save written to the Engine drops what the web process kept, so the next open says «Reading…» again.
+runtime: 50 s
+also guarded by: settings-part-kept.test.mjs (the memory itself)
+decision: new
 
 ## Cases
 

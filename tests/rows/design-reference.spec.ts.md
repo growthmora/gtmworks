@@ -1,4 +1,8 @@
-| `design-reference.spec.ts` | The production build answers 404 for the design reference. | 0 s | design-reference.test.mjs (the files, not the route) | keep (#218, case by case above) |
+file: `design-reference.spec.ts`
+promise: The production build answers 404 for the design reference.
+runtime: 0 s
+also guarded by: design-reference.test.mjs (the files, not the route)
+decision: keep (#218, case by case above)
 
 ## Cases
 

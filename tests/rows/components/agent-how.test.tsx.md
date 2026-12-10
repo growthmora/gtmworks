@@ -1,1 +1,6 @@
-| `components/agent-how.test.tsx` | How it works counts the whole SOUL.md (the rules section included) against the limit the Engine loads, follows the typing, and takes no more than that limit; the save bar sends every changed field in one request and leaves a field that did not change alone; every other Role reads the text with its line breaks kept, or the empty line. (#176) | 1 s | agent-instructions.spec.ts (the same on the whole app) | new |
+file: `components/agent-how.test.tsx`
+promise: How it works counts the whole SOUL.md (the rules section included) against the limit the Engine loads, follows the typing, and takes no more than that limit; the save bar sends every changed field in one request and leaves a field that did not change alone; every other Role reads the text with its line breaks kept, or the empty line.
+promise: (#176)
+runtime: 1 s
+also guarded by: agent-instructions.spec.ts (the same on the whole app)
+decision: new

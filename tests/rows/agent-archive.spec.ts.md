@@ -1,4 +1,13 @@
-| `agent-archive.spec.ts` | A Manager turns on archiving of an Agent's idle Conversations under its Conversations group, sets the days and saves with the bar; the Agent's own profile holds both keys and the Company log names the change; reloaded, the page shows what the Engine holds. A Conversation idle past the limit reads as archived with the Engine's own mark after its sweep and is restored from its own page; a fresh one stays. A Contributor sees no control, and the server refuses their read and their save. (#1470) | — | agent-archive.test.mjs (the service); supabase/tests/agent_settings.sql (the log row); docs/engine-probes/session-auto-archive.md (the pinned Engine's own sweep) | new |
+file: `agent-archive.spec.ts`
+promise: A Manager turns on archiving of an Agent's idle Conversations under its Conversations group, sets the days and saves with the bar; the Agent's own profile holds both keys and the Company log names the change; reloaded, the page shows what the Engine holds.
+promise: A Conversation idle past the limit reads as archived with the Engine's own mark after its sweep and is restored from its own page; a fresh one stays.
+promise: A Contributor sees no control, and the server refuses their read and their save.
+promise: (#1470)
+runtime: —
+also guarded by: agent-archive.test.mjs (the service)
+also guarded by; supabase/tests/agent_settings.sql (the log row)
+also guarded by; docs/engine-probes/session-auto-archive.md (the pinned Engine's own sweep)
+decision: new
 
 ## Cases
 
