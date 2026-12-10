@@ -3,6 +3,7 @@ import type { supabase } from './supabase';
 import { agentEngine, answerTurn, askedTurn, chooseTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
+import { outsideAssistantMark } from './outside-assistant-mark.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Refused={error:string,status:number};
@@ -35,7 +36,9 @@ export async function stopConversationTurn(db:Database,steer:Steer):Promise<{sto
 // Conversation is theirs (the row is read with their session), and the Turn named is the one it has open; the holder
 // checks again that it still runs as the words go (lib/engine/turns/steer.mjs). Nothing of it is kept here: the Engine
 // keeps the words as the person's own row where they landed.
-export async function steerConversationTurn(db:Database,steer:Steer&{text:string}):Promise<{steered:string}|Refused> {
+// `via` (#2136): an Outside assistant's name, which heads the words the Engine is sent as the mark of a message does (#2135),
+// so the Agent and the thread read who wrote them; the live line keeps the words alone.
+export async function steerConversationTurn(db:Database,steer:Steer&{text:string,via?:string}):Promise<{steered:string}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>();
@@ -44,7 +47,7 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
- const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.text});
+ const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text});
  if(steered.state==='steered') return {steered:steered.steer};
  return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
 }

@@ -1,0 +1,60 @@
+import 'server-only';
+import { createClient } from '@supabase/supabase-js';
+import type { personOf } from './cookie-session.mjs';
+import { supabaseConfig } from './supabase-config';
+import { isUuid } from './uuid.mjs';
+
+// What every tool of the Outside assistant's door shares (ADR 0051, #2134 to #2136): the person's own database client the
+// bearer token names, the checks the browser's routes make (the Company a slug names, may they write, is this Agent picked
+// for them, is this Conversation theirs), and the plain words of an answer or a refusal. Every read is the person's own, so
+// membership, Role and row-level security apply as they do in the browser. Where each tool lives: app/mcp/route.ts and
+// lib/outside-assistant-turn-tools.ts.
+export type PersonDb=NonNullable<Awaited<ReturnType<typeof personOf>>>['db'];
+export type Owned={id:string,company_id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,lead_opening:boolean,person_id:string,created_at:string};
+
+export const companyNotFound='That Company was not found, or this person is not a Member of it.';
+export const conversationNotFound='That Conversation was not found, or is not this person\'s.';
+export const agentNotPicked='That Agent was not found, or is not picked for this person.';
+export const viewerReason='This person is a Viewer in that Company, so the Outside assistant cannot send messages there.';
+export const assistantUnread='The assistant\'s own name could not be read. Sign in again to reconnect it.';
+export const tooLong='A message can be up to 20,000 characters. Shorten it and send again.';
+export const engineNotReached='The agent engine could not be reached. Try again.';
+
+/** One tool's answer, as the JSON its text carries. */
+export const text=(body:unknown)=>({content:[{type:'text' as const,text:JSON.stringify(body)}]});
+/** One tool's refusal, in the plain words the assistant repeats to its person. */
+export const failure=(message:string)=>({content:[{type:'text' as const,text:message}],isError:true as const});
+
+/** The Company a slug names, read as the person the token names; null when they are not a Member of it. */
+export async function companyOf(db:PersonDb,slug:string):Promise<{id:string,name:string}|null> {
+ const {data,error}=await db.from('companies').select('id,name').eq('slug',slug).maybeSingle();
+ return error||!data?null:data;
+}
+
+/** Whether this person may send in the Company, read as the browser's composer reads it; a Viewer may not. */
+export async function mayWrite(db:PersonDb,company:string):Promise<boolean> {
+ const {data}=await db.rpc('conversation_can_write',{c:company});
+ return data===true;
+}
+
+/** The Agent the id names, when this person may talk to it; null when it is hidden from them or gone. The table's own
+ * row-level security shows only the Agents picked for them, so a hidden one is absent here. */
+export async function pickedAgent(db:PersonDb,company:string,agent:string|null):Promise<string|null> {
+ if(!agent||!isUuid(agent)) return null;
+ const {data,error}=await db.from('hermes_agents').select('id').eq('id',agent).eq('company_id',company).maybeSingle();
+ return error||!data?null:data.id;
+}
+
+/** One of the person's own Conversations in any Company; another person's is not found, as it is in the browser. */
+export async function ownConversation(db:PersonDb,person:string,conversation:string):Promise<Owned|null> {
+ if(!isUuid(conversation)) return null;
+ const {data,error}=await db.from('conversations')
+  .select('id,company_id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at')
+  .eq('id',conversation).eq('person_id',person).maybeSingle();
+ return error||!data?null:data;
+}
+
+/** The service client the Conversation's Engine work needs, as the browser's route makes it. */
+export function service() {
+ return createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+}
