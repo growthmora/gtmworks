@@ -13,7 +13,8 @@ import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { opensHere } from '@/lib/opens-here';
 import { ownDirection } from '@/lib/bidi';
-import { DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
+import { DescriptionEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
+import { StatusActions } from './card-window-actions';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
 import type { BoardColumn, BoardLine } from './board-read';
@@ -24,12 +25,13 @@ import './log.css';
 import './card-window.css';
 import { counted } from '@/lib/i18n.mjs';
 
-// The Card window (spec #831, #835; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
+// The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML): one modal window over the board, two columns, full screen in one column on a
 // phone. It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
-// rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary of a
-// done Task above the tabs, the details (Assignee, Business line (#1158), the Tasks it waits for and those waiting for it,
-// who made it), and the Comments, Activity and Runs tabs. The last good read stays while the window reads again, and when the
+// rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary or
+// result of a done Task above the tabs, the details (Assignee, priority, model, Business line (#1158), workspace, skills,
+// goal mode, the Tasks it waits for and those waiting for it with each child's result, who made it), Hermes's acts, and
+// the Comments, Activity, Runs and worker log tabs. The last good read stays while the window reads again, and when the
 // Engine does not answer, which the window says in one line; it lives in this browser's memory only.
 //
 // A Member who may write comments under the tabs, answers a question or lets a Task stopped after two failures go on from
@@ -46,7 +48,7 @@ export type BoardCardSeen={id:string,title:string,column:string,symbol:CardSymbo
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
 export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>};
 type Choices={agents:{id:string,name:string}[]};
-type Tab='comments'|'activity'|'runs';
+type Tab='comments'|'activity'|'runs'|'log';
 
 type Kept={card:CompanyCard,at:number,columns?:BoardColumn[],manual?:Record<string,string[]>};
 const kept=new Map<string,Kept>();
@@ -104,6 +106,37 @@ const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',co
  attached:'evAttached',attachment_removed:'evAttachmentRemoved',scheduled:'evScheduled',decomposed:'evDecomposed',status:'evStatus'};
 // The window's leave (card-window.css, gw-modal-out).
 const leaveMs=190;
+
+type WorkerLog={exists:boolean,content:string,size:number,truncated:boolean};
+// A Task's worker log (spec #2118, #2158): the Engine's last bytes, read when its tab opens, with Refresh. A Task that
+// never spawned has none; a log whose read failed keeps the read it had and says so.
+function CardLog({company,card,c}:{company:string;card:string;c:(key:string,...values:unknown[])=>string}) {
+ const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
+ useEffect(()=>{
+  let live=true;
+  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+   .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
+   .then(found=>{ if(!live) return; if(found) { setLog(found); setState('read'); } else setState('failed'); });
+  return ()=>{ live=false; };
+ },[company,card]);
+ const refresh=()=>{
+  setState('reading');
+  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+   .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
+   .then(found=>{ if(found) { setLog(found); setState('read'); } else setState('failed'); });
+ };
+ return <div className="cw-log-wrap">
+  <div className="cw-log__head">
+   <h3 className="cw-log__h">{c('cwLog')}</h3>
+   <button type="button" className="btn btn--secondary btn--sm" disabled={state==='reading'} onClick={refresh}>{c('cwLogRefresh')}</button>
+  </div>
+  {state==='failed'&&<p className="cw-said is-bad" role="alert">{c('cwLogFailed')}</p>}
+  {state==='reading'&&!log&&<p className="cw-said" role="status">{c('cwLogReading')}</p>}
+  {log&&!log.exists&&<p className="panel-empty">{c('cwNoLog')}</p>}
+  {log?.exists&&<pre className="cw-log" dir="ltr">{log.content||c('cwLogEmpty')}</pre>}
+  {log?.truncated&&<p className="cw-said">{c('cwLogTruncated')}</p>}
+ </div>;
+}
 
 // A person's face where the reference draws one: their first letter.
 const Letter=({name,size}:{name:string,size:number})=><span className="me__av" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true">{Array.from(name.trim())[0]||'?'}</span>;
@@ -237,30 +270,32 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  // The Cards this one may wait for (design-reference-card: popHTML 'waits'): the board's other Cards not done, not already
  // waited for and not waiting for it; the Engine refuses any longer loop itself.
  const waitChoices=card?board.filter(other=>other.id!==card.id&&other.column!=='done'&&!card.waitsFor.some(link=>link.id===other.id)&&!card.waitedBy.some(link=>link.id===other.id)):[];
+ const childChoices=card?board.filter(other=>other.id!==card.id&&other.column!=='done'&&!card.waitsFor.some(link=>link.id===other.id)&&!card.waitedBy.some(link=>link.id===other.id)):[];
  const side=<aside className="cw-side" aria-label={c('cwDetails')}><div className="cwp-list">
   {writer&&card&&!card.archived?<AssigneeMenu company={company} card={card.id} agent={agent} c={c} onAssigned={talked}
    control={<RunControl company={company} card={card} c={c} onDone={talked} onSaid={text=>setRunSaid({id,text})}/>}/>
    :row(agent?<AgentFace agent={agent.id} size={20}/>:<NoOne size={20}/>,c('cwAssignee'),<bdi className="od-truncate">{agent?.name||c('cwNoOne')}</bdi>)}
   {runSaid.id===id&&runSaid.text&&<p className="cw-said is-bad" role="alert">{runSaid.text}</p>}
+  {card&&!card.fieldsRead&&row(<ShellIcon name="alert"/>,c('cwDetails'),<span className="cw-said">{c('cwFieldsUnread')}</span>)}
+  {card?.fieldsRead&&<PriorityEdit key={`priority:${card.id}`} company={company} card={card.id} priority={card.priority} editable={editable} c={c} onSaved={saved}/>}
+  {card?.fieldsRead&&<ModelEdit key={`model:${card.id}`} company={company} card={card.id} model={card.modelOverride} provider={card.providerOverride} editable={editable} c={c} onSaved={saved}/>}
   {editable&&card?.line&&lines.length>0?<LineMenu company={company} card={card.id} line={card.line} lines={lines} c={c} label={t('businessLine')} onSaved={saved}/>
    :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
-  {/* What Hermes's own window reads of the Task's work (spec #2118, #2157): its priority, workspace, skills and goal
-      mode, each as the Engine holds it. */}
-  {card&&row(<ShellIcon name="chart"/>,c('cwPriority'),<span className="num">{card.priority}</span>)}
-  {card&&row(<ShellIcon name="folder"/>,c('cwWorkspace'),<span className="od-truncate">{card.workspace.kind==='worktree'?c('cwWorkspaceWorktree'):card.workspace.kind==='dir'?c('cwWorkspaceDir'):c('cwWorkspaceScratch')}{card.workspace.path&&<>: <bdi dir="ltr">{card.workspace.path}</bdi></>}</span>)}
-  {card&&card.skills.length>0&&row(<ShellIcon name="gear"/>,c('cwSkills'),<bdi className="od-truncate">{card.skills.join(', ')}</bdi>)}
-  {card?.goal.mode&&row(<ShellIcon name="repeat"/>,c('cwGoalMode'),<span>{card.goal.maxTurns!=null?c('cwGoalOnTurns',card.goal.maxTurns):c('cwGoalOn')}</span>)}
-  {editable&&card&&<WaitsFor company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
+  {card?.fieldsRead&&card.workspaceKind&&row(<ShellIcon name="branch"/>,c('cwWorkspace'),<span className="od-truncate" dir="auto">{card.workspaceKind}{card.workspacePath?`: ${card.workspacePath}`:''}</span>)}
+  {card?.fieldsRead&&card.skills.length>0&&row(<ShellIcon name="book"/>,c('cwSkills'),<span dir="auto">{card.skills.join(', ')}</span>)}
+  {card?.fieldsRead&&card.goalMode&&row(<ShellIcon name="clock"/>,c('cwGoalMode'),<span>{card.goalMaxTurns?c('cwGoalTurns',card.goalMaxTurns):c('cwGoalOn')}</span>)}
+  {editable&&card&&<WaitsFor key={`waits:${card.id}`} company={company} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
   {!editable&&card&&card.waitsFor.length>0&&<div className="cwp cwp--chips">{icon('hourglass',c('cwWaitsFor'))}<span className="sr-only">{c('cwWaitsFor')}:</span><ul className="cw-chips">{card.waitsFor.map(chip)}</ul></div>}
-  {card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwWaitedBy'))}<span className="sr-only">{c('cwWaitedBy')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}
+  {editable&&card?<WaitsFor key={`children:${card.id}`} kind="child" company={company} card={card.id} chips={card.waitedBy.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={childChoices} c={c} onSaved={saved}/>
+   :card&&card.waitedBy.length>0&&<div className="cwp cwp--chips">{icon('link',c('cwChildren'))}<span className="sr-only">{c('cwChildren')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}
   {card&&<CardFilesRow company={company} card={card.id} files={card.files} href={file=>fileHref(card.id,file.key)} writer={writer&&!card.archived} c={c}
-   whoOf={file=>[file.by?'person' in file.by?file.by.person:file.by.agent?.name??c('cwAnAgent'):'',file.at!=null?at(file.at):''].filter(Boolean).join(' · ')} onAdded={read.reread}/>}
+   whoOf={file=>[file.by?'person' in file.by?file.by.person:file.by.agent?.name??c('cwAnAgent'):'',file.at!=null?at(file.at):''].filter(Boolean).join(' · ')} onAdded={read.reread} onRemoved={read.reread}/>}
   {card&&<div className="cwp cwp--made"><span className="cwp__s"><span className="cwp__ic" title={c('cwMadeBy')} aria-hidden="true">{card.madeBy?'agent' in card.madeBy?<AgentFace agent={card.madeBy.agent.id} size={20}/>:<Letter name={card.madeBy.person.name} size={20}/>:null}</span>
    <span className="od-truncate"><span className="sr-only">{c('cwMadeBy')}: </span>{card.madeBy?<bdi>{'agent' in card.madeBy?card.madeBy.agent.name:card.madeBy.person.name}</bdi>:'—'}{card.createdAt!=null&&<> · <span className="num">{at(card.createdAt,{})}</span></>}</span></span>
    <span className="cwp__ic cwp__src" role="img" aria-label={c('cwFromBoard')} title={c('cwFromBoard')}><ShellIcon name="board"/></span></div>}
  </div></aside>;
  // ---- Comments, Activity, Runs ----
- const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null]];
+ const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null],['log','terminal',c('cwLog'),null]];
  const order=tabs.map(([key])=>key);
  const pick=(next:Tab)=>{ setTab(next); requestAnimationFrame(()=>document.getElementById(`cw-tab-${next}`)?.focus()); };
  const tabKeys=(event:KeyboardEvent)=>{ const now=order.indexOf(tab); const step:Record<string,number>={ArrowRight:ui==='rtl'?-1:1,ArrowLeft:ui==='rtl'?1:-1};
@@ -292,7 +327,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
    <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
-  :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):runs(card.runs);
+  :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} card={card.id} c={c}/>;
  return <dialog ref={box} className={`cw${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="cw__inner">
    <header className="cw-head"><div className="cw-head__row">
@@ -312,10 +347,19 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
      {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} person={me} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
-     {card&&card.column==='done'&&(card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
-      {card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} ui={ui} c={c}/></div>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
+     {card&&card.column==='done'&&(card.result||card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
+      {card.result?<div className="cw-sum" dir={ownDirection(card.result)}><CardDescription body={card.result} ui={ui} c={c}/></div>
+       :card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} ui={ui} c={c}/></div>}
+      <CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
+     {card&&card.childResults.length>0&&<section className="cw-sec cw-child-results" aria-labelledby="cw-h-children">
+      <h3 className="cw-h" id="cw-h-children">{c('cwChildResults')}</h3>
+      <ul className="cw-child-list">{card.childResults.map(child=><li key={child.id} className="cw-child">
+       <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-child__status">{columnText(workflow,child.status,t,language==='ar')}</span></div>
+       {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} ui={ui} c={c}/></div>:<p className="cw-said">{c('cwChildNoResult')}</p>}
+      </li>)}</ul></section>}
     </div>
     {read.state!=='missing'&&side}
     {read.state!=='missing'&&<section className="cw-feed" aria-label={c('cwFeed')}>

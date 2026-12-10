@@ -94,10 +94,10 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  // The Task's window reads them all back from the Engine.
  await page.goto(`/c/rs-learning/work/kanban?card=${made.id}`);
  const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});
- await expect(details.locator('.cwp').filter({hasText:'Priority'})).toContainText('3');
- await expect(details.locator('.cwp').filter({hasText:'Workspace'})).toContainText('Git worktree: /srv/repo');
+ await expect(details.getByRole('button',{name:'Priority: 3'})).toBeVisible();
+ await expect(details.locator('.cwp').filter({hasText:'Workspace'})).toContainText('worktree: /srv/repo');
  await expect(details.locator('.cwp').filter({hasText:'Skills'})).toContainText('translation, github-code-review');
- await expect(details.locator('.cwp').filter({hasText:'Goal mode'})).toContainText('on (max 12 turns)');
+ await expect(details.locator('.cwp').filter({hasText:'Goal mode'})).toContainText('On, 12 turns at most');
  await expect(details.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
  await expect(details.getByRole('link',{name:/The Ramadan plan/})).toBeVisible();
  // gtmworks kept who made it, under their name, and wrote one Activity log row saying what and where.

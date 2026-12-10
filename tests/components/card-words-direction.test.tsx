@@ -24,7 +24,8 @@ const withApostrophe = 'اقرا كتاب O’Reilly عن التسويق، وا�
 const agent = { id: 'ag-1', name: 'Content' };
 const card = (more: Partial<CompanyCard>): CompanyCard => ({
  id: 't_1', title: 'طلب وصول (قراءة فقط) لأداء المحتوى العادي', column: 'waiting', archived: false, symbol: { kind: 'question' }, agent,
- question, line: null, priority: 0, skills: [], workspace: { kind: 'scratch', path: null }, goal: { mode: false, maxTurns: null }, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [],
+ question, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null,
+ skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [],
  comments: [{ id: 1, author: { person: 'Omar' }, body: question, at: 1764400000000 }, { id: 2, author: { agent }, body: english, at: 1764400000000 },
   { id: 3, author: { agent }, body: twoLines, at: 1764400000000 }, { id: 4, author: { person: 'Omar' }, body: withLink, at: 1764400000000 },
   { id: 5, author: { person: 'Omar' }, body: withApostrophe, at: 1764400000000 }, { id: 6, author: { person: 'Omar' }, body: withDigits, at: 1764400000000 },

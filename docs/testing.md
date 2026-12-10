@@ -45,7 +45,8 @@ there and leaves the queue, the trade-off the ticket accepts.
 | `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
-| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`) | yes, once the title follows Conventional Commits and the body's boxes are ticked | yes | yes | | |
+| `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits and the body's boxes are ticked | yes | yes | | |
+| `edit-code-result` | a title or body edited alone rests on the commit's code result: it waits, bounded, for the code run it raced and fails on a failed or cancelled suite (#2407, #2443) | when a title or body is edited alone | never | never | | |
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 
@@ -65,13 +66,16 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   browser and install suites start when their own files change, on a draft as on a ready one, and `check` is red when
   one of them failed or was skipped while its files needed it. Marking a draft ready starts nothing by itself.
   `tests/ci-draft.test.mjs` evaluates the real workflow and area script for each of these events.
-- A title or body edited alone starts `changes` and `check` and no suite (#2407): the first job asks for none, the fast
-  job and every long suite skip, and `check` reads the title and the body again, so one fixed in place turns `check`
-  green without a push. It passes only on the commit's green code result: `check` reads the commit's check runs and
-  fails when the newest result of a judged job that is not skipped is failed, cancelled or still running
-  (`scripts/pr-edit-code-result.mjs`), so an edit can never turn a code failure green. It runs in a concurrency group of
-  its own, so its quick re-run cancels no suite run, a bot's body edit included. An edit that retargets the pull request
-  moves the diff, so it classifies as a push does.
+- A title or body edited alone starts `changes`, the edit's code-result job and `check`, and no suite (#2407, #2443): the
+  first job asks for none, the fast job and every long suite skip, and `check` reads the title and the body again, so one
+  fixed in place turns `check` green without a push. It passes only on the commit's green code result: a job of its own
+  reads the commit's check runs (`scripts/pr-edit-code-result.mjs`), and a failed or cancelled result of a judged job
+  that is not skipped fails it, so an edit can never turn a code failure green. A result still running when the edit
+  arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
+  verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
+  fails, naming the result still running. The required `check` reads that job's answer, so its own ceiling stays short.
+  It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
+  included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
