@@ -313,8 +313,22 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const spare=frontOf(inner,cards.Spare);
    const reopen=async()=>{ await spare.hover(); await spare.getByRole('button',{name:fill(t.quickEdit,'Spare part')}).click(); quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Spare part')}); await expect(quick).toBeVisible(); };
    await reopen();
-   await quick.getByRole('button',{name:t.editLabels}).click();
-   await quick.getByRole('dialog',{name:t.labels}).getByRole('checkbox',{name:'Video'}).check();
+   const labelsButton=quick.getByRole('button',{name:t.editLabels});
+   await labelsButton.click();
+   // Trello's quick editor side popover (#2352): 304 px wide, its start edge on the button's and its top 8 px below.
+   const labelsDialog=quick.getByRole('dialog',{name:t.labels});
+   await expect(labelsDialog).toHaveAttribute('data-placed','true');
+   const popoverBox=await labelsDialog.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+   const anchorBox=await labelsButton.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+   const view=await inner.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
+   expect(Math.abs(popoverBox.width-304)).toBeLessThanOrEqual(2);
+   if(language==='ar') expect(Math.abs(popoverBox.x+popoverBox.width-(anchorBox.x+anchorBox.width))).toBeLessThanOrEqual(2);
+   else expect(Math.abs(popoverBox.x-anchorBox.x)).toBeLessThanOrEqual(2);
+   const under=anchorBox.y+anchorBox.height+8;
+   const wantedLeft=Math.min(Math.max(4,language==='ar'?anchorBox.x+anchorBox.width-popoverBox.width:anchorBox.x),view.width-popoverBox.width-4);
+   expect(Math.abs(popoverBox.x-wantedLeft)).toBeLessThanOrEqual(2);
+   expect(Math.abs(popoverBox.y-(under+popoverBox.height<=view.height-4?under:Math.max(4,view.height-4-popoverBox.height)))).toBeLessThanOrEqual(2);
+   await labelsDialog.getByRole('checkbox',{name:'Video'}).check();
    await expect(spare.locator('.label-bar')).toHaveAttribute('aria-label','Video');
    await page.keyboard.press('Escape');
    await quick.getByRole('button',{name:t.changeMembers}).click();

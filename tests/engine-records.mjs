@@ -4,6 +4,7 @@ import { encryptSecret } from '../lib/agent-crypto.mjs';
 import { forgetEngineRecords } from '../lib/company-engine.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
+import { installTaskWindowFake, withTaskWindow } from './task-window-fake.mjs';
 import { withEngineCapabilities } from '../lib/engine/handle.mjs';
 
 // The Engine record as the server reads it (#782): the handle finds a Company's Engine only in the database, through the
@@ -59,6 +60,11 @@ export async function engineServing(company,options={}) {
  const fake=await companyHermes(options);
  engineRecord(company,fake);
  return fake;
+}
+/** A fake Engine with the Task window's routes (#2158), its record written. @param {string} company @param {Parameters<typeof fakeHermes>[0]} [options] */
+export async function engineServingWithTaskWindow(company,options={}) {
+ installTaskWindowFake();
+ return withTaskWindow(await engineServing(company,options));
 }
 
 // A test that made one driver call answer its own way (a race, a refusal at one step) gives that stub here, as it gave it

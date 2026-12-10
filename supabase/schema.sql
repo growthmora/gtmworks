@@ -4874,6 +4874,21 @@ $$;
 ALTER FUNCTION public.end_permission_revoke(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: engine_agent_names(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.engine_agent_names() RETURNS TABLE(company_id uuid, profile text, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.company_id,a.profile,min(a.name) as name
+ from public.hermes_agents a where a.profile ~ '^ag-[0-9a-f]{32}$'
+ group by a.company_id,a.profile;
+$_$;
+
+ALTER FUNCTION public.engine_agent_names() OWNER TO postgres;
+
+--
 -- Name: engine_tools_due(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20110,6 +20125,13 @@ GRANT ALL ON FUNCTION public.end_permission_delivery(c uuid, conversation uuid, 
 
 REVOKE ALL ON FUNCTION public.end_permission_revoke(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.end_permission_revoke(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION engine_agent_names(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.engine_agent_names() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.engine_agent_names() TO service_role;
 
 --
 -- Name: FUNCTION engine_tools_due(); Type: ACL; Schema: public; Owner: postgres
