@@ -583,6 +583,7 @@
   "logActAgentProvided": "جهّز الوكيل",
   "logActAgentChanged": "غيّر الوكيل",
   "logActConversationMessage": "بعت رسالة لـ{0}",
+  "logActTeamChatMessage": "بعت رسالة في شات الفريق مع {0}",
   "logActLookChanged": "غيّر {1} {0}",
   "logActLookReset": "رجّع {1} {0} تلقائي",
   "logLookShape": "شكل",

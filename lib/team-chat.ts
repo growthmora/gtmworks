@@ -9,6 +9,7 @@ import { openAgentTeamChat } from './team-chat-open.mjs';
 import { teamChatTimes } from './conversation-list';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
+import { teamChatHead, teamChatHeadOf } from './outside-assistant-mark.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -125,7 +126,9 @@ function drawn({messages,context,names,agentName,agents}:{messages:SessionMessag
    const head=personHead.exec(raw);
    if(head) {
     const delivery=deliveryOf(message);
-    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:clean(raw.slice(head[0].length)),created_at:atOf(message)}];
+    // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
+    const {assistant}=teamChatHeadOf(head[1]);
+    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:clean(raw.slice(head[0].length)),created_at:atOf(message),...(assistant?{via:assistant}:{})}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
@@ -204,11 +207,12 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
 }
 
 /** One person's message as one Run in the chat. The server checks the send as a Conversation's is: an active Member, not a
- * Viewer, on an Agent they may see. The Engine's Run is what carries it, under the sender's name and the send key, so the
+ * Viewer, on an Agent they may see. `via` is the Outside assistant that sent it (#2137), named after the Member in the head.
+ * The Engine's Run is what carries it, under the sender's name and the send key, so the
  * same send replays the same Run. Nothing of the words is kept here.
- * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string}} send
+ * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
  * @returns {Promise<{state:'started',run:string,engine:any}|{state:'notFound'|'notAllowed'|'failed'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey}:{company:string,agent:string,person:string,message:string,sendKey:string}) {
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}) {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -217,12 +221,9 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
  const {data:me}=await db.from('people').select('name').eq('id',person).maybeSingle<{name:string}>();
- // The head is the Engine's shape for another Agent's message: a name with a colon, a line break or a 🤖 could break it
- // or pose as an Agent's, so the head carries a clean one.
- const name=typeof me?.name==='string'?me.name.replace(/[\r\n:]/g,' ').replace(/^\s*🤖\s*/u,'').trim().slice(0,100)||'A Member':'A Member';
  const opened=await openChat(target.engine,{company,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
- const run=await target.engine.botChat.send({session:opened.session,input:`Message from ${name}: ${message}`,idempotencyKey:`team-chat:${sendKey}`});
+ const run=await target.engine.botChat.send({session:opened.session,input:`${teamChatHead(me?.name,via)}${message}`,idempotencyKey:`team-chat:${sendKey}`});
  return typeof run==='string'?{state:'started',run,engine:target.engine}:{state:'failed'};
 }
 

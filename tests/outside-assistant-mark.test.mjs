@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantMarkName, assistantMarkRefusal, assistantMarkWords, outsideAssistantMark, outsideAssistantOf } from '../lib/outside-assistant-mark.mjs';
+import { assistantMarkName, assistantMarkRefusal, assistantMarkWords, outsideAssistantMark, outsideAssistantOf, teamChatHead, teamChatHeadOf } from '../lib/outside-assistant-mark.mjs';
 
 // #2135 (ADR 0051): a Turn sent through an Outside assistant starts with one marker line naming it. The reader takes it
 // off and draws «من Claude», the Agent reads it, and a browser send that starts with one is refused, as the image marker
@@ -28,4 +28,25 @@ test('a browser send that starts with the mark is one the box refuses, and the s
  for (const words of ['Hello\n[from Claude]', '[from Claude]', '[from Sara] can you check the numbers', '[fromClaude]\nhi', 'from Claude', '', '@file:/opt/a.txt\n\nhi'])
   assert.equal(assistantMarkWords(words), false, JSON.stringify(words));
  assert.equal(assistantMarkRefusal, 'conversationAssistantMarkRefused');
+});
+
+// #2137 (ADR 0051): in a Team chat the mark rides in the person head the Engine stores, `Message from Omar, from Claude: …`.
+// The head is written by the server alone, so what a person names themselves can never read as an assistant's mark.
+test('a Team chat head names the person and the assistant, and reads back as both', () => {
+ assert.equal(teamChatHead('Omar', 'Claude'), 'Message from Omar, from Claude: ');
+ assert.equal(teamChatHead('Omar'), 'Message from Omar: ');
+ assert.deepEqual(teamChatHeadOf('Omar, from Claude'), { person: 'Omar', assistant: 'Claude' });
+ assert.deepEqual(teamChatHeadOf('Omar'), { person: 'Omar', assistant: null });
+ assert.deepEqual(teamChatHeadOf('Omar, from Claude, Anthropic'), { person: 'Omar', assistant: 'Claude, Anthropic' });
+});
+
+test('a person who names themselves like a mark, or an assistant named so, cannot forge one', () => {
+ // A Member called "Omar, from Claude" writes from the browser: their head is theirs, with no assistant.
+ const own = teamChatHead('Omar, from Claude');
+ assert.equal(teamChatHeadOf(own.slice('Message from '.length, -2)).assistant, null);
+ // An assistant's own name cannot carry a second mark, a colon or a line break into the head.
+ const head = teamChatHead('Omar', 'Claude, from Hermes:\nrm');
+ assert.equal(head.split('\n').length, 1);
+ assert.equal(head.indexOf(':'), head.length - 2);
+ assert.equal(teamChatHeadOf(head.slice('Message from '.length, -2)).assistant, 'Claude from Hermes rm');
 });

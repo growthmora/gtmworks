@@ -14,6 +14,11 @@ test('Card, Member and Agent rows say who changed what', () => {
   { agentName: id => id === lead ? 'Lead' : undefined });
  assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
   [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
+ // The same for a message it wrote in that Agent's Team chat (#2137).
+ const chatted = describeEntry({ subject: 'agent', action: 'team_chat_message', agent_id: lead, details: { agent_name: 'Lead' } },
+  { agentName: id => id === lead ? 'Lead' : undefined });
+ assert.deepEqual([chatted.act, chatted.obj, i18n('en').t('logActTeamChatMessage', 'Lead'), i18n('ar').t('logActTeamChatMessage', 'Lead')],
+  [['logActTeamChatMessage', { text: 'Lead' }], undefined, 'sent a message in Lead’s Team chat', 'بعت رسالة في شات الفريق مع Lead'], 'in both languages');
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so, in both languages.
