@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -92,8 +92,9 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  // archived list in place of the columns with its search, and how many Tasks are archived once the list has said. `version`
  // reads the list again after a change.
  const [picked,setSelected]=useState<Set<string>>(()=>new Set()); const [anchor,setAnchor]=useState<string|null>(null);
- // A Task that left the board (archived, moved out of reach) is no longer chosen.
- const selected=useMemo(()=>cards?new Set([...picked].filter(id=>cards.some(card=>card.id===id))):picked,[picked,cards]);
+ // A Task that left the board (archived, moved out of reach) or that a filter hides is no longer chosen, so an act never reaches
+ // a Task the bar's count does not show.
+ const selected=new Set([...picked].filter(id=>drawn.some(card=>card.id===id)));
  const filterMenu=useRef<HTMLButtonElement>(null);
  const [showArchived,setShowArchived]=useState(false); const [searching,setSearching]=useState(false);
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);

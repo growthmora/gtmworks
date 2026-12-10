@@ -148,6 +148,8 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  await expect(inColumn(page,'done',cards.email)).toBeVisible();
  expect(kanban.bulks.length).toBe(calls+1);
  expect(kanban.bulks.at(-1)).toMatchObject({status:'done',result:'Shipped to the list.'});
+ // The Engine's own record of the completion names the person.
+ expect(kanban.bulks.at(-1)?.summary).toContain(`Moved to Done by ${person()}`);
  expect(task(cards.email).status).toBe('done');
  // The child waits on its parent: it stays, is named, and stays chosen.
  expect(task(child).status).toBe('ready');
