@@ -18,7 +18,9 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .visibility-menu button span { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 /* Trello's Share board (#2353): a 584 px dialog on a blanket, 48 px from the top bar, its title 20 px, then the invite
    row, the link row, the two tabs and the members at 16 px apart. */
-.share-blanket { position: fixed; inset: 0; z-index: 90; padding-block: var(--pb-topbar-h) 48px; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto;
+/* 7, as the Share panel was: the visibility button and its menu are lifted to 8 while it is open, so an Admin can still
+   change who sees the board with the dialog open (#1370, #2460). */
+.share-blanket { position: fixed; inset: 0; z-index: 7; padding-block: var(--pb-topbar-h) 48px; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto;
   background: var(--pb-blanket); }
 .share-blanket[hidden] { display: none; }
 .share { width: var(--pb-share-w); max-width: calc(100vw - 32px); max-height: calc(100dvh - 96px); overflow: auto; padding: 20px 24px 24px; border-radius: var(--pb-r-12);

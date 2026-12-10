@@ -414,14 +414,17 @@ function badgesOf(card, mirror = null) {
 export const warnPast = list => { if (list.cardLimit != null && list.cards.length > list.cardLimit) say(t('passedLimit', list.name)); };
 /** How many cards a list holds against its card limit, when it has one. */
 function countOf(list) {
-  // A filtered list says how many of its cards match of how many it holds, as Trello's `m/n` (#2353).
+  const limit = list.cardLimit == null ? null : el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, list.cardLimit), text: t('cardCount', list.cards.length, list.cardLimit) });
+  // A filtered list says how many of its cards match of how many it holds, as Trello's `m/n` (#2353); a card limit it
+  // also has keeps its own count beside it (#2460).
   if (filterOn(held.filter)) {
     const matched = matchesOf(list);
-    return el('span', { class: 'count', 'aria-label': t(matched === 1 ? 'filterListMatch' : 'filterListMatches', String(matched)), text: `${matched}/${list.cards.length}` });
+    const matching = el('span', { class: 'count', 'aria-label': t(matched === 1 ? 'filterListMatch' : 'filterListMatches', String(matched)), text: `${matched}/${list.cards.length}` });
+    return limit ? el('span', { class: 'counts' }, matching, limit) : matching;
   }
   // A list's head says how many cards it holds when it is collapsed, or when the board shows card counts (#1381).
   if (list.cardLimit == null) return list.collapsed || held.board.settings?.cardCounts ? el('span', { class: 'count', 'aria-label': t('cardsCounted', list.cards.length), text: String(list.cards.length) }) : null;
-  return el('span', { class: 'count limit', 'aria-label': t('cardCountLabel', list.cards.length, list.cardLimit), text: t('cardCount', list.cards.length, list.cardLimit) });
+  return limit;
 }
 
 /** A list's head: its name, which a Member presses to rename it, what is set on it, and its menu's button. */

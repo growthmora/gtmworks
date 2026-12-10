@@ -26,7 +26,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .top-bar { height: var(--pb-topbar-h); padding: 8px; margin: 0; display: flex; align-items: center; gap: 8px; flex: none;
   background: var(--pb-topbar-bg); color: var(--pb-topbar-fg); position: relative; z-index: 1; }
 /* The outer clusters keep their own width; the search takes what is left and never runs over them. */
-.tb-start, .tb-end { flex: 1 1 0; display: flex; align-items: center; min-width: 0; }
+.tb-start, .tb-end { flex: 1 1 0; display: flex; align-items: center; min-width: max-content; }
 .tb-start { gap: 8px; }
 .tb-end { flex-basis: 21px; justify-content: flex-end; gap: 4px; }
 .tb-mid { flex: 0 1 857px; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -114,6 +114,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .list-name-input { flex: 1; min-width: 0; height: 32px; padding: 6px 8px 6px 12px; border: 0; border-radius: var(--pb-r-8); background: var(--pb-input-bg); color: var(--pb-list-fg);
   font: 600 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); box-shadow: inset 0 0 0 2px var(--pb-focus); }
 .board .count { flex: none; height: 32px; line-height: 32px; padding: 0 6px; font-size: var(--pb-fs-14); color: var(--pb-list-fg-subtle); font-variant-numeric: tabular-nums; }
+.board .counts { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .board .list-menu-button { flex: none; width: 32px; height: 32px; padding: 8px; border: 0; border-radius: var(--pb-r-8); background: none; color: var(--pb-list-fg-subtle); font-size: 18px; line-height: 1; }
 .board .list-menu-button:hover, .board .list-menu-button[aria-expanded="true"] { background: var(--pb-hover); color: var(--pb-list-fg); }
 .board .cards { margin: 4px 4px 0; padding: 4px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 0 1 auto;

@@ -38,21 +38,31 @@ const stackOf = (...words) => el('span', { class: 'menu-stack' }, el('span', { t
 const link = (href, name, ...words) => el('a', { class: 'menu-item', href }, name ? icon(name) : null, stackOf(...words));
 const separator = () => el('hr', { class: 'menu-sep' });
 
+// One theme save at a time (#2460): the choices stay disabled until it settles, so an older answer cannot undo a
+// newer choice. The page keeps the choice it shows; the person's saved theme is what the next page reads.
+let themeSaving = false;
+const disableThemeChoices = disabled => { for (const input of panel.querySelectorAll('input[name="menu-theme"]')) input.disabled = disabled; };
 /** The account's Theme sub-menu: Trello's three choices, saved on the person through gtmworks. */
-function chooseTheme(value) {
-  const root = document.documentElement, was = root.dataset.theme;
-  const apply = choice => { root.dataset.theme = choice; root.style.colorScheme = choice === 'device' ? 'light dark' : choice; };
-  apply(value);
-  fetch('/api/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: value }), credentials: 'same-origin' })
-    .then(answer => { if (!answer.ok) throw new Error(String(answer.status)); say(t('settingSaved')); })
-    .catch(() => { apply(was); const previous = panel.querySelector(`input[name="menu-theme"][value="${was}"]`); if (previous) previous.checked = true; say(t('saveFailed')); });
+async function chooseTheme(value) {
+  if (themeSaving) return;
+  themeSaving = true;
+  const root = document.documentElement;
+  root.dataset.theme = value;
+  root.style.colorScheme = value === 'device' ? 'light dark' : value;
+  disableThemeChoices(true);
+  try {
+    const answer = await fetch('/api/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: value }), credentials: 'same-origin' });
+    if (!answer.ok) throw new Error(String(answer.status));
+    say(t('settingSaved'));
+  } catch { say(t('saveFailed')); }
+  finally { themeSaving = false; disableThemeChoices(false); }
 }
 const themePanel = () => ({
   kind: 'theme', title: t('theme'), label: t('theme'),
   render: () => {
     const choices = el('div', { class: 'menu-choices' });
     for (const [value, word, name] of [['light', 'themeLight', 'sun'], ['dark', 'themeDark', 'moon'], ['device', 'themeSystem', 'monitor']]) {
-      const input = el('input', { type: 'radio', name: 'menu-theme', value, checked: document.documentElement.dataset.theme === value });
+      const input = el('input', { type: 'radio', name: 'menu-theme', value, checked: document.documentElement.dataset.theme === value, disabled: themeSaving });
       input.addEventListener('change', () => chooseTheme(value));
       choices.append(el('label', { class: 'menu-choice' }, input, icon(name), el('span', { text: t(word) })));
     }
@@ -133,7 +143,7 @@ function openMenu(anchor, next) {
   here = { anchor, stack: [next] };
   panel.hidden = false;
   anchor.setAttribute('aria-expanded', 'true');
-  draw();
+  draw(true);
 }
 function closeMenu(focus = true) {
   if (!here) return;

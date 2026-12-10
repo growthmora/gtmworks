@@ -199,6 +199,13 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   near(panel.width,584,'the Share dialog is 584 wide');
   near(panel.x,(1440-584)/2,'the Share dialog is centred');
   near(panel.y,48,'the Share dialog starts under the top bar');
+  // The dialog takes the focus, and keeps it from its first control to its last (#2460).
+  await expect(page.locator('#invite-who')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
+  await page.locator('.share .close').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
+  await expect(page.locator('.share .close')).not.toBeFocused();
   await page.locator('.share .close').click();
   // The search drop: its box's width, eight under it, with the recent boards before anything is typed.
   await page.locator('#search-q').focus();
@@ -243,6 +250,13 @@ test('the account menu\'s Theme sub-menu saves the person\'s theme and the page 
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
  try {
   await page.goto(`${addon}/`);
+  // A page with body padding opens the notifications under its bell, not at a fixed 48 (#2460).
+  const bell=await page.locator('#bell').boundingBox();
+  await page.locator('#bell').click();
+  await expect(page.locator('#bell-panel')).toBeVisible();
+  const panel=await page.locator('#bell-panel').boundingBox();
+  expect(Math.abs(panel!.y-(bell!.y+bell!.height+8))).toBeLessThanOrEqual(2);
+  await page.locator('#bell-close').click();
   await page.locator('#tb-account').click();
   await page.getByRole('button',{name:en.theme,exact:true}).click();
   await page.getByRole('radio',{name:en.themeDark}).check();

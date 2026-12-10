@@ -173,7 +173,7 @@ const dueIcon = value => {
 /** The panel drawn for the board as it is: its members and labels are the board's, by name, the first few as checkboxes and the rest in a dropdown (#1866). */
 function drawPanel() {
   const board = held.board;
-  const people = board ? [...(board.members.length ? board.members : board.people.map(person => person.id)).map(personOf)]
+  const people = board ? [...(board.members?.length ? board.members : (board.people ?? []).map(person => person.id)).map(personOf)]
     .sort((one, other) => one.name.localeCompare(other.name, locale)) : [];
   const memberFirst = people.slice(0, shownMembers), memberRest = people.slice(shownMembers);
   const labels = [...(board?.labels ?? [])].sort((one, other) => labelText(one).localeCompare(labelText(other), locale));
@@ -289,8 +289,14 @@ export function start() {
   holder.after(panel);
   boardPage.querySelector('.board-head').after(banner);
   addEventListener('resize', () => { if (panelOpen) placePanel(); });
-  // Drawn with the board's head, each time the board is drawn.
-  heads.push(() => { drawn = shownNow(); drawState(); if (panelOpen && !panel.contains(document.activeElement)) { drawPanel(); } });
+  // Drawn with the board's head, each time the board is drawn. An open panel keeps the field being typed in, and its
+  // summary follows the cards a due-date or activity filter has changed (#2460).
+  heads.push(() => {
+    drawn = shownNow();
+    drawState();
+    if (!panelOpen) return;
+    if (panel.contains(document.activeElement)) syncPanel(); else drawPanel();
+  });
   drawState();
   // A due-date or activity filter changes what it shows as time passes: each minute the board is drawn again when the
   // cards it shows are no longer those drawn, so the fronts, the counts and the arrows agree (#1878).

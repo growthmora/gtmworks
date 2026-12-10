@@ -90,6 +90,7 @@
   --pb-list-bg: light-dark(#F1F2F4, #101204);
   --pb-list-fg: light-dark(#292A2E, #CECFD2);
   --pb-list-fg-subtle: light-dark(#505258, #A9ABAF);
+  --pb-text-subtlest: light-dark(#6B6E76, #96999E);
   --pb-addlist-bg: #FFFFFF3D;
   --pb-addlist-hover: #FFFFFF29;
   --pb-addlist-fg: #FFFFFF;

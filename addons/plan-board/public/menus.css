@@ -29,6 +29,8 @@
 .menu-choices { display: grid; }
 .menu-choice { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 12px; font-size: var(--pb-fs-14); color: var(--pb-list-fg); cursor: pointer; }
 .menu-choice:hover { background: var(--pb-hover); }
+.menu-choice:has(input:disabled) { color: var(--pb-text-subtlest); cursor: default; }
+.menu-choice input[type="radio"]:disabled { cursor: default; }
 .menu-choice .menu-icon { color: var(--pb-list-fg-subtle); }
 .menu-choice input[type="radio"] { appearance: none; width: 16px; height: 16px; margin: 0; flex: none; border: 2px solid var(--pb-input-border); border-radius: 50%;
   background: var(--pb-input-bg); display: inline-grid; place-items: center; cursor: pointer; }

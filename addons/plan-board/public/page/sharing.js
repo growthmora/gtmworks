@@ -82,7 +82,17 @@ async function askToJoin() {
   try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
   catch (error) { askButton.disabled = false; say(refusal(error)); }
 }
-function openShare() { shareOpen = true; head.classList.add('share-open'); shareButton.setAttribute('aria-expanded', 'true'); blanket.hidden = false; share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
+function openShare() {
+  shareOpen = true;
+  head.classList.add('share-open');
+  shareButton.setAttribute('aria-expanded', 'true');
+  blanket.hidden = false;
+  share.hidden = false;
+  drawShare();
+  // The dialog has the focus from the moment it is drawn, before the members are read (#2460).
+  share.querySelector('#share-title')?.focus();
+  readPeople().then(() => share.querySelector('#invite-who')?.focus());
+}
 function closeShare() { shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); blanket.hidden = true; share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
 /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company, never Admin for a Guest. */
 const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
@@ -247,6 +257,16 @@ export function start() {
     if (!me.member) tools.append(askButton);
     boardPage.append(blanket);
     blanket.addEventListener('pointerdown', event => { if (event.target === blanket) closeShare(); });
+    // The dialog keeps the keyboard's focus while it is open, from its title to its last control and back (#2460).
+    blanket.addEventListener('keydown', event => {
+      if (!shareOpen || event.key !== 'Tab') return;
+      const items = [...share.querySelectorAll('button, input, select, textarea, a[href]')].filter(item => !item.disabled && item.getClientRects().length);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1], active = document.activeElement;
+      if (!share.contains(active)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); return; }
+      if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+      else if (event.shiftKey && (active === first || !items.includes(active))) { event.preventDefault(); last.focus(); }
+    });
   }
   drawVisibility();
   // A press outside the visibility menu closes it; Escape closes the menu or the Share dialog.

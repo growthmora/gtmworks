@@ -6,7 +6,7 @@
 .bell:hover { background: var(--pb-topbar-hover); }
 .bell[aria-expanded="true"] { background: var(--pb-topbar-pressed); }
 .bell-count { position: absolute; inset-block-start: -2px; inset-inline-end: 0; min-width: 16px; height: 14px; padding: 0 3px; border-radius: 3px; background: var(--pb-notif-bg); color: var(--pb-notif-fg); font-size: 11px; font-weight: var(--pb-fw-medium); line-height: 14px; text-align: center; }
-.bell-panel { position: fixed; z-index: 300; inset-block-start: var(--pb-topbar-h); inset-inline-end: 4px; width: var(--pb-notif-w); max-width: calc(100vw - 8px); max-height: calc(100dvh - var(--pb-topbar-h) - 16px);
+.bell-panel { position: fixed; z-index: 300; top: var(--pb-topbar-h); inset-inline-end: 4px; width: var(--pb-notif-w); max-width: calc(100vw - 8px); max-height: calc(100dvh - var(--pb-topbar-h) - 16px);
   display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: var(--pb-r-8); background: var(--pb-pop-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); text-align: start; }
 .bell-panel[hidden] { display: none; }
 .bell-head { height: var(--pb-pop-h); padding: 8px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; flex: none; }
@@ -55,9 +55,12 @@
 .bell-note-quote { padding: 8px 12px; border: 0; border-radius: var(--pb-r-8); background: var(--pb-card-bg); box-shadow: var(--pb-shadow-raised); color: var(--pb-card-fg); font-size: var(--pb-fs-14); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
 .bell-note-due { color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); }
 .bell-note-at { color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); }
-.bell-note-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-block-start: 8px; padding: 0; border: 0; background: none; cursor: pointer; }
+.bell-note-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-block-start: 8px; padding: 0; border: 0; border-radius: var(--pb-r-full); background: none; cursor: pointer; }
 .bell-note-mark .dot { width: 8px; height: 8px; border-radius: var(--pb-r-full); border: 0; background: transparent; }
 .bell-note-mark[aria-pressed="true"] .dot { background: var(--pb-link); }
+/* A read notification's mark-unread action, seen when the row or the button is pointed at (#2460). */
+.bell-note:hover .bell-note-mark .dot, .bell-note-mark:focus-visible .dot { box-shadow: inset 0 0 0 1.5px var(--pb-text-subtlest); }
+.bell-note-mark:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 1px; }
 .bell-more { display: block; width: calc(100% - 24px); margin: 0 12px 4px; height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-btn-bg); color: var(--pb-list-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); cursor: pointer; }
 .bell-more:hover { background: var(--pb-btn-hover); }
 @media (max-width: 640px) { .bell-panel { inset-inline: 4px; width: auto; } }
