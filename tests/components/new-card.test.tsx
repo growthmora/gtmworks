@@ -69,6 +69,11 @@ test('the Agent menu offers the Agents and No one yet only, and an Agent shows i
  await screen.getByRole('menuitemradio', { name: 'Ads' }).click();
  await expect.element(screen.getByRole('button', { name: 'Agent: Ads' })).toBeVisible();
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
+ // A chosen parent may still be open, and the Engine then makes the Task todo: no promise it starts.
+ await screen.getByLabelText(/^Parent task/).selectOptions(tasks[0].id);
+ await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).not.toBeInTheDocument();
+ await screen.getByLabelText(/^Parent task/).selectOptions('');
+ await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
 });
 
 test('in Triage the Agent field is the specifier, and the Task is sent as one', async () => {

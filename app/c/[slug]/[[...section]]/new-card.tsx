@@ -11,7 +11,8 @@ import '@/app/new-card.css';
 // New Task (spec #2118, #2157; Hermes's own create form, kanban/dashboard dist/index.js InlineCreate): a person who may
 // write presses "+" on a column or New task, and gives a Task every option Hermes's form has: a title, an Agent or none
 // (so the dispatcher picks), a priority, skills, a workspace (temporary, a git worktree or a folder, with its path), a
-// parent Task, and goal mode with a turn limit. In Triage the Agent field is the specifier, as Hermes's does. The
+// parent Task, and goal mode with a turn limit. An Agent chosen with no parent starts at once (the bolt); with a parent
+// the Engine may make the Task `todo` until that parent is done. In Triage the Agent field is the specifier, as Hermes's does. The
 // Business line is a choice of the Company's lines (ADR 0038), never a typed name. The form is Hermes's: it sends only
 // the fields it holds, and the Engine decides the Task's status (triage from Triage, ready else, todo behind an open
 // parent) with every other field as Hermes's form sends it. One request key for the dialog's life, so a double press or
@@ -158,7 +159,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
      <div className="nc-field nc-agent"><span className="nc-label" id="nc-ag-l">{agentLabel}</span>
       <button ref={pick} type="button" className="nc-pick" id="nc-ag" aria-haspopup="menu" aria-expanded={opened==='assignee'} aria-controls={opened==='assignee'?menuId:undefined}
        aria-label={t(triage?'ncSpecifierIs':'ncAgentIs',shown)} title={agentLabel} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{agentOf(assignee)?<AgentFace agent={assignee.slice(6)} size={20}/>:<NoOne size={20}/>}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
-      {starting&&!triage&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
+      {starting&&!triage&&!parent&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
       <span className="nc-hint">{t('ncAgentHint')}</span>
       {opened==='assignee'&&<div ref={menu} className="menu nc-menu" id={menuId} role="menu" aria-label={agentLabel} onKeyDown={keys}>
        {!!choices?.agents.length&&<div className="menu__label" role="presentation">{t('ncAgents')}</div>}
