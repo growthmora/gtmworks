@@ -23,6 +23,8 @@ import type { MadeBoard } from './new-card';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=lazy(()=>import('./new-card'));
+// The board's orchestration settings (spec #2118, #2163), loaded only when an Administrator opens them.
+const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
 
 // The Kanban board (spec #2118, #2154; ADR 0050): the Company's Engine's own Kanban board in gtmworks's look. Its columns,
 // their order, their labels and the moves a person may ask for are the Engine's own workflow, read by the browser with
@@ -49,7 +51,7 @@ const NewCard=lazy(()=>import('./new-card'));
 export type { BoardCard } from '@/app/board-read';
 type Agent={id:string,name:string};
 
-export default function Board({company,slug,writer,reviewer=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,me?:string,creating?:boolean}) {
+export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean}) {
  const {t,language}=useI18n();
  const read=useBoard(company);
  const [chosen,setFilter]=useState<BoardFilter>(everything);
@@ -76,6 +78,8 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const selectToggle=useRef<HTMLButtonElement>(null); const filterMenu=useRef<HTMLButtonElement>(null); const selectAll=useRef<HTMLButtonElement>(null); const selectAct=useRef<HTMLButtonElement>(null);
  const [showArchived,setShowArchived]=useState(false); const [query,setQuery]=useState(''); const [searching,setSearching]=useState(false);
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);
+ // The board's orchestration settings, opened only by an Administrator (#2163). The server refuses every other Role.
+ const [orchestrating,setOrchestrating]=useState(false); const orchOpener=useRef<HTMLButtonElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
  // On a phone "Select several cards" lives in the Filter menu (#1780), so ending select mode goes back to that menu's button.
  useEffect(()=>{ const to=focusTo==='toggle'?selectToggle:focusTo==='all'?selectAll:focusTo==='act'?selectAct:null;
@@ -143,6 +147,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t('boardSearchArchived')} title={t('boardSearchArchived')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>)}
    <label className="bt-check bt-desk" title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
+   {admin&&<button ref={orchOpener} type="button" className="ib" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
    {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib bt-desk" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
    <BoardPager/>
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
@@ -177,6 +182,7 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
   {open&&<CardWindow key={company} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
+ {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
   tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>}

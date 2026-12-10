@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
-import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
+import { planBoardLabels, planBoardTokens, labelsFile, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
@@ -477,15 +477,20 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
+ assert.equal(readFileSync(labelsFile,'utf8'),planBoardLabels(),'node scripts/plan-board-tokens.mjs write');
 });
 
 test('a Plan board label\'s thirty colours each carry their name at AA contrast, 4.5:1 or more (#1372)',async()=>{
  const { colours } = await import('../addons/plan-board/labels.mjs');
  assert.equal(colours.length,30);
  const light=/** @param {string} hex */hex=>{ const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4); return 0.2126*r+0.7152*g+0.0722*b; };
+ /** The light and dark hexes of a `light-dark()` value, or the one hex twice. @param {string} value */
+ const pair=value=>{ const found=[...value.matchAll(/#[0-9a-f]{6}\b/gi)].map(match=>match[0]); return found.length===2?found:[found[0],found[0]]; };
+ const ratio=(/** @type {string} */ a,/** @type {string} */ b)=>{ const [x,y]=[light(a),light(b)]; return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
  for(const colour of colours) {
-  const [a,b]=[light(colour.value),light(colour.ink)];
-  assert.ok((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)>=4.5,`${colour.name}: ${colour.ink} on ${colour.value}`);
+  const [valueLight,valueDark]=pair(colour.value), [inkLight,inkDark]=pair(colour.ink);
+  for(const [theme,value,ink] of [['light',valueLight,inkLight],['dark',valueDark,inkDark]])
+   assert.ok(ratio(value,ink)>=4.5,`${colour.name} (${theme}): ${ink} on ${value} is ${ratio(value,ink).toFixed(2)}:1`);
  }
 });
 
@@ -817,7 +822,7 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
  const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
-  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/app.css','/qr.mjs','/sw.js']) {
+  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/styles/base.css','/qr.mjs','/sw.js']) {
    for(const address of [path,`/${assetsPath}${path}`]) {
     const served=await at(address,guest);
     assert.equal(served.status,200,address);
@@ -925,6 +930,9 @@ test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whateve
 test('a visitor of a public board is served every file its page links and every module those read, and nothing outside the page\'s own files (#1829)',async()=>{
  const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
  const html=await (await ask(`/b/${open.id}`,visitor)).text();
+ // The board's own look is one part per area under public/styles/, each linked (#2402).
+ const linked=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(found=>new URL(/** @type {string} */(found[1]),'http://plan-board/').pathname);
+ for(const name of readdirSync('addons/plan-board/public/styles')) assert.ok(linked.includes(`/${assetsPath}/styles/${name}`),name);
  // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
  // page/areas.js), by its path under the Add-on.
  const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
@@ -941,7 +949,7 @@ test('a visitor of a public board is served every file its page links and every 
    for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
   } else await answer.arrayBuffer();
  }
- for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/styles/board.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
  // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
  for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
  for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
@@ -1070,7 +1078,7 @@ test('a Guest who reads a board makes no copy of it, and a Member\'s copy is mad
 });
 
 test('every answer of the Add-on refuses to be framed by another site: a page, the API, its files and the missing page (#1954)',async()=>{
- for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/app.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
+ for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/styles/base.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
   const answer=await ask(path,headers);
   assert.equal(answer.status,status,path);
   assert.equal(answer.headers.get('content-security-policy'),"frame-ancestors 'self'",path);

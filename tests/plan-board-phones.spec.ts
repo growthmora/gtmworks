@@ -207,7 +207,14 @@ for(const language of ['en','ar'] as const) {
 
    // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
    const endSide=language==='ar'?'left':'right';
-   await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),onScreen(page,lists.nth(1).locator('.card',{hasText:'Three'}),30),endSide);
+   const three=lists.nth(1).locator('.card',{hasText:'Three'});
+   // The lower part of Three: the card lands after it, whatever the card fronts' new height.
+   const afterThree=async()=>{
+    const box=await three.boundingBox(), width=page.viewportSize()!.width;
+    if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
+    return {x:box.x+box.width/2,y:box.y+box.height-4};
+   };
+   await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),afterThree,endSide);
    await expect.poll(order).toEqual([['Ideas',['Two']],['Doing',['Three','One','Reel']],['Done',[]]]);
    await expect(lists.nth(1).locator('.card')).toHaveText([/Three/,/One/,/Reel/]);
    // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
@@ -312,7 +319,7 @@ for(const language of ['en','ar'] as const) {
     await fitsThePhone(inner);
     await page.screenshot({path:test.info().outputPath(`${panel.slice(1)}-${language}.png`)});
    }
-   await bar.getByRole('button',{name:t.splitBoard}).tap();
+   await bar.getByRole('button',{name:t.splitBoard,exact:true}).tap();
    await expect(inner.locator('#board-panel')).toBeVisible();
 
    // The person's own pages and the search fit the phone.

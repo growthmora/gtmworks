@@ -5,11 +5,13 @@
 -- exactly as the board and the Task window do. One Task is one row, however often the request that made it is retried
 -- with the same Engine idempotency key: a unique row per company and Task and an `on conflict do nothing` make that true
 -- even when two retries arrive at once.
+-- This migration sorts after #2163's, which re-adds the same constraint for its own source: its list is kept whole and
+-- kanban_cards is added beside it (#2157, ADR 0047).
 alter table public.company_log drop constraint company_log_source_check;
 alter table public.company_log add constraint company_log_source_check check (source in (
  'work_activity','work_comments','member_audit','hermes_agent_audit','company_audit','note_runs','reply_cards','member_invitations','reply_card_answers',
  'channel_permissions','agent_handovers','channel_handover_replies','channel_cards','channel_replies','conversation_archives','channel_archives',
- 'engine_dashboard','company_links','conversation_deletes','company_addons','company_guests','kanban_cards'));
+ 'engine_dashboard','company_links','conversation_deletes','company_addons','company_guests','board_orchestration','kanban_cards'));
 create sequence public.kanban_card_log_seq;
 create unique index company_log_kanban_task on public.company_log(company_id,(details->>'task_id')) where source='kanban_cards';
 

@@ -453,8 +453,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const inner=inside(page);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const bar=inner.getByRole('navigation',{name:t.split});
-   await expect(bar.getByRole('button')).toHaveText([t.drawer,t.planner,t.splitBoard]);
-   await expect(bar.getByRole('button',{name:t.splitBoard})).toHaveAttribute('aria-pressed','true');
+   await expect(bar.getByRole('button')).toHaveText([t.drawer,t.planner,t.splitBoard,t.switchBoards]);
+   await expect(bar.getByRole('button',{name:t.splitBoard,exact:true})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator('#drawer-panel')).toBeHidden();
 
    // The Drawer opened beside the board: a card added at its top, then another, Enter keeping the composer open.
@@ -540,7 +540,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(edge).toHaveAttribute('aria-valuenow','400');
    await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(400);
    // The board closed, the last panel open staying open.
-   await bar.getByRole('button',{name:t.splitBoard}).click();
+   await bar.getByRole('button',{name:t.splitBoard,exact:true}).click();
    await expect(inner.locator('#board-panel')).toBeHidden();
    await bar.getByRole('button',{name:t.drawer}).click();
    await expect(drawer).toBeHidden();
@@ -611,7 +611,7 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
   query(`update plan_board.person_settings set layout='{"open":["drawer","board"],"widths":{"drawer":320,"planner":360}}' where person_id='${reviewer}'`);
   await page.reload();
   await expect(inner.locator('#board-panel')).toBeVisible();
-  await bar.getByRole('button',{name:en.splitBoard}).click();
+  await bar.getByRole('button',{name:en.splitBoards,exact:true}).click();
   await expect(inner.locator('#board-panel')).toBeVisible();
   await expect.poll(()=>laneRows(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{open:['board']}]);
  } finally { await context.close(); }

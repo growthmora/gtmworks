@@ -3,12 +3,14 @@ import { pathToFileURL } from 'node:url';
 
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
-// entry here. Prints components=, database=, integration= and install= lines for $GITHUB_OUTPUT. Each suite prints the
-// first of its levels whose files changed, or false; on a pull request the browser suite prints `light` (#2364), one job
-// on the specs the change touches or that import it, and a change to the CI definition, `scripts/`, the Dockerfile, the
-// install path or the production-shaped proxy suite's own files runs every suite (they break everything); the install
-// line may name the areas a pull request runs, not only true or false (#2368). The navigation budgets are not here: they run on main only, never on
-// a pull request (#257, #805). With --main (a push to main, or a group of the merge queue, #1219) every suite runs unless every file is a document.
+// entry here. Prints components=, database=, integration=, specs= and install= lines for $GITHUB_OUTPUT. Each suite
+// prints the first of its levels whose files changed, or false; on a pull request the browser suite prints `light`
+// (#2364), one job on the specs the change touches or that import it, and a change to the CI definition, `scripts/`, the
+// Dockerfile, the install path or the production-shaped proxy suite's own files runs every suite (they break everything);
+// the install line may name the areas a pull request runs, not only true or false (#2368). The repeated specs stage runs
+// on a pull request only, when a browser spec changed (#2342, #2432). The navigation budgets are not here: they run on
+// main only, never on a pull request (#257, #805). With --main (a push to main, or a group of the merge queue, #1219)
+// every suite runs unless every file is a document.
 // Accepts path arguments or git diff --name-only -z on stdin; an empty, malformed or unreadable list runs every suite.
 // The files that break everything: the CI definition, its scripts, the app image, and the install's own path (its compose
 // files, env examples, work sandbox image and the CI machine every install area runs on). A pull request that touches
@@ -47,8 +49,10 @@ const suites = {
     true: [
       /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(middleware|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
-      // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271).
-      /^tests\/(lane|fake-hermes|offline|motion-table)\.mjs$/,
+      // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271). The other
+      // helpers the specs import, `smtp-catcher` and `ui-words` included, run the light check on the specs that import
+      // them, where the stage does not repeat them (#2364, #2432).
+      /^tests\/(engine-routes|lane|fake-hermes|offline|motion-table|smtp-catcher|ui-words)\.mjs$/,
       // The fake Engine's chat socket and its parts under tests/fake-hermes-socket/ (#1753): the Conversation specs
       // and the cloud walk drive them (#1819).
       /^tests\/fake-hermes-socket(\.mjs|\/)/,
@@ -61,6 +65,16 @@ const suites = {
       /^supabase\/(migrations\/|config\.toml$|seed\.sql$)/, /^public\//,
       // The Plan board Add-on (#1366): every lane runs it beside its app (scripts/web.sh).
       /^addons\//,
+    ],
+  },
+  // The browser specs a pull request adds or changes, each run ten times with no retry (#2342, #2432): only those spec
+  // files, never the specs that import a changed helper — the light `integration` job runs those once and the merge
+  // queue the whole suite, and repeating a shared helper's imports ten times cannot fit the job's hour. The measured and
+  // alone projects run in their own jobs (budgets, chat-open); the proxy suite runs in `integration`.
+  specs: {
+    true: [
+      // The proxy suite has its own stack and image, and a proxy change runs the full check in `integration` (#2364).
+      /^tests\/(?!proxy\/)(.+\/)?[^/]+\.spec\.ts$/,
     ],
   },
   // The Docker install, update, backup and release, on a pull request: only the install's own files (#1544), which are
@@ -114,6 +128,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const [suite, levels] of Object.entries(suites)) {
     let runs = paths === null
       || (main ? !paths.every(isDocument) : all || (Object.keys(levels).find(level => touches(levels[level])) ?? false));
+    // The repeated specs stage is a pull request's own, when a browser spec changed (#2342, #2432): a change to the CI
+    // definition, `scripts/` or a test helper does not ask for it, and the queue and main never run it.
+    if (suite === 'specs') runs = paths === null ? !main : !main && touches(levels.true);
     // A pull request runs the browser suite light (#2364): one job, on the specs its files touch. A change to the CI
     // definition, `scripts/` or the Dockerfile still runs the whole suite, and so does the queue and main.
     if (suite === 'integration' && runs === 'true' && !main && !all) runs = 'light';
