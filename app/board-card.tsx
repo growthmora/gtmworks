@@ -7,6 +7,7 @@ import type { CardSymbol } from '@/lib/board-columns.mjs';
 import type { BoardCard } from '@/app/board-read';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { counted } from '@/lib/i18n.mjs';
+import { ageWords } from '@/lib/board-age.mjs';
 
 // One shape, one colour and one name for each state (design-reference-card: SYMS); the name is the tooltip and what
 // assistive technology reads. "On you" (the hand) marks a Card that waits on the reader (#841).
@@ -37,24 +38,56 @@ export function useCardLabel(columnName:(column:string)=>string,waitingPage=fals
   const who=card.agent?.name||t('boardCardNoOne');
   const comments=t(...counted('boardCardComments',card.comments));
   const waitsOn=waitingPage&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
-  return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),waitsOn,t('boardCardAssignee',who),card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
+  const warned=card.warnings&&card.warnings.count>0?`${t(...counted('boardCardWarnings',card.warnings.count))} · ${t(severityKey[card.warnings.severity])}`:'';
+  const stale=card.stale?t(card.stale==='red'?'boardStaleRed':'boardStaleAmber'):'';
+  return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),warned,stale,waitsOn,t('boardCardAssignee',who),card.needsAssignee?t('boardCardNeedsAssignee'):'',card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
 const symbolsOf=(card:BoardCard):(CardSymbol|{kind:'onYou'})[]=>[...card.symbol?[card.symbol]:[],...card.waits?.mine?[{kind:'onYou'} as const]:[]];
 const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{kind:'onYou'})=>symbol.kind==='waits'?t(...counted('symWaitsN',symbol.count)):t(symbolKey[symbol.kind]);
 
+// The words for a warning's severity, and for each kind of warning the Engine raises (kanban_diagnostics.py): a kind the
+// pinned Engine does not name here is shown as its own words.
+const severityKey={warning:'boardSevWarning',error:'boardSevError',critical:'boardSevCritical'} as const;
+const kindKey:Record<string,string>={hallucinated_cards:'boardKindHallucinatedCards',triage_aux_unavailable:'boardKindTriageAuxUnavailable',prose_phantom_refs:'boardKindProsePhantomRefs',
+ repeated_failures:'boardKindRepeatedFailures',repeated_crashes:'boardKindRepeatedCrashes',review_dependency_deadlock:'boardKindReviewDependencyDeadlock',running_with_open_parents:'boardKindRunningWithOpenParents',
+ stuck_in_blocked:'boardKindStuckInBlocked',block_unblock_cycling:'boardKindBlockUnblockCycling',stranded_in_ready:'boardKindStrandedInReady',stale_running:'boardKindStaleRunning'};
+/** What a Task's warnings say, for a tooltip and for assistive technology: how many, and the worst one's severity. */
+export function useWarningWords() {
+ const {t}=useI18n();
+ return {
+  summary:(warnings:NonNullable<BoardCard['warnings']>)=>`${t(...counted('boardCardWarnings',warnings.count))} · ${t(severityKey[warnings.severity])}`,
+  kind:(kind:string)=>Object.hasOwn(kindKey,kind)?t(kindKey[kind]):kind.replaceAll('_',' '),
+ };
+}
+
 /**
- * What a tile of the Engine's board draws inside it (spec #831, #834; design-reference-card: kcardHTML): its title, which
- * opens it, the symbol of what it is doing and the hand when it waits on the reader (#841), its Assignee's face, its
- * Business line when the Company has lines (#1158) and its comments. `selecting` draws it in select mode (#842), where a press chooses it; `link` adds to the title's link what
- * the board's drag and keyboard moves need (#837).
+ * What a tile of the Engine's board draws inside it (spec #831, #834, #2156; the Engine's own page: TaskCard, and
+ * design-reference-card: kcardHTML): above its title its id, its warning badge, its priority when above 0, its Business
+ * line when the Company has lines (#1158), its children done of all, and "Needs assignee" when it is Ready with no Agent;
+ * then its title, which opens it, the symbol of what it is doing and the hand when it waits on the reader (#841); below,
+ * its Agent's face and name, its comments, the Tasks it is linked to and its age. Each count shows only above zero. `selecting`
+ * draws it in select mode (#842), where a press chooses it; `link` adds to the title's link what the board's drag and
+ * keyboard moves need (#837).
  */
 export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,selecting?:Selecting,link?:LinkProps}) {
- const {t}=useI18n();
+ const {t,locale}=useI18n();
+ const warned=useWarningWords();
  const who=card.agent?.name||t('boardCardNoOne');
  const comments=t(...counted('boardCardComments',card.comments));
  const shown=symbolsOf(card);
+ const {warnings,progress}=card;
+ const priority=card.priority??0; const linked=card.linked??0;
+ const age=ageWords(card.createdAt,locale);
  return <>
+  <span className="kt-top">
+   <span className="kt-id num" title={t('boardCardIdHint')}>{card.id}</span>
+   {warnings&&warnings.count>0&&<span className={`kt-warn kt-warn--${warnings.severity}`} role="img" aria-label={warned.summary(warnings)} title={warned.summary(warnings)}><ShellIcon name="alert"/></span>}
+   {priority>0&&<span className="kt-pri num" title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}
+   {card.line&&<CardLineName line={card.line} className="kt-line"/>}
+   {progress&&<span className={`kt-prog num${progress.done===progress.total?' kt-prog--full':''}`} title={t('boardCardProgress',progress.done,progress.total)}>{progress.done}/{progress.total}</span>}
+   {card.needsAssignee&&<span className="kt-needs" title={t('boardCardNeedsAssigneeHint')}>{t('boardCardNeedsAssignee')}</span>}
+  </span>
   <span className="kt-head">{selecting?<button type="button" className="authored-title kcard__title kcard__pick" dir="auto" aria-pressed={selecting.chosen} onClick={selecting.flip}><strong>{card.title}</strong></button>
    :<a {...link} className="kcard__title authored-title" dir="auto" href={href} onClick={open}><strong>{card.title}</strong></a>}
    {shown.length>0&&<span className="kt-syms">{shown.map(symbol=>{ const look=symbols[symbol.kind]; const name=symbolName(t,symbol);
@@ -62,8 +95,12 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}</span>
   <span className="kcard__foot">
    <span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={20}/>:<span className="cw-noone" style={{'--av':'20px'} as CSSProperties} aria-hidden="true"/>}</span>
-   {card.line&&<CardLineName line={card.line} className="kt-line"/>}
-   {card.comments>0&&<span className="kt-metas"><span className="kt-m" title={comments}><ShellIcon name="chat"/><span className="num">{card.comments}</span></span></span>}
+   <span className="kt-who od-truncate" dir="auto">{card.agent?card.agent.name:t('boardNoAgent')}</span>
+   <span className="kt-metas">
+    {card.comments>0&&<span className="kt-m kt-comments" title={comments}><ShellIcon name="chat"/><span className="num">{card.comments}</span></span>}
+    {linked>0&&<span className="kt-m kt-links" title={t(...counted('boardCardLinks',linked))}><ShellIcon name="link"/><span className="num">{linked}</span></span>}
+    {age&&<span className="kt-age" title={t('boardCardAge',age)}>{age}</span>}
+   </span>
   </span>
   {selecting&&<span className="kt-check" aria-hidden="true">{selecting.chosen&&<ShellIcon name="check"/>}</span>}
  </>;
@@ -72,5 +109,5 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
 /** A Task of the Engine's board as a tile of its own, outside the board's columns: in Waiting on you (#841). */
 export function BoardCardTile({card,href,columnName}:{card:BoardCard,href:string,columnName:(column:string)=>string}) {
  const label=useCardLabel(columnName,true);
- return <article className="kcard card" data-card={card.id} data-mine={card.waits?.mine||undefined} aria-label={label(card)}><BoardCardBody card={card} href={href}/></article>;
+ return <article className="kcard card" data-card={card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={label(card)}><BoardCardBody card={card} href={href}/></article>;
 }

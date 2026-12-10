@@ -415,8 +415,9 @@ function kanbanBoard() {
    }
    return {reclaimed:0,crashed:[],timed_out:[],auto_blocked:[],promoted:0,spawned:spawned.map(task=>[task.id,task.assignee,`/opt/data/kanban/workspaces/${task.id}`]),skipped_unassigned:[],skipped_nonspawnable:[]};
   },
-  // GET /board (get_board): every task not archived, in its status's column, each with its link, comment and child counts
-  // and its latest Run's summary; the queue columns by priority then age, Done newest finished first.
+  // GET /board (get_board): every task not archived, in its status's column, each with its link, comment and child counts,
+  // its warnings (a test gives a task `warnings`: {count, kinds, latest_at, highest_severity}, as _warnings_summary_from_diagnostics
+  // answers) and its age (a test gives a task an older `created_at` or `started_at`) and its latest Run's summary; the queue columns by priority then age, Done newest finished first.
   board({archived=false}={}) {
    const counts=id=>({parents:links.filter(link=>link.child_id===id).length,children:links.filter(link=>link.parent_id===id).length});
    const progress=id=>{ const children=links.filter(link=>link.parent_id===id).map(link=>tasks.find(task=>task.id===link.child_id)).filter(Boolean);
@@ -426,7 +427,7 @@ function kanbanBoard() {
    const columns=[...shape.columns.map(column=>column.key),...archived?[shape.archived]:[]].map(name=>{
     const listed=tasks.filter(task=>task.status===name).map(task=>({...task,age:{created_age_seconds:now-task.created_at,started_age_seconds:task.started_at==null?null:now-task.started_at,
      time_to_complete_seconds:task.completed_at==null?null:task.completed_at-(task.started_at??task.created_at)},latest_summary:summaryOf(task.id)?.slice(0,200)??null,current_run_started_at:null,
-     link_counts:counts(task.id),comment_count:comments.filter(comment=>comment.task_id===task.id).length,progress:progress(task.id),warnings:null}));
+     link_counts:counts(task.id),comment_count:comments.filter(comment=>comment.task_id===task.id).length,progress:progress(task.id),warnings:task.warnings??null}));
     if(name==='done') listed.sort((a,b)=>(b.completed_at??0)-(a.completed_at??0)||(b.id<a.id?-1:1));
     else listed.sort((a,b)=>b.priority-a.priority||a.created_at-b.created_at);
     return {name,tasks:listed};

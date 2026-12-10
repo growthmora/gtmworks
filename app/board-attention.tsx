@@ -1,0 +1,48 @@
+'use client';
+import { useState } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { counted } from '@/lib/i18n.mjs';
+import type { BoardCard } from '@/app/board-read';
+import { useWarningWords } from '@/app/board-card';
+
+// The attention strip above the board's columns (spec #2118, #2156; the Engine's own page: AttentionStrip and
+// collectDiagTasks): every Task the Engine flags with a warning, the worst severity first and, among equals, the latest
+// warning first, as one line that says how many need attention. It is closed to begin with; "Show" opens one row for each,
+// with its id, its title, its Agent, what is wrong and "Open", which opens the Task's window. "Hide" closes the rows and
+// the cross hides the strip until the page is loaded again. The Tasks are the ones this reader sees (the board's own
+// read), with no filter of the board's applied, so a search never hides a Task that needs attention.
+const rank={warning:1,error:2,critical:3} as const;
+
+/** The Tasks the Engine flags, as the strip lists them. */
+function flagged(cards:BoardCard[]):BoardCard[] {
+ return cards.filter(card=>card.warnings&&card.warnings.count>0)
+  .sort((a,b)=>rank[b.warnings!.severity]-rank[a.warnings!.severity]||b.warnings!.latestAt-a.warnings!.latestAt);
+}
+
+export function AttentionStrip({cards,onOpen}:{cards:BoardCard[],onOpen:(id:string)=>void}) {
+ const {t}=useI18n();
+ const warned=useWarningWords();
+ const [expanded,setExpanded]=useState(false); const [dismissed,setDismissed]=useState(false);
+ const list=flagged(cards);
+ if(dismissed||!list.length) return null;
+ const worst=list.reduce<keyof typeof rank>((now,card)=>rank[card.warnings!.severity]>rank[now]?card.warnings!.severity:now,'warning');
+ return <div className={`attn attn--${worst}`} role="region" aria-label={t(...counted('boardAttention',list.length))}>
+  <div className="attn__bar">
+   <span className="attn__icon" aria-hidden="true"><ShellIcon name="alert"/></span>
+   <span className="attn__text" role="status">{t(...counted('boardAttention',list.length))}</span>
+   <button type="button" className="link-btn" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{t(expanded?'boardAttentionHide':'boardAttentionShow')}</button>
+   <button type="button" className="ib ib--sm" aria-label={t('boardAttentionDismiss')} title={t('boardAttentionDismiss')} onClick={()=>setDismissed(true)}><ShellIcon name="x"/></button>
+  </div>
+  {expanded&&<ul className="attn__list">
+   {list.map(card=>{ const warnings=card.warnings!;
+    return <li key={card.id} className={`attn__row attn__row--${warnings.severity}`} data-card={card.id}>
+     <span className={`kt-warn kt-warn--${warnings.severity}`} role="img" aria-label={warned.summary(warnings)} title={warned.summary(warnings)}><ShellIcon name="alert"/></span>
+     <span className="attn__id num">{card.id}</span>
+     <span className="attn__title authored-title" dir="auto">{card.title}</span>
+     <span className="attn__meta"><bdi>{card.agent?.name??t('boardNoAgent')}</bdi> · {warnings.kinds.length?warnings.kinds.map(warned.kind).join(', '):t('boardKindOther')}</span>
+     <button type="button" className="btn btn--secondary btn--sm" aria-label={t('boardAttentionOpenTask',card.title)} onClick={()=>onOpen(card.id)}>{t('boardAttentionOpen')}</button>
+    </li>; })}
+  </ul>}
+ </div>;
+}
