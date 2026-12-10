@@ -2,6 +2,7 @@
 select json_build_object(
  'source_accepted',(select position('kanban_cards' in pg_get_constraintdef(oid))>0 from pg_constraint where conrelid='public.company_log'::regclass and conname='company_log_source_check'),
  'earlier_source_kept',(select position('board_orchestration' in pg_get_constraintdef(oid))>0 from pg_constraint where conrelid='public.company_log'::regclass and conname='company_log_source_check'),
+ 'outside_assistant_kept',(select position('outside_assistant' in pg_get_constraintdef(oid))>0 from pg_constraint where conrelid='public.company_log'::regclass and conname='company_log_source_check'),
  'one_row',(select position('on conflict do nothing' in pg_get_functiondef('public.log_kanban_card_made(uuid,text,text,text,uuid)'::regprocedure))>0)
   and to_regclass('public.company_log_kanban_task') is not null,
  'row_is_company',position('''company''' in pg_get_functiondef('public.log_kanban_card_made(uuid,text,text,text,uuid)'::regprocedure))>0,

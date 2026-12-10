@@ -21,7 +21,7 @@ import '@/app/new-card.css';
 // the board, and the next press, with the same key, will not make it twice (#1744). A retry the server finds changed
 // after the key made its Task (cardAlreadyMade) changes nothing; the dialog says so and opens that Task (`onOpen`).
 export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
-type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
+type Choices={agents:{id:string,name:string}[]};
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 

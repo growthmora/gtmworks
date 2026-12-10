@@ -150,7 +150,5 @@
   "cwFileNotAllowed": "You can read this task, not add to it.",
   "cwLineIs": "Business line: {0}",
   "cwLineFailed": "The line wasn’t changed. Try again.",
-  "cwLineGone": "That line isn’t one of the company’s lines any more. Choose another.",
-  "cwDateIs": "Publishing date: {0}",
-  "cwNone": "None"
+  "cwLineGone": "That line isn’t one of the company’s lines any more. Choose another."
 }

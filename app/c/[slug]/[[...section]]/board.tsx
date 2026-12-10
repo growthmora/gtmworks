@@ -15,7 +15,7 @@ import { useBoard, type BoardCard, type BoardLine } from '@/app/board-read';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BoardFilterMenu, BoardFilters, everything, shown, type BoardFilter } from '@/app/board-filters';
-import { lineChoices, lineSlugOfKey } from '@/lib/board-views.mjs';
+import { lineChoices, lineSlugOfKey } from '@/lib/board-lines.mjs';
 import { moveCard } from '@/app/card-move';
 import { toast } from '@/app/toast';
 import '@/app/board.css';
@@ -58,7 +58,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
  // could still be typed in before the page was ready, and what was typed there was lost when the script drew it again.
- // Its button is held until then too, as the views' filters are (#62): a press before the script has it does nothing.
+ // Its button is held until then too, as the board's filters are (#62): a press before the script has it does nothing.
  // The column whose "+" opened New task (null when the top button did), and the element the keyboard goes back to.
  const [making,setMaking]=useState<{column?:string}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
  const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
@@ -68,7 +68,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const lineValues=lineChoices(lines,cards??[]);
  const filter:BoardFilter=lineValues.some(choice=>choice.key===chosen.line)?chosen:{...chosen,line:'all'};
  const filtered=filter.who!=='all'||filter.line!=='all';
- const drawn=(cards??[]).filter(card=>shown(card,filter,me));
+ const drawn=(cards??[]).filter(card=>shown(card,filter));
  const accept=(answer:{cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
   ...Array.isArray(answer.lines)?{lines:answer.lines as BoardLine[]}:{},...Array.isArray(answer.columns)?{columns:answer.columns as import('@/app/board-read').BoardColumn[]}:{},
   ...answer.manual&&typeof answer.manual==='object'?{manual:answer.manual as Record<string,string[]>}:{}}); };
@@ -130,15 +130,12 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   <BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} selecting={selected?{chosen:selected.has(card.id),flip:()=>flip(card.id)}:null}
    link={{draggable:false,tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>
  </KanbanCard>;
- const views=<nav className="tabs segmented" aria-label={t('boardViews')}>{[['kanban',t('board')],['calendar',t('calendar')],['list',t('list')]].map(([path,name])=>
-  <Link key={path} data-slot="button" data-active={path==='kanban'} aria-current={path==='kanban'?'page':undefined} className={`button ${path==='kanban'?'active':''}`} href={`${base}/${path}`}>{name}</Link>)}</nav>;
  return <div className="work-root"><div className="board-view">
   {/* The board names itself once (#1780): on a phone the top bar's heading does, and wider, where the top bar is not
-      drawn, this one does, to a screen reader only. The views open the board's one row of tools, where the reference
-      puts its segmented control (design-reference-card: renderBoard). */}
+      drawn, this one does, to a screen reader only. The board has one row of tools (design-reference-card:
+      renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <div className="board-tools">
-   <div className="work-toolbar" data-canonical-toolbar="work">{views}</div>
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter}/>}</span>
    {!selected&&<BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} select={writer?startSelecting:undefined}/>}
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}

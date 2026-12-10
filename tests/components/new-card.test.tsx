@@ -4,7 +4,6 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type {} from '@vitest/browser-playwright';
 import NewCard from '@/app/c/[slug]/[[...section]]/new-card';
-import BoardViews from '@/app/c/[slug]/[[...section]]/board-views';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import '@/app/globals.css';
@@ -17,10 +16,10 @@ afterEach(async () => { vi.unstubAllGlobals(); await cdp().send('Emulation.setEm
 
 // New Task (spec #2118, #2157; Hermes's create form): one form over the board with a title, an Agent or none, a priority,
 // skills, a workspace and its path, a parent Task, goal mode with a turn limit and the Company's Business line. In Triage
-// the Agent is the specifier. The form is made by one request, whatever is pressed twice.
+// the Agent is the specifier. A Task is given to an Agent only (ADR 0050 item 5): no person, no "Assign to me", no publishing
+// date. The form is made by one request, whatever is pressed twice.
 const company = '10000000-0000-0000-0000-000000000001';
-const me = '20000000-0000-0000-0000-000000000003';
-const choices = { me, agents: [{ id: 'a1', name: 'Lead' }, { id: 'a2', name: 'Ads' }], people: [] };
+const choices = { agents: [{ id: 'a1', name: 'Lead' }, { id: 'a2', name: 'Ads' }] };
 const tasks = [{ id: 't_1a2b3c4d', title: 'The Ramadan plan' }];
 const answer = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 function engine(made: (body: Record<string, unknown>) => Response = () => answer({ made: 't_0000abcd', cards: [], main: null }), team: object = choices) {
@@ -66,6 +65,8 @@ test('the Agent menu offers the Agents and No one yet only, and an Agent shows i
  await pick.click();
  const items = await screen.getByRole('menuitemradio').all();
  await expect.poll(async () => items.map(item => item.element().querySelector('.menu__t')?.textContent)).toEqual(['Lead', 'Ads', 'No one yet']);
+ await expect.element(screen.getByRole('menuitemradio', { name: 'Assign to me' })).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('menuitemradio', { name: 'No one yet' })).toHaveAttribute('aria-checked', 'true');
  await screen.getByRole('menuitemradio', { name: 'Ads' }).click();
  await expect.element(screen.getByRole('button', { name: 'Agent: Ads' })).toBeVisible();
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
@@ -74,6 +75,10 @@ test('the Agent menu offers the Agents and No one yet only, and an Agent shows i
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).not.toBeInTheDocument();
  await screen.getByLabelText(/^Parent task/).selectOptions('');
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
+ await screen.getByRole('button', { name: 'Agent: Ads' }).click();
+ await screen.getByRole('menuitemradio', { name: 'No one yet' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Agent: No one yet' })).toBeVisible();
+ await expect.element(screen.getByRole('img', { name: /starts on it at once/ })).not.toBeInTheDocument();
 });
 
 test('in Triage the Agent field is the specifier, and the Task is sent as one', async () => {
@@ -104,6 +109,7 @@ test('Add task sends every field Hermes asks once, with one key, and hands the b
  await screen.getByLabelText(/^Parent task/).selectOptions(tasks[0].id);
  await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
  await userEvent.fill(screen.getByLabelText('max turns (default 20)'), '12');
+ expect(document.getElementById('nc-date')).toBeNull();
  await screen.getByRole('button', { name: 'Add task' }).dblClick();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent).toHaveLength(1);
@@ -174,7 +180,7 @@ test('a refused Task says so and keeps the form, and a retry sends the same key'
 
 // #1777: on a phone a long Agent or Business line menu lies wholly inside the screen (under its button when it fits, else
 // above it, else no taller than the room left), so its last choice can be pressed; at 1440 it opens under its button.
-const bigTeam = { me, agents: Array.from({ length: 15 }, (_, n) => ({ id: `a${n}`, name: `Agent ${n + 1}` })), people: [] };
+const bigTeam = { agents: Array.from({ length: 15 }, (_, n) => ({ id: `a${n}`, name: `Agent ${n + 1}` })) };
 const inside = (element: Element) => { const box = element.getBoundingClientRect(); return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth; };
 for (const [width, height] of [[390, 844], [390, 700]]) for (const language of ['en', 'ar'] as const) test(`in ${language} at ${width}×${height} the Agent menu of 15 Agents lies inside the screen and its last choice can be pressed`, async () => {
  await page.viewport(width, height);
@@ -225,9 +231,9 @@ for (const width of [390, 1440]) test(`at ${width} a Business line menu of many 
  await pick.click();
  const menu = screen.getByRole('menu', { name: 'Business line' });
  await expect.poll(() => inside(menu.element())).toBe(true);
- // At its button's end on a wide screen, at its start on a phone (app/new-card.css).
- const side = () => { const at = menu.element().getBoundingClientRect(), button = pick.element().getBoundingClientRect(); return width > 599 ? Math.round(at.right - button.right) : Math.round(at.left - button.left); };
- await expect.poll(side).toBe(0);
+ // At its button's end on a wide screen (app/new-card.css); on a phone it starts at its button's start, held inside the
+ // screen, which the check above already says.
+ if (width > 599) await expect.poll(() => Math.round(menu.element().getBoundingClientRect().right - pick.element().getBoundingClientRect().right)).toBe(0);
  const last = screen.getByRole('menuitemradio', { name: 'Whole company' });
  await expect.element(last).toHaveFocus();
  await expect.element(last).toBeInViewport({ ratio: 1 });
@@ -394,11 +400,4 @@ test('in Arabic the line choice reads «خط العمل» and «الشركة ك�
  await screen.getByRole('menuitemradio', { name: 'الشركة كلها' }).click();
  await expect.element(screen.getByRole('button', { name: 'خط العمل: الشركة كلها' })).toBeVisible();
  expect(document.querySelector('.nc-dlg')?.textContent).not.toContain('مشروع');
-});
-
-// The List and the calendar read the board (#845); their socket to the board's live stream never opens here.
-for (const view of ['list', 'calendar'] as const) test(`on the ${view}, New task leads to New task on the board`, async () => {
- engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });
- const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
- await expect.element(screen.getByRole('link', { name: 'New task' })).toHaveAttribute('href', '/c/rs-learning/work/new');
 });

@@ -34,7 +34,7 @@ export function useCardLabel(columnName:(column:string)=>string,waitingPage=fals
  const {t}=useI18n();
  const lineWords=useLineWords();
  return (card:BoardCard)=>{
-  const who=card.agent?.name||card.person?.name||t('boardCardNoOne');
+  const who=card.agent?.name||t('boardCardNoOne');
   const comments=t(...counted('boardCardComments',card.comments));
   const waitsOn=waitingPage&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
   return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),waitsOn,t('boardCardAssignee',who),card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
@@ -51,7 +51,7 @@ const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{
  */
 export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,selecting?:Selecting,link?:LinkProps}) {
  const {t}=useI18n();
- const who=card.agent?.name||card.person?.name||t('boardCardNoOne');
+ const who=card.agent?.name||t('boardCardNoOne');
  const comments=t(...counted('boardCardComments',card.comments));
  const shown=symbolsOf(card);
  return <>
@@ -61,7 +61,7 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
     return <span key={symbol.kind} className={`sym sym--${look.tone}`} data-sym={symbol.kind} role="img" aria-label={name} title={name}>
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}</span>
   <span className="kcard__foot">
-   <span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={20}/>:card.person?<span className="me__av lg-av" style={{'--av':'20px'} as CSSProperties} aria-hidden="true">{Array.from(card.person.name.trim())[0]||'?'}</span>:<span className="cw-noone" style={{'--av':'20px'} as CSSProperties} aria-hidden="true"/>}</span>
+   <span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={20}/>:<span className="cw-noone" style={{'--av':'20px'} as CSSProperties} aria-hidden="true"/>}</span>
    {card.line&&<CardLineName line={card.line} className="kt-line"/>}
    {card.comments>0&&<span className="kt-metas"><span className="kt-m" title={comments}><ShellIcon name="chat"/><span className="num">{card.comments}</span></span></span>}
   </span>

@@ -219,32 +219,21 @@ test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',as
  expect(task('Ramadan offers for the course')?.status).toBe('ready');
 });
 
-test('giving a Task to an Agent removes a Member from its row and starts the Agent; a running Task keeps its Agent',async({page})=>{
+test('giving a Task to an Agent starts it; nobody may give one to a Member, and no Agent the reader does not see',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const made=await make(page,{title:'Meta campaign for the course'});
  expect(made.status()).toBe(200);
  const id=(await made.json()).made as string;
- const toMember=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}});
- expect(toMember.status()).toBe(200);
- expect(laneRows(`select assignee from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.assignee).toBe(manager);
+ expect(row(id)).toEqual({made_by:owner});
  const toAgent=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${ads}`}});
  expect(toAgent.status()).toBe(200);
  expect([task('Meta campaign for the course')?.assignee,task('Meta campaign for the course')?.status]).toEqual([adsProfile,'running']);
- expect(laneRows(`select assignee from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.assignee).toBeNull();
- const busy=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}});
- expect(busy.status()).toBe(409);
- expect(task('Meta campaign for the course')?.assignee).toBe(adsProfile);
- // An Agent's Task not yet started, given to a Member: the Engine has no Agent on it, and no tick claims it.
- const waiting=fake.settings.kanban.task({title:'Google Ads numbers for October',status:'ready',assignee:adsProfile});
- const waitingToMember=await page.request.patch('/api/board/cards',{data:{company:rs,card:waiting.id,assignee:`member:${manager}`}});
- expect(waitingToMember.status()).toBe(200);
- expect(waiting.assignee).toBeNull();
- expect(laneRows(`select assignee from public.kanban_cards where company_id='${rs}' and task_id='${waiting.id}'`)[0]?.assignee).toBe(manager);
- fake.settings.kanban.dispatch();
- expect(waiting.status).toBe('ready');
- // A Member is no Task's Assignee on creation, nor on its way in through a handcrafted request.
+ // A Member is no Task's Assignee on creation, nor on its way in through a handcrafted request, and neither is an Agent
+ // the reader does not see.
  expect((await make(page,{title:'A Member\'s Task',assignee:`member:${manager}`})).status()).toBe(400);
- expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${randomUUID()}`}})).status()).toBe(400);
+ expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}})).status()).toBe(400);
+ expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${randomUUID()}`}})).status()).toBe(400);
+ expect(task('Meta campaign for the course')?.assignee).toBe(adsProfile);
 });
 
 // The lane's own worker runs the drift check on its own clock, a pass every five minutes (worker/index.mjs), and one that

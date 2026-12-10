@@ -163,8 +163,6 @@ test('in Arabic the filter, its values and a Card\'s line read in Egyptian Arabi
  await expect(page.locator('.work-root')).not.toContainText('مشروع');
  await page.goto(`${board}?card=${cards.platform}`);
  await expect(page.getByRole('dialog').getByRole('complementary',{name:'تفاصيل المهمة'}).getByRole('button',{name:'خط العمل: RS Learning',exact:true})).toBeVisible();
- await page.goto('/c/rs-learning/work/list');
- await expect(page.getByRole('combobox',{name:'خط العمل'})).toBeVisible();
  await expect(page.locator('.work-root')).not.toContainText('مشروع');
  query(`update public.people set language='en' where id=${omar}`);
 });
@@ -187,9 +185,6 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
   await expect(details.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
   await expect(details).not.toContainText('Business line');
   await expect(details).not.toContainText('Spring launch');
-  await page.goto('/c/rs-learning/work/list');
-  await expect(page.locator('.table tbody tr').first()).toBeVisible();
-  await expect(page.getByRole('combobox',{name:'Business line'})).toHaveCount(0);
  } finally { setLines(lines); }
 });
 
@@ -279,7 +274,7 @@ test('in Arabic a person changes a Card\'s line, and the comment keeps its fixed
 
 test('a Card made straight on the server carries a line\'s slug or no tenant; a name that is not a line is refused',async({page})=>{
  await signIn(page,'omar@example.com',board);
- const make=(title:string,line?:unknown)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title,description:'',assignee:'',publishOn:'',...line===undefined?{}:{line}}});
+ const make=(title:string,line?:unknown)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title,description:'',assignee:'',...line===undefined?{}:{line}}});
  expect((await make('Course ad','offline-courses')).status()).toBe(200);
  expect(tenantOf('Course ad')).toBe('offline-courses');
  expect((await make('Shared Page post')).status()).toBe(200);
@@ -291,7 +286,7 @@ test('a Card made straight on the server carries a line\'s slug or no tenant; a 
   expect(await refused.json()).toEqual({error:'cardLineInvalid'});
  }
  // The old typed Project field is refused too, never made under Whole Company.
- const typed=await page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'Typed project',description:'',assignee:'',publishOn:'',project:'Spring launch'}});
+ const typed=await page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'Typed project',description:'',assignee:'',project:'Spring launch'}});
  expect(typed.status()).toBe(400);
  expect(fake.settings.kanban.tasks.length).toBe(before);
 });

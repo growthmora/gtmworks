@@ -1,0 +1,6 @@
+{
+ "issue": 2135,
+ "date": "2026-12-10",
+ "en": { "title": "Give an Agent work from Claude, and see where the message came from", "body": "A message you send to an Agent from Claude now shows “from Claude” under it in the Conversation, and each one is written to the Activity log under your name and the assistant’s, never its words." },
+ "ar": { "title": "كلّم الوكيل من Claude، وشوف الرسالة جاية منين", "body": "الرسالة اللي بتبعتها للوكيل من Claude بقت بتظهر تحتها «من Claude» في المحادثة، وكل رسالة بتتسجل في سجل النشاط باسمك واسم المساعد، من غير كلام الرسالة." }
+}

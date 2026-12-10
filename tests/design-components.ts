@@ -112,8 +112,8 @@ export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
   'button-hover': { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
-  // The work list's toolbar opens New card on the board (#836, #845).
-  'button-toolbar-primary': { path: '/c/rs-learning/work/list', selector: 'main [data-toolbar-primary]' },
+  // The board's toolbar opens New task (#836, #2155).
+  'button-toolbar-primary': { path: board, selector: 'main .bt-new' },
   // The Projects page's input left with the page (#1034), and the old Members page's with it (#1351): the skills hub's
   // search field is a plain input of the design system.
   input: { path: '/c/rs-learning/skills', selector: 'main #skill-hub-q' },
@@ -124,9 +124,6 @@ export const placements: Record<string, Placement> = {
   'nav-item-hover': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])', hover: true },
   'nav-group-label': { path: '/c/rs-learning/home', selector: '.sb-label' },
   'column-title': { path: board, selector: 'main .col:not(:has(.dot--waiting)) .col__name' },
-  'table-header': { path: '/c/rs-learning/work/list', selector: 'main .table th' },
-  // A Member's first letter, beside the Assignee in the work list (#845; spec #695 took the role agents' avatars off Agents).
-  avatar: { path: '/c/rs-learning/work/list', selector: 'main .table .avatar' },
   stat: { path: '/c/rs-learning/home', selector: 'main .stat', text: 'main .stat strong:not(.unavailable)' },
   // New card opens at its own address (#836); the New channel dialog it was placed on left with Channels (#922).
   dialog: { path: '/c/rs-learning/work/new', selector: '.gw.modal.nc-dlg[open]' },

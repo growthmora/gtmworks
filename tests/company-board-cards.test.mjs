@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { assignCompanyCard, dateCompanyCard, makeCompanyCard } from '../lib/company-board-cards.mjs';
+import { assignCompanyCard, makeCompanyCard } from '../lib/company-board-cards.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
-// #912: a Card's Assignee and publishing date reach a Card by its id as the board shows it. A Card with no Agent is the
-// reader's to give or date only by the board's rule (lib/company-board.mjs shownWithoutAgent): an Administrator's always,
-// anyone else's only beside gtmworks's row; for the rest it is missing, as on their board, and nothing is written.
+// #912: a Task's Assignee reaches a Task by its id as the board shows it. A Task with no Agent is the reader's to give
+// only by the board's rule (lib/company-board.mjs shownWithoutAgent): an Administrator's always, anyone else's only
+// beside gtmworks's row; for the rest it is missing, as on their board, and nothing is written (ADR 0050 item 5).
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
@@ -45,31 +45,25 @@ function reader({role='owner',rows=[]}={}) {
  }};
 }
 
-test('a Card with no Agent the board would not show the reader is not theirs to give or date; beside its row it is, and an Administrator\'s always (#912)', async () => {
+test('a Task with no Agent the board would not show the reader is not theirs to give; beside its row it is, and an Administrator\'s always (#912)', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
   const bare=kanban.task({title:'Held by a restore',status:'scheduled'}).id;
-  const given=kanban.task({title:'Given to Mona',status:'todo'}).id;
-  // A Card Seo once had, its Agent taken away: its row is no leave.
+  const given=kanban.task({title:'Made by Mona',status:'todo'}).id;
+  // A Task Seo once had, its Agent taken away: its row is no leave.
   const was=kanban.task({title:'Seo keywords',status:'todo',assignee:profileOf(seo)}).id;
   kanban.tasks.find(task=>task.id===was).assignee=null;
   const member=reader({role:'contributor',rows:[given,was]});
   const before=kanban.patches.length;
-  for(const card of [bare,was]) {
-   assert.deepEqual(await assignCompanyCard(member,{company,me:mona,card,assignee:`agent:${ads}`}),{state:'missing'});
-   assert.deepEqual(await dateCompanyCard(member,{company,me:mona,card,publishOn:'2026-12-24'}),{state:'missing'});
-  }
+  for(const card of [bare,was]) assert.deepEqual(await assignCompanyCard(member,{company,me:mona,card,assignee:`agent:${ads}`}),{state:'missing'});
   assert.equal(kanban.patches.length,before,'nothing reached the Engine');
-  assert.ok(!member.kept.some(row=>row.task_id===bare||'publish_on' in row));
-  assert.deepEqual(await dateCompanyCard(member,{company,me:mona,card:given,publishOn:'2026-12-24'}),{state:'dated'});
+  assert.ok(!member.kept.some(row=>row.task_id===bare));
   assert.deepEqual(await assignCompanyCard(member,{company,me:mona,card:given,assignee:`agent:${ads}`}),{state:'assigned'});
   assert.equal(kanban.tasks.find(task=>task.id===given).assignee,profileOf(ads));
   const admin=reader();
   assert.deepEqual(await assignCompanyCard(admin,{company,me:omar,card:bare,assignee:`agent:${ads}`}),{state:'assigned'});
   assert.equal(kanban.tasks.find(task=>task.id===bare).assignee,profileOf(ads));
-  // A Card with an Agent is reached as before, by its Agent alone.
-  assert.deepEqual(await dateCompanyCard(member,{company,me:mona,card:bare,publishOn:'2026-12-25'}),{state:'dated'});
  } finally { await fake.close(); }
 });
 
@@ -80,7 +74,7 @@ test('a Card made under a line carries its slug as its tenant, Whole Company non
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
-  const make=(line,title='A card')=>makeCompanyCard(reader(),{company,person:omar,key:crypto.randomUUID(),title,description:'',assignee:'',publishOn:'',line});
+  const make=(line,title='A card')=>makeCompanyCard(reader(),{company,person:omar,key:crypto.randomUUID(),title,description:'',assignee:'',line});
   // No shared space yet, so no line: any slug is refused, Whole Company is made.
   assert.deepEqual(await make('rs-learning'),{state:'lineInvalid'});
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
@@ -113,7 +107,7 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   assert.deepEqual([task.status,task.assignee,task.priority,task.skills,task.workspace_kind,task.workspace_path,task.goal_mode,task.goal_max_turns],
    ['triage',profileOf(ads),3,['translation','github-code-review'],'worktree','/srv/repo',true,12]);
   assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
-  assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,task_id:task.id,assignee:null,publish_on:null,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,task_id:task.id,made_by:omar}]);
   // A retry that drops the parent is a different Task from the one the key made, and no link is changed.
   assert.deepEqual(await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
    skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',triage:true,goalMode:true,goalMaxTurns:12,line:''}),{state:'alreadyMade',id:task.id});
@@ -123,9 +117,9 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   const bare=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(plain).id);
   assert.deepEqual([bare.status,bare.assignee,bare.priority,bare.skills,bare.workspace_kind,bare.workspace_path,bare.goal_mode,bare.goal_max_turns],
    ['ready',null,0,null,'scratch',null,false,null]);
-  // A Member is no Task's Assignee; an Agent the reader does not see is no Agent of theirs.
+  // A Member is no Task's Assignee (the form names an Agent only, so it is refused as invalid); an Agent the reader does not see is no Agent of theirs.
   const attempt={company,person:omar,title:'Not made'};
-  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'assigneeInvalid'});
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'invalid'});
   assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:`agent:${seo}`}),{state:'assigneeInvalid'});
   // A parent Task of an Agent hidden from the reader is not on their board, so it is no parent.
   const hiddenParent=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
@@ -138,9 +132,9 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
  } finally { await fake.close(); }
 });
 
-// #1744: New card's request key is the Engine's idempotency key, as Hermes defines it: a retry with it answers the Card
-// already made. The same fields again are that Card, made once; a retry that changed what the person typed (a title fixed
-// after a lost answer, a description, a publishing date, an Assignee or a line added) is refused with the first Card's id,
+// #1744: New task's request key is the Engine's idempotency key, as Hermes defines it: a retry with it answers the Task
+// already made. The same fields again are that Task, made once; a retry that changed what the person typed (a title fixed
+// after a lost answer, a description, an Agent or a line added) is refused with the first Task's id,
 // and neither the Engine's task nor gtmworks's row takes the new fields.
 test('a retry with the same key and fields is the one Card; a changed retry is cardAlreadyMade and changes nothing (#1744)', async () => {
  const fake=await engineServing(company);
@@ -148,7 +142,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   const kanban=fake.settings.kanban;
   const db=reader();
   const key=crypto.randomUUID();
-  const first={company,person:omar,key,title:'S3 run2 — typo titel',description:'',assignee:'',publishOn:'',line:''};
+  const first={company,person:omar,key,title:'S3 run2 — typo titel',description:'',assignee:'',line:''};
   const made=await makeCompanyCard(db,first);
   assert.equal(made.state,'made');
   const id=/** @type {{id:string}} */(made).id;
@@ -156,13 +150,12 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.deepEqual(await makeCompanyCard(db,first),{state:'made',id});
   assert.deepEqual(await makeCompanyCard(db,{...first,title:'  S3 run2 — typo titel '}),{state:'made',id},'the title as it is kept');
   assert.equal(kanban.tasks.length,count,'no second Card');
-  for(const changed of [{title:'S3 run2 — corrected title'},{description:'تفاصيل مهمة: ريل ٣٠ ثانية'},{publishOn:'2026-12-15'},
-   {assignee:`agent:${ads}`},{priority:4},{skills:['translation']},{workspaceKind:'worktree',workspacePath:'/srv/repo'},
+  for(const changed of [{title:'S3 run2 — corrected title'},{description:'تفاصيل مهمة: ريل ٣٠ ثانية'},{assignee:`agent:${ads}`},{priority:4},{skills:['translation']},{workspaceKind:'worktree',workspacePath:'/srv/repo'},
    {goalMode:true,goalMaxTurns:12},{triage:true}]) {
    assert.deepEqual(await makeCompanyCard(db,{...first,...changed}),{state:'alreadyMade',id},JSON.stringify(changed));
   }
   // A Member is no Task's Assignee (ADR 0050 item 5): the write is refused before the Engine is asked.
-  assert.deepEqual(await makeCompanyCard(db,{...first,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'assigneeInvalid'});
+  assert.deepEqual(await makeCompanyCard(db,{...first,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'invalid'});
   assert.equal(kanban.tasks.length,count,'no second Card');
   // A parent added on the retry is a change too: the stored Task has none, and no link is made.
   const parent=kanban.task({title:'The plan',status:'ready'}).id;
@@ -173,7 +166,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.ok(!task.body);
   assert.equal(task.assignee,null);
   assert.ok(!kanban.patches.some(patch=>patch.id===id),'the Engine\'s task is not edited');
-  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,task_id:id,assignee:null,publish_on:null,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,task_id:id,made_by:omar}]);
   // A line chosen on the retry is a change too, and the Card keeps Whole Company.
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
   fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
@@ -184,7 +177,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   const lostRow={...first,key:crypto.randomUUID(),title:'Lost row'};
   const other=/** @type {{id:string}} */(await makeCompanyCard(db,lostRow)).id;
   db.kept.splice(db.kept.findIndex(row=>row.task_id===other),1);
-  assert.deepEqual(await makeCompanyCard(db,{...lostRow,title:'Lost row, fixed',publishOn:'2026-12-15'}),{state:'alreadyMade',id:other});
+  assert.deepEqual(await makeCompanyCard(db,{...lostRow,title:'Lost row, fixed'}),{state:'alreadyMade',id:other});
   assert.deepEqual(db.kept.filter(row=>row.task_id===other),[{company_id:company,task_id:other,made_by:omar}]);
  } finally { await fake.close(); }
 });

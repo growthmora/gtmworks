@@ -20,7 +20,7 @@ const ads = { id: 'a1', name: 'Ads' };
 // The window keeps each Card's last read in memory, so each test opens a Card of its own.
 let made = 0;
 const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
- id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, priority: 0, skills: [], workspace: { kind: 'scratch', path: null }, goal: { mode: false, maxTurns: null }, madeBy: null, publishOn: null,
+ id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, line: null, priority: 0, skills: [], workspace: { kind: 'scratch', path: null }, goal: { mode: false, maxTurns: null }, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments, review: null, activity, runs: [], files: [],
 });
 const openCard = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
