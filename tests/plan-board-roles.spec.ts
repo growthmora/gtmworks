@@ -342,7 +342,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await board.locator('#create-board-button').click();
    await board.getByLabel(t.boardTitle).fill(`Share ${language}`);
    await board.getByLabel(t.visibility).selectOption('private');
-   await board.getByRole('button',{name:t.create,exact:true}).click();
+   await board.locator('form button.btn-block').click();
    await expect(board.getByRole('heading',{level:1,name:`Share ${language}`})).toBeVisible();
    await expect(board.getByText(fill(t.yourRole,t.roleAdmin))).toBeVisible();
    await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)})).toBeVisible();

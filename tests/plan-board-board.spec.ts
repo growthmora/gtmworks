@@ -744,7 +744,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Making a board.
    await board.locator('#create-board-button').click();
    await board.getByLabel(t.boardTitle).fill(`${t.planBoards} ${language}`);
-   await board.getByRole('button',{name:t.create,exact:true}).click();
+   await board.locator('form button.btn-block').click();
    await expect(board.getByRole('heading',{level:1,name:`${t.planBoards} ${language}`})).toBeVisible();
    await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
    const boardId=page.url().split('/b/')[1];
