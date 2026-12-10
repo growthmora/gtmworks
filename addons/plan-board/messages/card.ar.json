@@ -32,5 +32,12 @@
   "attachmentAction": "مرفق",
   "dropFiles": "سيب الملفات هنا عشان تترفق",
   "watchingButton": "متابع",
-  "cardActions": "إجراءات الكارت"
+  "cardActions": "إجراءات الكارت",
+  "cardAdd": "ضيف",
+  "commentsActivity": "التعليقات والنشاط",
+  "comments": "التعليقات",
+  "automations": "الأتمتة",
+  "dueSoonLoz": "قرّب",
+  "links": "اللينكات",
+  "files": "الملفات"
 }

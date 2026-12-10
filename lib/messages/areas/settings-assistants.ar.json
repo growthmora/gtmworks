@@ -1,0 +1,14 @@
+{
+  "settingsAssistantsNone": "مفيش مساعد ليه وصول. ضيف عنوان /mcp بتاع التركيب ده عند Claude عشان تربط مساعد.",
+  "settingsAssistantGranted": "اتمنح في {0}",
+  "settingsAssistantLastUsed": "آخر استخدام {0}",
+  "settingsAssistantLastUsedUnknown": "آخر استخدام غير معروف",
+  "settingsAssistantNeverUsed": "لسه مستخدمش",
+  "settingsAssistantRevoke": "اسحب الوصول",
+  "settingsAssistantRevokeNamed": "اسحب وصول {0}",
+  "settingsCompanyAssistants": "مساعدين الأعضاء",
+  "settingsCompanyAssistantsNone": "مفيش عضو عنده مساعد ليه وصول.",
+  "settingsCompanyAssistantsUnread": "معرفناش نقرا مساعدين الأعضاء. جرّب تاني.",
+  "settingsCompanyAssistantFor": "لـ {0}",
+  "settingsCompanyAssistantRevokeNamed": "اسحب وصول {0} بتاع {1}"
+}

@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import gtmworksEn from '../lib/messages/en.json' with { type: 'json' };
-import gtmworksAr from '../lib/messages/ar.json' with { type: 'json' };
+import { messages as appMessages } from '../lib/i18n.mjs';
+const gtmworksEn = appMessages.en;
+const gtmworksAr = appMessages.ar;
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 /** The views switcher opened with a finger: Trello's Views button opens its popover, and a row is pressed. */
@@ -243,19 +244,23 @@ for(const language of ['en','ar'] as const) {
    await fitsThePhone(inner);
    const items=open.locator('section.checklist',{hasText:'Steps'}).locator('.item');
    await expect(items).toHaveText([/Draft/,/Edit/,/Post/]);
+   // The card is taller than the phone: the items are scrolled into view, as a finger would.
+   await items.nth(2).scrollIntoViewIfNeeded();
    await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
    await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
    // A checklist held still by its head is carried above the other.
    const checklists=open.locator('section.checklist');
    await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
+   await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
    await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
    await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklists where card_id='${one}' order by position`).map(row=>row.name)).toEqual(['Later','Steps']);
    await page.screenshot({path:test.info().outputPath(`card-${language}.png`)});
    // Its popovers fit the phone too.
    for(const popover of [t.dates,t.labels]) {
-    await open.locator('.card-actions').getByRole('button',{name:popover,exact:true}).tap();
+    await open.getByRole('button',{name:t.cardAdd,exact:true}).tap();
+    await open.getByRole('button',{name:popover,exact:true}).tap();
     await expect(inner.locator('.popover')).toBeVisible();
     await fitsThePhone(inner);
     const box=(await inner.locator('.popover').boundingBox())!;
@@ -349,10 +354,14 @@ for(const language of ['en','ar'] as const) {
     .toEqual([{person_id:people.manager,language,push:true}]);
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+   const versions:Array<{registrationId:string,status:string}>=[];
    cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+   cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
    await cdp.send('ServiceWorker.enable');
    await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
    const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+   // A push delivered while the worker is still installing is dropped, so it is brought once the worker is active.
+   await expect.poll(()=>versions.some(one=>one.registrationId===registration.registrationId&&one.status==='activated'),{timeout:10000}).toBe(true);
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
    const addonFrame=page.frames().find(one=>one.url().includes(addon))!;

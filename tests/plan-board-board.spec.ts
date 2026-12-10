@@ -157,6 +157,58 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
 });
 
 
+test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its comments pane 459 wide (#2355)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card.html, MEASURE.md 10-card-back): the dialog 1080 wide, at
+ // x 180 and y 48 on a 1440 × 741 page, the left column 620 and the comments pane 459. Measured on the Add-on's own page.
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello card'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  await page.goto(`${addon}/c/${card.id}`);
+  const open=page.locator('.card-window.card-back');
+  await expect(open).toBeVisible();
+  const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
+  const dialog=await box('.card-window.card-back'), main=await box('.card-main'), side=await box('.card-side');
+  expect(Math.abs(dialog.x-180),'the card is at x 180').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.y-48),'the card is at y 48').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.width-1080),'the card is 1080 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.height-(741-128)),'the card is 613 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(main.width-620),'its main column is 620 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(side.width-459),'its comments pane is 459 wide').toBeLessThanOrEqual(2);
+  expect(side.x).toBeGreaterThan(main.x);
+  // The Comments toggle puts the pane away and the card narrows to 768 (#2355); pressed again, the pane is back.
+  await page.locator('[data-focus="nav-comments"]').click();
+  await expect(page.locator('.card-side')).toHaveCount(0);
+  expect(Math.abs((await box('.card-window.card-back')).width-768),'without its pane the card is 768 wide').toBeLessThanOrEqual(2);
+  await page.locator('[data-focus="nav-comments"]').click();
+  await expect(page.locator('.card-side')).toBeVisible();
+  // The compact band follows the title once the main column scrolls past it (#2355).
+  await page.locator('.card-main').evaluate(main => { main.scrollTop = 520; });
+  await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
+  // At 800 the two columns share the narrower dialog, so the comments pane keeps at least 300 px (#2355).
+  await page.setViewportSize({ width: 800, height: 741 });
+  const narrower = await box('.card-window.card-back'), narrowerMain = await box('.card-main'), narrowerSide = await box('.card-side');
+  expect(Math.abs(narrower.width-752),'at 800 the card is 752 wide').toBeLessThanOrEqual(2);
+  expect(narrowerMain.width).toBeGreaterThan(300);
+  expect(narrowerSide.width).toBeGreaterThanOrEqual(299);
+  await page.setViewportSize({ width: 1440, height: 741 });
+  // In Arabic the dialog is centred on the same page and the comments pane stands on the other side.
+  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  const mirrored=await box('.card-window.card-back'), mirroredMain=await box('.card-main'), mirroredSide=await box('.card-side');
+  expect(Math.abs(mirrored.x-180),'the card is at x 180 in Arabic too').toBeLessThanOrEqual(2);
+  expect(Math.abs(mirrored.width-1080),'the card is 1080 wide in Arabic too').toBeLessThanOrEqual(2);
+  expect(mirroredSide.x).toBeLessThan(mirroredMain.x);
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+
 test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, in English and Arabic, light and dark (#2353)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
  // its button, Create and the account menu 304, the information 360, the notifications 432, the Share dialog 584, and the
@@ -265,6 +317,7 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   await context.close();
  }
 });
+
 
 test('the account menu\'s Theme sub-menu saves the person\'s theme and the page takes it at once (#2353)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
@@ -1070,6 +1123,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await open.focus();
    // Space joins the card; the Members popover adds another and the face removes them.
    await page.keyboard.press(' ');
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
    await open.getByRole('button',{name:t.addMembers}).click();
    await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
@@ -1103,6 +1157,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(chips).toHaveCount(2);
    expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
    // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await open.getByRole('button',{name:t.dates,exact:true}).click();
    const dates=open.getByRole('dialog',{name:t.dates});
    await dates.getByRole('checkbox',{name:t.startDate,exact:true}).check();
@@ -1143,6 +1198,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     const seen=inside(viewer.page).getByRole('dialog',{name:'Two drafts'});
     await expect(seen).toBeVisible();
     await expect(seen.locator('.chip.label')).toHaveCount(2);
+    await expect(seen.getByRole('button',{name:t.cardAdd,exact:true})).toHaveCount(0);
     await expect(seen.getByRole('button',{name:t.join})).toHaveCount(0);
     await expect(seen.getByRole('textbox')).toHaveCount(0);
    } finally { await viewer.context.close(); }
@@ -1491,6 +1547,7 @@ test('a label made on an open card while a member change is still on its way sta
   await context.route('**/plan/addon/api/cards/*/labels',async route=>{ if(route.request().method()==='POST') await labels.held; await route.continue(); });
   await page.goto(`${frame}/c/${card}`);
   const open=inside(page).getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.join}).click();
   await open.getByRole('button',{name:en.labels,exact:true}).click();
   await open.getByRole('button',{name:en.createLabel}).click();
@@ -1501,7 +1558,8 @@ test('a label made on an open card while a member change is still on its way sta
   const answered=page.waitForResponse(response=>response.url().endsWith('/members')&&response.request().method()==='POST');
   members.open();
   await answered;
-  await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
+  // The member is on the card: their face stands in its Members.
+  await expect(open.locator('.faces .face:not(.add)')).toHaveCount(1);
   await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
   // Taken off before its putting on is saved, the label ends off the card: both writes are answered, in order, and the
   // board as saved has it off.
@@ -1530,6 +1588,7 @@ test('a label taken off an open card before the board has saved it is taken off 
   const card=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].id;
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.labels,exact:true}).click();
   await dialog.getByRole('button',{name:en.createLabel}).click();
   await dialog.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Urgent');
@@ -1568,6 +1627,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
    await expect(inside(page).locator('#status')).toHaveText(en.saveFailed);
   };
   // The Dates form: a due date typed while Join waits stays typed after the refusal, and Save saves it.
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.join}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await dialog.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
@@ -1579,6 +1639,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
   await dialog.getByRole('button',{name:en.save,exact:true}).click();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].due).toBe(new Date('2027-03-10T15:45:00').toISOString());
   // The Move form: a list chosen while Join waits stays chosen after the refusal, and Move moves the card there.
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.join}).click();
   await dialog.getByRole('button',{name:fill(en.moveFromList,'Ideas')}).click();
   await dialog.getByLabel(en.list,{exact:true}).selectOption(doing);
@@ -1612,6 +1673,7 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
   // Clicked once: a repeating card is not left marked done.
   await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   const answered=page.waitForResponse(response=>response.url().endsWith(`/cards/${card}`)&&response.request().method()==='PATCH');
@@ -1645,6 +1707,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
   await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   await dialog.getByLabel(en.dueDateTime).fill('09:00');
@@ -1654,6 +1717,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
   // next occurrence the card has.
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0],{timeout:20000})
    .toMatchObject({due:'2027-01-14T08:30:00.000Z',repeat:'weekly'});
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-14');
  } finally { await context.close(); }

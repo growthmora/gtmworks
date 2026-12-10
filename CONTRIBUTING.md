@@ -6,7 +6,7 @@ Thanks for helping. You do not need to be a programmer: translations, docs and b
 
 - **Report a bug or ask for a feature.** Open an issue and say what you expected and what happened instead. Search first, a similar one may exist.
 - **Pick up an issue.** Issues labelled `good first issue` and `help wanted` are meant for outside contributions. Comment that you are taking it so two people do not build the same thing.
-- **Fix wording or translations.** Every interface string lives in both message catalogues, English and Egyptian Arabic.
+- **Fix wording or translations.** Every interface string lives in both languages, English and Egyptian Arabic, in its area's pair of files under `lib/messages/areas/` (or, for a screen that has its own pair, such as the Conversation's `conversation.en.json`, in that pair).
 - **Improve docs.** Anything in `docs/`, `README.md` or `GLOSSARY.md`.
 
 ## How a change is made
@@ -17,7 +17,7 @@ gtmworks works spec first.
 2. **Wait for a reply** on large changes before you build them. For small fixes, go ahead.
 3. **Make one pull request per issue.** Put `Closes #<number>` on its own line in the description.
 4. **Fill in the pull request template.** If a person can see the change, add its entry as `lib/whats-new/<issue>.json` (see `lib/whats-new/README.md`). If the change builds a line of `ROADMAP.md`, a `## Roadmap` heading in the description says which line, in the form `docs/agents/pull-requests.md` gives; do not edit `ROADMAP.md` yourself.
-5. **Strings in both languages.** A new interface string goes in both message catalogues. Wording follows `design-reference/`.
+5. **Strings in both languages.** A new interface string goes in both languages, in the pair of files of the area that shows it (`lib/messages/areas/<area>.en.json` and `<area>.ar.json`); `node scripts/add-messages.mjs <area> <file.json>` writes both. A screen with its own catalogue beside the folder (`apps`, `conversation`, `card-window`, ...) keeps its text in that pair, not in an area. Wording follows `design-reference/`.
 
 Use the words in `GLOSSARY.md` (Company, Agent, Run, Engine and so on) in issues, code and docs.
 

@@ -1,0 +1,10 @@
+{
+  "heldWhereCommandsRun": "Every Agent’s commands run in the Company’s work sandbox.",
+  "heldTools": "Every Agent gets the same tools, set for the whole install.",
+  "heldApprovals": "Every Agent runs its code without a person approving each call.",
+  "heldScreen": "Every Agent’s Screen starts by itself when the Agent needs it.",
+  "heldSkills": "The Company knowledge and Business lines load in every Agent’s sessions.",
+  "heldLearning": "Every Agent saves its notes and skills by itself.",
+  "heldReactions": "Every Agent hears of a reaction to its message at the start of its next Turn.",
+  "heldPlugin": "gtmworks’s own plugin is on for every Agent."
+}

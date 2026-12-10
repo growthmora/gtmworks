@@ -1,6 +1,6 @@
 # gtmworks
 
-An open-source, self-hosted marketing operating system whose aim is marketing run by Agents end to end. gtmworks is an interface and a gatekeeper over Hermes: Hermes keeps what Agents do, gtmworks stores only what is about people (ADR 0033). A new thing about Agents' work that Hermes lacks is built inside the Engine, in gtmworks's plugin, never in gtmworks's database (ADR 0039). Agents get Hermes's full power first; a limit is added only after a real problem Omar names (ADR 0020). English-first UI with a complete Egyptian Arabic translation worded as in `design-reference/`: every new interface string goes in both message catalogues.
+An open-source, self-hosted marketing operating system whose aim is marketing run by Agents end to end. gtmworks is an interface and a gatekeeper over Hermes: Hermes keeps what Agents do, gtmworks stores only what is about people (ADR 0033). A new thing about Agents' work that Hermes lacks is built inside the Engine, in gtmworks's plugin, never in gtmworks's database (ADR 0039). Agents get Hermes's full power first; a limit is added only after a real problem Omar names (ADR 0020). English-first UI with a complete Egyptian Arabic translation worded as in `design-reference/`: every new interface string goes in both languages, in its area's pair of files (`lib/messages/areas/<area>.en.json` and `<area>.ar.json`).
 
 ## How work is done
 
@@ -27,6 +27,7 @@ A session starts with only `/implement issue #<n>: <title>` (Omar, 2026-11-26):
 
 ## Read when
 
+- Adding interface text (#2523): the area's pair of files under `lib/messages/areas/`, named after the screen or feature that shows it, never a neighbour's and never `common` (only the words every screen says); a new area is a new pair with its two lines in `lib/messages/areas.mjs`. `node scripts/add-messages.mjs <area> <file.json>` does both languages at once and refuses a key another area defines; `check-i18n` fails a key two areas define. A component's own catalogue (`lib/messages/<name>.en.json`, kept out of the bundle every route loads) stays as it is.
 - Naming anything: `GLOSSARY.md` («براند» in Omar's words is a **Company** here) and `docs/adr/`.
 - Changing the Conversation (its Engine side, its page and styles, or its tests): `docs/conversation-code.md` names the file of each concern; add to that file, not to a neighbour's (#1753).
 - Building a screen: `DESIGN.md`, `design/`, the approved prototype named in the issue; `PRODUCT.md`.

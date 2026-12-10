@@ -8,6 +8,7 @@ import { readAgentArchive, changeAgentArchive, archiveKeys, validArchive } from 
 import { engineSettings, settingsSchemaProblems } from '../lib/engine-settings.mjs';
 import { settingLabels } from '../lib/engine-setting-labels.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 const DRIVER={'config':'config.read','saved':'config.readSaved','write':'config.write'};
 
 // #1470: stale Conversations of an Agent are archived by the Engine's own sweep, `sessions.auto_archive` with
@@ -57,8 +58,8 @@ test('the two keys are the Engine\'s own, listed with their type, default and so
  // The pinned release's own schema and defaults carry both, with the types and defaults the list names.
  const pinned=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
  assert.deepEqual(settingsSchemaProblems([on,days],{fields:pinned.schema},pinned.defaults),[]);
- const en=JSON.parse(readFileSync(new URL('../lib/messages/en.json',import.meta.url),'utf8'));
- const ar=JSON.parse(readFileSync(new URL('../lib/messages/ar.json',import.meta.url),'utf8'));
+ const en=appMessages.en;
+ const ar=appMessages.ar;
  for(const key of [settingLabels['sessions.auto_archive'],settingLabels['sessions.auto_archive_days'],'logFieldArchive','logArchiveAfter',
   'settingsGroupConversations','settingsArchiveIdle','settingsArchiveIdleHint','settingsArchiveDays','settingsArchiveDaysUnit','settingsArchiveOff']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} has English words`);

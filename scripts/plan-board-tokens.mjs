@@ -94,6 +94,15 @@ export function planBoardTokens() {
   // The quick card editor's scrim and side buttons (#2352).
   ['qe-overlay',colour('pb-qe-overlay')],['qe-btn-bg',colour('pb-qe-btn-bg')],['qe-btn-hover',colour('pb-qe-btn-hover')],['qe-btn-fg',colour('pb-qe-btn-fg')],
   ['scroll-thumb',colour('pb-scroll-thumb')],['scroll-track',colour('pb-scroll-track')],['list-scroll-thumb',colour('pb-list-scroll-thumb')],
+  // The open card (#2355): its pane, chip, tools, banner, mentions and fills, and the blanket over the dimmed board.
+  ['card-pane',colour('pb-card-pane')],['card-divider',colour('pb-card-divider')],
+  ['card-chip-bg',colour('pb-card-chip-bg')],['card-chip-hover',colour('pb-card-chip-hover')],
+  ['card-tool-bg',colour('pb-card-tool-bg')],['card-tool-hover',colour('pb-card-tool-hover')],['card-tool-fg',colour('pb-card-tool-fg')],
+  ['card-cover-navy',colour('pb-card-cover-navy')],['card-on-cover',colour('pb-card-on-cover')],['card-btn-ring',colour('pb-card-btn-ring')],
+  ['card-progress',colour('pb-card-progress')],['card-progress-done',colour('pb-card-progress-done')],
+  ['card-warn-bg',colour('pb-card-warn-bg')],['card-warn-fg',colour('pb-card-warn-fg')],['card-warn-stripe',colour('pb-card-warn-stripe')],
+  ['card-mention-bg',colour('pb-card-mention-bg')],['card-mention-fg',colour('pb-card-mention-fg')],
+  ['card-highlight',colour('pb-card-highlight')],['card-item-hover',colour('pb-card-item-hover')],['card-blanket',colour('pb-card-blanket')],
   // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
   ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],
   ['brand-bg',colour('pb-primary-bg')],['brand-hover',colour('pb-primary-hover')],['brand-fg',colour('pb-primary-fg')],
@@ -102,6 +111,11 @@ export function planBoardTokens() {
   ['lh-16',lineHeight('pb-label')],['lh-20',lineHeight('pb-body')],['lh-24',lineHeight('pb-logo')],['lh-32',lineHeight('pb-board-name')],
   ['r-3',radius('pb-r-3')],['r-4',radius('pb-r-4')],['r-6',radius('pb-r-6')],['r-8',radius('pb-r-8')],['r-12',radius('pb-r-12')],['r-full',radius('pb-r-full')],
   ['topbar-h',space('pb-topbar-h')],['boardbar-h',space('pb-boardbar-h')],['list-w',space('pb-list-w')],['card-w',space('pb-card-w')],['panel-h',space('pb-panel-h')],
+  ['card-dialog-w',space('pb-card-dialog-w')],['card-main-w',space('pb-card-main-w')],
+  ['card-cover-h',space('pb-card-cover-h')],['card-cover-narrow-h',space('pb-card-cover-narrow-h')],
+  ['card-top',space('pb-card-top')],['card-bottom',space('pb-card-bottom')],
+  ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
+  ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
   ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['shortcuts-w',space('pb-shortcuts-w')],
   ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],

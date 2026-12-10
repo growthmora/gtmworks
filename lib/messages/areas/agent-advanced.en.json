@@ -1,0 +1,22 @@
+{
+  "advancedSearch": "Search settings",
+  "advancedSearchPh": "A setting’s name or description",
+  "advancedLeftOut": "Settings for keys, sign-ins, Providers, apps’ servers, approvals, security, the gateway and where commands run aren’t shown here.",
+  "advancedHeld": "Held for every Agent",
+  "advancedNotEditable": "gtmworks can’t edit a list or a group yet.",
+  "advancedNone": "No setting matches your search.",
+  "advancedUnread": "Couldn’t read this Agent’s settings from the Engine right now.",
+  "advancedChoices": "Choices",
+  "advancedReadOnly": "Read only",
+  "advancedSaved": "{0} is now {1}.",
+  "advancedWrongType": "That isn’t a value this setting takes.",
+  "advancedNotAChoice": "That isn’t one of this setting’s choices.",
+  "advancedOutOfRange": "That number is outside what this setting allows.",
+  "advancedNotKept": "The Engine didn’t keep this change, so the setting is as it was.",
+  "advancedHeldRefused": "This setting is held for every Agent, so it can’t be changed here.",
+  "advancedOwnerOnly": "Only an Administrator changes a setting.",
+  "advancedShared": "Another Agent runs on this Agent’s profile, so its settings can’t be changed on their own yet.",
+  "advancedError": "Couldn’t save this setting. Try again.",
+  "advancedApplyEvery": "Apply to every Agent",
+  "advancedAppliedEvery": "{0} is now {1} for every Agent."
+}

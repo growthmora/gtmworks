@@ -1,0 +1,17 @@
+{
+  "whatsNew": "What’s new",
+  "whatsNewSub": "gtmworks was updated. Here is what arrived.",
+  "whatsNewDone": "Got it",
+  "settingsAboutApp": "About",
+  "aboutVersionSource": "Built from source",
+  "aboutWhatsNewOlderOne": "One earlier change",
+  "aboutWhatsNewOlderTwo": "Two earlier changes",
+  "aboutWhatsNewOlderFew": "{0} earlier changes",
+  "aboutWhatsNewOlderMany": "{0} earlier changes",
+  "aboutLicenses": "Licenses",
+  "aboutProduct": "gtmworks",
+  "aboutLicenseMit": "MIT License",
+  "aboutThirdParty": "Third-party notices",
+  "aboutThirdPartyD": "The code, fonts and logos gtmworks includes",
+  "aboutOpens": "opens in a new tab"
+}

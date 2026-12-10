@@ -507,7 +507,8 @@ test('a link on a front is selected with Shift and keeps the focus, a bulk act g
   await page.goBack();
   const whole=inner.getByRole('dialog',{name:'Done'});
   await expect(whole).toBeVisible();
-  await expect(whole.getByLabel(en.writeComment)).toBeVisible();
+  await whole.getByRole('button',{name:en.writeComment}).click();
+  await expect(whole.getByRole('textbox',{name:en.writeComment})).toBeVisible();
  } finally { await context.close(); }
 });
 
