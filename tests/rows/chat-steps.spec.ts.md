@@ -1,4 +1,13 @@
-| `chat-steps.spec.ts` | A reply's steps read from its Agent's Hermes session when the chat opens (#346): the Conversation is the Agent's Engine session (#883), whose tool calls are on screen, done and failed with a failed one's error under its row (#1640), with the turn's length, within one second of opening; with the session's read held five seconds, neither the first byte nor the Conversation's frame is held by it, and the messages and their steps arrive on their own request once it answers (#766, #875). Runs in the `chat-open` job with a machine to itself, on a pull request too (#421). | 5 s | hermes-session-steps.test.mjs (the driver), conversations.test.mjs (which reply a turn is) | new (#346), moved to its own job (#421) |
+file: `chat-steps.spec.ts`
+promise: A reply's steps read from its Agent's Hermes session when the chat opens (#346): the Conversation is the Agent's Engine session (#883)
+promise, whose tool calls are on screen, done and failed with a failed one's error under its row (#1640)
+promise, with the turn's length, within one second of opening; with the session's read held five seconds, neither the first byte nor the Conversation's frame is held by it, and the messages and their steps arrive on their own request once it answers (#766, #875).
+promise: Runs in the `chat-open` job with a machine to itself, on a pull request too (#421).
+runtime: 5 s
+also guarded by: hermes-session-steps.test.mjs (the driver)
+also guarded by, conversations.test.mjs (which reply a turn is)
+decision: new (#346)
+decision, moved to its own job (#421)
 
 ## Cases
 

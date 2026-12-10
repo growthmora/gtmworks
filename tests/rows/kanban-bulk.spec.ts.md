@@ -1,4 +1,11 @@
-| `kanban-bulk.spec.ts` | On the Company's Engine's own Kanban board (spec #2118, #2160), a Member who may write chooses several Tasks (a Task's box, Shift for a range, a column's select-all box) and acts on them at once from the bulk bar (→ Todo, → Ready, Block, Unblock, Complete with a summary, Archive, a priority, an Agent with "Reclaim first"), each one call of the Engine's bulk route, or drags them together into a column with the refusals a single Task gets; each Task changed carries a comment naming the person; a Viewer has no box, no bar and the server refuses a bulk write; in Egyptian Arabic it reads right to left and on a phone it fits. | 60 s | company-board-bulk.test.mjs (every act, each Role rule, through the handle on the wire fake); route-permissions.test.mjs (the route's Role) | new (#2160) |
+file: `kanban-bulk.spec.ts`
+promise: On the Company's Engine's own Kanban board (spec #2118, #2160)
+promise, a Member who may write chooses several Tasks (a Task's box, Shift for a range, a column's select-all box) and acts on them at once from the bulk bar (→ Todo, → Ready, Block, Unblock, Complete with a summary, Archive, a priority, an Agent with "Reclaim first")
+promise, each one call of the Engine's bulk route, or drags them together into a column with the refusals a single Task gets; each Task changed carries a comment naming the person; a Viewer has no box, no bar and the server refuses a bulk write; in Egyptian Arabic it reads right to left and on a phone it fits.
+runtime: 60 s
+also guarded by: company-board-bulk.test.mjs (every act, each Role rule, through the handle on the wire fake)
+also guarded by; route-permissions.test.mjs (the route's Role)
+decision: new (#2160)
 
 ## Cases
 

@@ -1,4 +1,11 @@
-| `conversation-branch.spec.ts` | From a reply in the person's own private Conversation on the Engine's socket (#1491), ⋯ holds "Branch into a new Conversation"; its confirm says what the new Conversation starts with, Branch has the keyboard first and Escape makes nothing; Branch opens the new Conversation at once with its note, its messages up to that reply and the line naming the original, as the person's own row with the same Agent on a session of its own, in their list; a message sent there is the branch's alone; another Member's branch is refused; the original keeps all its messages, nothing of the branch, and the quiet line under the reply it came from, which opens the branch; a branch whose row was lost and then adopted under another id (#1694) answers the same press with the adopted Conversation. | 90 s | conversation-turns-react-branch-import.test.mjs and engine-chat-socket.test.mjs (session.branch without a browser); conversation-branch-adoption.test.mjs and supabase/tests/conversation_branch.sql (the adoption and the row's rules) | new (#1491), adoption (#1694) |
+file: `conversation-branch.spec.ts`
+promise: From a reply in the person's own private Conversation on the Engine's socket (#1491)
+promise, ⋯ holds "Branch into a new Conversation"; its confirm says what the new Conversation starts with, Branch has the keyboard first and Escape makes nothing; Branch opens the new Conversation at once with its note, its messages up to that reply and the line naming the original, as the person's own row with the same Agent on a session of its own, in their list; a message sent there is the branch's alone; another Member's branch is refused; the original keeps all its messages, nothing of the branch, and the quiet line under the reply it came from, which opens the branch; a branch whose row was lost and then adopted under another id (#1694) answers the same press with the adopted Conversation.
+runtime: 90 s
+also guarded by: conversation-turns-react-branch-import.test.mjs and engine-chat-socket.test.mjs (session.branch without a browser)
+also guarded by; conversation-branch-adoption.test.mjs and supabase/tests/conversation_branch.sql (the adoption and the row's rules)
+decision: new (#1491)
+decision, adoption (#1694)
 
 ## Cases
 

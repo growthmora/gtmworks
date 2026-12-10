@@ -1,4 +1,12 @@
-| `kanban-task-window.spec.ts` | The Task window over the fake Engine (spec #2118, #2158): a Member reads every field and section Hermes's drawer shows -- title, status, Agent, priority, the Engine's model, Business line, workspace, skills, goal mode, who made it, its description, its parents and children with each child's result, its result, attachments, comments, events, the worker log and its Runs; a Member who may write changes the priority and the model in place, makes a child wait for the Task and takes it off again; Hermes's acts -> triage, -> ready, Block, Unblock, Complete (with the summary the Engine keeps as the result) and Archive each move the Task on the Engine; a Viewer reads all of it and is offered none of the writes, and the server refuses each write before the Engine; the window reads right to left in Egyptian Arabic. | 40 s | company-card.test.mjs (the fields read from the Engine), company-card-edit.test.mjs (priority, model, child link and Complete through the handle), company-card-files.test.mjs (a file removed), route-permissions.test.mjs (the routes' Roles), kanban-card-review.spec.ts (Pass and Send back) | new (#2158) |
+file: `kanban-task-window.spec.ts`
+promise: The Task window over the fake Engine (spec #2118, #2158): a Member reads every field and section Hermes's drawer shows -- title, status, Agent, priority, the Engine's model, Business line, workspace, skills, goal mode, who made it, its description, its parents and children with each child's result, its result, attachments, comments, events, the worker log and its Runs; a Member who may write changes the priority and the model in place, makes a child wait for the Task and takes it off again; Hermes's acts -> triage, -> ready, Block, Unblock, Complete (with the summary the Engine keeps as the result) and Archive each move the Task on the Engine; a Viewer reads all of it and is offered none of the writes, and the server refuses each write before the Engine; the window reads right to left in Egyptian Arabic.
+runtime: 40 s
+also guarded by: company-card.test.mjs (the fields read from the Engine)
+also guarded by, company-card-edit.test.mjs (priority, model, child link and Complete through the handle)
+also guarded by, company-card-files.test.mjs (a file removed)
+also guarded by, route-permissions.test.mjs (the routes' Roles)
+also guarded by, kanban-card-review.spec.ts (Pass and Send back)
+decision: new (#2158)
 
 ## Cases
 

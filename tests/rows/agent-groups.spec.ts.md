@@ -1,4 +1,12 @@
-| `agent-groups.spec.ts` | An Agent's page in five groups (#615): Identity, How it works, Thinking, Voice, and Tools and skills in that order (with Conversations after Voice for a Manager and up, #1470), no Good morning row on the main Agent's page (a Routine since #1030), and More closed until opened with the voice's speed, Pause and Delete. The Owner changes one control of each group and the speed, saves once with the bar, and the Engine's profile and the reopened page hold them, with no job made; More opens from the keyboard, Pause stays Soon, the main Agent cannot be deleted and Delete asks for the exact name; a Manager saves the speed with no Pause or Delete; a Viewer on a phone opens More with a tap, reads every group and the speed with no control, nothing is wider than the phone, and the route refuses their save; in Arabic the groups read in the catalogue's words, right to left. | 40 s | components/agent-voice.test.tsx, settings-overlay.spec.ts | new (#615) |
+file: `agent-groups.spec.ts`
+promise: An Agent's page in five groups (#615): Identity, How it works, Thinking, Voice, and Tools and skills in that order (with Conversations after Voice for a Manager and up, #1470)
+promise, no Good morning row on the main Agent's page (a Routine since #1030)
+promise, and More closed until opened with the voice's speed, Pause and Delete.
+promise: The Owner changes one control of each group and the speed, saves once with the bar, and the Engine's profile and the reopened page hold them, with no job made; More opens from the keyboard, Pause stays Soon, the main Agent cannot be deleted and Delete asks for the exact name; a Manager saves the speed with no Pause or Delete; a Viewer on a phone opens More with a tap, reads every group and the speed with no control, nothing is wider than the phone, and the route refuses their save; in Arabic the groups read in the catalogue's words, right to left.
+runtime: 40 s
+also guarded by: components/agent-voice.test.tsx
+also guarded by, settings-overlay.spec.ts
+decision: new (#615)
 
 ## Cases
 | `agent-groups.spec.ts` "the Owner finds every control in its group, changes one of each, saves once, and the reopened page and the Engine hold them" | stays | One save through the app's route to the Agent's own Engine profile (#615): only the whole app shows every group's change kept and read back after a reload. |

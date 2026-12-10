@@ -1,4 +1,12 @@
-| `outside-assistant-cards.spec.ts` | The Card tools of an Outside assistant over the fake Engine's Kanban board (#2138, ADR 0051, ADR 0050): a Contributor's real MCP client reads the board and a Card, makes a Card with its Agent (made on the Engine, dispatched, kept as theirs, its one Activity row naming the assistant), changes its title and description, comments under their name, stops it and lets it go on, and moves it, the Engine's own allow-list refusing a move it does not take; a Manager passes a Card in review and sends another back with their name on the pass and the reason, a Contributor may not review; a Viewer reads and every write is refused with its Role named and nothing reaches the Engine; an Agent not picked for the Member is absent and refused. Each act is one Activity log row with the person, the Card, its Agent and `via`, never a title or a comment. | 60 s | outside-assistant-mcp.spec.ts (the Conversation tools), kanban-card-review.spec.ts and kanban-card-talk.spec.ts (the browser's own acts), supabase/tests/outside_assistant.sql | new (#2138) |
+file: `outside-assistant-cards.spec.ts`
+promise: The Card tools of an Outside assistant over the fake Engine's Kanban board (#2138, ADR 0051, ADR 0050): a Contributor's real MCP client reads the board and a Card, makes a Card with its Agent (made on the Engine, dispatched, kept as theirs, its one Activity row naming the assistant)
+promise, changes its title and description, comments under their name, stops it and lets it go on, and moves it, the Engine's own allow-list refusing a move it does not take; a Manager passes a Card in review and sends another back with their name on the pass and the reason, a Contributor may not review; a Viewer reads and every write is refused with its Role named and nothing reaches the Engine; an Agent not picked for the Member is absent and refused.
+promise: Each act is one Activity log row with the person, the Card, its Agent and `via`, never a title or a comment.
+runtime: 60 s
+also guarded by: outside-assistant-mcp.spec.ts (the Conversation tools)
+also guarded by, kanban-card-review.spec.ts and kanban-card-talk.spec.ts (the browser's own acts)
+also guarded by, supabase/tests/outside_assistant.sql
+decision: new (#2138)
 
 ## Cases
 

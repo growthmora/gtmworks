@@ -1,4 +1,10 @@
-| `conversation-list.spec.ts` | The sidebar and All conversations list from the Engine (#881): the person's rows joined with one list read per Agent, newest first, each by its session's title or, untitled, its first words, and never another person's session of the same Agent; moving between two pages makes no new Engine read while the last read is fresh; renaming writes the session's title and the list and head show it, and a name another session holds is refused; archiving is the session's mark, moves the Conversation to the Archived list, and writing in it clears the mark; All conversations pages by 50 and searches titles and previews; an Agent deleted on the Engine takes its Conversations out of every list; with the Engine stopped the sidebar keeps its last list. | 90 s | hermes-session-list.test.mjs (the list and the writes on the wire fake), conversation-drift.test.mjs (the slow check forgets the rows), supabase/tests/conversation_list.sql (the channels, the archive log and the worker's grants) | new (#881) |
+file: `conversation-list.spec.ts`
+promise: The sidebar and All conversations list from the Engine (#881): the person's rows joined with one list read per Agent, newest first, each by its session's title or, untitled, its first words, and never another person's session of the same Agent; moving between two pages makes no new Engine read while the last read is fresh; renaming writes the session's title and the list and head show it, and a name another session holds is refused; archiving is the session's mark, moves the Conversation to the Archived list, and writing in it clears the mark; All conversations pages by 50 and searches titles and previews; an Agent deleted on the Engine takes its Conversations out of every list; with the Engine stopped the sidebar keeps its last list.
+runtime: 90 s
+also guarded by: hermes-session-list.test.mjs (the list and the writes on the wire fake)
+also guarded by, conversation-drift.test.mjs (the slow check forgets the rows)
+also guarded by, supabase/tests/conversation_list.sql (the channels, the archive log and the worker's grants)
+decision: new (#881)
 
 ## Cases
 

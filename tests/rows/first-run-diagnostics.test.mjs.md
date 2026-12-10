@@ -1,1 +1,5 @@
-| `first-run-diagnostics.test.mjs` | First-run refusals log distinct causes; failing tests print only matching server lines. | 2 s | — | keep |
+file: `first-run-diagnostics.test.mjs`
+promise: First-run refusals log distinct causes; failing tests print only matching server lines.
+runtime: 2 s
+also guarded by: —
+decision: keep

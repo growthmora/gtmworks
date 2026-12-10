@@ -1,4 +1,12 @@
-| `command-search.spec.ts` | The one search box through the server (#1476): Ctrl K opens it on any page, a Contributor's own Conversation is found by words that start the words of its title and Enter opens it; the Administrator's settings (Backup, Tool keys) are never offered to a Contributor; an Agent's Tools and skills is found by "skills" and "tools" and opens that Agent's page scrolled to the group, in English and Arabic (#2063); a Viewer, who opens it from the sidebar's button, is offered no writing action and no "Ask", and still finds the views; a word inside one of their messages, not its title, is found under "In messages" with the Engine's snippet and opens the Conversation, Arabic too (#1551); an Engine that does not answer leaves names and views found, with the note that messages could not be searched (#1551). | — | command-search.test.mjs (the Role's pool, the matching rule), conversation-search.test.mjs (the Engine's answer cut to the person's own), components/command-search.test.tsx (the keys, the focus, Recent) | added (#1476) |
+file: `command-search.spec.ts`
+promise: The one search box through the server (#1476): Ctrl K opens it on any page, a Contributor's own Conversation is found by words that start the words of its title and Enter opens it; the Administrator's settings (Backup, Tool keys) are never offered to a Contributor; an Agent's Tools and skills is found by "skills" and "tools" and opens that Agent's page scrolled to the group, in English and Arabic (#2063)
+promise; a Viewer, who opens it from the sidebar's button, is offered no writing action and no "Ask", and still finds the views; a word inside one of their messages, not its title, is found under "In messages" with the Engine's snippet and opens the Conversation, Arabic too (#1551)
+promise; an Engine that does not answer leaves names and views found, with the note that messages could not be searched (#1551).
+runtime: —
+also guarded by: command-search.test.mjs (the Role's pool, the matching rule)
+also guarded by, conversation-search.test.mjs (the Engine's answer cut to the person's own)
+also guarded by, components/command-search.test.tsx (the keys, the focus, Recent)
+decision: added (#1476)
 
 ## Cases
 

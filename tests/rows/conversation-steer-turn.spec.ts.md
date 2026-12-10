@@ -1,4 +1,8 @@
-| `conversation-steer-turn.spec.ts` | Steer on a private Conversation whose Turns run on the Engine's socket (#1499): words sent with Steer while a Turn runs wait faded at the end of the Turn, land after the Step the Agent was on, and the reply answers them; the thread shows them as the person's own message there, marked Steer, after a reload too, where the fake Engine keeps them as the person's row after the tool's answer; a steer sent with Ctrl+Enter into a Turn with no tool call is answered as the next Turn; Steer is not offered when no Turn runs, and a steer naming no running Turn is refused; another Member is not found and a Viewer is refused. | 25 s | conversation-turns-steer.test.mjs (the holder's `session.steer`) | new (#1499) |
+file: `conversation-steer-turn.spec.ts`
+promise: Steer on a private Conversation whose Turns run on the Engine's socket (#1499): words sent with Steer while a Turn runs wait faded at the end of the Turn, land after the Step the Agent was on, and the reply answers them; the thread shows them as the person's own message there, marked Steer, after a reload too, where the fake Engine keeps them as the person's row after the tool's answer; a steer sent with Ctrl+Enter into a Turn with no tool call is answered as the next Turn; Steer is not offered when no Turn runs, and a steer naming no running Turn is refused; another Member is not found and a Viewer is refused.
+runtime: 25 s
+also guarded by: conversation-turns-steer.test.mjs (the holder's `session.steer`)
+decision: new (#1499)
 
 ## Cases
 

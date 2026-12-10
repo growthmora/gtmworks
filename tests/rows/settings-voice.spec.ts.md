@@ -1,4 +1,9 @@
-| `settings-voice.spec.ts` | Settings → Voice on the whole app (#863): the Owner sets the language to Automatic once and every profile of the Company (its shared space, Lead's and an Agent's own) holds a blank `stt.language`, then Arabic, the model, the vocabulary and the silence trim, and a reload reads them back; the Agent's own page has no language row; a Manager reads the page with no control and the server refuses their save; a Contributor has no Voice page and the read is refused; each row keeps its words beside its control on a desktop and under them on a phone, in English and Arabic (#2500). | — | company-speech.test.mjs (the module); components/settings-voice.test.tsx (the page) | new |
+file: `settings-voice.spec.ts`
+promise: Settings → Voice on the whole app (#863): the Owner sets the language to Automatic once and every profile of the Company (its shared space, Lead's and an Agent's own) holds a blank `stt.language`, then Arabic, the model, the vocabulary and the silence trim, and a reload reads them back; the Agent's own page has no language row; a Manager reads the page with no control and the server refuses their save; a Contributor has no Voice page and the read is refused; each row keeps its words beside its control on a desktop and under them on a phone, in English and Arabic (#2500).
+runtime: —
+also guarded by: company-speech.test.mjs (the module)
+also guarded by; components/settings-voice.test.tsx (the page)
+decision: new
 
 ## Cases
 
