@@ -272,6 +272,13 @@ test('the account menu\'s Theme sub-menu saves the person\'s theme and the page 
   await page.getByRole('radio',{name:en.themeSystem}).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme','device');
   await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+  // A save that fails puts the saved theme back, and the open Theme sub-menu checks it again (#2460).
+  await page.route('**/api/theme',route=>route.fulfill({status:500,body:'{}'}));
+  await page.getByRole('radio',{name:en.themeDark}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
+  await expect(page.getByRole('radio',{name:en.themeSystem})).toBeChecked();
+  await expect(page.getByRole('radio',{name:en.themeDark})).not.toBeChecked();
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
  } finally {
   query(`update public.people set theme='light' where id='${reviewer}'`);
   await context.close();

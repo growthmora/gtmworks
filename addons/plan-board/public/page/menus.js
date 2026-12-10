@@ -39,23 +39,37 @@ const link = (href, name, ...words) => el('a', { class: 'menu-item', href }, nam
 const separator = () => el('hr', { class: 'menu-sep' });
 
 // One theme save at a time (#2460): the choices stay disabled until it settles, so an older answer cannot undo a
-// newer choice. The page keeps the choice it shows; the person's saved theme is what the next page reads.
+// newer choice. The page takes the choice at once; a save that fails puts back the theme that was saved before it, so
+// the page never shows one the person does not have.
 let themeSaving = false;
 const disableThemeChoices = disabled => { for (const input of panel.querySelectorAll('input[name="menu-theme"]')) input.disabled = disabled; };
+const showTheme = (root, theme, scheme) => {
+  if (theme === undefined) delete root.dataset.theme; else root.dataset.theme = theme;
+  root.style.colorScheme = scheme;
+};
 /** The account's Theme sub-menu: Trello's three choices, saved on the person through gtmworks. */
 async function chooseTheme(value) {
   if (themeSaving) return;
   themeSaving = true;
   const root = document.documentElement;
-  root.dataset.theme = value;
-  root.style.colorScheme = value === 'device' ? 'light dark' : value;
+  const saved = { theme: root.dataset.theme, scheme: root.style.colorScheme };
+  showTheme(root, value, value === 'device' ? 'light dark' : value);
   disableThemeChoices(true);
   try {
     const answer = await fetch('/api/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: value }), credentials: 'same-origin' });
     if (!answer.ok) throw new Error(String(answer.status));
     say(t('settingSaved'));
-  } catch { say(t('saveFailed')); }
-  finally { themeSaving = false; disableThemeChoices(false); }
+  } catch {
+    showTheme(root, saved.theme, saved.scheme);
+    // The Theme sub-menu, when it is open, is drawn again so its checked choice is the saved one.
+    if (here?.stack[here.stack.length - 1].kind === 'theme') {
+      const focused = panel.contains(document.activeElement);
+      themeSaving = false;
+      draw();
+      if (focused) panel.querySelector('input[name="menu-theme"]:checked')?.focus();
+    }
+    say(t('saveFailed'));
+  } finally { themeSaving = false; disableThemeChoices(false); }
 }
 const themePanel = () => ({
   kind: 'theme', title: t('theme'), label: t('theme'),
