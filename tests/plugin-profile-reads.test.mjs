@@ -66,6 +66,11 @@ answers = asyncio.run(reads.read(paths, call))
 out['order'] = [one['path'] for one in answers] == paths
 out['limit'] = open_now['most']
 out['limit_allowed'] = reads.LIMIT
+open_now['most'] = 0
+async def together():
+    return await asyncio.gather(reads.read(paths[:15], call), reads.read(paths[15:], call))
+asyncio.run(together())
+out['shared'] = open_now['most']
 mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=missing', '/api/env?profile=fine']
 answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
@@ -81,6 +86,7 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.deepEqual(out.dedupe,['/api/profiles','/api/config/defaults'],'a path named twice is asked once');
  assert.equal(out.order,true,'the answers are in the order asked');
  assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);
+ assert.ok(out.shared>1&&out.shared<=out.limit_allowed,`two batches asked together share the limit of ${out.limit_allowed} (${out.shared} at once)`);
  assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
 });
 
@@ -150,5 +156,44 @@ test('a profile whose route fails has its own status, and an Engine without the 
   assert.equal(typeof target.prefetch,'function','the Company\'s Engine offers it');
   const refused=await fetch(`${fake.managementAddress}/api/plugins/gtmworks/reads?profile=default`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer test-only-key'},body:JSON.stringify({paths:['/api/plugins/gtmworks/owner-sessions']})});
   assert.equal(refused.status,422,'a path the route does not answer');
+ } finally { await fake.close(); }
+});
+
+test('an answer asked before a write is not used by a read after it, in this read or another, and showing a key is no write',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); fake.settings.bundledPlugin=true;
+  const connection=connectionOf(fake);
+  const write=()=>manage(connectionOf(fake,agent),'/api/gateway/restart',{method:'POST'});
+  // Another request's write, after this read kept its answers: the next read of a kept route is the Engine's own.
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,[configOf(agent)]),true);
+   await inReadScope(write);
+   const calls=fake.settings.managed.length;
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).response.ok,true);
+   assert.equal(fake.settings.managed.length,calls+1,'asked again after another request\'s write');
+  });
+  // Showing a key's value is a POST that changes nothing: what was kept stays.
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,[configOf(agent)]),true);
+   await manage(connectionOf(fake,agent),'/api/env/reveal',{method:'POST',body:{key:'ANTHROPIC_API_KEY',profile:agent}});
+   const calls=fake.settings.managed.length;
+   await manage(connectionOf(fake,agent),configOf(agent));
+   assert.equal(fake.settings.managed.length,calls,'still answered from what was kept');
+  });
+  // A write that overlaps the call itself: its answers may be from before the write, so none is kept.
+  let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
+  fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/plugins/gtmworks/reads')?held:null;
+  await inReadScope(async()=>{
+   const asking=prefetchReads(connection,[configOf(agent)]);
+   await new Promise(resolve=>setTimeout(resolve,50));
+   await inReadScope(write);
+   release();
+   assert.equal(await asking,false,'nothing kept from a call a write overlapped');
+   fake.settings.managedDelay=null;
+   const calls=fake.settings.managed.length;
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).response.ok,true);
+   assert.equal(fake.settings.managed.length,calls+1,'the part reads it as an ordinary call, after the write');
+  });
  } finally { await fake.close(); }
 });

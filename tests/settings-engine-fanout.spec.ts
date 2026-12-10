@@ -53,14 +53,25 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
+ // A part that shows nothing while it reads (the work sandbox's note) has no "Reading…" to wait for: its request is what is
+ // waited for. Every Engine-backed read of a section goes to one of these routes.
+ const partRoute=/\/api\/(?:settings-parts|company-apps|voice-settings)(?:\?|$)/;
+ // Counted per document: a request the page left behind when it navigated away is no read of the next one.
+ const pending=new Set<unknown>(); let asked=0;
+ page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) pending.clear(); });
+ page.on('request',request=>{ if(partRoute.test(request.url())) { pending.add(request); asked++; } });
+ page.on('requestfinished',request=>{ pending.delete(request); });
+ page.on('requestfailed',request=>{ pending.delete(request); });
  // Each section is drawn once first, with the Engine at its own speed: a lane's server draws a page slower the first time.
  for(const each of sections) { await page.goto(each.address); await expect(page.locator(each.filled).first(),`${each.name}: drawn once before it is measured`).toBeVisible({timeout:60000}); }
  fake.settings.managedDelay=()=>150;
  for(const each of sections) {
+  asked=0;
   await page.goto(each.address);
   await expect(page.locator(each.stored).first(),`${each.name}: what gtmworks stores`).toBeVisible();
   const drawn=Date.now();
-  await expect.poll(()=>reading.count(),{message:`${each.name}: nothing left to read 1 s after the page drew`,timeout:1000,intervals:[50]}).toBe(0);
+  // Done is: its parts have asked, and every request has answered and every "Reading…" is gone.
+  await expect.poll(async()=>asked>0?(await reading.count())+pending.size:1,{message:`${each.name}: nothing left to read 1 s after the page drew`,timeout:1000,intervals:[50]}).toBe(0);
   expect(Date.now()-drawn,`${each.name}: time after the page drew`).toBeLessThan(1000);
   await expect(page.locator(each.filled).first()).toBeVisible();
  }

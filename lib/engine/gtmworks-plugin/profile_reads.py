@@ -9,7 +9,8 @@ would have been, status and body. A part reads the Engine's answers exactly as i
 
 Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there: nothing
 that writes, nothing that reveals a secret (the routes' own answers hold only previews), no route of the plugin's own.
-The requests run at most LIMIT at a time, so one batch never holds every worker of the dashboard.
+The requests run at most LIMIT at a time across every batch asked of this process, so no number of batches holds every
+worker of the dashboard, as the web process's own gate held eight calls to the dashboard at once.
 
 This module needs no web framework: `read` is given the function that makes one request (dashboard/plugin_api.py gives
 it the dashboard's application), so it is tested alone."""
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import weakref
 from typing import Awaitable, Callable
 
 # How many routes one call may name, and how many are asked of the Engine's own application at once.
@@ -46,6 +48,18 @@ ALLOWED = re.compile(
 
 Call = Callable[[str], Awaitable[tuple[int, object]]]
 
+# One gate for every batch asked in this process's event loop: made when first used, inside the running loop.
+_gates: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, tuple[int, asyncio.Semaphore]]" = weakref.WeakKeyDictionary()
+
+
+def _gate(limit: int) -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    held = _gates.get(loop)
+    if held is None or held[0] != limit:
+        held = (limit, asyncio.Semaphore(limit))
+        _gates[loop] = held
+    return held[1]
+
 
 def check(paths) -> list[str]:
     """The paths to ask, each once and in the order given, or ValueError when one is not a read route of the list."""
@@ -63,7 +77,7 @@ async def read(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECOND
     """Every path answered as {path, status, body}, in the order asked. A route that fails or runs out of time is a 502
     or a 504 for its own path alone."""
     asked = check(paths)
-    turn = asyncio.Semaphore(limit)
+    turn = _gate(limit)
 
     async def one(path: str) -> dict:
         async with turn:

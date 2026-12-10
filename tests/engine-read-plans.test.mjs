@@ -28,7 +28,9 @@ const people=Array.from({length:AGENTS-1},(_,at)=>({agent:agentId(at+1),name:`Ag
 
 const seed=fake=>{
  fake.settings.bundledPlugin=true;
- for(const name of [space,main,...people.map(row=>row.profile)]) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},
+ // Profiles differ in what they hold, so an answer given to the wrong profile is not equal to the one asked alone.
+ const efforts=['high','medium','low'];
+ for(const [at,name] of [space,main,...people.map(row=>row.profile)].entries()) fake.settings.profiles.set(name,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{agent:{reasoning_effort:efforts[at%efforts.length]}},credentials:{},
   env:{ANTHROPIC_API_KEY:'sk-ant-test-0123456789abcdef',OPENROUTER_API_KEY:'sk-or-v1-test-0123456789abcdef'}});
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
