@@ -247,8 +247,10 @@ export function planBoardServer({key,store}) {
   };
   if(reading&&path==='/') return home();
   // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
-  const mine=reading&&/^\/(cards|activity|settings)$/.exec(path);
-  if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
+  // Profile and Visibility (#2362) reads the name gtmworks's people view keeps, and nothing else of the account.
+  const mine=reading&&/^\/(cards|activity|settings|profile)$/.exec(path);
+  if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at),
+   {name:mine[1]==='profile'&&store.myName?await store.myName(by):''}));
   // Company views (#1389): page/company-views.js reads the boards picked and their cards from the API.
   if(reading&&path==='/views'&&at.person&&store.companyViews) return send(companyViewsPage(at,await settingsOf(at)));
   // The search page (#1390): page/search.js reads what it finds from the API.
