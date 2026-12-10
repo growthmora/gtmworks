@@ -1089,7 +1089,8 @@ jobs:
     needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The edit-alone step below waits for the code run it raced (#2443), up to the wait's own bound.
+    timeout-minutes: 120
     permissions:
       contents: read
       # The edit-alone step reads this commit's check runs (#2407).
@@ -1111,7 +1112,9 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: node scripts/pr-title-conventional.mjs
       # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
-      # suites' newest result that is not skipped must be green, and a failed, cancelled or running one fails here.
+      # suites' newest result that is not skipped must be green, and a failed or cancelled one fails here. A suite still
+      # running is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, and this
+      # edit's suite is the newest, so its verdict is final and the code run it raced is given time to finish first.
       - name: an edit alone passes on the commit's green suites
         if: ${{ needs.changes.outputs.edit-only == 'true' }}
         env:
@@ -1119,7 +1122,10 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_ID: ${{ github.run_id }}
-        run: gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" --paginate --jq '.check_runs[] | {id, name, status, conclusion, details_url}' | node scripts/pr-edit-code-result.mjs
+          # The slowest code run measured on a pull request took 31 minutes (run 48414242095); the wait stops well past
+          # two of those, and the job's limit above leaves checkout, the other steps and the verdict room.
+          EDIT_WAIT_SECONDS: '5400'
+        run: node scripts/pr-edit-code-result.mjs
       - name: all required stages green
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
