@@ -1007,8 +1007,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(renamed).toHaveCount(0);
    await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"] .card-title-text`)).toHaveText('Two final');
    await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
-   const kinds=(await activity(request,board)).map(entry=>entry.kind);
-   expect(kinds.slice(0,17)).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
+   // The title redraws before its save lands, so the log is read until it holds the rename: the same list, not a looser one.
+   await expect.poll(async()=>(await activity(request,board)).map(entry=>entry.kind).slice(0,17),{message:'the card\'s changes are in the board\'s activity, newest first'}).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
     'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
     'card.created','card.created']);
   } finally {
