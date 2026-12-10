@@ -23,7 +23,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
 | A connection card a Turn's tool opens, answered with Continue at once since gtmworks draws none (#1511) | `turns/connections.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
-| An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts` |
+| An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
 | Commands and Skills "/" offers, and one run (#1490) | `turns/commands.mjs` |
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501); a session that may hold an image staged for no message, cleared before its next submit (#1761) | `references.mjs` |

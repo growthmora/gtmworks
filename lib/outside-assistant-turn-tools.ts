@@ -6,6 +6,7 @@ import { agentEngine, askedTurn, openTurn, turnEvents } from './engine/handle.mj
 import { turnLines, type LiveAsking } from './conversation-live.mjs';
 import { conversationMessagesPage, readConversationFile } from './conversation-messages';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
+import { replyOfTurn } from './outside-assistant-reply.mjs';
 import { imageMarkerWords } from './attachments.mjs';
 import { messageTooLong } from './message-length.mjs';
 import { assistantMarkName, assistantMarkWords, outsideAssistantName } from './outside-assistant.mjs';
@@ -59,20 +60,12 @@ async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number})
  const none={reply:null,stopped:false,cut:false};
  if(read.state==='none') return none;
  if(read.state!=='found') return null;
- const said=read.messages.filter(message=>message.author==='agent'||message.author==='person');
- let key:string|undefined;
- if(of) {
-  const asked=said.find(message=>message.author==='person'&&(message.run===of.run||of.row!==undefined&&message.row===of.row));
-  if(!asked?.turn) return {...none,unbound:true};
-  key=asked.turn;
- }
- const turns=key===undefined?said:said.filter(message=>message.turn===key);
- const last=turns.at(-1);
- if(!last||last.author!=='agent') return none;
- const turn=turns.filter(message=>message.author==='agent'&&message.turn===last.turn);
+ const {turn,stopped,cut,unbound}=replyOfTurn(read.messages,of);
+ if(unbound) return {...none,unbound:true};
+ if(!turn.length) return none;
  const body=[...turn].reverse().find(message=>message.body.trim())?.body??'';
  const files=turn.flatMap(message=>filesOf(found.id,message.files));
- return {reply:{body,files},stopped:!!last.stopped,cut:!!last.cut};
+ return {reply:{body,files},stopped,cut};
 }
 
 // The request a Turn waits on its person for, as the assistant answers it: a question's parts with their choices in the
