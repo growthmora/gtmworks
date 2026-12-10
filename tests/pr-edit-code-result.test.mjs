@@ -76,6 +76,14 @@ test('a failed suite fails at once, even while another is still running', async 
   assert.equal(calls(), 1, 'no waiting over a decided failure');
 });
 
+test('a wait bound that is not a number judges at once instead of never reaching it', async () => {
+  const { fetch, calls } = snapshots([job(7, 'fast', 'in_progress', null)]);
+  const verdict = await waitFor(fetch, { runId: '99', waitSeconds: Number.NaN, everySeconds: Number.NaN, ...clock() });
+  assert.equal(verdict.state, 'red');
+  assert.equal(verdict.waitedOut, true);
+  assert.equal(calls(), 1);
+});
+
 test('an edit run\'s skipped result never hides the code run\'s red, and a newer green re-run wins', () => {
   const red = [...green.filter(check => check.name !== 'fast'), job(2, 'fast', 'completed', 'failure')];
   assert.equal(decide([...red, job(20, 'fast', 'completed', 'skipped')]).state, 'red', 'a skipped edit run after the red');

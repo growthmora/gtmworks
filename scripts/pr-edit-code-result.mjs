@@ -54,7 +54,10 @@ export function report(verdict, waitSeconds = 0) {
  * a test drives the clock instead of waiting.
  */
 export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
-  const deadline = now() + waitSeconds * 1000;
+  // A bound or a poll that is not a number would keep the deadline from ever passing; judge at once instead.
+  const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
+  const every = Number.isFinite(everySeconds) && everySeconds > 0 ? everySeconds : 60;
+  const deadline = now() + wait * 1000;
   let verdict = judge(fetchChecks(), runId);
   let shown = '';
   while (verdict.state === 'open') {
@@ -64,7 +67,7 @@ export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySecond
       shown = running;
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };
-    await pause(Math.max(0, Math.min(everySeconds * 1000, deadline - now())));
+    await pause(Math.max(0, Math.min(every * 1000, deadline - now())));
     verdict = judge(fetchChecks(), runId);
   }
   return verdict;
@@ -79,7 +82,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     return run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
   };
-  const waitSeconds = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
+  const asked = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
+  const waitSeconds = Number.isFinite(asked) && asked > 0 ? asked : 0;
   const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, waitSeconds });
   for (const [stream, line] of report(verdict, waitSeconds)) console[stream](line);
   process.exitCode = verdict.state === 'green' ? 0 : 1;
