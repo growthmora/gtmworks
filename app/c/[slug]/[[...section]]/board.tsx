@@ -154,7 +154,10 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  // Delete and the window's; the server refuses every other Role again. The Tasks deleted are let go of the choice, and the window of a Task
  // deleted closes.
  const deleting=useDelete({company,cards:cards??[],onBoard:accept,refresh:()=>rereadBoard(company)});
- const removed=(ids:string[])=>{ setSelected(now=>new Set([...now].filter(id=>!ids.includes(id)))); if(open&&ids.includes(open)) closeCard(); };
+ // The answer comes back after a wait, and a link in the window may have opened another Task meanwhile: the window closes only when it
+ // still shows a Task that was deleted, by the Task it shows now.
+ const windowNow=useRef(open); useEffect(()=>{ windowNow.current=open; },[open]);
+ const removed=(ids:string[])=>{ setSelected(now=>new Set([...now].filter(id=>!ids.includes(id)))); if(windowNow.current&&ids.includes(windowNow.current)) closeCard(); };
  // A Task carried onto the Trash zone takes every chosen Task with it when it is one of them, as a carried Task does into a column.
  const trashed=(id:string)=>deleting.ask(selected.size>1&&selected.has(id)?[...selected]:[id],removed);
  // Choosing (#2160): a Task's box or Ctrl with a press adds or takes off that Task, Shift with a press adds every Task between
@@ -271,7 +274,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    })}
   </KanbanBoard>}
   {open&&<CardWindow key={`${company}:${board}`} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company)}`} showCard={showCard} onBoard={accept}
-   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={reviewer?id=>deleting.ask([id],removed):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
+   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={reviewer?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {archiving.confirm}
   {deleting.confirm}
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}

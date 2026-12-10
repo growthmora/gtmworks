@@ -113,6 +113,12 @@ test('the Task window\'s More menu deletes the Task after one confirmation, and 
  const window=page.getByRole('dialog',{name:'Idea with no Agent'});
  await expect(window).toBeVisible();
  await window.getByRole('button',{name:'More'}).click();
+ // The keyboard walks the menu: the first item has the focus, ArrowDown reaches Delete and ArrowUp goes back round to it.
+ await expect(window.getByRole('menuitem',{name:'Archive the task'})).toBeFocused();
+ await page.keyboard.press('ArrowDown');
+ await expect(window.getByRole('menuitem',{name:'Delete the task'})).toBeFocused();
+ await page.keyboard.press('ArrowUp');
+ await expect(window.getByRole('menuitem',{name:'Archive the task'})).toBeFocused();
  await window.getByRole('menuitem',{name:'Delete the task'}).click();
  const dialog=confirmOf(page,/^Delete this task for good\?/);
  await expect(dialog).toContainText('Idea with no Agent');
@@ -137,12 +143,13 @@ test('the bulk bar\'s Delete names every chosen Task, deletes each on the Engine
  await page.getByRole('button',{name:'Refresh'}).click();
  await expect(onBoard(page,goneMeanwhile)).toBeVisible();
  await box(page,goneMeanwhile).check();
- fake.settings.kanban.delete(goneMeanwhile);
  await bar(page).getByRole('button',{name:'Delete',exact:true}).click();
  const dialog=confirmOf(page,/^Delete these 3 tasks for good\?/);
  await expect(dialog).toContainText('Draft reel script');
  await expect(dialog).toContainText('Draft email series');
  await expect(dialog).toContainText('Their comments, files and runs go with them. This can’t be undone.');
+ // Gone while the confirmation is open: the page cannot drop it from the choice first, so the dialog above names all three.
+ fake.settings.kanban.delete(goneMeanwhile);
  await dialog.getByRole('button',{name:'Delete for good'}).click();
  await expect(onBoard(page,cards.first)).toHaveCount(0);
  await expect(onBoard(page,cards.second)).toHaveCount(0);

@@ -5,6 +5,8 @@ promise, a Task of an Agent hidden from the reader, an archived one, one gone me
 promise, an Engine that stops answering is asked once and the Tasks after it are left, the ones deleted keeping their rows;
 promise, a log row the database does not take is reported as unlogged with the Task still deleted;
 promise, the Engine's 404 `task <id> not found` reads as missing.
+promise, each log row names the Agent the Task was given to, and an Engine answer lost after the delete is settled by asking the Engine for the Task itself: gone (404) is logged once, still held (archived meanwhile, or refused) is left and not logged (#2528).
 runtime: 4 s
 also guarded by: kanban-delete.spec.ts
 decision: new (#2161)
+decision, extended (#2528)

@@ -104,6 +104,13 @@ export function CardMore({archived,archive,restore,remove,removeLabel}:{archived
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); }
   else if(event.key==='Tab') setOpen(false);
+  else if(event.key==='ArrowDown'||event.key==='ArrowUp') {
+   // The menu's items are walked with the arrow keys, round the ends (Archive, and Delete for an Administrator or a Manager).
+   event.preventDefault();
+   const items=[...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')??[])]; if(!items.length) return;
+   const at=items.indexOf(document.activeElement as HTMLElement);
+   items[(at+(event.key==='ArrowDown'?1:items.length-1))%items.length].focus();
+  }
  };
  return <div className="cw-menu cw-more">
   <button ref={button} type="button" className="circle-btn" aria-haspopup="menu" aria-expanded={open} aria-controls={open?menuId:undefined} aria-label={t('cardMore')} title={t('cardMore')}
