@@ -65,7 +65,9 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
  // could still be typed in before the page was ready, and what was typed there was lost when the script drew it again.
  // Its button is held until then too, as the board's filters are (#62): a press before the script has it does nothing.
- const [making,setMaking]=useState(creating&&writer); const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
+ // The column whose "+" opened New task (null when the top button did), and the element the keyboard goes back to.
+ const [making,setMaking]=useState<{column?:string}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
+ const hydrated=useSyncExternalStore(()=>()=>{},()=>true,()=>false); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
  // The Engine's workflow, as its own read carries it: the columns, their order, their labels and the manual moves.
  const workflow=read.board?.columns?{columns:read.board.columns,manual:read.board.manual??{},archived:'archived'}:null;
@@ -181,7 +183,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    {admin&&<button ref={orchOpener} type="button" className="ib" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
    {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib bt-desk" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
    <BoardPager/>
-   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={()=>setMaking(true)}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
+   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
   {selected&&<div className="bsel" role="region" aria-label={t('boardSelecting')}>
    <span className="bsel__n" aria-live="polite">{t('boardSelectedCount','\u0000').split('\u0000')[0]}<b className="num">{selected.size}</b>{t('boardSelectedCount','\u0000').split('\u0000')[1]}</span>
@@ -202,7 +204,11 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    {(workflow?.columns??[]).map(column=>{
     const list=drawn.filter(card=>card.column===column.key);
     return <KanbanColumn key={column.key} column={column.key} name={columnName(column.key)} count={cards?list.length:''}
-     head={column.key==='done'&&writer&&!selected&&list.length>0&&<button type="button" className="ib ib--sm col__act" aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}>
+     head={<>
+      {column.key==='done'&&writer&&!selected&&list.length>0&&<button type="button" className="ib ib--sm col__act" aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}
+      {writer&&!selected&&<button type="button" className="ib ib--sm col__act col__add" aria-haspopup="dialog" aria-label={t('ncNewIn',columnName(column.key))} title={t('ncNewIn',columnName(column.key))}
+       disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({column:column.key}); }}><ShellIcon name="plus"/></button>}
+     </>}>
      {lanes&&column.key==='running'?laneViews(list).map(lane=><div key={lane.key} className="lane" data-lane={lane.key}><h3 className="lane__head">{lane.agent?<AgentFace agent={lane.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}<span className="lane__name od-truncate" dir="auto">{lane.agent?.name??t('boardNoAgent')}</span><span className="lane__n num">{lane.cards.length}</span></h3>{lane.cards.map(card=>cardView(card))}</div>)
       :list.map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':'boardEmptyColumn')}</b></div>}
     </KanbanColumn>;
@@ -211,8 +217,9 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {open&&<CardWindow key={company} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
-  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
- {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} line={lineSlugOfKey(filter.line)} lines={lines} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
-  onClose={()=>{ setMaking(false); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); opener.current?.focus(); }}/></Suspense>}
+ {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
+ {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
+  tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
+  onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>}
  </div></div>;
 }

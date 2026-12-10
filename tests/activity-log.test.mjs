@@ -710,3 +710,12 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
   ['sent the results of a routine of Reels Ideas to the team chat', 'خلّى نتايج روتين لـReels Ideas توصل لشات الفريق']);
 });
+
+// #2157: a Task made from the board names its maker, its title and the Engine's column it landed in, in both languages.
+test('a Task made from the board reads as created, with its title and column', () => {
+ const row = describeEntry({ subject: 'company', action: 'kanban_card_made', details: { task_id: 't_1a2b3c4d', title: 'December ad copy', column: 'triage' } });
+ assert.deepEqual([row.act, row.obj, row.to], [['logActCardCreated'], 'December ad copy', { key: 'boardColTriage' }]);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActCardCreated')), ['created the task', 'عمل المهمة']);
+ // A row something left a column out of reads without the change, never as an empty line.
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'kanban_card_made', details: { title: 'A task' } }), { act: ['logActCardCreated'], obj: 'A task', from: undefined, to: undefined, note: undefined });
+});
