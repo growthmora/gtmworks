@@ -4874,6 +4874,21 @@ $$;
 ALTER FUNCTION public.end_permission_revoke(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: engine_agent_names(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.engine_agent_names() RETURNS TABLE(company_id uuid, profile text, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.company_id,a.profile,min(a.name) as name
+ from public.hermes_agents a where a.profile ~ '^ag-[0-9a-f]{32}$'
+ group by a.company_id,a.profile;
+$_$;
+
+ALTER FUNCTION public.engine_agent_names() OWNER TO postgres;
+
+--
 -- Name: engine_tools_due(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6915,6 +6930,34 @@ CREATE FUNCTION public.log_held_change(held public.held_agent_changes, confirmed
 $$;
 
 ALTER FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) OWNER TO postgres;
+
+--
+-- Name: log_kanban_card_made(uuid, uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare named text:=btrim(coalesce(log_kanban_card_made.title,''));
+begin
+ if maker is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=maker and m.removed_at is null
+   and m.role in ('owner','manager','contributor')) then raise exception 'cardNotAllowed' using errcode='42501'; end if;
+ if task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' or named='' or char_length(named)>500
+  or placed is null or placed !~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$' then raise exception 'cardInvalid' using errcode='22023'; end if;
+ if agent is not null and not exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c) then
+  raise exception 'cardInvalid' using errcode='22023';
+ end if;
+ if not exists(select 1 from public.kanban_cards k where k.company_id=c and k.task_id=task and k.made_by=maker) then
+  raise exception 'cardNotAllowed' using errcode='42501';
+ end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values (c,maker,'person',(select name from public.people where id=maker),'company',agent,'kanban_card_made',
+   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now())
+  on conflict do nothing;
+end $_$;
+
+ALTER FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) OWNER TO postgres;
 
 --
 -- Name: log_library_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13460,7 +13503,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text]))),
     CONSTRAINT company_log_via_check CHECK (((via IS NULL) OR ((via = btrim(via)) AND ((char_length(via) >= 1) AND (char_length(via) <= 100)) AND (via !~ '[[:cntrl:]]'::text))))
 );
@@ -13949,6 +13992,19 @@ CREATE TABLE public.invitation_agent_access (
 );
 
 ALTER TABLE public.invitation_agent_access OWNER TO postgres;
+
+--
+-- Name: kanban_card_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.kanban_card_log_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.kanban_card_log_seq OWNER TO postgres;
 
 --
 -- Name: kanban_cards; Type: TABLE; Schema: public; Owner: postgres
@@ -15760,6 +15816,12 @@ CREATE UNIQUE INDEX company_log_board_orchestration_change ON public.company_log
 --
 
 CREATE INDEX company_log_by_card ON public.company_log USING btree (company_id, card_id, created_at DESC) WHERE (card_id IS NOT NULL);
+
+--
+-- Name: company_log_kanban_task; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_log_kanban_task ON public.company_log USING btree (company_id, ((details ->> 'task_id'::text))) WHERE (source = 'kanban_cards'::text);
 
 --
 -- Name: company_log_newest; Type: INDEX; Schema: public; Owner: postgres
@@ -20149,6 +20211,13 @@ REVOKE ALL ON FUNCTION public.end_permission_revoke(c uuid, agent uuid) FROM PUB
 GRANT ALL ON FUNCTION public.end_permission_revoke(c uuid, agent uuid) TO authenticated;
 
 --
+-- Name: FUNCTION engine_agent_names(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.engine_agent_names() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.engine_agent_names() TO service_role;
+
+--
 -- Name: FUNCTION engine_tools_due(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20898,6 +20967,13 @@ GRANT ALL ON FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text
 --
 
 REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) FROM PUBLIC;
+
+--
+-- Name: FUNCTION log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) TO service_role;
 
 --
 -- Name: FUNCTION log_library_change(c uuid, agent uuid, act text, root text, path text); Type: ACL; Schema: public; Owner: postgres

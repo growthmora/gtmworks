@@ -237,6 +237,15 @@ colors:
   pb-nav-active-bg-dark: '#1C2B42'
   pb-nav-active-fg: '#1868DB'
   pb-nav-active-fg-dark: '#669DF1'
+  # The quick card editor (#2352): its scrim over the board, and its floating side buttons.
+  pb-qe-overlay: '#00000099'
+  pb-qe-overlay-dark: '#000000B2'
+  pb-qe-btn-bg: '#F1F2F4'
+  pb-qe-btn-bg-dark: '#2B2C2F'
+  pb-qe-btn-hover: '#DCDFE4'
+  pb-qe-btn-hover-dark: '#303134'
+  pb-qe-btn-fg: '#292A2E'
+  pb-qe-btn-fg-dark: '#CECFD2'
   pb-scroll-thumb: '#FFFFFF66'
   pb-scroll-thumb-dark: '#FFFFFF4D'
   pb-scroll-track: '#00000026'
@@ -332,6 +341,18 @@ colors:
   pb-acc-black-t-dark: '#F5F5F5'
   pb-acc-on-bold: '#FFFFFF'
   pb-acc-on-bold-dark: '#1F1F21'
+  # The Plan board's views (#2358, spec #2350): Trello's values for the view switcher and the five views, from
+  # design-reference-plan-board/c/ and shared/views.css. The rest of a view's values are the `pb-` tokens above.
+  pb-view-panel: '#FFFFFF'
+  pb-view-panel-dark: '#1F1F21'
+  pb-view-off: '#F8F8F8'
+  pb-view-off-dark: '#18191A'
+  pb-view-soon: '#E2B203'
+  pb-view-soon-dark: '#DDB30E'
+  pb-view-later: '#E06C00'
+  pb-view-later-dark: '#FCA700'
+  pb-done-icon: '#6A9A23'
+  pb-done-icon-dark: '#82B536'
 typography:
   body:
     fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
@@ -688,6 +709,37 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
+  # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.
+  plan-board-view-switcher:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 4px 12px 12px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-view-panel:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-view-bar:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    padding: 8px
+    height: 49px
+  # The list menu, the card composer and the quick editor (#2352), measured from design-reference-plan-board a/list-menu.html
+  # and a/composer.html: a 304 px popover on Trello's raised overlay shadow, and its 32 px menu rows.
+  plan-board-popover:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-menu-item:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    padding: 6px 12px
+    height: 32px
+    typography: '{typography.pb-body}'
 ---
 
 # Design System: gtmworks Look

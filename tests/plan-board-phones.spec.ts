@@ -8,6 +8,11 @@ import gtmworksEn from '../lib/messages/en.json' with { type: 'json' };
 import gtmworksAr from '../lib/messages/ar.json' with { type: 'json' };
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
+/** The views switcher opened with a finger: Trello's Views button opens its popover, and a row is pressed. */
+async function showView(inner:FrameLocator,t:Record<string,string>,view:string) {
+ await inner.getByRole('button',{name:t.views,exact:true}).tap();
+ await inner.locator(`.views-menu .views-item[data-view="${view}"]`).tap();
+}
 
 // #1397 (spec #1365, "The board works in a phone's browser and can be installed on the home screen"): every screen of the
 // Plan board at a phone's size, used with a finger. A swipe scrolls; a finger held still on a list, a Plan card, a
@@ -278,20 +283,22 @@ for(const language of ['en','ar'] as const) {
     await expect(shown).toBeHidden();
    }
    await lists.nth(0).locator('.list-menu-button').tap();
-   await expect(inner.locator('.list-menu')).toBeVisible();
+   const listMenu=inner.getByRole('menu');
+   await expect(listMenu).toBeVisible();
    await fitsThePhone(inner);
-   await lists.nth(0).locator('.list-menu-button').tap();
+   // Trello's popover is taller than the phone and covers its trigger: a finger closes it by its own Close.
+   await listMenu.getByRole('button',{name:t.close,exact:true}).tap();
+   await expect(inner.locator('.list-menu')).toHaveCount(0);
 
    // The Table: a row per card, its names readable, scrolled sideways inside it, not the page.
-   const switcher=inner.getByRole('group',{name:t.views});
-   await switcher.getByRole('button',{name:t.viewTable,exact:true}).tap();
+   await showView(inner,t,'table');
    const table=inner.locator('.board-table');
    await expect(table).toBeVisible();
    await fitsThePhone(inner);
    expect((await table.locator('tbody th').first().boundingBox())!.width).toBeGreaterThanOrEqual(150);
    await page.screenshot({path:test.info().outputPath(`table-${language}.png`)});
    // The Calendar: Reel, held still, is carried to another day, and is due that day.
-   await switcher.getByRole('button',{name:t.viewCalendar,exact:true}).tap();
+   await showView(inner,t,'calendar');
    const calendar=inner.locator('.calendar-view');
    await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
    await fitsThePhone(inner);
@@ -308,7 +315,7 @@ for(const language of ['en','ar'] as const) {
    await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
    await expect.poll(()=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`)).toBe(lastDay);
    await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
-   await switcher.getByRole('button',{name:t.viewBoard,exact:true}).tap();
+   await showView(inner,t,'board');
 
    // The Drawer and the Planner, from the bar under the board, each take the phone's screen alone and fit it.
    const bar=inner.getByRole('navigation',{name:t.split});
@@ -486,7 +493,7 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   // Two fingers on two rows' handles of the Table: the first to move carries its row, and the other, moved after it,
   // carries nothing, so the first row is saved where it is let go.
   const t=catalogues.en;
-  await inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTable}).tap();
+  await showView(inner,t,'table');
   const rows=inner.locator('.board-table tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.locator('th')).toHaveText([/Two/,/One/]);

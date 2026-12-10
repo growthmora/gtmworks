@@ -2,7 +2,7 @@ import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { idle, openedHere, write } from './board.js';
-import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
+import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
 import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
@@ -35,8 +35,12 @@ export function draw(focus, { keepCard = false } = {}) {
   // A Drawer keeps its one list (#1394): no list is added to it.
   if (canChange && !held.board.drawer) lists.append(drawAddList());
   canvas.replaceChildren(lists);
+  // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
+  const menuList = held.menu && held.board.lists.find(one => one.id === held.menu);
+  if (menuList) canvas.append(drawMenu(menuList));
   for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
   holdPinned();
+  placeMenu();
   drawHead();
   drawBar();
   if (!keepCard) redraw();
@@ -120,7 +124,6 @@ function drawList(list) {
   if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
   const matches = listMatches(list);
   if (matches) item.append(matches);
-  if (held.menu === list.id) item.append(drawMenu(list));
   // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
   const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
   if (held.composer?.list === list.id && held.composer.after === null) cards.append(drawComposer(list));
@@ -431,8 +434,12 @@ function headOf(list) {
     countOf(list),
   ].filter(Boolean);
   if (!canChange) return [name, ...marks];
-  return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': held.menu === list.id ? 'true' : 'false', text: '⋯',
-    onclick: () => { held.menu = held.menu === list.id ? null : list.id; held.panel = 'menu'; draw(held.menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } })];
+  return [name, ...marks, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-haspopup': 'menu', 'aria-expanded': held.menu === list.id ? 'true' : 'false', text: '⋯',
+    onclick: () => {
+      const open = held.menu !== list.id;
+      held.menu = open ? list.id : null; held.panel = 'menu'; held.colourOpen = false; held.autoOpen = true;
+      draw(open ? '.list-menu .mi' : `[data-list="${list.id}"] .list-menu-button`);
+    } })];
 }
 
 // ---------- the list menu (#1380) ----------

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engineServing, withNoEngine } from './engine-records.mjs';
+import { engineServingWithTaskWindow as engineServing, withNoEngine } from './engine-records.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
+import { readModelOptions, readTaskLog } from '../lib/engine/handle/task-window.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -441,5 +442,74 @@ test('a Card with no Agent restored to planned and then finished by a person kee
   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.deepEqual(card.activity.map(event=>event.kind),['created','archived','restored','completed']);
   assert.deepEqual(card.runs.map(run=>[run.n,run.state,run.summary]),[[1,'done','Written by hand.']]);
+ } finally { await fake.close(); }
+});
+
+// #2158: the Task window reads every field Hermes's drawer shows from the Engine's own task: its priority, its model
+// override, its workspace, its skills and goal mode, its result once done, and each child's result. An Agent's profile is
+// never named; a child of an Agent the reader does not see stays hidden.
+test('a Task window reads its priority, model, workspace, skills, goal mode, result and child results from the Engine', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const ad=profileOf(ads);
+  const child=kanban.task({title:'Draft the copy',status:'done',assignee:ad,result:'Three ads, ready.'}).id;
+  const summarised=kanban.task({title:'Wait for the photos',status:'done',assignee:ad}).id;
+  kanban.run(summarised,{profile:ad,status:'done',outcome:'completed',summary:'Ten photos, sorted.'});
+  const hidden=kanban.task({title:'Seo keywords',status:'done',assignee:profileOf(seo),result:'A secret.'}).id;
+  const id=kanban.task({title:'Launch the course',status:'done',assignee:ad,created_by:ad,priority:7,
+   workspace_kind:'worktree',workspace_path:'/work/ads/launch',skills:['copywriting','seo'],goal_mode:true,goal_max_turns:4,
+   model_override:'fake-model',provider_override:'openrouter',result:'The launch is out.'}).id;
+  kanban.run(id,{profile:ad,status:'done',outcome:'completed',summary:'Sent the launch email.'});
+  kanban.link(id,child); kanban.link(id,summarised); kanban.link(id,hidden);
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.equal(read.state,'found');
+  const card=read.card;
+  assert.deepEqual([card.priority,card.workspaceKind,card.workspacePath,card.skills,card.goalMode,card.goalMaxTurns,card.modelOverride,card.providerOverride],
+   [7,'worktree','/work/ads/launch',['copywriting','seo'],true,4,'fake-model','openrouter']);
+  assert.equal(card.result,'The launch is out.');
+  assert.equal(card.summary,'Sent the launch email.');
+  assert.deepEqual(card.madeBy,{agent:{id:ads,name:'Ads'}});
+  // Each child the reader sees carries what it finished with: the Agent's result, else its latest Run's summary.
+  assert.deepEqual(card.childResults.map(one=>[one.title,one.status,one.result]).sort(),[['Draft the copy','done','Three ads, ready.'],['Wait for the photos','done','Ten photos, sorted.']]);
+  assert.ok(!JSON.stringify(read).includes('A secret.'));
+  assert.ok(!JSON.stringify(read).includes(ad),'a profile is never named');
+ } finally { await fake.close(); }
+});
+
+// #2158: the model choice is the Engine's own view of what it may run, and the worker log is its last bytes, never a
+// path or the Engine's address.
+test('the Engine\'s model options and a Task\'s worker log are read as the Engine answers', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  assert.deepEqual(await readModelOptions(company),{state:'found',providers:[
+   {slug:'openrouter',label:'OpenRouter',models:['fake-model','fake-model-pro']},
+   {slug:'anthropic',label:'Anthropic',models:['claude-sonnet-4']}]});
+  kanban.modelOptions=[{slug:'openrouter',label:'OpenRouter',models:['fake-model']}];
+  assert.deepEqual((await readModelOptions(company)).providers,[{slug:'openrouter',label:'OpenRouter',models:['fake-model']}]);
+  const id=kanban.task({title:'Launch',status:'running',assignee:profileOf(ads)}).id;
+  assert.deepEqual(await readTaskLog(company,id),{state:'found',exists:false,content:'',size:0,truncated:false});
+  kanban.setLog(id,'line one\nline two');
+  const log=await readTaskLog(company,id,{tail:9});
+  assert.deepEqual(log,{state:'found',exists:true,content:'\nline two',size:17,truncated:true});
+  assert.ok(!JSON.stringify(log).includes('/opt/data'));
+  assert.deepEqual(await readTaskLog(company,'t_00000000'),{state:'missing'});
+ } finally { await fake.close(); }
+});
+
+// #2158: when the window's own read fails while the board's read answers, the card opens with those fields marked unread,
+// never with priority 0 or a "default" model the Engine did not say.
+test('a Task whose window fields cannot be read opens with those fields unread, not defaulted', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Launch the course',status:'todo',assignee:profileOf(ads),priority:3,model_override:'fake-model'}).id;
+  let reads=0;
+  fake.settings.managedFail=(method,path)=>method==='GET'&&path===`/api/plugins/kanban/tasks/${id}`&&++reads===2?500:null;
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.equal(read.state,'found');
+  assert.equal(read.card.fieldsRead,false);
+  assert.equal(reads,2);
  } finally { await fake.close(); }
 });

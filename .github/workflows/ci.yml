@@ -382,9 +382,6 @@ jobs:
     # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
-    # The work sandbox image's cache key, which every install area restores it under (#608).
-    outputs:
-      sandbox-key: ${{ steps.sandbox.outputs.key }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -411,20 +408,21 @@ jobs:
       # The work sandbox image every Company's sandbox runs (#392, ADR 0020), built in the same job with its own layer cache:
       # every install area and the measurement load it, so no area builds it again. The browser suite does not use it.
       # Its build context is sandbox/ alone, so the image is kept in the Actions cache under those files' hash (#608): the
-      # job builds and keeps it only when they change, and every area restores it from the cache, several times faster
-      # than the artifact of about 1.4 GB it was before.
+      # job restores it from there and builds it only when those files change. The cache only saves the build: the image
+      # reaches the install areas as an artifact of this run (#2485), because an Actions cache entry can be evicted at any
+      # time while the repository is over its cache limit, and run 48541247993 lost the entry it had saved minutes before,
+      # which failed every install area. A cache that misses costs this job a build and no area a failure.
       - name: the work sandbox image key
         id: sandbox
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         run: echo "key=install-sandbox-image-${{ hashFiles('sandbox/**') }}" >> "$GITHUB_OUTPUT"
-      - name: look the work sandbox image up
+      - name: restore the work sandbox image
         id: sandbox-cache
         if: ${{ steps.sandbox.outputs.key != '' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
-          lookup-only: true
       - name: build the work sandbox image
         if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: docker/build-push-action@v6
@@ -435,22 +433,23 @@ jobs:
           outputs: type=docker,dest=${{ runner.temp }}/gtmworks-sandbox-image.tar
           cache-from: type=gha,scope=sandbox
           cache-to: type=gha,mode=max,scope=sandbox
+      # A failed save only warns, and the next run builds the image again: nothing reads this entry in this run.
       - name: keep the work sandbox image
         if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
-      # A failed upload is only a warning in actions/cache/save, which would leave this job green and every install area
-      # without its image: the job looks its own entry up and is red when it is not there.
-      - name: the work sandbox image is kept
-        if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/restore@v4
+      - name: upload the work sandbox image
+        if: ${{ steps.sandbox.outputs.key != '' }}
+        uses: actions/upload-artifact@v4
         with:
+          name: gtmworks-sandbox-image
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
-          key: ${{ steps.sandbox.outputs.key }}
-          lookup-only: true
-          fail-on-cache-miss: true
+          # It is one run's copy, read by this run's install areas and by nothing later.
+          retention-days: 1
+          # Docker's archive is compressed already.
+          compression-level: 0
       # The release builds the work sandbox for linux/amd64 and linux/arm64; this builds only its browser stage for both
       # (#572: arm64's Chromium is in another folder, and only the release found it missing). It downloads no package
       # under emulation, and its own layer cache makes it nearly free while the base and the step do not change.
@@ -1016,8 +1015,6 @@ jobs:
       # #411): the area of scripts/ci-install-check.sh the matrix names runs on it, and the last step removes it, also
       # after a failure, on a runner that is reused.
       - uses: ./.github/actions/install-machine
-        with:
-          sandbox-key: ${{ needs.image.outputs.sandbox-key }}
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
@@ -1071,8 +1068,6 @@ jobs:
       - uses: actions/checkout@v4
       # The isolated Docker machine and the image the run built once, as one action the install matrix also uses (#411).
       - uses: ./.github/actions/install-machine
-        with:
-          sandbox-key: ${{ needs.image.outputs.sandbox-key }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -1086,15 +1081,42 @@ jobs:
         if: ${{ always() && runner.environment != 'github-hosted' }}
         run: bash scripts/ci-install-machine.sh stop
 
+  # #2443: a title or body edited alone runs no suite, so this job waits, bounded, for the code run it raced and judges
+  # its finished result (scripts/pr-edit-code-result.mjs). It is a job of its own so the wait has its own ceiling, and
+  # `check` — which every push and every group of the merge queue runs — keeps its short one.
+  edit-code-result:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.edit-only == 'true' }}
+    runs-on: ubuntu-latest
+    # The slowest code run measured on a pull request took 31 minutes (run 48414242095); the wait's bound sits well past
+    # two of those, and the rest of the job is a checkout and one script.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # The job reads this commit's check runs (#2407).
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+      # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
+      # suites' newest result that is not skipped must be green, and a failed or cancelled one fails here. A suite still
+      # running is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, and this
+      # edit's suite is the newest, so its verdict is final and the code run it raced is given time to finish first.
+      - name: an edit alone waits for, and passes on, the commit's green suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          EDIT_WAIT_SECONDS: '5400'
+        run: node scripts/pr-edit-code-result.mjs
+
   check:
-    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install]
+    needs: [changes, fast, image, database, integration, chat-open, cloud-verify, specs, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      # The edit-alone step reads this commit's check runs (#2407).
-      checks: read
     steps:
       - uses: actions/checkout@v4
       # #1332: a pull request is opened only with its ticket's acceptance list ticked. Its body is read from the event, so
@@ -1111,16 +1133,13 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: node scripts/pr-title-conventional.mjs
-      # #2407: an edit alone runs no suite, so its green must rest on the commit's code result and never hide it: the
-      # suites' newest result that is not skipped must be green, and a failed, cancelled or running one fails here.
+      # #2443: the edit's code result is judged in the job above, which waits for the code run it raced; this required
+      # check reads that answer only, so a title still never turns a code failure green and this job stays short.
       - name: an edit alone passes on the commit's green suites
-        if: ${{ needs.changes.outputs.edit-only == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_ID: ${{ github.run_id }}
-        run: gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" --paginate --jq '.check_runs[] | {id, name, status, conclusion, details_url}' | node scripts/pr-edit-code-result.mjs
+        if: ${{ needs.changes.outputs.edit-only == 'true' && needs.edit-code-result.result != 'success' }}
+        run: |
+          echo "The edit's code result is not green: the edit-code-result job is ${{ needs.edit-code-result.result }}."
+          exit 1
       - name: all required stages green
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
