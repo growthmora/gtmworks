@@ -237,6 +237,15 @@ colors:
   pb-nav-active-bg-dark: '#1C2B42'
   pb-nav-active-fg: '#1868DB'
   pb-nav-active-fg-dark: '#669DF1'
+  # The quick card editor (#2352): its scrim over the board, and its floating side buttons.
+  pb-qe-overlay: '#00000099'
+  pb-qe-overlay-dark: '#000000B2'
+  pb-qe-btn-bg: '#F1F2F4'
+  pb-qe-btn-bg-dark: '#2B2C2F'
+  pb-qe-btn-hover: '#DCDFE4'
+  pb-qe-btn-hover-dark: '#303134'
+  pb-qe-btn-fg: '#292A2E'
+  pb-qe-btn-fg-dark: '#CECFD2'
   pb-scroll-thumb: '#FFFFFF66'
   pb-scroll-thumb-dark: '#FFFFFF4D'
   pb-scroll-track: '#00000026'
@@ -688,6 +697,19 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The list menu, the card composer and the quick editor (#2352), measured from design-reference-plan-board a/list-menu.html
+  # and a/composer.html: a 304 px popover on Trello's raised overlay shadow, and its 32 px menu rows.
+  plan-board-popover:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-menu-item:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    padding: 6px 12px
+    height: 32px
+    typography: '{typography.pb-body}'
 ---
 
 # Design System: gtmworks Look
