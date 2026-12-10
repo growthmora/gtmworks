@@ -200,20 +200,23 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.locator('#automation-button').click();
    const panel=inner.getByRole('dialog',{name:t.automation});
    // A card button from the "Done" template: its name, icon and actions filled in.
+   await panel.locator('[data-auv="cardBtns"]').click();
+   await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(t.rulesCardButtons);
    await panel.locator('#rule-new').click();
-   await panel.locator('#rule-trigger').selectOption('cardButton');
+   await expect(panel.locator('.au-head h1')).toHaveText(t.auCreateCardBtn);
    await expect(panel.locator('#button-template option').first()).toHaveText(t.buttonTemplateNone);
    await expect(panel.locator('label[for="rule-name"] span')).toHaveText(t.buttonTitle);
    await panel.locator('#button-template').selectOption('0');
    await expect(panel.locator('#rule-name')).toHaveValue(t.buttonTemplateDone);
    await expect(panel.locator('#button-icon-check')).toHaveAttribute('aria-pressed','true');
-   await expect(panel.locator('#rule-action-0-do')).toHaveValue('complete');
-   await expect(panel.locator('#rule-action-1-do')).toHaveValue('dueComplete');
+   await expect(panel.locator('#rule-action-0-on')).toHaveValue('true');
+   await expect(panel.locator('#rule-action-1-on')).toHaveValue('true');
    await panel.locator('#rule-save').click();
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
    // A board button, its icon picked, that moves each card of Ideas to Gone; then Gone is archived, so a press fails.
+   await panel.locator('[data-auv="boardBtns"]').click();
    await panel.locator('#rule-new').click();
-   await panel.locator('#rule-trigger').selectOption('boardButton');
+   await expect(panel.locator('.au-head h1')).toHaveText(t.auCreateBoardBtn);
    // Its templates are the board's two and its four reports.
    await expect(panel.locator('#button-template option')).toHaveText([t.buttonTemplateNone,t.buttonTemplateSortDue,t.buttonTemplateAllDone,t.reportSnapshot,t.reportDueSoon,t.reportMine,t.reportOverdue]);
    await panel.locator('#button-template').selectOption('4');
@@ -223,24 +226,34 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await panel.locator('#button-icon-flag').click();
    await expect(panel.locator('#button-icon-flag')).toHaveAttribute('aria-pressed','true');
    await panel.locator('#rule-list').selectOption(ideas);
-   await panel.locator('#rule-action-0-do').selectOption('move');
-   await panel.locator('#rule-action-0-list').selectOption(gone);
+   // Its one report action becomes "move the card to the bottom of Gone".
+   await panel.locator('#rule-action-0-remove').click();
+   await panel.locator('#rule-add-action').click();
+   await panel.locator('[data-cat="move"]').click();
+   await panel.locator('#pick-action-0-list').selectOption(gone);
+   await panel.locator('#pick-action-0-list').locator('xpath=ancestor::div[contains(@class,"au-sent")]').locator('.go').click();
+   await expect(panel.locator('#rule-action-0-list')).toHaveValue(gone);
    await panel.locator('#rule-save').click();
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
-   // The directory reads as the reading's side menu, each button under its own heading; reports are offered as templates.
-   await expect(panel.locator('.rule-group > h3')).toHaveText([t.rulesGroupAutomations,t.rulesGroupButtons,t.rulesGroupMore]);
-   await expect(panel.locator('[data-group="automations"] .empty')).toHaveText(t.rulesNone);
-   await expect(panel.locator('.rule-section h4')).toHaveText([t.rulesCardButtons,t.rulesBoardButtons]);
+   // The list reads as the reading's side menu, each kind of button under its own view; reports are offered as templates.
+   await expect(panel.locator('.au-side h3')).toHaveText([t.rulesGroupAutomations,t.rulesGroupButtons,t.rulesGroupMore]);
+   await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(t.rulesBoardButtons);
+   // No rule of the Automations group yet: the first-time explainer says so.
+   await panel.locator('[data-auv="rules"]').click();
+   await expect(panel.locator('.au-explain h2')).toHaveText(t.automationRulesSaid);
+   await panel.locator('[data-auv="cardBtns"]').click();
    await expect(panel.locator('[data-section="cardButtons"] .rule-says')).toHaveText(`${t.ruleCardButtonSaid}: ${t.ruleComplete}${t.ruleJoiner}${t.ruleDueComplete}`);
+   await panel.locator('[data-auv="reports"]').click();
    await expect(panel.locator('.rule-templates button')).toHaveText([t.reportSnapshot,t.reportDueSoon,t.reportMine,t.reportOverdue]);
    await expect(panel.locator('.rule-templates li .note')).toHaveText([t.reportSnapshotAbout,t.reportDueSoonAbout,t.reportMineAbout,t.reportOverdueAbout]);
    // Deleting a button asks first, with the reading's warning.
+   await panel.locator('[data-auv="boardBtns"]').click();
    await panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]').click();
    await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveText(t.buttonDeleteSure);
    await expect(panel.locator('[data-section="boardButtons"] [role="alert"]')).toHaveText(t.buttonDeleteSaid);
-   // Read right to left in Arabic: the drawer opens at the board's end side.
-   const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
+   // Read right to left in Arabic: the side menu opens at the panel's start side.
+   const sideBox=(await panel.locator('.au-side').boundingBox())!, panelBox=(await panel.locator('.au-panel').boundingBox())!;
+   if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-panelBox.x-panelBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-panelBox.x)).toBeLessThan(2);
    await admin.page.screenshot({path:test.info().outputPath(`buttons-directory-${language}.png`)});
    expect((await call(admin.request,'PATCH',`lists/${gone}`,{archived:true})).status).toBe(200);
 
@@ -282,7 +295,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The Admin's open card offers Add button, which opens a new card button in the Automation panel.
    await admin.page.goto(`${frame}/c/${card}`);
    await inside(admin.page).locator('#card-button-add').click();
-   await expect(inside(admin.page).locator('#rule-trigger')).toHaveValue('cardButton');
+   await expect(inside(admin.page).locator('#automation-panel .au-head h1')).toHaveText(t.auCreateCardBtn);
    // The card closed, so the editor behind it is not inert: it takes the keyboard and its fields are filled in.
    await expect(inside(admin.page).locator('.card-window')).toHaveCount(0);
    await inside(admin.page).locator('#rule-name').fill('Mine');

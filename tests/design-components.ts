@@ -144,6 +144,30 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
+  // and icon.
+  'plan-board-automation-panel': { path: planBoard, selector: '#automation-panel .au-panel', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-panel').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-side': { path: planBoard, selector: '#automation-panel .au-side', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-side').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-rule': { path: planBoard, selector: '#automation-panel .rule', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .rule').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-card': { path: planBoard, selector: '#power-ups-directory .pu-card', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory .pu-card').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-icon': { path: planBoard, selector: '#power-ups-directory [data-power-up="calendarSync"] .pu-ico', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory [data-power-up="calendarSync"] .pu-ico').waitFor({ state: 'visible' });
+  } },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

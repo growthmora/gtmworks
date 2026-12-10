@@ -208,7 +208,9 @@ function drawMenuItems(body) {
     item('menu-labels', t('labels'), () => showPanel('labels')),
     item('menu-activity', t('activityTitle'), () => showPanel('activity')),
     item('menu-archived', t('archivedItems'), () => showPanel('archived')),
-    ...morePanels.map(one => one.item()),
+    // The items of other areas in the order their place gives, stable for those without one (#2361: Custom Fields,
+    // Automation, Power-Ups).
+    ...[...morePanels].sort((one, other) => (one.place ?? 0) - (other.place ?? 0)).map(one => one.item()),
     el('hr', { role: 'separator' }),
     check('menu-watch', t('watchBoard'), Boolean(held.board.you?.watching), () => toggleWatch()),
     check('menu-star', t('starBoard'), Boolean(held.board.you?.starred), () => toggleStar()),
