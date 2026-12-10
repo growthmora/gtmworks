@@ -382,9 +382,6 @@ jobs:
     # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
-    # The work sandbox image's cache key, which every install area restores it under (#608).
-    outputs:
-      sandbox-key: ${{ steps.sandbox.outputs.key }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -411,20 +408,21 @@ jobs:
       # The work sandbox image every Company's sandbox runs (#392, ADR 0020), built in the same job with its own layer cache:
       # every install area and the measurement load it, so no area builds it again. The browser suite does not use it.
       # Its build context is sandbox/ alone, so the image is kept in the Actions cache under those files' hash (#608): the
-      # job builds and keeps it only when they change, and every area restores it from the cache, several times faster
-      # than the artifact of about 1.4 GB it was before.
+      # job restores it from there and builds it only when those files change. The cache only saves the build: the image
+      # reaches the install areas as an artifact of this run (#2485), because an Actions cache entry can be evicted at any
+      # time while the repository is over its cache limit, and run 48541247993 lost the entry it had saved minutes before,
+      # which failed every install area. A cache that misses costs this job a build and no area a failure.
       - name: the work sandbox image key
         id: sandbox
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         run: echo "key=install-sandbox-image-${{ hashFiles('sandbox/**') }}" >> "$GITHUB_OUTPUT"
-      - name: look the work sandbox image up
+      - name: restore the work sandbox image
         id: sandbox-cache
         if: ${{ steps.sandbox.outputs.key != '' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
-          lookup-only: true
       - name: build the work sandbox image
         if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: docker/build-push-action@v6
@@ -435,22 +433,23 @@ jobs:
           outputs: type=docker,dest=${{ runner.temp }}/gtmworks-sandbox-image.tar
           cache-from: type=gha,scope=sandbox
           cache-to: type=gha,mode=max,scope=sandbox
+      # A failed save only warns, and the next run builds the image again: nothing reads this entry in this run.
       - name: keep the work sandbox image
         if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
-      # A failed upload is only a warning in actions/cache/save, which would leave this job green and every install area
-      # without its image: the job looks its own entry up and is red when it is not there.
-      - name: the work sandbox image is kept
-        if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/restore@v4
+      - name: upload the work sandbox image
+        if: ${{ steps.sandbox.outputs.key != '' }}
+        uses: actions/upload-artifact@v4
         with:
+          name: gtmworks-sandbox-image
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
-          key: ${{ steps.sandbox.outputs.key }}
-          lookup-only: true
-          fail-on-cache-miss: true
+          # It is one run's copy, read by this run's install areas and by nothing later.
+          retention-days: 1
+          # Docker's archive is compressed already.
+          compression-level: 0
       # The release builds the work sandbox for linux/amd64 and linux/arm64; this builds only its browser stage for both
       # (#572: arm64's Chromium is in another folder, and only the release found it missing). It downloads no package
       # under emulation, and its own layer cache makes it nearly free while the base and the step do not change.
@@ -1016,8 +1015,6 @@ jobs:
       # #411): the area of scripts/ci-install-check.sh the matrix names runs on it, and the last step removes it, also
       # after a failure, on a runner that is reused.
       - uses: ./.github/actions/install-machine
-        with:
-          sandbox-key: ${{ needs.image.outputs.sandbox-key }}
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
@@ -1071,8 +1068,6 @@ jobs:
       - uses: actions/checkout@v4
       # The isolated Docker machine and the image the run built once, as one action the install matrix also uses (#411).
       - uses: ./.github/actions/install-machine
-        with:
-          sandbox-key: ${{ needs.image.outputs.sandbox-key }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22

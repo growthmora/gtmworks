@@ -91,6 +91,8 @@ export function planBoardTokens() {
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),
   ['acc-on-bold',colour('pb-acc-on-bold')],
+  // The view switcher and the five views (#2358): Trello's panel, off-day and chart colours.
+  ['view-panel',colour('pb-view-panel')],['view-off',colour('pb-view-off')],['view-soon',colour('pb-view-soon')],['view-later',colour('pb-view-later')],['done-icon',colour('pb-done-icon')],
  ];
  return `/* Written by scripts/plan-board-tokens.mjs from DESIGN.md: do not edit by hand. */\n:root {\n${values.map(([name,value])=>`  --pb-${name}: ${value};`).join('\n')}\n}\n`;
 }
