@@ -2,7 +2,7 @@
    template gallery and Create new board's popover. Values are tokens.css's, written by scripts/plan-board-tokens.mjs from
    DESIGN.md's `pb-` set (#808); logical properties keep the page mirrored in Arabic. The workspace Table and Calendar
    (company-views.css) share its buttons and head. */
-body:has(#hm-main) { padding: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--pb-page-bg); color: var(--pb-page-text); }
+html body:has(#hm-main) { padding: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--pb-page-bg); color: var(--pb-page-text); }
 /* The status line and the shortcut hint keep their words for a screen reader, but take no room of the page. */
 body:has(#hm-main) > .status, body:has(#hm-main) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body:has(#hm-main) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-lg)); }

@@ -1,13 +1,13 @@
 /* The workspace's Table and Calendar (#2360): Trello's full-width pages under their own head, with the filter popover and
    the way back. Values are tokens.css's, from DESIGN.md's `pb-` set (#808); logical properties keep them mirrored in
    Arabic. The boards home's buttons, popover head and tiles are home.css's. */
-body:has(#company-views) { padding: 0; background: var(--pb-page-bg); color: var(--pb-page-text); }
+html body:has(#company-views) { padding: 0; background: var(--pb-page-bg); color: var(--pb-page-text); }
 body:has(#company-views) > .status, body:has(#company-views) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body:has(#company-views) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-lg)); }
 .wv { position: relative; min-height: calc(100dvh - var(--pb-topbar-h)); padding: 44px 121px 64px 68px; padding-inline: 68px 121px; }
 .wv-head { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
 .wv-title { flex: 1; margin: 0; font-size: var(--pb-fs-20); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); font-style: italic; color: var(--pb-page-text-subtle); }
-.wv-tools { position: relative; display: flex; align-items: center; gap: 4px; }
+.wv-tools { display: flex; align-items: center; gap: 4px; }
 .wv-close { position: absolute; top: 16px; inset-inline-end: 41px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--pb-divider); background: var(--pb-page-bg); color: var(--pb-page-text-subtle); text-decoration: none; font-size: 22px; line-height: 1; z-index: 6; }
 .wv-close:hover { background: var(--pb-page-hover); }
 .wv-filter { width: 32px; height: 32px; padding: 0; border-radius: 3px; border: 1px solid var(--pb-divider); display: grid; place-items: center; background: transparent; color: var(--pb-page-text-subtle); cursor: pointer; }
