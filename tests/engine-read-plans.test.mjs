@@ -81,7 +81,7 @@ for(const [name,read] of Object.entries(parts)) {
    const together=await inReadScope(()=>read(db));
    assert.deepEqual(together,alone,'the same answer');
    assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
-   assert.ok(fake.settings.batches.length>=1&&fake.settings.batches.length<=2,`${fake.settings.batches.length} batch calls`);
+   assert.equal(fake.settings.batches.length,1,`${fake.settings.batches.length} batch calls`);
    assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
   } finally { await fake.close(); }
  });

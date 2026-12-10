@@ -9,7 +9,7 @@ import { i18n } from '../lib/i18n.mjs';
 // (#2478). The Company has 20 Agents, each with its own profile in the Engine, and every call to the Engine takes 150 ms.
 // A part used to read each Agent's profile with several calls, a few at a time: on the production install 19 Agents made
 // Models 17 s and Apps 18 s. gtmworks's plugin answers every profile's reads in one call (gtmworks-plugin/profile_reads.py),
-// so a part is a few calls in a row, and each section has no "Reading…" left one second after its page has drawn.
+// so a part is one call, and each section has no "Reading…" left one second after its page has drawn.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
