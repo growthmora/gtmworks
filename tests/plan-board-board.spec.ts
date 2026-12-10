@@ -139,7 +139,10 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
   expect(Math.abs(menu.x+menu.width-1428),'the board menu ends 12 from the board side').toBeLessThanOrEqual(2);
   expect(Math.abs((await box('#board-menu .panel-head')).height-48),'the menu header is 48 high').toBeLessThanOrEqual(2);
   await inner.locator('#menu-about').click();
-  const back=await box('#board-menu-back');
+  // The About panel is drawn again when its people arrive, which can detach the button a box was just asked of: ask again.
+  let back=null as Awaited<ReturnType<typeof box>>|null;
+  await expect.poll(async()=>(back=await inner.locator('#board-menu-back').boundingBox())!==null,{message:'the back arrow is drawn'}).toBe(true);
+  back=back!;
   expect(Math.abs(back.width-32),'the back arrow is 32 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(back.x-(menu.x+8)),'the back arrow is 8 in from the menu').toBeLessThanOrEqual(2);
   await inner.locator('#board-menu-back').click();
