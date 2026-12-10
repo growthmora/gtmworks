@@ -276,6 +276,36 @@ function kanbanBoard() {
    for(const child of children) if(child.status==='todo'&&satisfied(child.id)) { child.status='ready'; event(child.id,'promoted',null); }
    return null;
   },
+  // POST /tasks/bulk (#2160; plugin_api.py bulk_update, _bulk_apply_one): one patch applied to every id, each on its own, so a
+  // refusal on one never stops the rest. The archive, then the status, the Agent (`reclaim_first` stops a running Task's Run
+  // before it changes hands; otherwise a Task under a claim is refused) and the priority, each refusal recorded as that id's
+  // `error` and its `ok` false; an empty `ids` is a 400 and an id the Engine does not hold is `not found`. `bulks` keeps
+  // every body asked, in order.
+  /** @type {Record<string,any>[]} */
+  bulks:[],
+  /** @param {Record<string,any>} body @returns {{id:string,ok:boolean,error?:string}[]} */
+  bulk(body) {
+   this.bulks.push(body);
+   return (/** @type {string[]} */(body.ids)).map(id=>{
+    const entry=/** @type {{id:string,ok:boolean,error?:string}} */({id,ok:true});
+    const task=tasks.find(found=>found.id===id);
+    if(!task) return Object.assign(entry,{ok:false,error:'not found'});
+    const fail=(/** @type {string} */ error)=>Object.assign(entry,{ok:false,error});
+    if(body.archive===true) { const refused=this.status(id,'archived'); if(refused) fail('archive refused'); }
+    if(typeof body.status==='string'&&body.archive!==true) {
+     if(body.status==='running') return fail("Cannot set status to 'running' directly; use the dispatcher/claim path");
+     const refused=this.status(id,body.status,{summary:body.summary??null,result:body.result??null});
+     if(refused) fail(refused.code===400?`unknown status '${body.status}'`:refused.detail);
+    }
+    if(typeof body.assignee==='string') {
+     if(body.reclaim_first===true) this.reclaim(id,'reassign');
+     if(task.claim_lock&&task.status==='running') fail(`cannot reassign ${id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`);
+     else { if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0; task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
+    }
+    if(Number.isSafeInteger(body.priority)) { task.priority=body.priority; event(id,'reprioritized',{priority:task.priority}); }
+    return entry;
+   });
+  },
   /** @param {string} id */
   delete(id) { const at=tasks.findIndex(found=>found.id===id); if(at<0) return false; tasks.splice(at,1); return true; },
   // recompute_ready: a `todo` Card whose parents are all done or archived is `ready`.
@@ -3071,6 +3101,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname==='/api/plugins/kanban/tasks'&&request.method==='POST') {
     if(typeof body?.title!=='string'||!body.title.trim()) return send(response,400,{detail:'title is required'});
     return send(response,200,{task:settings.kanban.create(body)});
+   }
+   // The bulk act (bulk_update, #2160): the same patch for every id, one result each.
+   if(url.pathname==='/api/plugins/kanban/tasks/bulk'&&request.method==='POST') {
+    const ids=Array.isArray(body?.ids)?body.ids.filter((/** @type {unknown} */ id)=>typeof id==='string'&&id):[];
+    if(!ids.length) return send(response,400,{detail:'ids is required'});
+    return send(response,200,{results:settings.kanban.bulk({...body,ids})});
    }
    const kanbanTask=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)$/);
    // One Card whole (get_task, #835): the task, its comments, events, links and Runs.

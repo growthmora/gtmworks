@@ -90,7 +90,7 @@ for (const language of ['en', 'ar'] as const) test(`in ${language} at 390×844 t
  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });
 
-test('on a phone the Filter menu holds Assignee, Business line, Archived and "Select several tasks", and counts what is on', async () => {
+test('on a phone the Filter menu holds Assignee, Business line and Archived, and counts what is on', async () => {
  await page.viewport(390, 844);
  const screen = await showBoard('en');
  await expect.element(screen.getByRole('article').first()).toBeVisible();
@@ -102,7 +102,6 @@ test('on a phone the Filter menu holds Assignee, Business line, Archived and "Se
  await expect.element(menu.getByRole('menuitemradio', { name: 'Everyone' })).toHaveAttribute('aria-checked', 'true');
  await expect.element(menu.getByRole('menuitemradio', { name: 'RS Learning' })).toBeVisible();
  await expect.element(menu.getByRole('menuitemcheckbox', { name: /Archived/ })).toHaveAttribute('aria-checked', 'false');
- await expect.element(menu.getByRole('menuitem', { name: 'Select several tasks' })).toBeVisible();
  const box = menu.element().getBoundingClientRect();
  expect(box.left).toBeGreaterThanOrEqual(0); expect(box.right).toBeLessThanOrEqual(390); expect(box.height).toBeGreaterThan(200);
  await menu.getByRole('menuitemradio', { name: 'No one' }).click();
@@ -111,11 +110,6 @@ test('on a phone the Filter menu holds Assignee, Business line, Archived and "Se
  await screen.getByRole('button', { name: 'Filter: 1' }).click();
  await screen.getByRole('menuitem', { name: 'Clear filters' }).click();
  await expect.element(screen.getByRole('article').first()).toBeVisible();
- await screen.getByRole('button', { name: 'Filter' }).click();
- await screen.getByRole('menuitem', { name: 'Select several tasks' }).click();
- await expect.element(screen.getByRole('region', { name: 'Selecting tasks' })).toBeVisible();
- await screen.getByRole('button', { name: 'Cancel' }).click();
- await expect.element(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
 });
 
 test('at 390 a Viewer\'s board also keeps one row of tools', async () => {
