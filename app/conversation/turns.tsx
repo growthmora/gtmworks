@@ -115,7 +115,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
  // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
- // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill.
+ // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill. It is
+ // a detail, so it is the first row of the newest reply's steps fold (#2476), never a line under the thread.
  const [knowledgePages,setKnowledgePages]=useState<string[]>([]);
  useEffect(()=>{
   let gone=false;
@@ -311,7 +312,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}/>}
+   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}
+    note={knowledgeLine&&message.id===newest?cb('conversationKnowledge',conversation.agent_name,knowledgeLine):undefined}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
@@ -347,10 +349,6 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
-  {/* The Company knowledge the Agent is given (#2064), once for the Conversation and after its turns: current knowledge,
-      never a claim about what a finished reply used. It says nothing with no reply there or no page that holds text. */}
-  {knowledgeLine&&messages.some(message=>message.author==='agent'&&!isAsked(message))&&
-   <p className="bnote" data-kind="knowledge"><ShellIcon name="book"/><span>{cb('conversationKnowledge',conversation.agent_name,knowledgeLine)}</span></p>}
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
