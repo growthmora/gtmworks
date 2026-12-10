@@ -278,9 +278,12 @@ for(const language of ['en','ar'] as const) {
     await expect(shown).toBeHidden();
    }
    await lists.nth(0).locator('.list-menu-button').tap();
-   await expect(inner.locator('.list-menu')).toBeVisible();
+   const listMenu=inner.getByRole('menu');
+   await expect(listMenu).toBeVisible();
    await fitsThePhone(inner);
-   await lists.nth(0).locator('.list-menu-button').tap();
+   // Trello's popover is taller than the phone and covers its trigger: a finger closes it by its own Close.
+   await listMenu.getByRole('button',{name:t.close,exact:true}).tap();
+   await expect(inner.locator('.list-menu')).toHaveCount(0);
 
    // The Table: a row per card, its names readable, scrolled sideways inside it, not the page.
    const switcher=inner.getByRole('group',{name:t.views});
