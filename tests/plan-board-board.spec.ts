@@ -1616,8 +1616,11 @@ test('the board menu opened over the Visibility button takes every press inside 
   await call(page.request,'PATCH',`cards/${card}`,{archived:true});
   await page.goto(`${frame}/b/${made}`);
   await expect(board.locator('#visibility-button')).toBeVisible();
-  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
-  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  // A press the page took before its scripts were all there opens nothing: the menu is pressed again until Archived items is in it.
+  await expect(async()=>{
+   if(!await board.locator('#board-menu').isVisible()) await board.getByRole('button',{name:en.boardMenu,exact:true}).click({timeout:3000});
+   await board.getByRole('button',{name:en.archivedItems,exact:true}).click({timeout:3000});
+  }).toPass({timeout:20000});
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
   // The head's tools sit after its name at a width the font decides. Give the name the width, measured from this page,
   // that keeps the tools on the head's first line and puts the Visibility button under the drawer's left edge; a real
