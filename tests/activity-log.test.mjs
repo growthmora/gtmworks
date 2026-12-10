@@ -14,6 +14,11 @@ test('Card, Member and Agent rows say who changed what', () => {
   { agentName: id => id === lead ? 'Lead' : undefined });
  assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
   [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
+ // The same for a message it wrote in that Agent's Team chat (#2137).
+ const chatted = describeEntry({ subject: 'agent', action: 'team_chat_message', agent_id: lead, details: { agent_name: 'Lead' } },
+  { agentName: id => id === lead ? 'Lead' : undefined });
+ assert.deepEqual([chatted.act, chatted.obj, i18n('en').t('logActTeamChatMessage', 'Lead'), i18n('ar').t('logActTeamChatMessage', 'Lead')],
+  [['logActTeamChatMessage', { text: 'Lead' }], undefined, 'sent a message in Lead’s Team chat', 'بعت رسالة في شات الفريق مع Lead'], 'in both languages');
  // The acts an Outside assistant makes on a running Turn (#2136) name the Agent too, in both languages, and carry no words.
  const turnActs = { conversation_steer: ['logActConversationSteer', 'steered the work of Lead', 'وجّه شغل Lead'], conversation_stop: ['logActConversationStop', 'stopped the work of Lead', 'وقّف شغل Lead'],
   conversation_answer: ['logActConversationAnswer', 'answered a question from Lead', 'جاوب على سؤال من Lead'], conversation_permission: ['logActConversationPermission', 'answered a Permission request from Lead', 'جاوب على طلب إذن من Lead'] };
@@ -565,6 +570,18 @@ test('a Business line removed names the line as it was and the slug its archived
  const removed = describeEntry({ subject: 'company', action: 'business_line_removed', details: { slug: 'rs-learning', name: 'RS Learning' } });
  assert.deepEqual([removed.act, removed.obj, removed.from, removed.to], [['logActBusinessLineRemoved'], 'RS Learning', undefined, { text: 'rs-learning' }]);
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved', language);
+});
+
+test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names, in both languages (#2162)', () => {
+ const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
+ for(const [action,key] of Object.entries(cases)) {
+  const entry=describeEntry({ subject: 'company', action, details: { slug: 'launch', name: 'Launch', ...action==='board_renamed'?{old_name:'Launch one'}:{} } });
+  assert.deepEqual(entry.act,[key],action);
+  assert.equal(entry.obj,'Launch',action);
+  for(const language of ['en','ar']) assert.notEqual(i18n(language).t(key),key,`${language} ${action}`);
+ }
+ const renamed=describeEntry({ subject: 'company', action: 'board_renamed', details: { slug: 'launch', old_name: 'Launch one', name: 'Launch' } });
+ assert.deepEqual([renamed.from,renamed.to],[{text:'Launch one'},{text:'Launch'}]);
 });
 
 test('a hub Skill installed, updated or removed names the Skill, and the Agent it was for or every Agent, in both languages (#1259)', () => {

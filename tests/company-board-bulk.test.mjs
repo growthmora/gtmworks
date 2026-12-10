@@ -49,7 +49,7 @@ test('a status set on several Tasks is one bulk call; each Task the Engine took 
   // With no Agent a Task made ready waits for one, and no tick is asked.
   const loose=kanban.task({title:'Four',status:'todo'}).id;
   const owner=reader();
-  assert.deepEqual(await bulkCompanyCards({...owner,from:table=>table==='kanban_cards'?{select:()=>({eq:()=>Promise.resolve({data:[{task_id:loose,made_by:me}],error:null})})}:owner.from(table)},{company,person:me,cards:[loose],act:{status:'ready'}}),{state:'done',changed:[loose],left:[]});
+  assert.deepEqual(await bulkCompanyCards({...owner,from:table=>table==='kanban_cards'?{select:()=>{ const rows=Promise.resolve({data:[{task_id:loose,made_by:me}],error:null}); const read={eq:()=>read,then:(done,failed)=>rows.then(done,failed)}; return read; }}:owner.from(table)},{company,person:me,cards:[loose],act:{status:'ready'}}),{state:'done',changed:[loose],left:[]});
   assert.equal(status(fake,loose),'ready');
   assert.equal(kanban.ticks,1);
  } finally { await fake.close(); }
@@ -165,5 +165,24 @@ test('a Task of an Agent hidden from the reader, one that is gone, and a request
   assert.deepEqual(await act([theirs],{priority:4}),{state:'done',changed:[],left:[{id:theirs,why:'missing'}]});
   assert.equal(kanban.bulks.length,before);
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.method)==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks')));
+ } finally { await fake.close(); }
+});
+
+test('the bulk act changes the Tasks of the board it names, and the comment lands there too', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  kanban.makeBoard({slug:'launch',name:'Launch'});
+  const launch=kanban.on('launch');
+  const mine=launch.task({title:'On Launch',status:'todo'}).id;
+  const other=kanban.task({title:'On Default',status:'todo'}).id;
+  const owner=reader();
+  const withRows=(task)=>({...owner,from:table=>table==='kanban_cards'?{select:()=>{ const rows=Promise.resolve({data:[{task_id:task,made_by:me}],error:null}); const read={eq:()=>read,then:(done,failed)=>rows.then(done,failed)}; return read; }}:owner.from(table)});
+  assert.deepEqual(await bulkCompanyCards(withRows(mine),{company,person:me,cards:[mine],act:{priority:3},board:'launch'}),{state:'done',changed:[mine],left:[]});
+  assert.equal(launch.tasks.find(task=>task.id===mine).priority,3);
+  assert.deepEqual(launch.comments.filter(row=>row.task_id===mine).map(row=>row.body),['Priority changed to 3 by Omar Abdo']);
+  assert.ok(fake.settings.managementRequests.some(request=>String(request.path).includes('tasks/bulk?board=launch')));
+  // A Task of the default board is not on this one.
+  assert.deepEqual(await bulkCompanyCards(withRows(other),{company,person:me,cards:[other],act:{priority:3},board:'launch'}),{state:'done',changed:[],left:[{id:other,why:'missing'}]});
  } finally { await fake.close(); }
 });

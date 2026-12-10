@@ -12,7 +12,8 @@ import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
 import { CardWindow } from '@/app/card-window';
-import { rereadBoard, useBoard, type BoardCard, type BoardLine } from '@/app/board-read';
+import { boardQuery, rereadBoard, useBoard, useBoardChoice, type BoardCard, type BoardLine } from '@/app/board-read';
+import BoardSwitcher from '@/app/board-switcher';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
@@ -66,7 +67,7 @@ type Agent={id:string,name:string};
 
 export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean}) {
  const {t,language}=useI18n(); const b=useBulkText();
- const read=useBoard(company);
+ const read=useBoard(company); const board=useBoardChoice(company);
  const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
  // It is drawn by the page's script only, never in the server's answer (#1251): the server's copy was a closed dialog that
@@ -98,6 +99,9 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const filterMenu=useRef<HTMLButtonElement>(null);
  const [showArchived,setShowArchived]=useState(false); const [searching,setSearching]=useState(false);
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);
+ // A selection belongs to the board it was made on (#2162): another board starts with nothing selected and its own rows.
+ // eslint-disable-next-line react-hooks/set-state-in-effect -- the chosen board is an external store, so its change resets the page's own tools
+ useEffect(()=>{ setSelected(new Set()); setAnchor(null); setShowArchived(false); setQuery(''); setSearching(false); setVersion(0); },[board]);
  // The board's orchestration settings, opened only by an Administrator (#2163). The server refuses every other Role.
  const [orchestrating,setOrchestrating]=useState(false); const orchOpener=useRef<HTMLButtonElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
@@ -204,6 +208,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   <div className="board-tools">
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
+   <BoardSwitcher company={company} manage={reviewer} onChanged={()=>rereadBoard(company)}/>
    <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} onClear={clearAll} cleared={cleared}/>
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
@@ -228,7 +233,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {archiving.left}
   {!showArchived&&read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
-  {showArchived&&<ArchivedList company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
+  {showArchived&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{t('boardEmpty',main.name)}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
@@ -249,7 +254,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
     </KanbanColumn>;
    })}
   </KanbanBoard>}
-  {open&&<CardWindow key={company} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
+  {open&&<CardWindow key={`${company}:${board}`} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}

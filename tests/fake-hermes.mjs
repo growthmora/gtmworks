@@ -108,7 +108,7 @@ const defaultKanbanWorkflow=()=>({
  },
  archived:'archived',
 });
-function kanbanBoard() {
+function kanbanState(slug='default') {
  const workflow=defaultKanbanWorkflow();
  const tasks=/** @type {any[]} */([]);
  const links=/** @type {{parent_id:string,child_id:string}[]} */([]);
@@ -123,7 +123,7 @@ function kanbanBoard() {
  const event=(task,kind,payload=null,run=null)=>{ events.push({id:events.length+1,task_id:task,run_id:run,kind,payload,created_at:++clock}); };
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
  const subscriptions=/** @type {Map<string,string>} */(new Map());
- return {tasks,links,comments,events,event,runs,attachments,workflow,
+ return {slug,tasks,links,comments,events,event,runs,attachments,workflow,
   // The Engine's Kanban orchestration (#2163; plugin_api.py get_orchestration_settings and set_orchestration_settings):
   // the explicit profile names, the two switches, the active profile an unset one resolves to, and every write asked,
   // whose fields alone are written. `defaultProfile` is the root profile's own description, as PATCH /profiles/default
@@ -474,6 +474,82 @@ function kanbanBoard() {
     latest_event_id:events.length,now};
   },
  };
+}
+
+// The Engine's boards (#2162; hermes_cli.kanban_db_boards): the list of POST/PATCH/DELETE /boards and the two transfer
+// routes. Each board is one `kanbanState` of its own, with its own Tasks, comments, events, Runs and files; `default`
+// always exists. A test keeps using `settings.kanban.task(...)` and its neighbours on the default board, and makes or
+// names another board with `settings.kanban.makeBoard({slug,name})` and `settings.kanban.on(slug)`.
+/** @returns {ReturnType<typeof kanbanState>&{
+ *  on:(slug:string)=>ReturnType<typeof kanbanState>|null,
+ *  list:()=>{slug:string,name:string,total:number,archived:boolean,is_current:boolean}[],
+ *  makeBoard:(made:{slug:string,name?:string})=>{code:number,detail?:string,board?:{slug:string,name:string}},
+ *  renameBoard:(slug:string,name?:string)=>{code:number,detail?:string,board?:{slug:string,name:string}},
+ *  removeBoard:(slug:string,hard?:boolean)=>{code:number,detail?:string,result?:{slug:string,action:string,new_path:string}},
+ *  exportBoard:(slug:string)=>{code:number,detail?:string,archive?:Uint8Array,counts?:Record<string,number>},
+ *  importBoard:(text:string,requested?:string|null)=>{code:number,detail?:string,board?:string,name?:string,requested_board?:string,renamed?:boolean}
+ * }} */
+function kanbanBoard() {
+ const states=/** @type {Map<string,ReturnType<typeof kanbanState>>} */(new Map([['default',kanbanState('default')]]));
+ const names=new Map([['default','Default']]);
+ const archivedBoards=new Set();
+ const valid=slug=>typeof slug==='string'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug);
+ const root=Object.assign({},states.get('default'));
+ Object.assign(root,{
+  slug:'default',states,names,archivedBoards,
+  /** @param {string} slug the board's state, or null. The default is this wrapper itself, so a test's late setting on
+   * `settings.kanban` (a lost answer, an after-reclaim tick) reaches the route that serves the default board. */
+  on(slug) { return slug==='default'?root:archivedBoards.has(slug)?null:states.get(slug)??null; },
+  /** The Engine's GET /boards answer: every board, the default first. */
+  list(includeArchived=false) { return [...states.values()].filter(state=>includeArchived||!archivedBoards.has(state.slug)).map(state=>({slug:state.slug,name:names.get(state.slug)??state.slug,total:state.tasks.filter(task=>task.status!=='archived').length,archived:archivedBoards.has(state.slug),is_current:state.slug==='default'})); },
+  /** POST /boards: idempotent under an existing slug, as create_board is. @param {{slug:string,name?:string}} made */
+  makeBoard({slug,name}) {
+   if(!valid(slug)) return {code:400,detail:'invalid board slug'};
+   if(!states.has(slug)) { states.set(slug,kanbanState(slug)); }
+   archivedBoards.delete(slug);
+   if(typeof name==='string'&&name.trim()) names.set(slug,name.trim());
+   return {code:200,board:{slug,name:names.get(slug)??slug}};
+  },
+  /** PATCH /boards/{slug}: the name only, the slug never changes. @param {string} slug @param {string} name */
+  renameBoard(slug,name) {
+   if(!states.has(slug)) return {code:404,detail:`board ${slug} does not exist`};
+   if(typeof name!=='string'||!name.trim()) return {code:400,detail:'name is required'};
+   names.set(slug,name.trim());
+   return {code:200,board:{slug,name:names.get(slug)}};
+  },
+  /** DELETE /boards/{slug}: with `hard` the board and every Task on it go, as the Engine's ?delete=true does. */
+  removeBoard(slug,hard=false) {
+   if(slug==='default') return {code:400,detail:"the 'default' board cannot be removed"};
+   // The pinned Engine's remove_board raises ValueError("board ... does not exist") and delete_board answers it 400.
+   if(!states.has(slug)) return {code:400,detail:`board ${slug} does not exist`};
+   if(hard) { states.delete(slug); names.delete(slug); archivedBoards.delete(slug); } else archivedBoards.add(slug);
+   return {code:200,result:{slug,action:hard?'deleted':'archived',new_path:''}};
+  },
+  /** POST /boards/{slug}/export: the archive's bytes, as the Engine writes them to `output`. @param {string} slug */
+  exportBoard(slug) {
+   const state=states.get(slug);
+   if(!state) return {code:404,detail:`board ${slug} does not exist`};
+   const archive=JSON.stringify({format:'hermes-kanban-board',format_version:1,board:slug,board_name:names.get(slug)??slug,
+    tasks:state.tasks,links:state.links,comments:state.comments,events:state.events,runs:state.runs});
+   return {code:200,archive:Buffer.from(archive),counts:{tasks:state.tasks.length}};
+  },
+  /** POST /boards/import: a new board from an archive, its slug suffixed on a collision, as kanban_transfer imports it. */
+  importBoard(text,requested=null) {
+   let parsed;
+   try { parsed=JSON.parse(text); } catch { return {code:400,detail:'archive is not a Hermes kanban board export'}; }
+   if(parsed?.format!=='hermes-kanban-board'||!Array.isArray(parsed.tasks)) return {code:400,detail:'archive is not a Hermes kanban board export'};
+   const wanted=requested||parsed.board||'board';
+   if(!valid(wanted)) return {code:400,detail:'invalid board slug'};
+   let slug=wanted, n=2;
+   while(states.has(slug)) slug=`${wanted.slice(0,58).replace(/[-_]+$/,'')||'board'}-${n++}`;
+   const state=kanbanState(slug); states.set(slug,state);
+   names.set(slug,typeof parsed.board_name==='string'&&parsed.board_name?parsed.board_name:slug);
+   state.tasks.push(...(parsed.tasks??[])); state.links.push(...(parsed.links??[])); state.comments.push(...(parsed.comments??[]));
+   state.events.push(...(parsed.events??[])); state.runs.push(...(parsed.runs??[]));
+   return {code:200,board:slug,name:names.get(slug),requested_board:wanted,renamed:slug!==wanted};
+  },
+ });
+ return root;
 }
 
 // The Engine's own dashboard, small (#869; hermes_cli/web_server_dashboard.py mount_spa): its first page at `/` and at any
@@ -869,9 +945,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
   // A create that keeps the job without the delivery it asked for (#1824), as an Engine that dropped the field would.
   cronDropDeliver:false,
-  // The Engine's default Kanban board (spec #831): its tasks, links and comments, served on the management listener's
-  // /api/plugins/kanban routes as the pinned release serves them (plugins/kanban/dashboard/plugin_api.py).
-  kanban:kanbanBoard(),
+  // The Engine's Kanban boards (spec #831, #2162): the default board's tasks, links and comments (and each named board's
+  // own), served on the management listener's /api/plugins/kanban routes as the pinned release serves them
+  // (plugins/kanban/dashboard/plugin_api.py), and the archives /boards/{slug}/export wrote and /boards/import reads.
+  kanban:kanbanBoard(),boardArchives:/** @type {Map<string,Uint8Array>} */(new Map()),
   // The board's event socket (#840; plugin_api.py stream_events): the one-use tickets POST /api/auth/ws-ticket minted, the
   // address of each socket opened (`kanbanSockets`, its query included) and how many are open now (`kanbanStreams`).
   // `kanbanStreamDown` cuts the stream, as an Engine whose dashboard went away: every open socket ends and none opens.
@@ -1880,6 +1957,23 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.fileBytes.set(path,{body:bytes});
     return send(response,200,{ok:true,entry:{name,path,is_directory:false,size:bytes.length},path});
    }
+   // POST /api/files/upload-stream (files.py 919): the same write as a multipart form, for a large board archive (#2162).
+   if(url.pathname==='/api/files/upload-stream'&&request.method==='POST') {
+    void new Response(bytes,{headers:{'content-type':String(request.headers['content-type']||'')}}).formData().then(async form=>{
+     const asked=form.get('path');
+     const path=typeof asked==='string'&&asked&&!asked.startsWith('/')?`/opt/data/${asked}`:String(asked??'');
+     if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
+     const file=form.get('file');
+     if(!file||typeof file==='string') return send(response,422,{detail:'file is required'});
+     const data=new Uint8Array(await file.arrayBuffer());
+     if(data.byteLength>100*1024*1024) return send(response,413,{detail:'File is too large'});
+     settings.boardArchives.set(path,data);
+     const cut=path.lastIndexOf('/'), name=path.slice(cut+1);
+     settings.files.set(path.slice(0,cut),[...(settings.files.get(path.slice(0,cut))??[]).filter(entry=>entry.name!==name),{name,size:data.length}]);
+     return send(response,200,{ok:true,entry:{name,path,is_directory:false,size:data.length},path});
+    },()=>send(response,400,{detail:'There was an error parsing the body'}));
+    return;
+   }
    // DELETE /api/files (web_routers/files.py 966): a file or a folder, the folder only whole with `recursive`. Used by
    // #1056's first start to take the main Agent's old copy of the plugin out of its profile, and by the Library's delete
    // in a generated images or videos folder (#1260). `..` is refused (400) and a path out of the files root (403). As on
@@ -1903,8 +1997,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(folder&&!body?.recursive&&(entriesAt(path)||[]).length) return send(response,409,{detail:'Directory is not empty'});
     if(folder) {
      for(const key of [...settings.files.keys()]) if(key===path||key.startsWith(`${path}/`)) settings.files.delete(key);
+     for(const key of [...settings.boardArchives.keys()]) if(key===path||key.startsWith(`${path}/`)) settings.boardArchives.delete(key);
      for(const key of [...settings.fileBytes.keys()]) if(key.startsWith(`${path}/`)) settings.fileBytes.delete(key);
-    } else settings.fileBytes.delete(path);
+    } else { settings.fileBytes.delete(path); settings.boardArchives.delete(path); }
     const generated=generatedRoot.exec(parent);
     const kept=(entriesAt(parent)||[]).filter(item=>item.name!==name);
     if(generated&&!settings.files.has(parent)) settings[/** @type {'images'|'videos'} */(generated[2])].set(generated[1],kept);
@@ -2189,6 +2284,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname==='/api/files/download'&&request.method==='GET') {
     const path=url.searchParams.get('path')||'';
     if(!path.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
+    // A board archive the Engine wrote for a person to save (#2162).
+    const boardArchive=settings.boardArchives.get(path);
+    if(boardArchive) { const name=path.slice(path.lastIndexOf('/')+1); return attachment(name,'application/gzip',Buffer.from(boardArchive)); }
     const found=fileAt(path,path); if(!found) return;
     // A `Range: bytes=0-<n>` is answered with that first part (206) and the whole size in Content-Range, as Starlette's
     // FileResponse does.
@@ -3033,9 +3131,44 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return end();
     }
    }
-   // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban), the default
-   // board when no ?board= is named. Its workflow (#2154) is the one definition of the columns and the manual moves.
-   if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,settings.kanban.workflow);
+   // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban): the boards
+   // themselves (#2162) and, under ?board=, one board's workflow, Tasks, comments, files and dispatcher. The default
+   // board when no board is named; an unknown or archived one is the Engine's 404. POST /boards/{slug}/switch is not
+   // served: gtmworks never switches the Engine's current board, and a call here would fail the test that reads it.
+   if(url.pathname==='/api/plugins/kanban/boards'&&request.method==='GET') return send(response,200,{boards:settings.kanban.list(url.searchParams.get('include_archived')==='true'),current:'default'});
+   if(url.pathname==='/api/plugins/kanban/boards'&&request.method==='POST') {
+    const made=settings.kanban.makeBoard(body??{});
+    if(made.code!==200) return send(response,made.code,{detail:made.detail});
+    return send(response,200,{board:made.board,current:'default'});
+   }
+   if(url.pathname==='/api/plugins/kanban/boards/import'&&request.method==='POST') {
+    const path=typeof body?.archive==='string'?body.archive:'';
+    const bytes=settings.boardArchives.get(path);
+    if(!bytes) return send(response,404,{detail:`archive not found: ${path}`});
+    const read=settings.kanban.importBoard(Buffer.from(bytes).toString('utf8'),typeof body?.slug==='string'&&body.slug?body.slug:null);
+    if(read.code!==200) return send(response,read.code,{detail:read.detail});
+    return send(response,200,{board:read.board,requested_board:read.requested_board,renamed:read.renamed,name:read.name,current:'default'});
+   }
+   const boardExport=url.pathname.match(/^\/api\/plugins\/kanban\/boards\/([^/]+)\/export$/);
+   if(boardExport&&request.method==='POST') {
+    const slug=decodeURIComponent(boardExport[1]);
+    const made=settings.kanban.exportBoard(slug);
+    if(made.code!==200) return send(response,made.code,{detail:made.detail});
+    const output=typeof body?.output==='string'&&body.output?body.output:`/opt/data/kanban/board-exports/${slug}-${Date.now()}.tar.gz`;
+    settings.boardArchives.set(output,made.archive);
+    return send(response,200,{board:slug,archive:output,size:made.archive.length,counts:made.counts});
+   }
+   const boardOne=url.pathname.match(/^\/api\/plugins\/kanban\/boards\/([^/]+)$/);
+   if(boardOne&&request.method==='PATCH') {
+    const renamed=settings.kanban.renameBoard(decodeURIComponent(boardOne[1]),body?.name);
+    if(renamed.code!==200) return send(response,renamed.code,{detail:renamed.detail});
+    return send(response,200,{board:renamed.board});
+   }
+   if(boardOne&&request.method==='DELETE') {
+    const removed=settings.kanban.removeBoard(decodeURIComponent(boardOne[1]),url.searchParams.get('delete')==='true');
+    if(removed.code!==200) return send(response,removed.code,{detail:removed.detail});
+    return send(response,200,{result:removed.result,current:'default'});
+   }
    // The orchestration settings (#2163; get_orchestration_settings and set_orchestration_settings): the explicit names,
    // the two switches and what an unset name resolves to, and a write of only the fields it sends.
    if(url.pathname==='/api/plugins/kanban/orchestration') {
@@ -3088,7 +3221,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,{ok:true,profile:name,description:profile.description});
     }
    }
-   if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,settings.kanban.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A one-use ticket for a socket upgrade, 30 seconds (dashboard_auth/routes.py api_auth_ws_ticket), which the board's
    // event socket takes as `?ticket=` (#840).
    if(url.pathname==='/api/auth/ws-ticket'&&request.method==='POST') {
@@ -3096,50 +3228,54 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.socketTickets.set(ticket,Date.now()+30000);
     return send(response,200,{ticket,ttl_seconds:30});
    }
+   const state=settings.kanban.on(url.searchParams.get('board')||'default');
+   if(!state) return send(response,404,{detail:`board ${url.searchParams.get('board')} does not exist`});
+   if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
+   if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,
    // and a Card running under a claim is refused 409), and one dispatcher tick asked for now (#836).
    if(url.pathname==='/api/plugins/kanban/tasks'&&request.method==='POST') {
     if(typeof body?.title!=='string'||!body.title.trim()) return send(response,400,{detail:'title is required'});
-    return send(response,200,{task:settings.kanban.create(body)});
+    return send(response,200,{task:state.create(body)});
    }
    // The bulk act (bulk_update, #2160): the same patch for every id, one result each.
    if(url.pathname==='/api/plugins/kanban/tasks/bulk'&&request.method==='POST') {
     const ids=Array.isArray(body?.ids)?body.ids.filter((/** @type {unknown} */ id)=>typeof id==='string'&&id):[];
     if(!ids.length) return send(response,400,{detail:'ids is required'});
-    return send(response,200,{results:settings.kanban.bulk({...body,ids})});
+    return send(response,200,{results:state.bulk({...body,ids})});
    }
    const kanbanTask=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)$/);
    // One Card whole (get_task, #835): the task, its comments, events, links and Runs.
-   if(kanbanTask&&request.method==='GET') { const detail=settings.kanban.detail(decodeURIComponent(kanbanTask[1]));
+   if(kanbanTask&&request.method==='GET') { const detail=state.detail(decodeURIComponent(kanbanTask[1]));
     return detail?send(response,200,detail):send(response,404,{detail:`task ${decodeURIComponent(kanbanTask[1])} not found`}); }
    if(kanbanTask&&request.method==='PATCH') {
-    const task=settings.kanban.tasks.find(found=>found.id===decodeURIComponent(kanbanTask[1]));
+    const task=state.tasks.find(found=>found.id===decodeURIComponent(kanbanTask[1]));
     if(!task) return send(response,404,{detail:`task ${kanbanTask[1]} not found`});
-    settings.kanban.patches.push({id:task.id,body});
+    state.patches.push({id:task.id,body});
     if(typeof body?.assignee==='string') {
      if(task.claim_lock&&task.status==='running') return send(response,409,{detail:`cannot reassign ${task.id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`});
      if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0;
      task.assignee=body.assignee||null;
-     settings.kanban.event(task.id,'assigned',{assignee:task.assignee});
+     state.event(task.id,'assigned',{assignee:task.assignee});
     }
     // The status (#838, #842), then the title and body (#837; update_task's order); a refused move is the Engine's 400 or 409.
-    if(typeof body?.status==='string') { const refused=settings.kanban.status(task.id,body.status,body); if(refused) return send(response,refused.code,{detail:refused.detail}); }
+    if(typeof body?.status==='string') { const refused=state.status(task.id,body.status,body); if(refused) return send(response,refused.code,{detail:refused.detail}); }
     if(typeof body?.title==='string'||typeof body?.body==='string') {
      if(typeof body.title==='string'&&!body.title.trim()) return send(response,400,{detail:'title cannot be empty'});
      if(typeof body.title==='string') task.title=body.title.trim();
      if(typeof body.body==='string') task.body=body.body;
-     settings.kanban.event(task.id,'edited',null);
+     state.event(task.id,'edited',null);
     }
     // An answer lost on the way (#842): the Engine made the change and the caller never hears it.
-    if(settings.kanban.loseAnswer?.(task.id,body)) return response.destroy();
+    if(state.loseAnswer?.(task.id,body)) return response.destroy();
     return send(response,200,{task});
    }
-   if(kanbanTask&&request.method==='DELETE') return settings.kanban.delete(decodeURIComponent(kanbanTask[1]))?send(response,200,{ok:true}):send(response,404,{detail:'not found'});
-   if(url.pathname==='/api/plugins/kanban/links'&&request.method==='POST') { const [code,answer]=settings.kanban.addLink(String(body?.parent_id??''),String(body?.child_id??'')); return send(response,code,answer); }
+   if(kanbanTask&&request.method==='DELETE') return state.delete(decodeURIComponent(kanbanTask[1]))?send(response,200,{ok:true}):send(response,404,{detail:'not found'});
+   if(url.pathname==='/api/plugins/kanban/links'&&request.method==='POST') { const [code,answer]=state.addLink(String(body?.parent_id??''),String(body?.child_id??'')); return send(response,code,answer); }
    if(url.pathname==='/api/plugins/kanban/links'&&request.method==='DELETE') {
     const [parent,child]=[url.searchParams.get('parent_id'),url.searchParams.get('child_id')];
     if(!parent||!child) return send(response,422,{detail:'parent_id and child_id are required'});
-    return send(response,200,settings.kanban.removeLink(parent,child));
+    return send(response,200,state.removeLink(parent,child));
    }
    // A comment under the author the caller names (add_comment: an empty body is a 400, the author `dashboard` when none)
    // and the Engine's stop for a Card's open Run (reclaim_task_endpoint: 409 when it has none), #838.
@@ -3147,33 +3283,33 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(kanbanComment&&request.method==='POST') {
     const id=decodeURIComponent(kanbanComment[1]);
     if(typeof body?.body!=='string'||!body.body.trim()) return send(response,400,{detail:'body is required'});
-    if(!settings.kanban.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
-    settings.kanban.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
+    if(!state.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
+    state.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
     return send(response,200,{ok:true});
    }
    const kanbanReclaim=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/reclaim$/);
    if(kanbanReclaim&&request.method==='POST') {
     const id=decodeURIComponent(kanbanReclaim[1]);
-    if(!settings.kanban.reclaim(id,typeof body?.reason==='string'?body.reason:null)) return send(response,409,{detail:`cannot reclaim ${id}: not in a claimable state (not running, or unknown id)`});
-    settings.kanban.afterReclaim?.(id);
+    if(!state.reclaim(id,typeof body?.reason==='string'?body.reason:null)) return send(response,409,{detail:`cannot reclaim ${id}: not in a claimable state (not running, or unknown id)`});
+    state.afterReclaim?.(id);
     return send(response,200,{ok:true,task_id:id});
    }
-   if(url.pathname==='/api/plugins/kanban/dispatch'&&request.method==='POST') return send(response,200,settings.kanban.dispatch());
+   if(url.pathname==='/api/plugins/kanban/dispatch'&&request.method==='POST') return send(response,200,state.dispatch());
    // A Card's files (#843; plugin_api.py list_task_attachments, upload_task_attachment, download_attachment): the upload is
    // a multipart form with `file` and `uploaded_by`, refused past the Engine's cap with a 413 naming it in MB.
    const cardFiles=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/attachments$/);
    if(cardFiles) {
     const id=decodeURIComponent(cardFiles[1]);
-    if(!settings.kanban.tasks.some(task=>task.id===id)) return send(response,404,{detail:`task ${id} not found`});
-    if(request.method==='GET') return send(response,200,{attachments:settings.kanban.attachments.filter(row=>row.task_id===id).map(({body:_,...row})=>row)});
+    if(!state.tasks.some(task=>task.id===id)) return send(response,404,{detail:`task ${id} not found`});
+    if(request.method==='GET') return send(response,200,{attachments:state.attachments.filter(row=>row.task_id===id).map(({body:_,...row})=>row)});
     if(request.method==='POST') {
      void new Response(bytes,{headers:{'content-type':String(request.headers['content-type']||'')}}).formData().then(async form=>{
       const file=form.get('file');
       if(!file||typeof file==='string') return send(response,422,{detail:'file is required'});
       const data=new Uint8Array(await file.arrayBuffer());
-      if(data.byteLength>settings.kanban.attachmentLimit) return send(response,413,{detail:`attachment exceeds ${settings.kanban.attachmentLimit/(1024*1024)} MB limit`});
+      if(data.byteLength>state.attachmentLimit) return send(response,413,{detail:`attachment exceeds ${state.attachmentLimit/(1024*1024)} MB limit`});
       const by=form.get('uploaded_by');
-      const {body:_,...row}=settings.kanban.attach(id,{filename:file.name,body:data,content_type:file.type||null,uploaded_by:typeof by==='string'&&by?by:'dashboard'});
+      const {body:_,...row}=state.attach(id,{filename:file.name,body:data,content_type:file.type||null,uploaded_by:typeof by==='string'&&by?by:'dashboard'});
       return send(response,200,{attachment:row});
      },()=>send(response,400,{detail:'There was an error parsing the body'}));
      return;
@@ -3181,7 +3317,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    const cardFile=url.pathname.match(/^\/api\/plugins\/kanban\/attachments\/(\d+)$/);
    if(cardFile&&request.method==='GET') {
-    const row=settings.kanban.attachments.find(found=>found.id===Number(cardFile[1]));
+    const row=state.attachments.find(found=>found.id===Number(cardFile[1]));
     if(!row) return send(response,404,{detail:'attachment not found'});
     response.writeHead(200,{'Content-Type':row.content_type||'application/octet-stream','Content-Disposition':`attachment; filename*=utf-8''${encodeURIComponent(row.filename)}`,'Content-Length':row.body.byteLength});
     return response.end(Buffer.from(row.body));
@@ -3402,11 +3538,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   sockets.handleUpgrade(request,socket,head,ws=>{
    opened?.(ws);
    settings.kanbanSockets.push(url.pathname+url.search); settings.kanbanStreams++;
+   const board=settings.kanban.on(url.searchParams.get('board')||'default')??settings.kanban;
    const since=url.searchParams.get('since');
-   let cursor=since!==null&&/^\d+$/.test(since)?Number(since):settings.kanban.events.length;
+   let cursor=since!==null&&/^\d+$/.test(since)?Number(since):board.events.length;
    const tail=setInterval(()=>{
     if(settings.kanbanStreamDown) { ws.terminate(); return; }
-    const rows=settings.kanban.events.filter(row=>row.id>cursor).slice(0,200);
+    const rows=board.events.filter(row=>row.id>cursor).slice(0,200);
     if(rows.length) { cursor=rows[rows.length-1].id; ws.send(JSON.stringify({events:rows,cursor})); }
    },300);
    ws.on('close',()=>{ clearInterval(tail); settings.kanbanStreams--; });

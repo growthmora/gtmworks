@@ -6,7 +6,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { canMove } from '@/lib/board-columns.mjs';
 import { toast } from '@/app/toast';
 import type { BoardAnswer } from '@/app/card-window';
-import type { BoardColumn } from '@/app/board-read';
+import { boardChoice, type BoardColumn } from '@/app/board-read';
 import en from '@/lib/messages/board-bulk.en.json';
 import ar from '@/lib/messages/board-bulk.ar.json';
 import './board-bulk.css';
@@ -30,9 +30,9 @@ export function useBulkText():Say {
 type Act={status:string,summary?:string}|{priority:number}|{assignee:string|null,reclaimFirst?:boolean};
 type Why='missing'|'engine'|'waits'|'busy';
 type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],error?:string};
-async function ask(company:string,cards:string[],act:Act):Promise<{status:number,answer:Answer|null}> {
+async function ask(company:string,board:string,cards:string[],act:Act):Promise<{status:number,answer:Answer|null}> {
  try {
-  const response=await fetch('/api/board/bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
+  const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
  } catch { return {status:0,answer:null}; }
 }
@@ -55,7 +55,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard}:{compa
  const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','missing'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
  async function apply(ids:string[],act:Act) {
   setLeft([]); setBusy(true);
-  const {status,answer}=await ask(company,ids,act);
+  const {status,answer}=await ask(company,boardChoice(company),ids,act);
   setBusy(false);
   if(status!==200||!answer) { toast(b('bulkFailed'),{icon:'x'}); return null; }
   onBoard(answer);

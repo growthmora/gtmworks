@@ -110,6 +110,24 @@ test('each route and action checks its own entry where it runs', () => {
   assert.deepEqual(unguarded([...routeFiles(), ...actionFiles()], read), []);
 });
 
+// #2162: a Company's boards are read by every Member and changed by an Administrator or a Manager alone; the route
+// table is what the server reads before anything reaches the Engine.
+test('a board act is an Administrator\'s or a Manager\'s alone, and every Member lists the boards', async () => {
+ const boards='app/api/board/boards/route.ts';
+ assert.equal(requiredFor(routePermissions, boards, 'GET'), 'viewer');
+ for (const method of ['POST', 'PATCH', 'DELETE']) assert.equal(requiredFor(routePermissions, boards, method), 'manager', method);
+ assert.equal(requiredFor(routePermissions, 'app/api/board/boards/export/route.ts', 'POST'), 'manager');
+ assert.equal(requiredFor(routePermissions, 'app/api/board/boards/import/route.ts', 'POST'), 'manager');
+ const company = '10000000-0000-0000-0000-000000000001';
+ assert.equal(await permitted(members(['viewer']).db, 'viewer', company), true);
+ for (const role of ['contributor', 'viewer']) for (const method of ['POST', 'PATCH', 'DELETE']) {
+  assert.equal(await permitted(members([role]).db, requiredFor(routePermissions, boards, method), company), false, `${role} ${method}`);
+ }
+ for (const role of ['manager', 'owner']) for (const method of ['POST', 'PATCH', 'DELETE']) {
+  assert.equal(await permitted(members([role]).db, requiredFor(routePermissions, boards, method), company), true, `${role} ${method}`);
+ }
+});
+
 // #2134 (ADR 0051): /mcp is an Outside assistant's door. Its level needs a signed-in caller, and the route itself proves
 // the token is an OAuth client's live session; the tools then ask the Company's Role with the browser's own levels.
 test('the /mcp route is an Outside assistant\'s: a signed-in caller reaches it and nobody else', async () => {

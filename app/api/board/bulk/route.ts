@@ -17,7 +17,7 @@ const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],noEng
 export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
-  const done=await bulkCompanyCards(who.db,{company:who.company,person:who.person,cards:who.sent.cards,act:who.sent.act as BulkAct});
+  const done=await bulkCompanyCards(who.db,{company:who.company,person:who.person,cards:who.sent.cards,act:who.sent.act as BulkAct,board:who.board});
   if(done.state==='done') return await withBoard(who,{changed:done.changed,left:done.left});
   if(done.state==='stops') return reply({error:'cardsStop',stops:done.stops},409);
   const [error,status]=failures[done.state]; return reply({error},status);

@@ -68,6 +68,7 @@ export function planBoardTokens() {
   ['addlist-bg',colour('pb-addlist-bg')],['addlist-hover',colour('pb-addlist-hover')],['addlist-fg',colour('pb-addlist-fg')],
   ['card-bg',colour('pb-card-bg')],['card-fg',colour('pb-card-fg')],['card-hover-ring',colour('pb-card-hover-ring')],['placeholder-bg',colour('pb-placeholder-bg')],
   ['pressed',colour('pb-pressed')],['btn-fg',colour('pb-btn-fg')],['selected-bg',colour('pb-selected-bg')],['selected-fg',colour('pb-selected-fg')],
+  ['surface-overlay',colour('pb-surface-overlay')],['surface-sunken',colour('pb-surface-sunken')],['text-danger',colour('pb-text-danger')],
   ['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
   ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],

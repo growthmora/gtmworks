@@ -39,8 +39,8 @@ const cards = [
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
- vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === `/api/board?company=${company}` ? { cards, main: null, lines, columns, manual } : {}),
-  { status: url === `/api/board?company=${company}` ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith(`/api/board?company=${company}`) ? { cards, main: null, lines, columns, manual } : {}),
+  { status: url.startsWith(`/api/board?company=${company}`) ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
 });
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const frame = (language: Language, body: React.ReactNode) => {
