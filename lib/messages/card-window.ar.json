@@ -139,6 +139,7 @@
   "cwFilesAddedMany": "{0} ملف اتضافوا",
   "cwFileFailed": "«{0}» ما اتضافش. جرّب تاني.",
   "cwFileNotAllowed": "تقدر تقرا المهمة دي، بس مش تضيف عليها.",
+  "cwFieldsUnread": "معرفناش نقرا أولوية المهمة وموديلها وباقي التفاصيل من المحرك.",
   "cwPriority": "الأولوية",
   "cwPriorityIs": "الأولوية: {0}",
   "cwPriorityInvalid": "الأولوية لازم تكون رقم صحيح.",

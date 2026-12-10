@@ -22,7 +22,7 @@ let made = 0;
 const open = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
  const id = `t_${String(++made).padStart(8, '0')}`;
  const card: CompanyCard = { id, title: 'Instagram post: 20% off', column: 'blocked', archived: false, symbol: { kind: 'question' }, agent: lead, person: null, question: null, line: null,
-  madeBy: { agent: lead }, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, priority: 0, workspaceKind: null, workspacePath: null,
+  madeBy: { agent: lead }, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null,
   skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], comments: [], review: null,
   activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'madeWaiting', at: null, agent: null }], runs: [], files: [], ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));

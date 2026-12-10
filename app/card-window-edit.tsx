@@ -329,6 +329,11 @@ export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{comp
  },[open,providers,company]);
  useEffect(()=>{ if(!open||!providers) return; if(providers.length) select.current?.focus(); else input.current?.focus(); },[open,providers]);
  const words=model?(provider?`${provider}: ${model}`:model):c('cwModelDefault');
+ const choices=providers??[];
+ // A model typed without a provider is drawn by a provider's own option when that catalog holds it, so the select never
+ // falls back to "Default" for a model that is set.
+ const currentValue=model?(provider?`${provider}::${model}`:choices.flatMap(one=>one.models.includes(model)?[`${one.slug}::${model}`]:[])[0]??model):'';
+ const inCatalog=!model||choices.some(one=>one.models.includes(model)&&(!provider||one.slug===provider));
  const close=()=>{ setOpen(false); setSaid(''); requestAnimationFrame(()=>button.current?.focus()); };
  async function send(next:{provider:string,model:string}|null) {
   setSaving(true); setSaid('');
@@ -346,7 +351,7 @@ export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{comp
    {!providers?<p className="menu__label">{c('cwReadingModels')}</p>
     :providers.length?<>
      <label className="sr-only" htmlFor="cw-model">{c('cwModel')}</label>
-     <select ref={select} className="set-input cw-model-sel" id="cw-model" value={model?(provider?`${provider}::${model}`:model):''} disabled={saving}
+     <select ref={select} className="set-input cw-model-sel" id="cw-model" value={currentValue} disabled={saving}
       onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } }} onChange={event=>{
       const value=event.target.value;
       if(!value) { void send(null); return; }
@@ -354,7 +359,7 @@ export function ModelEdit({company,card,model,provider,editable,c,onSaved}:{comp
       void send(at<0?{provider:'',model:value}:{provider:value.slice(0,at),model:value.slice(at+2)});
      }}>
       <option value="">{c('cwModelDefault')}</option>
-      {model&&!providers.some(one=>one.models.includes(model)&&(!provider||one.slug===provider))&&<option value={provider?`${provider}::${model}`:model}>{words}</option>}
+      {model&&!inCatalog&&<option value={provider?`${provider}::${model}`:model}>{words}</option>}
       {providers.map(one=><optgroup key={one.slug} label={one.label}>
        {one.models.map(name=><option key={`${one.slug}::${name}`} value={`${one.slug}::${name}`}>{name}</option>)}
       </optgroup>)}

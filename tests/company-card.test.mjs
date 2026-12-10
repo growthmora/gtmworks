@@ -499,3 +499,19 @@ test('the Engine\'s model options and a Task\'s worker log are read as the Engin
   assert.deepEqual(await readTaskLog(company,'t_00000000'),{state:'missing'});
  } finally { await fake.close(); }
 });
+
+// #2158: when the window's own read fails while the board's read answers, the card opens with those fields marked unread,
+// never with priority 0 or a "default" model the Engine did not say.
+test('a Task whose window fields cannot be read opens with those fields unread, not defaulted', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Launch the course',status:'todo',assignee:profileOf(ads),priority:3,model_override:'fake-model'}).id;
+  let reads=0;
+  fake.settings.managedFail=(method,path)=>method==='GET'&&path===`/api/plugins/kanban/tasks/${id}`&&++reads===2?500:null;
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.equal(read.state,'found');
+  assert.equal(read.card.fieldsRead,false);
+  assert.equal(reads,2);
+ } finally { await fake.close(); }
+});

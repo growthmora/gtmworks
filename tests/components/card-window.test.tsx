@@ -21,7 +21,7 @@ const ads = { id: 'a1', name: 'Ads' };
 let made = 0;
 const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
- createdAt: null, completedAt: null, description: '', summary: null, result: null, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
+ createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
  modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], comments, review: null, activity, runs: [], files: [],
 });
 const openCard = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
@@ -187,4 +187,13 @@ test.each([['en', 'Stopped on the same question again: it waits for a person'], 
  const tab = screen.container.querySelectorAll<HTMLElement>('[role="tab"]')[1];
  tab.click();
  await expect.poll(() => screen.container.querySelector('[data-event="block_loop_detected"]')?.textContent ?? '').toContain(line);
+});
+
+// #2158: when the window's own Engine read fails, its fields are marked unread and no priority or model control offers a
+// made-up default.
+test('a Card whose window fields could not be read says so and offers no priority or model control', async () => {
+ const { screen } = await openCard({ fieldsRead: false });
+ await expect.poll(() => screen.container.querySelector('.cw-side')?.textContent ?? '').toContain('The task’s priority, model and other details couldn’t be read from the Engine.');
+ expect(screen.container.querySelector('[aria-label^="Priority"]')).toBeNull();
+ expect(screen.container.querySelector('[aria-label^="Model"]')).toBeNull();
 });

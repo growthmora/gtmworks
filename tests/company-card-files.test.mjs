@@ -239,6 +239,8 @@ test('a person removes their own file from the Task on the Engine; an Agent\'s n
   kanban.attach(id,{filename:'brief.txt',body:'the brief'});
   assert.deepEqual(await removeCardFile(reader(),{company,card:id,person:omar,file:'a1'}),{state:'removed'});
   assert.equal(kanban.attachments.length,0);
+  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[
+   ['Omar Abdo','File removed: brief.txt by Omar Abdo']]);
   assert.ok(!(await readCompanyCard(reader(),{company,card:id})).card.files.some(file=>file.name==='brief.txt'));
   // A named Agent file is listed but is not a person's attachment to remove.
   const named=kanban.task({title:'Course post',status:'done',assignee:profileOf(ads)}).id;

@@ -139,6 +139,7 @@
   "cwFilesAddedMany": "{0} files added",
   "cwFileFailed": "“{0}” wasn’t added. Try again.",
   "cwFileNotAllowed": "You can read this task, not add to it.",
+  "cwFieldsUnread": "The task’s priority, model and other details couldn’t be read from the Engine.",
   "cwPriority": "Priority",
   "cwPriorityIs": "Priority: {0}",
   "cwPriorityInvalid": "Priority must be a whole number.",

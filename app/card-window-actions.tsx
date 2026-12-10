@@ -19,7 +19,7 @@ export function StatusActions({company,card,c,columnName,onDone,onArchive}:{comp
  const act=async(change:{column:string,summary?:string})=>{
   if(busy) return;
   setBusy(true); setSaid('');
-  const answer=await changeCard(company,card.id,change);
+  const answer=await changeCard(company,card.id,{...change,fromWindow:true});
   setBusy(false);
   if(answer.ok) { setCompleting(false); setSummary(''); onDone(answer as BoardAnswer); return; }
   setSaid(c(answer.error==='cardMoveWaits'?'cwActionWaits':answer.error==='cardMoveRefused'?'cwActionRefused':'cwActionFailed'));

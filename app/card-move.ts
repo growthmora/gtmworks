@@ -7,7 +7,7 @@ import type { BoardColumn, BoardLine } from './board-read';
 // (app/api/board/card/edit): the answer, not the request, says whether it was taken, and carries the board as it now
 // reads, so the Task is drawn where the Engine put it. A refusal says why in the board's words; nothing is changed in the
 // browser before the answer.
-export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string,summary?:string}|{waitFor:string}|{stopWaitingFor:string}|{child:string}|{stopChild:string}|{priority:number}|{model:{provider:string,model:string}|null}|{publishOn:string}|{line:string|null};
+export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string,summary?:string,fromWindow?:boolean}|{waitFor:string}|{stopWaitingFor:string}|{child:string}|{stopChild:string}|{priority:number}|{model:{provider:string,model:string}|null}|{publishOn:string}|{line:string|null};
 export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,error?:string};
 
 /** Sends one change; answers the route's body with `ok`, or `ok:false` with its error (or none when nothing answered). */

@@ -204,6 +204,14 @@ test('a Viewer reads every part of the window and is refused each write on the s
  expect([task(id).status,task(id).priority,task(id).result]).toEqual(['done',0,'Sent.']);
 });
 
+test('a model set without a provider is selected from the Engine catalog, not shown as Default', async ({page})=>{
+ const id=kanban().task({title:'A model without a provider',status:'todo',model_override:'fake-model'}).id;
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ await details(page).getByRole('button',{name:'Model: fake-model'}).click();
+ const models=details(page).getByRole('group',{name:'Model'});
+ await expect(models.getByRole('combobox')).toHaveValue('openrouter::fake-model');
+});
+
 test('the window reads right to left in Arabic, with every new word in Egyptian Arabic', async ({page})=>{
  const id=kanban().task({title:'حملة الدبلومة',status:'done',assignee:adsProfile,priority:2,workspace_kind:'worktree',workspace_path:'/work/ads',
   skills:['كتابة'],goal_mode:true,goal_max_turns:3,body:'التفاصيل.',result:'خلصت.'}).id;
