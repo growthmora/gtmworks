@@ -17,7 +17,7 @@ import { DescriptionEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEd
 import { StatusActions } from './card-window-actions';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
-import type { BoardColumn, BoardLine } from './board-read';
+import { boardQuery, useBoardChoice, type BoardColumn, type BoardLine } from './board-read';
 import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
 import ar from '@/lib/messages/card-window.ar.json';
@@ -60,11 +60,12 @@ const slowRead=30000;
 const keptRead=(key:string)=>kept.get(key)??{card:null,at:0};
 
 function useCard(company:string,id:string):Read&{reread:()=>void} {
- const key=`${company}:${id}`;
+ const board=useBoardChoice(company);
+ const key=`${company}:${board}:${id}`;
  // Each read is kept with the Card it is of: another Card opened in the same window starts from its own last read.
  const [read,setRead]=useState<Read&{key:string}>(()=>({key,...keptRead(key),state:'reading'}));
  const again=useRef(()=>{});
- useCardChanges(company,id,()=>again.current());
+ useCardChanges(company,board,id,()=>again.current());
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false;
   const controller=new AbortController();
@@ -73,7 +74,7 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
    if(stopped) return;
    if(asking) { stale=true; return; }
    asking=true; stale=false; const askedAt=nextMoment();
-   void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}`,{cache:'no-store',signal:controller.signal})
+   void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}&${boardQuery(company)}`,{cache:'no-store',signal:controller.signal})
     .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard,columns?:BoardColumn[],manual?:Record<string,string[]>}|null}),()=>({status:0,body:null}))
     .then(({status,body})=>{
      asking=false;
@@ -89,7 +90,7 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
   ask();
   window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
   return ()=>{ again.current=()=>{}; stopped=true; clearTimeout(timer); controller.abort(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
- },[company,id,key]);
+ },[company,board,id,key]);
  const reread=()=>again.current();
  return read.key===key?{...read,reread}:{...keptRead(key),state:'reading',reread};
 }
@@ -114,14 +115,14 @@ function CardLog({company,card,c}:{company:string;card:string;c:(key:string,...v
  const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
    .then(found=>{ if(!live) return; if(found) { setLog(found); setState('read'); } else setState('failed'); });
   return ()=>{ live=false; };
  },[company,card]);
  const refresh=()=>{
   setState('reading');
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
    .then(found=>{ if(found) { setLog(found); setState('read'); } else setState('failed'); });
  };
@@ -160,7 +161,7 @@ function AssigneeMenu({company,card,agent,c,onAssigned,control}:{company:string,
  useEffect(()=>{
   if(!open||choices) return;
   let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'})
+  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
  },[open,choices,company]);
@@ -180,7 +181,7 @@ function AssigneeMenu({company,card,agent,c,onAssigned,control}:{company:string,
   if(next===value) return;
   setChosen({card,value:next}); setSaid('');
   let answer:Response|null=null;
-  try { answer=await fetch('/api/board/cards',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,assignee:next})}); } catch { answer=null; }
+  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,assignee:next})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (BoardAnswer&{error?:string})|null;
   if(answer?.ok) { if(body) onAssigned(body); return; }
   setChosen(null);

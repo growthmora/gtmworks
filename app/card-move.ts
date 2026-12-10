@@ -1,5 +1,6 @@
 'use client';
 import { toast } from '@/app/toast';
+import { boardChoice } from '@/app/board-read';
 import { canMove } from '@/lib/board-columns.mjs';
 import type { BoardColumn, BoardLine } from './board-read';
 
@@ -11,9 +12,9 @@ export type CardChange={title:string,was:string}|{description:string,was:string}
 export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,error?:string};
 
 /** Sends one change; answers the route's body with `ok`, or `ok:false` with its error (or none when nothing answered). */
-export async function changeCard(company:string,card:string,change:CardChange):Promise<ChangeAnswer&{ok:boolean}> {
+export async function changeCard(company:string,card:string,change:CardChange,board=boardChoice(company)):Promise<ChangeAnswer&{ok:boolean}> {
  let response:Response|null=null;
- try { response=await fetch('/api/board/card/edit',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,change})}); } catch { response=null; }
+ try { response=await fetch(`/api/board/card/edit?board=${encodeURIComponent(board)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,change})}); } catch { response=null; }
  const body=await response?.json().catch(()=>null) as ChangeAnswer|null;
  return {...body??{},ok:!!response?.ok};
 }
@@ -29,12 +30,13 @@ const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefu
 export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
  columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void}):Promise<boolean> {
  if(from===to) return false;
- const answer=await changeCard(company,card,{column:to});
+ const board=boardChoice(company);
+ const answer=await changeCard(company,card,{column:to},board);
  if(!answer.ok) { toast(t(refusals[answer.error??'']??'cardMoveFailed'),{icon:'x'}); return false; }
  onBoard(answer);
  const landed=(answer.cards as {id:string,column:string}[]|undefined)?.find(found=>found.id===card)?.column??to;
  const shape={columns:answer.columns??workflow?.columns??[],manual:answer.manual??workflow?.manual??{},archived:'archived'};
- const undo=canMove(shape,landed,from)?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:from}).then(back=>{
+ const undo=canMove(shape,landed,from)?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:from},board).then(back=>{
   if(!back.ok) { toast(t('boardUndoRefused'),{icon:'x'}); return; }
   onBoard(back); toast(t('boardBackIn',columnName(from)));
  }); }}:undefined;
