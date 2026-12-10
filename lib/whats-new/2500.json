@@ -1,0 +1,6 @@
+{
+ "issue": 2500,
+ "date": "2026-12-10",
+ "en": { "title": "Settings → Voice rows read normally again", "body": "On Settings → Voice, each row's title and hint keep their width beside the choice, instead of being squeezed into a thin column one letter per line." },
+ "ar": { "title": "صفوف الصوت في الإعدادات بقت تتقرا عادي", "body": "في الإعدادات → الصوت، عنوان كل صف وشرحه بقوا ياخدوا مكانهم جنب الاختيار، بدل ما كانوا بيتحشروا في عمود رفيع حرف في كل سطر." }
+}
