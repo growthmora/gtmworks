@@ -146,6 +146,22 @@ test('an Engine answer lost after it took the delete is read back from the board
  } finally { await fake.close(); }
 });
 
+test('a Task that the Engine still holds after a lost answer, archived meanwhile, is not logged as deleted', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const [a]=['Archived meanwhile'].map(title=>kanban.task({title,status:'todo',assignee:profileOf(ads)}).id);
+  const logs=[];
+  // The Task is archived after the first board read, so the board no longer lists it, and the delete's answer is lost: the Engine
+  // still holds it, and nothing says it was deleted.
+  fake.settings.managedFail=(method,path)=>{ if(method==='DELETE'&&path.includes(a)) { kanban.tasks.find(task=>task.id===a).status='archived'; return 500; } return null; };
+  assert.deepEqual(await deleting([a],logs),{state:'unreachable'});
+  assert.deepEqual(logs,[]);
+  assert.equal(gone(fake,a),false);
+  fake.settings.managedFail=null;
+ } finally { await fake.close(); }
+});
+
 test('an Activity log row the database does not take is reported as unlogged, and the Task stays deleted', async () => {
  const fake=await engineServing(company);
  try {
