@@ -133,7 +133,7 @@ test('a Viewer reads the board, and a Task of an Agent hidden from them is not o
  await expect(page.getByRole('note').filter({hasText:'Read only'})).toBeVisible();
  await expect(board(page).getByText('Seo keywords for the diploma')).toHaveCount(0);
  // A Viewer is offered no move and no write, and the server refuses one before the Engine is asked.
- await expect(page.getByRole('button',{name:/Select several tasks/})).toHaveCount(0);
+ await expect(page.locator('#board-cols .kt-pick')).toHaveCount(0);
  const writes=fake.settings.kanban.patches.length;
  const refused=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:cards.planned,change:{column:'done'}}});
  expect(refused.status()).toBe(403);
