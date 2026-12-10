@@ -75,6 +75,11 @@ export function planBoardTokens() {
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
   ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],
   ['nav-bg',colour('pb-nav-bg')],['nav-active-bg',colour('pb-nav-active-bg')],['nav-active-fg',colour('pb-nav-active-fg')],
+  // The account pages and the shortcuts dialog (#2362): Trello's home top bar, settings frame and dialog surface.
+  ['home-topbar-bg',colour('pb-home-topbar-bg')],['home-topbar-fg',colour('pb-home-topbar-fg')],
+  ['settings-side-bg',colour('pb-settings-side-bg')],['settings-main-bg',colour('pb-settings-main-bg')],
+  ['surface-overlay',colour('pb-surface-overlay')],['surface-hovered',colour('pb-surface-hovered')],['background-neutral',colour('pb-background-neutral')],
+  ['background-neutral-hovered',colour('pb-background-neutral-hovered')],['icon-success',colour('pb-icon-success')],
   // The quick card editor's scrim and side buttons (#2352).
   ['qe-overlay',colour('pb-qe-overlay')],['qe-btn-bg',colour('pb-qe-btn-bg')],['qe-btn-hover',colour('pb-qe-btn-hover')],['qe-btn-fg',colour('pb-qe-btn-fg')],
   ['scroll-thumb',colour('pb-scroll-thumb')],['scroll-track',colour('pb-scroll-track')],['list-scroll-thumb',colour('pb-list-scroll-thumb')],
@@ -90,7 +95,7 @@ export function planBoardTokens() {
   // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
   ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],
   ['brand-bg',colour('pb-primary-bg')],['brand-hover',colour('pb-primary-hover')],['brand-fg',colour('pb-primary-fg')],
-  ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],
+  ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],['fs-24',fontSize('pb-settings-title')],['fs-20',fontSize('pb-dialog-title')],
   ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],
   ['lh-16',lineHeight('pb-label')],['lh-20',lineHeight('pb-body')],['lh-24',lineHeight('pb-logo')],['lh-32',lineHeight('pb-board-name')],
   ['r-3',radius('pb-r-3')],['r-4',radius('pb-r-4')],['r-6',radius('pb-r-6')],['r-8',radius('pb-r-8')],['r-12',radius('pb-r-12')],['r-full',radius('pb-r-full')],
@@ -100,6 +105,7 @@ export function planBoardTokens() {
   ['card-top',space('pb-card-top')],['card-bottom',space('pb-card-bottom')],
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
+  ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['shortcuts-w',space('pb-shortcuts-w')],
   ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
   ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],

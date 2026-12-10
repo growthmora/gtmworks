@@ -177,7 +177,7 @@ case "${1:-check}" in
   # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
   # whole suite once. A helper-only change has nothing to repeat
   # and skips the stage. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
-  # message-drawn, face-frames or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
+  # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
   # give it.
   shift
   base=${1:-}
