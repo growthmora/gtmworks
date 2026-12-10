@@ -169,6 +169,13 @@ colors:
   pb-list-fg-dark: '#CECFD2'
   pb-list-fg-subtle: '#505258'
   pb-list-fg-subtle-dark: '#A9ABAF'
+  # A panel laid over the board and its sunken side (#2361), Trello's overlay and sunken surfaces.
+  pb-surface-overlay: '#FFFFFF'
+  pb-surface-overlay-dark: '#2B2C2F'
+  pb-surface-sunken: '#F8F8F8'
+  pb-surface-sunken-dark: '#18191A'
+  pb-text-danger: '#AE2E24'
+  pb-text-danger-dark: '#FD9891'
   pb-text-subtlest: '#6B6E76'
   pb-text-subtlest-dark: '#96999E'
   pb-addlist-bg: '#FFFFFF3D'
@@ -709,6 +716,35 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # Automation and Power-Ups (#2361): the panel laid over the board, its sunken side menu, a rule's card and a
+  # Power-Up's card and icon, from design-reference-plan-board/d/ and shared/d.css.
+  plan-board-automation-panel:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-automation-side:
+    backgroundColor: '{colors.pb-surface-sunken}'
+    textColor: '{colors.pb-list-fg}'
+    padding: 32px 16px 24px
+    typography: '{typography.pb-body}'
+  plan-board-automation-rule:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 12px 16px
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-power-up-card:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 16px
+  plan-board-power-up-icon:
+    backgroundColor: '{colors.pb-acc-blue-3}'
+    textColor: '{colors.pb-acc-on-bold}'
+    rounded: '{rounded.pb-r-8}'
+    size: 40px
   # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
   # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.
   plan-board-view-switcher:

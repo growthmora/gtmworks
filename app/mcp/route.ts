@@ -9,6 +9,9 @@ import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } fro
 import { conversationMessagesPage } from '@/lib/conversation-messages';
 import { personConversations } from '@/lib/conversation-list';
 import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
+import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
@@ -22,8 +25,9 @@ import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-rea
 // person's own database client, so membership, Role and row-level security apply as they do in the browser. A revoked
 // grant has its session deleted by Supabase Auth, so the next call is refused with the OAuth error that makes a client
 // sign in again. Every act goes through the browser's own Conversation modules; nothing of what a person writes is kept
-// here, except the Activity log's row naming who wrote and through which assistant, never the words. The Card tools
-// are in lib/outside-assistant-cards.ts (#2138), registered here beside these.
+// here, except the Activity log's row naming who wrote and through which assistant, never the words. A Team chat's tools
+// (#2137) go through the browser's own Team chat module, which owns the Engine's Bot Chat and the head a message is written under.
+// The Card tools are in lib/outside-assistant-cards.ts (#2138), registered here beside these.
 const file = 'app/mcp/route.ts';
 
 export const GET = handle;
@@ -145,6 +149,53 @@ async function handle(request: NextRequest) {
   if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
   return failure('The agent engine could not be read. Try again.');
+ });
+ server.registerTool('read_team_chat', {
+  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. `writing` is true while the Agent is still writing a reply.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   agent: z.string().min(1).describe('The Agent id from list_agents.'),
+   offset: z.number().int().min(0).optional().describe('How many older messages to skip: 0 or absent for the newest page; the nextOffset of the page before.'),
+  },
+ }, async ({ company, agent, offset }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  const picked = await pickedAgent(signer.db, place.id, agent);
+  if (!picked) return failure(agentNotPicked);
+  const page = await teamChatPage(signer.db, { company: place.id, agent: picked, offset: offset ?? 0 }).catch(() => null);
+  if (!page || page.state === 'failed' || page.state === 'unread') return failure('The Team chat could not be read. The agent engine may be unreachable; try again.');
+  if (page.state === 'missing') return failure(agentNotPicked);
+  return text({ agent: page.agent, messages: page.record.messages, writing: page.writing, more: page.more, nextOffset: page.nextOffset });
+ });
+ server.registerTool('send_team_chat', {
+  description: 'Write in an Agent\'s Team chat under this person\'s name, marked as sent from this Outside assistant. Every Member who may see the Agent reads it. Answers the Run the Agent starts; read_team_chat shows its reply once it lands.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   agent: z.string().min(1).describe('The Agent id from list_agents.'),
+   message: z.string().min(1).describe('The message to the Agent, for the whole team to read.'),
+  },
+ }, async ({ company, agent, message }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  if (!await mayWrite(signer.db, place.id)) return failure(viewerReason);
+  const picked = await pickedAgent(signer.db, place.id, agent);
+  if (!picked) return failure(agentNotPicked);
+  if (!message.trim()) return failure('The message is empty.');
+  if (messageTooLong(message)) return failure(tooLong);
+  const via = await outsideAssistantName(token, clientId);
+  if (!via) return failure(assistantUnread);
+  const sent = await sendTeamChat(signer.db, { company: place.id, agent: picked, person: signer.person, message, sendKey: randomUUID(), via: assistantMarkName(via) });
+  if (sent.state === 'notFound') return failure(agentNotPicked);
+  if (sent.state === 'notAllowed') return failure(viewerReason);
+  if (sent.state !== 'started') return failure('The message could not be sent. The agent engine may be unreachable; try again.');
+  // The Member's name over the message is written once the Engine answers its delivery id, after this answer (the browser's
+  // route does it in `after`; this server process outlives the request, and the person's client holds its own token). A row
+  // never written shows the message as a Member's, with no name; its cause is one structured server line.
+  if (sent.engine) void recordTeamChatWriter(signer.db, sent.engine, { company: place.id, agent: picked, run: sent.run })
+   .catch(error => logActionFailure('conversation', new Error(`Outside assistant's Team chat writer not recorded: ${error?.message || 'unknown error'}`)));
+  const { error } = await signer.db.rpc('log_outside_assistant_team_chat_message', { c: place.id, agent: picked });
+  if (error) logActionFailure('conversation', new Error(`Outside assistant's Team chat message not logged: ${error.message || 'unknown error'}`));
+  return text({ run: sent.run });
  });
  registerTurnTools(server, { db: signer.db, person: signer.person, token, clientId });
  registerCardTools(server, { db: signer.db, person: signer.person, assistant: () => outsideAssistantName(token, clientId) });

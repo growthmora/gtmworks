@@ -1,0 +1,6 @@
+{
+ "issue": 2501,
+ "date": "2026-12-10",
+ "en": { "title": "The Team chat note says it once", "body": "Under a Team chat, the note says what it cannot do here, then one link opens your private chat with the Agent, instead of the same instruction twice." },
+ "ar": { "title": "ملاحظة شات الفريق بتتقال مرة واحدة", "body": "تحت شات الفريق، الملاحظة بتقول إيه اللي مش ممكن هنا، وبعدها لينك واحد يفتحلك محادثتك الخاصة مع الوكيل، بدل ما نفس الجملة تتكرر مرتين." }
+}

@@ -1,6 +1,6 @@
 import { el, t } from './shared.js';
 import { held } from './state.js';
-import { choose, directoryParts, editRule, listName, listOptions, mayChange, moreActions, moreSections, reasons, zone } from './automation.js';
+import { choose, directoryParts, editRule, listName, listOptions, mayChange, moreActions, reasons, zone } from './automation.js';
 import { buttonTemplates } from './buttons.js';
 
 /** When this area starts: its parts of the Automation panel are added once the panel's and the buttons' are (../../areas.mjs pageAreas). */
@@ -26,9 +26,6 @@ moreActions.push({
       choose(id('list'), t('reportList'), action.list ?? '', listOptions(), list => { action.list = list; }));
   },
 });
-// Under Reports before the buttons' sections are asked: a board button that reports is listed there.
-moreSections.unshift({ section: 'reports', group: 'more', title: 'rulesReports', place: 6, has: rule => rule.actions.some(action => action.do === 'report') });
-
 // The four as a board button's templates: a button that makes the report, needing no list of its own.
 buttonTemplates.board.push(...Object.keys(kinds).map(what => ({ word: kinds[what], icon: 'chart', list: () => null, actions: () => [{ do: 'report', what, list: firstList() }] })));
 

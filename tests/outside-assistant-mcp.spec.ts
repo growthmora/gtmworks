@@ -11,7 +11,8 @@ import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, 
 // #2134 to #2136 (ADR 0051): the /mcp seam, end to end. A real MCP client from the SDK, with an Outside assistant's own
 // token, talks to the lane's real web server. It lists the Member's Companies and the Agents picked for them in one
 // Company, starts a Conversation and sends in it, reads its messages with their Steps, and sees its own mark in the
-// browser and one Activity log row per message; an Agent not picked for them, another person's Conversation and a Viewer
+// browser and one Activity log row per message; it reads an Agent's Team chat and writes in it under the person's name, the
+// head carrying the assistant's, drawn in the browser as the mark with one Activity log row each (#2137); an Agent not picked for them, another person's Conversation and a Viewer
 // writing are refused. A Company they left is gone on the next call, the connection renews through its refresh token for
 // 30 days, and a revoked grant refuses the next call with the OAuth error that makes a client sign in again. The Turn's own
 // acts (#2136): the reply is waited for (still working, then the reply and the file the Agent sent, fetched with the token),
@@ -26,6 +27,9 @@ const nour = 'a1384000-0000-4000-8000-000000000002';
 const leadProfile = `co-${company.replaceAll('-', '')}`;
 const pdf = '%PDF the plan';
 const hidden = 'a1384000-0000-4000-8000-000000000003';
+// An Agent that is not the Company's main one runs on the profile its id names (public.agent_engine_profile).
+const nourProfile = `ag-${nour.replaceAll('-', '')}`;
+const hiddenProfile = `ag-${hidden.replaceAll('-', '')}`;
 const viewerPerson = '20000000-0000-0000-0000-000000000004';
 const engineText = (conversation: string) => {
  const [held] = read(`select hermes_session_id from public.conversations where id='${conversation}'`) as Array<{ hermes_session_id: string | null }>;
@@ -48,15 +52,16 @@ test.beforeAll(async ({ browser }, testInfo) => {
  // The main Agent every Member sees, the Agent picked for multi, and one picked for nobody.
  query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
   ('${lead}','${company}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-  ('${nour}','${company}','Nour','Writes the posts.',false,'ag-mcp-nour'),
-  ('${hidden}','${company}','Hidden','Kept from the Contributor.',false,'ag-mcp-hidden');
+  ('${nour}','${company}','Nour','Writes the posts.',false,'${nourProfile}'),
+  ('${hidden}','${company}','Hidden','Kept from the Contributor.',false,'${hiddenProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${person}','${nour}');
   insert into public.company_profiles(company_id,profile,tools_confirmed)
    select id,'co-${company.replaceAll('-','')}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   update public.people set language='en' where id in ('${person}','${manager}');`);
- // The Conversations' Turns run on the fake Engine's own profile of each Agent.
- for (const profile of [`co-${company.replaceAll('-', '')}`, 'ag-mcp-nour']) {
+ // The Conversations' Turns run on the fake Engine's own profile of each Agent; it answers with the Turn's first line, so
+ // the tests read back what the Agent saw at its head.
+ for (const profile of [`co-${company.replaceAll('-', '')}`, nourProfile]) {
   fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
  }
  // It answers with the Turn's first line, so the tests read back what the Agent saw at its head; a Turn asked for the report
@@ -87,7 +92,7 @@ async function refused(client: Client, name: string, args: Record<string, unknow
 test('the tools list the Member\'s Companies and the Agents picked for them, and one not picked is absent', async () => {
  const client = await connectOutsideAssistant(current);
  try {
-  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'send_back_card', 'send_message', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
+  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
   expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', speciality: 'General' }, { id: nour, name: 'Nour', speciality: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
@@ -213,6 +218,52 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
  const weeks = read(metric!.trim().replace(/;\s*$/, '')) as Array<{ acts: number; people: number }>;
  expect(weeks.reduce((sum, week) => sum + week.acts, 0)).toBe(3);
  expect(weeks.every(week => week.people >= 1)).toBe(true);
+});
+
+test('an Agent\'s Team chat is read and written in under the Member\'s name, the assistant\'s mark is drawn in the browser, and each message is one Activity log row', async ({ page }) => {
+ test.setTimeout(150000);
+ const client = await connectOutsideAssistant(current);
+ try {
+  const [me] = read(`select name from public.people where id='${person}'`) as Array<{ name: string }>;
+  const sent = await call(client, 'send_team_chat', { company: 'rs-learning', agent: nour, message: 'Draft the launch post.' });
+  expect(typeof sent.run).toBe('string');
+  // The Engine's Run carries the words under the Member's name and the assistant's, in the head the chat already uses; the
+  // fake Agent answers with the first line it was given, so its reply is the head itself.
+  const chat = fake.settings.botChats.get(nourProfile)!;
+  expect(fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input)).toEqual([`Message from ${me.name}\rfrom Claude: Draft the launch post.`]);
+  const page1 = async () => call(client, 'read_team_chat', { company: 'rs-learning', agent: nour });
+  await expect.poll(async () => (await page1()).messages.some((message: { author: string }) => message.author === 'agent'), { timeout: 30000 }).toBe(true);
+  const read1 = await page1();
+  expect(read1.agent).toEqual({ id: nour, name: 'Nour' });
+  const mine = read1.messages.find((message: { author: string }) => message.author === 'person');
+  expect(mine).toMatchObject({ body: 'Draft the launch post.', author_name: me.name, via: 'Claude' });
+  // The Agent saw the head with its carriage return, which the chat draws as a space.
+  expect(read1.messages.find((message: { author: string }) => message.author === 'agent').body).toBe(`Message from ${me.name} from Claude: Draft the launch post.`);
+  expect(read1).toMatchObject({ more: false, writing: false });
+  // The row names the person, the Agent and the assistant, never the words, and is not private: the chat is shared.
+  const rows = read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where action='team_chat_message'`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ via: 'Claude', actor_id: person, actor_kind: 'person', agent_id: nour, body: null, details: { agent_name: 'Nour' } });
+  expect(JSON.stringify(rows[0].details)).not.toContain('launch post');
+  // The browser draws the Member's name over the message and the assistant's mark under it.
+  await signIn(page, 'multi@example.com', `/c/rs-learning/team/${nour}`);
+  const message = page.locator('.msg[data-author=person]').filter({ hasText: 'Draft the launch post.' });
+  await expect(message.locator('.sender--user')).toHaveText(me.name, { timeout: 20000 });
+  await expect(message.locator('.msg-via')).toHaveText('from Claude');
+  // A Member who writes from the browser is a Member's own words: no mark, whatever they name themselves, and a head with
+  // `, from` in a name is read as it was written before the mark existed.
+  query(`update public.people set name='${me.name}, from Claude' where id='${person}'`);
+  const box = page.getByLabel('Message', { exact: true });
+  await box.fill('Looks good.');
+  await box.press('Enter');
+  await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' })).toBeVisible();
+  await expect.poll(() => fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input).at(-1)).toBe(`Message from ${me.name}, from Claude: Looks good.`);
+  await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' }).locator('.msg-via')).toHaveCount(0);
+  query(`update public.people set name='${me.name}' where id='${person}'`);
+ } finally {
+  query(`update public.people set name=regexp_replace(name,', from Claude$','') where id='${person}'`);
+  await client.close();
+ }
 });
 
 /** The Turn the fake Engine holds for a stored session, released when the test says so. */
@@ -360,6 +411,9 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
  const client = await connectOutsideAssistant(current);
  try {
   expect(await refused(client, 'start_conversation', { company: 'rs-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
+  // The Team chat of an Agent not picked for them is no more theirs to read or write in.
+  expect(await refused(client, 'read_team_chat', { company: 'rs-learning', agent: hidden })).toContain('not picked');
+  expect(await refused(client, 'send_team_chat', { company: 'rs-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
   // Words whose last line would read back as an image the person attached are refused by the shared send every sender
   // reaches (#1632): an Outside assistant cannot forge one, as a browser send cannot.
   expect(await refused(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'Write the launch post.\n[Image attached at: /tmp/picture.png]' })).toContain('reads as an attached image');
@@ -378,6 +432,10 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
   const viewerClient = await connectOutsideAssistant(viewer.tokens.access_token);
   try {
    expect(await refused(viewerClient, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
+   // A Viewer reads a Team chat but may not write in it, and the refused send leaves no Activity log row.
+   expect(await refused(viewerClient, 'send_team_chat', { company: 'rs-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
+   expect(Array.isArray((await call(viewerClient, 'read_team_chat', { company: 'rs-learning', agent: lead })).messages)).toBe(true);
+   expect(read(`select id from public.company_log where action='team_chat_message' and actor_id<>'${person}'`)).toEqual([]);
    // A Viewer's own Conversation: they may read and wait, but the acts that write are refused as they are in the browser.
    const own = 'c2136000-0000-4000-8000-000000000002';
    query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${own}','${company}','${viewerPerson}','${lead}','Lead',null)`);
