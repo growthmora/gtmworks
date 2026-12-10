@@ -817,7 +817,7 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
  const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
-  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/app.css','/qr.mjs','/sw.js']) {
+  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/styles/base.css','/qr.mjs','/sw.js']) {
    for(const address of [path,`/${assetsPath}${path}`]) {
     const served=await at(address,guest);
     assert.equal(served.status,200,address);
@@ -925,6 +925,9 @@ test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whateve
 test('a visitor of a public board is served every file its page links and every module those read, and nothing outside the page\'s own files (#1829)',async()=>{
  const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
  const html=await (await ask(`/b/${open.id}`,visitor)).text();
+ // The board's own look is one part per area under public/styles/, each linked (#2402).
+ const linked=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(found=>new URL(/** @type {string} */(found[1]),'http://plan-board/').pathname);
+ for(const name of readdirSync('addons/plan-board/public/styles')) assert.ok(linked.includes(`/${assetsPath}/styles/${name}`),name);
  // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
  // page/areas.js), by its path under the Add-on.
  const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
@@ -941,7 +944,7 @@ test('a visitor of a public board is served every file its page links and every 
    for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
   } else await answer.arrayBuffer();
  }
- for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/styles/board.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
  // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
  for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
  for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
@@ -1070,7 +1073,7 @@ test('a Guest who reads a board makes no copy of it, and a Member\'s copy is mad
 });
 
 test('every answer of the Add-on refuses to be framed by another site: a page, the API, its files and the missing page (#1954)',async()=>{
- for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/app.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
+ for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/styles/base.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
   const answer=await ask(path,headers);
   assert.equal(answer.status,status,path);
   assert.equal(answer.headers.get('content-security-policy'),"frame-ancestors 'self'",path);
