@@ -1,7 +1,7 @@
 import { api, boardPage, canChange, canvas, drawerBoard, el, failedWith, rtl, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
-import { archiveList } from './list-menu.js';
+import { archiveList, closeOpenMenu } from './list-menu.js';
 import { colourBlindSwitch, initials, openCard, personOf } from './card.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
@@ -161,6 +161,7 @@ export function drawHead() {
 }
 
 function openBoardMenu(panelName) {
+  closeOpenMenu();
   held.menuOpen = true; held.menuPanel = panelName; held.menuSaid = ''; confirmDelete = null; labelSearch = ''; labelEditing = null;
   menuButton.setAttribute('aria-expanded', 'true');
   drawer.hidden = false;
