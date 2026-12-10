@@ -38,7 +38,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .tb-logo:hover { background: var(--pb-topbar-hover); }
 .tb-logo .mark { width: 20px; height: 20px; flex: none; }
 .tb-word { font-size: var(--pb-fs-17); line-height: var(--pb-lh-24); font-weight: 700; letter-spacing: -.4px; }
-.top-bar .search-box { position: relative; flex: 1 1 780px; max-width: 780px; width: auto; margin: 0; height: 32px; padding: 1px 0 1px 6px;
+.top-bar .search-box { position: relative; flex: 1 1 780px; min-width: 0; max-width: 780px; width: auto; margin: 0; height: 32px; padding: 1px 0 1px 6px;
   display: flex; align-items: center; border: 1px solid var(--pb-search-border); border-radius: var(--pb-r-6); background: var(--pb-search-bg); color: var(--pb-search-fg); }
 .top-bar .search-icon { flex: none; margin-inline-start: 4px; }
 .top-bar .search-box input { flex: 1; min-width: 0; height: 28px; width: auto; border: 0; background: transparent; color: inherit; padding: 0 12px 0 8px; font: inherit; outline: none; }
