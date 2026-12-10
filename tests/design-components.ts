@@ -166,6 +166,7 @@ export const placements: Record<string, Placement> = {
   'plan-board-workspace-calendar-card': { path: planBoardWorkspace, selector: '.cal .cal-card', open: async page => {
     if (await page.locator('#view-calendar').getAttribute('aria-pressed') !== 'true') await page.locator('#view-calendar').click();
     await page.locator('.cal .cal-card').first().waitFor();
+  } },
   // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
   // the dialog ? opens with its keys.
   'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },
