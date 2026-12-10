@@ -110,6 +110,9 @@ const board = '/c/rs-learning/work/kanban';
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
 // The account pages (#2362) are the Add-on's own, signed in as the same Member.
 const planBoardAccount = '/c/rs-learning/plan/addon/settings';
+// The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
+// the board the components above are measured on.
+const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
@@ -154,6 +157,21 @@ export const placements: Record<string, Placement> = {
   'plan-board-shortcuts-key': { path: planBoardAccount, selector: '.sc-row .kbd', open: async page => {
     await page.keyboard.press('?');
     await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
+  // The view switcher and the panel a view is drawn in (#2358): Trello's 304 px popover, its white panel and 49 px bar.
+  'plan-board-view-switcher': { path: planBoardViews, selector: '.views-menu', open: async page => {
+    await page.locator('#views-button').click();
+    await page.locator('.views-menu .views-item').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-view-panel': { path: planBoardViews, selector: '.view-panel', open: async page => {
+    await page.locator('#views-button').click();
+    await page.locator('.views-menu .views-item[data-view="table"]').click();
+    await page.locator('.view-panel').waitFor({ state: 'visible' });
+  } },
+  'plan-board-view-bar': { path: planBoardViews, selector: '.view-bar', open: async page => {
+    await page.locator('#views-button').click();
+    await page.locator('.views-menu .views-item[data-view="calendar"]').click();
+    await page.locator('.view-bar').waitFor({ state: 'visible' });
   } },
   // The list menu (#2352): Trello's 304 px popover and its 32 px rows, opened from a list's "⋯".
   'plan-board-popover': { path: planBoard, selector: '.list-menu', open: async page => {
