@@ -2611,5 +2611,13 @@
   "logActAutoDecomposeOn": "turned on breaking up new triage tasks",
   "logActAutoDecomposeOff": "turned off breaking up new triage tasks",
   "logActAutoPromoteOn": "turned on promoting a Task’s children when it finishes",
-  "logActAutoPromoteOff": "turned off promoting a Task’s children when it finishes"
+  "logActAutoPromoteOff": "turned off promoting a Task’s children when it finishes",
+  "logActKanbanMade": "made a Task",
+  "logActKanbanMoved": "moved a Task",
+  "logActKanbanChanged": "changed a Task",
+  "logActKanbanCommented": "commented on a Task",
+  "logActKanbanStopped": "stopped a Task",
+  "logActKanbanContinued": "let a stopped Task go on",
+  "logActKanbanPassed": "passed a Task in review",
+  "logActKanbanSentBack": "sent a Task back"
 }

@@ -14,6 +14,16 @@ test('Card, Member and Agent rows say who changed what', () => {
   { agentName: id => id === lead ? 'Lead' : undefined });
  assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
   [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
+ // An act an Outside assistant made on a Card of the Kanban board (#2138) says what was done and names its Agent, in both
+ // languages; the assistant itself is the row's via.
+ const passed = describeEntry({ subject: 'company', action: 'kanban_card_passed', agent_id: lead, details: { card: 't_1', agent_name: 'Lead' } });
+ assert.deepEqual([passed.act, passed.to, i18n('en').t('logActKanbanPassed'), i18n('ar').t('logActKanbanPassed')],
+  [['logActKanbanPassed'], { text: 'Lead' }, 'passed a Task in review', 'وافق على مهمة في المراجعة']);
+ for (const act of ['made', 'moved', 'changed', 'commented', 'stopped', 'continued', 'passed', 'sent_back']) {
+  const row = describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1' } });
+  assert.notEqual(row.act[0], 'logActOther', `${act} has its own words`);
+  assert.equal(row.to, undefined, `${act} with no Agent names none`);
+ }
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so, in both languages.

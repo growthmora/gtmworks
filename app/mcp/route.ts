@@ -14,15 +14,17 @@ import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
+import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/outside-assistant-tool';
+import { registerCardTools } from '@/lib/outside-assistant-cards';
 
 // The Outside assistant's door (ADR 0051, #2134, #2135): a Streamable HTTP MCP server in the web server process. A client
 // reaches it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that
 // person's own database client, so membership, Role and row-level security apply as they do in the browser. A revoked
 // grant has its session deleted by Supabase Auth, so the next call is refused with the OAuth error that makes a client
 // sign in again. Every act goes through the browser's own Conversation modules; nothing of what a person writes is kept
-// here, except the Activity log's row naming who wrote and through which assistant, never the words.
+// here, except the Activity log's row naming who wrote and through which assistant, never the words. The Card tools
+// are in lib/outside-assistant-cards.ts (#2138), registered here beside these.
 const file = 'app/mcp/route.ts';
-type PersonDb = NonNullable<Awaited<ReturnType<typeof personOf>>>['db'];
 type Owned = { id: string; company_id: string; agent_id: string | null; agent_name: string; hermes_session_id: string | null; lead_opening: boolean; person_id: string; created_at: string };
 
 export const GET = handle;
@@ -145,23 +147,17 @@ async function handle(request: NextRequest) {
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
   return failure('The agent engine could not be read. Try again.');
  });
+ registerCardTools(server, { db: signer.db, person: signer.person });
  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
  await server.connect(transport);
  return transport.handleRequest(request);
 }
 
-const companyNotFound = 'That Company was not found, or this person is not a Member of it.';
 const conversationNotFound = 'That Conversation was not found, or is not this person\'s.';
 const agentNotPicked = 'That Agent was not found, or is not picked for this person.';
 const viewerReason = 'This person is a Viewer in that Company, so the Outside assistant cannot send messages there.';
 const assistantUnread = 'The assistant\'s own name could not be read. Sign in again to reconnect it.';
 const tooLong = 'A message can be up to 20,000 characters. Shorten it and send again.';
-
-/** The Company a slug names, read as the person the token names; null when they are not a Member of it. */
-async function companyOf(db: PersonDb, slug: string): Promise<{ id: string; name: string } | null> {
- const { data, error } = await db.from('companies').select('id,name').eq('slug', slug).maybeSingle();
- return error || !data ? null : data;
-}
 
 /** Whether this person may send in the Company, read as the browser's composer reads it; a Viewer may not. */
 async function mayWrite(db: PersonDb, company: string): Promise<boolean> {
@@ -218,8 +214,3 @@ function challenge(request: NextRequest, invalid = false) {
   headers: { 'WWW-Authenticate': value, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
  });
 }
-
-/** @param {unknown} body */
-const text = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body) }] });
-/** @param {string} message */
-const failure = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true as const });

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(29);
 -- #2135 (ADR 0051): a message an Outside assistant sent in a private Conversation is one row of the Company's Activity
 -- log with the person, the Agent, the action and the assistant's name in `via`, never the message's words. The assistant is
 -- the registered OAuth client the request's token was issued to, with the person's live consent, never a caller's text. A
@@ -64,5 +64,34 @@ select is((select array_agg(via order by id) from public.company_log where sourc
 select ok(has_function_privilege('authenticated','public.log_outside_assistant_message(uuid,uuid)','execute'),'a signed-in person reaches the log');
 select ok(not has_function_privilege('anon','public.log_outside_assistant_message(uuid,uuid)','execute'),'a signed-out caller does not');
 select ok(not has_function_privilege('service_role','public.log_outside_assistant_message(uuid,uuid)','execute'),'nor the service role');
+-- #2138: an act on a Card of the Kanban board is one row under the person's name with the registered assistant in `via`,
+-- the Card's id and its Agent's name, never a title or a comment. Making, moving, changing, commenting, stopping and
+-- continuing are for a Contributor and above, passing and sending back for a Manager and above, as the browser's routes hold
+-- them; an Agent hidden from the sender, an act of no name and a browser session write nothing.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select lives_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','made','a1384000-0000-4000-8000-000000000001')$$,'a Contributor records a Card they made through their registered assistant');
+select results_eq($$select actor_id,actor_kind,subject,agent_id,action,source,via,body,details from public.company_log where action='kanban_card_made'$$,
+ $$values ('20000000-0000-0000-0000-000000000003'::uuid,'person','company','a1384000-0000-4000-8000-000000000001'::uuid,'kanban_card_made','outside_assistant','Claude',null::text,
+  jsonb_build_object('card','t_card_1','agent_name','Lead'))$$,
+ 'the row names the person, the Card, its Agent and the assistant, and keeps no words');
+select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','passed','a1384000-0000-4000-8000-000000000001')$$,'42501','cardNotAllowed','a Contributor may not pass a Card in review');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select lives_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','passed','a1384000-0000-4000-8000-000000000001')$$,'a Manager passes a Card in review');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000004","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','commented',null)$$,'42501','cardNotAllowed','a Viewer writing is refused');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','moved','a1384000-0000-4000-8000-000000000003')$$,'P0002','cardAgentNotFound','an Agent not picked for the sender is refused');
+select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','deleted',null)$$,'22023','cardLineUnknown','an act of no name is refused');
+select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','not a task id','moved',null)$$,'22023','cardLineUnknown','a Card id that is not the Engine''s shape is refused');
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003"}',true);
+select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','moved',null)$$,'42501','outsideAssistantRequired','a browser session without an OAuth client writes nothing');
+reset role;
+select ok(has_function_privilege('authenticated','public.log_outside_assistant_card(uuid,text,text,uuid)','execute') and not has_function_privilege('anon','public.log_outside_assistant_card(uuid,text,text,uuid)','execute'),'only a signed-in person reaches the Card log');
+select ok(not has_function_privilege('authenticated','public.outside_assistant_name()','execute'),'the assistant''s name is read only inside the database''s own functions');
 select * from finish();
 rollback;
