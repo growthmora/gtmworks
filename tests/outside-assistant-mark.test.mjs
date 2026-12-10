@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantMarkName, assistantMarkRefusal, assistantMarkWords, outsideAssistantMark, outsideAssistantOf, teamChatHead, teamChatHeadOf } from '../lib/outside-assistant-mark.mjs';
+import { assistantMarkName, assistantMarkRefusal, assistantMarkWords, outsideAssistantMark, outsideAssistantOf, teamChatHead, teamChatHeadLimit, teamChatHeadOf } from '../lib/outside-assistant-mark.mjs';
 
 // #2135 (ADR 0051): a Turn sent through an Outside assistant starts with one marker line naming it. The reader takes it
 // off and draws «من Claude», the Agent reads it, and a browser send that starts with one is refused, as the image marker
@@ -49,4 +49,9 @@ test('a person who names themselves like a mark, or an assistant named so, canno
  assert.equal(head.split('\n').length, 1);
  assert.equal(head.indexOf(':'), head.length - 2);
  assert.equal(teamChatHeadOf(head.slice('Message from '.length, -2)).assistant, 'Claude from Hermes rm');
+});
+
+test('the longest head a Member and an assistant can make is still one the reader takes', () => {
+ const head = teamChatHead('A'.repeat(300), 'B'.repeat(300));
+ assert.match(head, new RegExp(`^Message from [^:\\n]{1,${teamChatHeadLimit}}: $`));
 });

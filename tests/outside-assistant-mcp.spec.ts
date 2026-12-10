@@ -181,7 +181,10 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
   await expect.poll(() => fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input).at(-1)).toBe(`Message from ${me.name} from Claude: Looks good.`);
   await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' }).locator('.msg-via')).toHaveCount(0);
   query(`update public.people set name='${me.name}' where id='${person}'`);
- } finally { await client.close(); }
+ } finally {
+  query(`update public.people set name=regexp_replace(name,', from Claude$','') where id='${person}'`);
+  await client.close();
+ }
 });
 
 test('an Agent not picked for the Member, another person\'s Conversation and a Viewer writing are refused with a reason', async ({ browser }) => {

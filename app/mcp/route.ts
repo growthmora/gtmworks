@@ -186,10 +186,11 @@ async function handle(request: NextRequest) {
   if (sent.state === 'notFound') return failure(agentNotPicked);
   if (sent.state === 'notAllowed') return failure(viewerReason);
   if (sent.state !== 'started') return failure('The message could not be sent. The agent engine may be unreachable; try again.');
-  // As the browser's route does: the Member's name over the message is written once the Engine answers its delivery id, after
-  // this answer; a row never written shows the message as a Member's, with no name. A row that could not be written never
-  // unsends a message that went, and its cause is one structured server line.
-  if (sent.engine) void recordTeamChatWriter(signer.db, sent.engine, { company: place.id, agent: picked, run: sent.run }).catch(() => {});
+  // The Member's name over the message is written once the Engine answers its delivery id, after this answer (the browser's
+  // route does it in `after`; this server process outlives the request, and the person's client holds its own token). A row
+  // never written shows the message as a Member's, with no name; its cause is one structured server line.
+  if (sent.engine) void recordTeamChatWriter(signer.db, sent.engine, { company: place.id, agent: picked, run: sent.run })
+   .catch(error => logActionFailure('conversation', new Error(`Outside assistant's Team chat writer not recorded: ${error?.message || 'unknown error'}`)));
   const { error } = await signer.db.rpc('log_outside_assistant_team_chat_message', { c: place.id, agent: picked });
   if (error) logActionFailure('conversation', new Error(`Outside assistant's Team chat message not logged: ${error.message || 'unknown error'}`));
   return text({ run: sent.run });

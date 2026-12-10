@@ -9,7 +9,7 @@ import { openAgentTeamChat } from './team-chat-open.mjs';
 import { teamChatTimes } from './conversation-list';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
-import { teamChatHead, teamChatHeadOf } from './outside-assistant-mark.mjs';
+import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -27,7 +27,7 @@ type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}
 // to or from a profile that is no Agent the reader is shown (the root profile, the Company's shared space) as a plain line
 // naming that profile. The wake gtmworks starts when a reply lands is its own words and never shown. Any other user turn
 // is one not drawn yet (the Engine's own notice): it is a plain line of the chat, never hidden.
-const personHead=/^Message from (?!🤖)([^:\n]{1,200}): ?/;
+const personHead=new RegExp(`^Message from (?!🤖)([^:\\n]{1,${teamChatHeadLimit}}): ?`);
 // A Routine's result (#1029): the Engine delivers a job that sends to its own Bot Chat as a user turn under this wrapper
 // (v0.23.0 cron/scheduler_delivery.py bot_chat_message), the job's name in it. The screen draws the result as that
 // Routine's, under its name, and never the wrapper. A failed run's notice takes the same lane, marked `diagnostic`
