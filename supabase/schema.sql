@@ -7074,6 +7074,43 @@ end $$;
 ALTER FUNCTION public.log_memory_reset(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: log_outside_assistant_message(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare talk public.conversations; client uuid; named text;
+begin
+ if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
+ if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
+  then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
+ if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
+  into named
+  from auth.oauth_clients o
+  where o.id=client::uuid and o.deleted_at is null
+   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
+ if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
+   'agent',talk.agent_id,'conversation_message',
+   jsonb_build_object('private',true,'teller',auth.uid(),'conversation',conversation,'agent_name',(select a.name from public.hermes_agents a where a.id=talk.agent_id)),
+   'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
+end $$;
+
+ALTER FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) IS 'A message an Outside assistant sent in a private Conversation: its person, Agent and registered assistant in the Activity log, never its words (#2135).';
+
+--
 -- Name: log_permission_revoked(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13382,11 +13419,13 @@ CREATE TABLE public.company_log (
     created_at timestamp with time zone NOT NULL,
     card_agent_id uuid,
     card_conversation_agent_id uuid,
+    via text,
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text]))),
-    CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text])))
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text]))),
+    CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text]))),
+    CONSTRAINT company_log_via_check CHECK (((via IS NULL) OR ((via = btrim(via)) AND ((char_length(via) >= 1) AND (char_length(via) <= 100)) AND (via !~ '[[:cntrl:]]'::text))))
 );
 
 ALTER TABLE public.company_log OWNER TO postgres;
@@ -13402,6 +13441,12 @@ COMMENT ON COLUMN public.company_log.card_agent_id IS 'The Agent the old-board C
 --
 
 COMMENT ON COLUMN public.company_log.card_conversation_agent_id IS 'The Agent of the Conversation the old-board Card this row names is tied to, so the log hides it from a Member that Agent is hidden from (#1093).';
+
+--
+-- Name: COLUMN company_log.via; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.company_log.via IS 'The Outside assistant an act came through, from its registered OAuth client name; null for an act made in the browser (#2135).';
 
 --
 -- Name: company_log_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -14074,6 +14119,19 @@ CREATE TABLE public.note_runs (
 );
 
 ALTER TABLE public.note_runs OWNER TO postgres;
+
+--
+-- Name: outside_assistant_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.outside_assistant_log_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.outside_assistant_log_seq OWNER TO postgres;
 
 --
 -- Name: outside_assistant_uses; Type: TABLE; Schema: public; Owner: postgres
@@ -20881,6 +20939,13 @@ GRANT ALL ON FUNCTION public.log_memory_forget(c uuid, agent uuid) TO authentica
 
 REVOKE ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_permission_revoked(c uuid, agent uuid, permission text, entry text); Type: ACL; Schema: public; Owner: postgres
