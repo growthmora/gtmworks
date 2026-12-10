@@ -59,10 +59,10 @@ test('Models opened a second time after a reload shows what it read before, then
  fake.settings.managedDelay=()=>3000;
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
- await page.waitForTimeout(1000);
- // A second after the page drew: nothing is "Reading…", and the part shows what it read the first time.
+ // Within a second of the page drawing the part shows what it read the first time (the Engine's own read is still three
+ // seconds away), and nothing says «Reading…».
+ await expect(choices).toHaveCount(before,{timeout:1000});
  await expect(reading).toHaveCount(0);
- await expect(choices).toHaveCount(before);
  // Then the new read lands behind it.
  await expect(choices).toHaveCount(before+1,{timeout:30000});
  // Every read wrote its line: the kept ones (a few milliseconds) and the Engine's (the three seconds it waited).
