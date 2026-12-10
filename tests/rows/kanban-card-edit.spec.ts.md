@@ -1,4 +1,16 @@
-| `kanban-card-edit.spec.ts` | A Task changed after it is made, on the Engine's own board over the fake Engine (spec #831, #837, #2155): the title renamed in place, the description's Markdown edited and one to-do ticked with only its line changed on the Engine, and no publishing date read or written; two people editing one Task keep each other's fields, and a save over a change made since is refused once with the words kept, then lands over the Task as it is now (#1743); a Task carried into a column the Engine's workflow allows, moved with Shift and an arrow, or set from the Task window's status, is moved on the Engine with Undo; Running is refused on the board with why, and the Engine's own refusal of a Task waiting for an open one leaves it where it was; a Task set to wait for another stays out of the dispatcher's reach until the first is done, then starts on the tick gtmworks asks for, and one no longer waiting is ready; the board's Assignee filter offers only the Agents the reader sees, a Viewer's included, with no Me and no person, and opens at a wide and a phone width with every choice shown and each one filtering the board (#1776); a Viewer is offered none of it and is refused each change on the server with nothing asked of the Engine, and another Company's board is not found. | 45 s | company-card-edit.test.mjs (each change through the handle), card-description.test.mjs (ticking one line), board-columns.test.mjs (the status each column asks for, the keyboard's next column), kanban-lines.spec.ts (the board's line filter, which took the place of its Project filter, #1158), route-permissions.test.mjs (the route's Role) | new (#837); extended (#1743); shortened (#2155) |
+file: `kanban-card-edit.spec.ts`
+promise: A Task changed after it is made, on the Engine's own board over the fake Engine (spec #831, #837, #2155): the title renamed in place, the description's Markdown edited and one to-do ticked with only its line changed on the Engine, and no publishing date read or written; two people editing one Task keep each other's fields, and a save over a change made since is refused once with the words kept, then lands over the Task as it is now (#1743)
+promise; a Task carried into a column the Engine's workflow allows, moved with Shift and an arrow, or set from the Task window's status, is moved on the Engine with Undo; Running is refused on the board with why, and the Engine's own refusal of a Task waiting for an open one leaves it where it was; a Task set to wait for another stays out of the dispatcher's reach until the first is done, then starts on the tick gtmworks asks for, and one no longer waiting is ready; the board's Assignee filter offers only the Agents the reader sees, a Viewer's included, with no Me and no person, and opens at a wide and a phone width with every choice shown and each one filtering the board (#1776)
+promise; a Viewer is offered none of it and is refused each change on the server with nothing asked of the Engine, and another Company's board is not found.
+runtime: 45 s
+also guarded by: company-card-edit.test.mjs (each change through the handle)
+also guarded by, card-description.test.mjs (ticking one line)
+also guarded by, board-columns.test.mjs (the status each column asks for, the keyboard's next column)
+also guarded by, kanban-lines.spec.ts (the board's line filter, which took the place of its Project filter, #1158)
+also guarded by, route-permissions.test.mjs (the route's Role)
+decision: new (#837)
+decision; extended (#1743)
+decision; shortened (#2155)
 
 ## Cases
 

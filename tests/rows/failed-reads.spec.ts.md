@@ -1,4 +1,10 @@
-| `failed-reads.spec.ts` | Spec #760's failed reads: the sidebar's poll answers only its own reader (#776; the Channel's cases left with Channels, #922); a Company or membership that cannot be read is the error page with Try again and an error status, never "not found" (#777). | — | audit-defects.test.mjs (the file routes' 404 and 503); components/sidebar-live.test.tsx and components/recent-chats.test.tsx (the kept lists) | new |
+file: `failed-reads.spec.ts`
+promise: Spec #760's failed reads: the sidebar's poll answers only its own reader (#776; the Channel's cases left with Channels, #922)
+promise; a Company or membership that cannot be read is the error page with Try again and an error status, never "not found" (#777).
+runtime: —
+also guarded by: audit-defects.test.mjs (the file routes' 404 and 503)
+also guarded by; components/sidebar-live.test.tsx and components/recent-chats.test.tsx (the kept lists)
+decision: new
 
 ## Cases
 

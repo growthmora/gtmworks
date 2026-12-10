@@ -1,4 +1,9 @@
-| `work-sandbox-down.spec.ts` | A Company whose work sandbox is not running says so in Settings in English and Arabic and stops saying it when the sandbox answers; a reply whose tool could not run shows one plain error under it while the Conversation still answers (#398). | 6 s | engine-unreachable.test.mjs (the Engine's state and the sandbox read without a browser), hermes-session-steps.test.mjs (the failed sandbox step) | new |
+file: `work-sandbox-down.spec.ts`
+promise: A Company whose work sandbox is not running says so in Settings in English and Arabic and stops saying it when the sandbox answers; a reply whose tool could not run shows one plain error under it while the Conversation still answers (#398).
+runtime: 6 s
+also guarded by: engine-unreachable.test.mjs (the Engine's state and the sandbox read without a browser)
+also guarded by, hermes-session-steps.test.mjs (the failed sandbox step)
+decision: new
 
 ## Cases
 

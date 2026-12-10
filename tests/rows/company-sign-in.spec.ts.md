@@ -1,4 +1,10 @@
-| `company-sign-in.spec.ts` | The Owner signs the company in to ChatGPT on the root profile of its own Engine, adds a second ChatGPT account beside the first (#618), and disconnects one, then the other; a member only sees whether it is connected; the page says one account serves one Company in both languages and shows the Claude command. | 20.9 s | company-sign-in.test.mjs (the page's line and command) | keep, changed (#384, #618) |
+file: `company-sign-in.spec.ts`
+promise: The Owner signs the company in to ChatGPT on the root profile of its own Engine, adds a second ChatGPT account beside the first (#618)
+promise, and disconnects one, then the other; a member only sees whether it is connected; the page says one account serves one Company in both languages and shows the Claude command.
+runtime: 20.9 s
+also guarded by: company-sign-in.test.mjs (the page's line and command)
+decision: keep
+decision, changed (#384, #618)
 
 ## Cases
 

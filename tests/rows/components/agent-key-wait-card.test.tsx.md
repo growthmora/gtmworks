@@ -1,1 +1,6 @@
-| `components/agent-key-wait-card.test.tsx` | An Agent still waiting for a model (#299, #660) is a link that opens Settings at Providers: it shows its name in bold, says in plain words that the company has no AI subscription or model key it can run on and that connecting one starts it, and a waiting badge, in English and in Arabic, right to left with the name in its own direction. | 0.1 s | agent-key-wait.test.mjs, agent-key-release.test.mjs and supabase/tests/agent_key_release.sql (the data the card reads and its release) | keep |
+file: `components/agent-key-wait-card.test.tsx`
+promise: An Agent still waiting for a model (#299, #660) is a link that opens Settings at Providers: it shows its name in bold, says in plain words that the company has no AI subscription or model key it can run on and that connecting one starts it, and a waiting badge, in English and in Arabic, right to left with the name in its own direction.
+runtime: 0.1 s
+also guarded by: agent-key-wait.test.mjs
+also guarded by, agent-key-release.test.mjs and supabase/tests/agent_key_release.sql (the data the card reads and its release)
+decision: keep

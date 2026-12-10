@@ -1,4 +1,9 @@
-| `offline.spec.ts` | The browser guard: a page's outside request is aborted and its host reported, a context from `browser.newContext()` is guarded the same way, an outside WebSocket is closed and named, a local address that redirects outside is stopped there and named, a `beforeAll`'s request fails no test but is kept for the worker, named with the test before it, and fails the worker when it ends, an outside call of the page's API client is reported, a test's own page and API requests to this machine still answer, a test that leaves one fails, and a page error or a client error nobody declares fails a real Playwright run naming the message, source and path while a declared one passes. (#266, #2343) | 2.2 s | components/offline.test.tsx (the component tests' browser) | new (#266) |
+file: `offline.spec.ts`
+promise: The browser guard: a page's outside request is aborted and its host reported, a context from `browser.newContext()` is guarded the same way, an outside WebSocket is closed and named, a local address that redirects outside is stopped there and named, a `beforeAll`'s request fails no test but is kept for the worker, named with the test before it, and fails the worker when it ends, an outside call of the page's API client is reported, a test's own page and API requests to this machine still answer, a test that leaves one fails, and a page error or a client error nobody declares fails a real Playwright run naming the message, source and path while a declared one passes.
+promise: (#266, #2343)
+runtime: 2.2 s
+also guarded by: components/offline.test.tsx (the component tests' browser)
+decision: new (#266)
 
 ## Cases
 

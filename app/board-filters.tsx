@@ -116,11 +116,11 @@ export function BoardFilters({cards,lines,filter,onFilter,onClear,cleared}:{card
 }
 
 /** On a phone the board's tools are one row (#1780; design-reference-card: #bf-all, popHTML 'bf-all'): the Agent and
-    Business line filters, Archived, "Lanes by profile", "Select several tasks", Refresh and, for a Member who may write,
+    Business line filters, Archived, "Lanes by profile", Refresh and, for a Member who may write,
     "Nudge dispatcher" are one Filter menu, which counts what is on. While the archived Tasks are shown, it offers only
     Archived, as the board's own tools do. */
-export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refresh,nudge,select,onClear,cleared,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
- archived:{on:boolean,count:number|null,toggle:()=>void},lanes:{on:boolean,toggle:()=>void},refresh:()=>void,nudge?:()=>void,select?:()=>void,onClear:()=>void,cleared:boolean,button?:RefObject<HTMLButtonElement|null>}) {
+export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refresh,nudge,onClear,cleared,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
+ archived:{on:boolean,count:number|null,toggle:()=>void},lanes:{on:boolean,toggle:()=>void},refresh:()=>void,nudge?:()=>void,onClear:()=>void,cleared:boolean,button?:RefObject<HTMLButtonElement|null>}) {
  const {t}=useI18n();
  const {who,whoItems,lineItems,lineValues,chosenLine}=useFilterItems(cards,lines,filter);
  const line=chosenLine?filter.line:'all';
@@ -132,7 +132,6 @@ export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refr
    ...lineValues.length?['sep' as const,{heading:t('businessLine')},...group(lineItems,line,value=>({...filter,line:value}))]:[],'sep' as const],
   {value:'archived',role:'menuitemcheckbox',checked:archived.on,act:archived.toggle,lead:<ShellIcon name="archive"/>,label:archived.count==null?t('boardArchived'):t('boardArchivedCount',archived.count)},
   ...archived.on?[]:[{value:'lanes',role:'menuitemcheckbox' as const,checked:lanes.on,act:lanes.toggle,lead:<ShellIcon name="board"/>,label:t('boardLanes')}],
-  ...select&&!archived.on?[{value:'select',role:'menuitem' as const,act:select,lead:<ShellIcon name="multiSel"/>,label:t('boardSelectCards')}]:[],
   'sep' as const,{value:'refresh',role:'menuitem' as const,act:refresh,lead:<ShellIcon name="regen"/>,label:t('boardRefresh')},
   ...nudge?[{value:'nudge',role:'menuitem' as const,act:nudge,lead:<ShellIcon name="bolt"/>,label:t('boardNudge')}]:[],
   ...!cleared?['sep' as const,{value:'clear',role:'menuitem' as const,act:onClear,lead:<ShellIcon name="x"/>,label:t('boardClearFilters')}]:[]];

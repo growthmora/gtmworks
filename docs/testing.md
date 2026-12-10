@@ -2,8 +2,8 @@
 
 Every file under `tests/` keeps its row beside it, in `tests/rows/` (#69, #229): the product promise it guards, how long it
 runs, the other test that also guards that promise, and the decision. `node scripts/testing-doc.mjs --print` prints those
-rows as two tables, sorted by path, and `./ci.sh static` fails when a test file has no row, a row names no file, or a row
-file keeps two rows for its own file. A test is removed or merged only when another test
+rows as two tables, sorted by path, and `./ci.sh static` fails when a test file has no row, a row names no file, a row
+file keeps two rows for its own file, or a row is one long table line (below). A test is removed or merged only when another test
 already proves its promise, when it checks only implementation detail or wording nobody depends on, or when it re-proves a
 step every other test walks through. The first-run setup link (#50), the release install and update (vault decision 0015),
 contrast, and the English/Arabic direction checks are never removed.
@@ -579,5 +579,34 @@ the browser suite keeps permissions 73 and Company isolation 21. #922 removed th
 
 Browser runtimes are from main's last full CI run before this change (run 43623167814, one worker); `node --test` runtimes
 are one local run per file. Helpers are imported by tests and guard nothing alone. Each row lives in `tests/rows/`, as a
-file of its own, the file's row first and a spec's case rows under `## Cases`: a new test writes its row beside it, and
+file of its own, the file's row first, written a line to each thing it says (below), and a spec's case rows under `## Cases`: a new test writes its row beside it, and
 `node scripts/testing-doc.mjs --print` prints every row as a table, sorted by path.
+
+### How a row is written
+
+A file's row is written a line to each thing it says (#2522), so that two pull requests that extend the same test add
+two different lines and git merges them. A row kept as one long table line conflicts for certain between any two of them,
+and each conflict costs a merge of `main` and a full CI run. A line is the cell's name, a mark and the text; the cells
+come in this order, and `--print` joins their lines back into the one table row:
+
+```
+file: `activity-log.test.mjs`
+promise: A step an Agent handed over has one row, its person's Done it (#139).
+promise: A Card put back by "Undo" reads as "moved the card back" (#168).
+runtime: 1.6 s
+also guarded by: activity-log.spec.ts
+decision: keep
+decision, extended (#147)
+decision, extended (#370)
+```
+
+- The mark `:` begins a cell, or continues it after a space. The marks `,` and `;` continue it after that mark and a space,
+  so `decision, extended (#147)` below `decision: keep` reads as "keep, extended (#147)". A cell's first line uses a colon.
+- The promise has a line for each sentence, and a long sentence one for each clause that ends in its ticket's `(#n)`;
+  the guards and the decision a line for each entry. A comma inside a parenthesis is the text's, not a break.
+- **A ticket that extends a test adds its own lines and edits no line of another ticket**: a clause for what it added
+  to the promise, next to the line it extends rather than after the last one, and `decision, extended (#n)` for the
+  decision. Rewording another ticket's line is the conflict this shape exists to avoid: if it is wrong, open an issue.
+  Two lines added at exactly the same place (both after the last line of a cell) still conflict in git: keep both.
+- `./ci.sh static` names a row that is one table line, a line out of its cell's place, and text that is no row line.
+  A branch that wrote its row the old way converts it with `node scripts/testing-rows-lines.mjs`.

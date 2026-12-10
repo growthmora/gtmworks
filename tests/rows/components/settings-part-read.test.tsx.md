@@ -1,1 +1,5 @@
-| `components/settings-part-read.test.tsx` | A Settings part's kept read belongs to the signed-in reader who asked for it (#898): a read asked for one person that lands after another signs in in the same tab is neither shown to the new person nor kept for them, a part drawn again is given only the new person's own kept read, and a part still on screen when the reader changes stops showing the first reader's read. | 0.5 s | settings-engine-wait.spec.ts (the parts in the running app) | new |
+file: `components/settings-part-read.test.tsx`
+promise: A Settings part's kept read belongs to the signed-in reader who asked for it (#898): a read asked for one person that lands after another signs in in the same tab is neither shown to the new person nor kept for them, a part drawn again is given only the new person's own kept read, and a part still on screen when the reader changes stops showing the first reader's read.
+runtime: 0.5 s
+also guarded by: settings-engine-wait.spec.ts (the parts in the running app)
+decision: new

@@ -322,7 +322,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    const menu=inner.getByRole('dialog',{name:t.boardMenu,exact:true});
    await menu.getByRole('button',{name:t.boardBackground}).click();
-   const panel=inner.getByRole('dialog',{name:t.boardBackground});
+   const panel=inner.locator('#board-menu');
+   await panel.getByRole('button',{name:t.backgroundColours}).click();
    await panel.getByRole('radio',{name:t.colourTeal}).click();
    await expect(body).toHaveAttribute('data-ground-colour','teal');
    await expect(panel.getByRole('radio',{name:t.colourTeal})).toHaveAttribute('aria-checked','true');
@@ -330,25 +331,31 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await panel.getByRole('radio',{name:t.gradientDusk}).click();
    await expect(body).toHaveAttribute('data-ground-colour','dusk');
    await expect(theirs.locator('body')).toHaveAttribute('data-ground-colour','dusk');
-   // A background another sets while the panel is open is drawn in it, and a search being typed keeps its words, its
-   // focus and its caret.
+   // A background another sets while the Photos panel is open is drawn in it, and a search being typed keeps its words,
+   // its focus and its caret.
+   await inner.locator('#board-menu-back').click();
+   await panel.getByRole('button',{name:t.photos,exact:true}).click();
+   // The newest photos finish loading first, so only the background change's own redraw is left to keep the caret.
+   await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
    const typed=panel.getByRole('searchbox',{name:t.searchPhotos});
    await typed.fill('coast');
    await typed.evaluate((element:HTMLInputElement)=>element.setSelectionRange(2,2));
    expect((await call(watcher.page.request,'PUT',`boards/${board}/background`,{colour:'green'})).status).toBe(200);
-   await expect(panel.getByRole('radio',{name:t.colourGreen})).toHaveAttribute('aria-checked','true');
+   await expect(body).toHaveAttribute('data-ground-colour','green');
    await expect(typed).toHaveValue('coast');
    await expect(typed).toBeFocused();
    expect(await typed.evaluate((element:HTMLInputElement)=>[element.selectionStart,element.selectionEnd])).toEqual([2,2]);
    await typed.fill('');
 
    // An image of their own.
+   await inner.locator('#board-menu-back').click();
    await panel.locator('#background-file').setInputFiles({name:'ground.png',mimeType:'image/png',buffer:png});
    await expect(inner.locator('#status')).toHaveText(t.backgroundUploaded);
    await expect(body).toHaveAttribute('data-ground','image');
    await expect.poll(()=>body.evaluate(element=>getComputedStyle(element).backgroundImage)).toContain('/api/files/');
 
    // The photo library: its newest at first, then a search; each photo names whom it is by.
+   await panel.getByRole('button',{name:t.photos,exact:true}).click();
    await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
    await panel.getByRole('searchbox',{name:t.searchPhotos}).fill('sea');
    await panel.getByRole('button',{name:t.search,exact:true}).click();
@@ -386,8 +393,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const share=again.getByRole('dialog',{name:t.printExport});
    const link=new URL(`${frame}/b/${board}`,page.url()).href;
    await expect(share.getByRole('textbox',{name:t.boardLink})).toHaveValue(link);
-   await expect(share.getByRole('img',{name:t.qrCodeBoard}).locator('svg path.qr-dark')).toHaveCount(1);
-   await expect(share.getByText(t.qrSaid)).toBeVisible();
+   await share.getByRole('button',{name:t.showQr}).click();
+   const qr=again.getByRole('dialog',{name:t.qrCodeTitle});
+   await expect(qr.getByRole('img',{name:t.qrCodeBoard}).locator('svg path.qr-dark')).toHaveCount(1);
+   await expect(qr.getByText(t.qrSaid)).toBeVisible();
+   await expect(qr.getByRole('button',{name:t.download})).toBeVisible();
+   await again.locator('#board-menu-back').click();
+   await expect(share).toBeVisible();
    let download=page.waitForEvent('download');
    await share.getByRole('link',{name:t.exportJson}).click();
    const json=JSON.parse(readFileSync(await (await download).path(),'utf8'));
@@ -422,7 +434,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Taken off again.
    await again.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await menuAgain.getByRole('button',{name:t.boardBackground}).click();
-   await again.getByRole('dialog',{name:t.boardBackground}).getByRole('button',{name:t.removeBackground}).click();
+   await again.locator('#board-menu').getByRole('button',{name:t.removeBackground}).click();
    await expect(again.locator('body')).toHaveAttribute('data-ground','none');
    await expect(again.locator('#board-credit')).toBeHidden();
    await expect(theirs.locator('body')).toHaveAttribute('data-ground','none');

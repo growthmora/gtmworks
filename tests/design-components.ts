@@ -110,6 +110,8 @@ const board = '/c/rs-learning/work/kanban';
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
 // The open card (#2355), on the seed's first Plan card, at its own address.
 const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
+/** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
+async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
 // The account pages (#2362) are the Add-on's own, signed in as the same Member.
 const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
@@ -152,6 +154,10 @@ export const placements: Record<string, Placement> = {
   'plan-board-card-dialog': { path: planCard, selector: '.card-window.card-back' },
   'plan-board-card-section': { path: planCard, selector: '.card-window .card-description.card-section' },
   'plan-board-card-composer': { path: planCard, selector: '.card-window .comment-write' },
+  // The board menu (#2354): its popover, its 48 px header and a 36 px row, opened from the board's ⋯.
+  'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
+  'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },
+  'plan-board-menu-row': { path: planBoard, selector: '#menu-settings', open: openBoardMenu },
   // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
   // the dialog ? opens with its keys.
   'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },

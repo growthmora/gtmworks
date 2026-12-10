@@ -1,1 +1,7 @@
-| `offline-browser.ts` | browser helper: Chromium runs behind a proxy nothing answers, which local names bypass, so every outside request fails in every context; the test fails naming the hosts, and a hook's fail the worker (new, #266). It also reads the app's client error reports and Chromium's page errors: a test fails naming one it did not declare, and a hook's fails the worker (#2343). | — | offline.spec.ts | helper, kept |
+file: `offline-browser.ts`
+promise: browser helper: Chromium runs behind a proxy nothing answers, which local names bypass, so every outside request fails in every context; the test fails naming the hosts, and a hook's fail the worker (new, #266).
+promise: It also reads the app's client error reports and Chromium's page errors: a test fails naming one it did not declare, and a hook's fails the worker (#2343).
+runtime: —
+also guarded by: offline.spec.ts
+decision: helper
+decision, kept

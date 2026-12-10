@@ -251,6 +251,9 @@ function drawFields(body) {
 /** The panel added to the board menu, before it is first drawn (start.js): this module is read deep in the page's imports. */
 export const start = () => morePanels.push({
   name: 'fields', title: 'customFields', draw: drawFields, open: () => { editing = null; confirming = false; },
+  // A field being made or edited is a panel of its own, as the reference's New field is; Back returns to the list.
+  titleOf: () => editing === 'new' ? 'newField' : editing ? fieldOf(editing)?.name ?? 'customFields' : 'customFields',
+  back: () => { if (editing) list(); else showPanel('menu'); },
   // Its list follows the board's fields as they change; a field being made or edited is not drawn again under the person's hands.
   live: () => editing === null,
   // Offered while the board has Custom Fields on, and nowhere while it is off.

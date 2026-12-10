@@ -1,4 +1,9 @@
-| `outside-assistant.spec.ts` | An Outside assistant connects from the `/mcp` address alone: the client reads the protected-resource and authorization-server metadata and registers itself, the browser signs in and approves or denies on gtmworks's own consent screen, the account page lists it with when it was granted and last used, and Revoke refuses its next call with the OAuth error that makes a client sign in again. | 30 s | outside-assistant-mcp.spec.ts (the tools and the token), route-permissions.test.mjs (`/mcp`'s level) | new (#2134) |
+file: `outside-assistant.spec.ts`
+promise: An Outside assistant connects from the `/mcp` address alone: the client reads the protected-resource and authorization-server metadata and registers itself, the browser signs in and approves or denies on gtmworks's own consent screen, the account page lists it with when it was granted and last used, and Revoke refuses its next call with the OAuth error that makes a client sign in again.
+runtime: 30 s
+also guarded by: outside-assistant-mcp.spec.ts (the tools and the token)
+also guarded by, route-permissions.test.mjs (`/mcp`'s level)
+decision: new (#2134)
 
 ## Cases
 
