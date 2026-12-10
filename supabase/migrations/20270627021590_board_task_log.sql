@@ -5,7 +5,8 @@
 --
 -- The row is written once the Engine has done the act, by the person's own session (lib/company-card-recovery.mjs): one
 -- action names the act, the Task (its id and its title as it was) and the Agent it concerns, never a profile name. The log's
--- source is board_task. Additive: the previous release writes none of them.
+-- source is board_task. Additive: the previous release writes none of them. This migration sorts after #2157's, which
+-- re-added the same constraint for kanban_cards: its list is kept whole and board_task is added beside it (ADR 0047).
 create sequence public.board_task_log_ids;
 revoke all on sequence public.board_task_log_ids from public,anon,authenticated,service_role;
 
@@ -14,7 +15,7 @@ alter table public.company_log add constraint company_log_source_check check (so
  ('work_activity','work_comments','member_audit','hermes_agent_audit','company_audit','note_runs','reply_cards',
   'member_invitations','reply_card_answers','channel_permissions','agent_handovers','channel_handover_replies','channel_cards','channel_replies',
   'conversation_archives','channel_archives','engine_dashboard','company_links','conversation_deletes','company_addons','company_guests',
-  'board_orchestration','outside_assistant','board_task'));
+  'board_orchestration','outside_assistant','kanban_cards','board_task'));
 -- One act is one row: a retry of a log write whose first answer was lost names the same change, and writes nothing more.
 create unique index company_log_board_task_change on public.company_log ((details->>'change')) where source='board_task';
 
