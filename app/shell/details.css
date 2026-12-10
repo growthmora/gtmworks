@@ -356,6 +356,16 @@
 .gw .details .dp-tools .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
 .gw .details .dp-tools .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw .details .dp-tools .panel-row__meta .gw-icon { width: 14px; height: 14px; }
+/* A row's state line sits under its description, in the text column, and only a button is at the row's end (#2482). The row is a
+   grid: the tile, then the name with the button at its end, then the description and the state line across the name's and the
+   button's columns, so a button never takes the description's width (126px of a 280px panel, a few letters a line before). */
+.gw .details .dp-tools .panel-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto; column-gap: 10px; row-gap: 0; align-items: center; }
+.gw .details .dp-tools .panel-row__text { display: contents; }
+.gw .details .dp-tools .panel-row > .tool-tile { grid-column: 1; grid-row: 1 / span 3; }
+.gw .details .dp-tools .panel-row__t { grid-column: 2; grid-row: 1; }
+.gw .details .dp-tools .panel-row__d { grid-column: 2 / -1; grid-row: 2; }
+.gw .details .dp-tools .panel-row__text > .panel-row__meta { grid-column: 2 / -1; grid-row: 3; justify-self: start; margin-top: 2px; line-height: 1.5; }
+.gw .details .dp-tools .panel-row > :is(.btn, .link-btn) { grid-column: 3; grid-row: 1; margin-block: -5px; }
 .gw .details .dp-tools__err { margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); text-wrap: pretty; }
 @media (hover: hover) { .gw .details .dp-tools .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); color: var(--gw-on-primary); } }
 .gw .details .num { font-variant-numeric: tabular-nums; }
