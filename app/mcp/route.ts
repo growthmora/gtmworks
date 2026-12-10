@@ -148,10 +148,10 @@ async function handle(request: NextRequest) {
   return failure('The agent engine could not be read. Try again.');
  });
  server.registerTool('read_activity_log', {
-  description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see. An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
+  description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see, each with the words the screen shows for it (an answered question reads as the question and the answer). An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
   inputSchema: {
    company: z.string().min(1).describe('The Company slug from list_companies.'),
-   who: z.string().optional().describe('The screen\'s filter: `p:<person id>` for one person\'s acts, `a:<agent id>` for one Agent\'s, `s` for gtmworks\'s own, or absent for everyone.'),
+   who: z.string().optional().describe('The screen\'s filter: `p:<person id>` for one person\'s acts, `a:<agent id>` for the acts that Agent made and every act made to it, by anyone, `s` for gtmworks\'s own, or absent for everyone.'),
    before: z.string().optional().describe('The `next` an earlier call answered, to read the 50 rows older than the ones it showed.'),
   },
  }, async ({ company, who, before }) => {
