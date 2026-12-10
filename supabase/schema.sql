@@ -6711,6 +6711,33 @@ end $$;
 ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) OWNER TO postgres;
 
 --
+-- Name: log_board_task(uuid, text, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare me uuid := auth.uid(); named text;
+begin
+ if me is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=me and m.removed_at is null and m.role in ('owner','manager','contributor'))
+  then raise exception 'boardTaskNotAllowed' using errcode='42501'; end if;
+ if change is null or act is null or act not in ('task_reclaimed','task_reassigned','run_terminated')
+  or task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
+ if agent is not null then
+  select a.name into named from public.hermes_agents a where a.id=agent and a.company_id=c;
+  if named is null then raise exception 'boardTaskLineUnknown' using errcode='22023'; end if;
+ end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,me,public.log_actor_kind(c,me),(select name from public.people where id=me),'company',agent,
+   act,jsonb_strip_nulls(jsonb_build_object('task',task,'title',left(btrim(coalesce(title,'')),200),'agent_name',named,'change',change)),
+   'board_task',nextval('public.board_task_log_ids'),now())
+  on conflict do nothing;
+end $_$;
+
+ALTER FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) OWNER TO postgres;
+
+--
 -- Name: log_business_line(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13077,6 +13104,19 @@ CREATE SEQUENCE public.board_orchestration_log_ids
 ALTER SEQUENCE public.board_orchestration_log_ids OWNER TO postgres;
 
 --
+-- Name: board_task_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.board_task_log_ids
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.board_task_log_ids OWNER TO postgres;
+
+--
 -- Name: channel_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -13589,7 +13629,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text, 'outside_assistant'::text, 'kanban_cards'::text, 'board_task'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text]))),
     CONSTRAINT company_log_via_check CHECK (((via IS NULL) OR ((via = btrim(via)) AND ((char_length(via) >= 1) AND (char_length(via) <= 100)) AND (via !~ '[[:cntrl:]]'::text))))
 );
@@ -15898,6 +15938,12 @@ CREATE INDEX company_log_agent_act ON public.company_log USING btree (company_id
 --
 
 CREATE UNIQUE INDEX company_log_board_orchestration_change ON public.company_log USING btree (((details ->> 'change'::text))) WHERE (source = 'board_orchestration'::text);
+
+--
+-- Name: company_log_board_task_change; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_log_board_task_change ON public.company_log USING btree (((details ->> 'change'::text))) WHERE (source = 'board_task'::text);
 
 --
 -- Name: company_log_by_card; Type: INDEX; Schema: public; Owner: postgres
@@ -21003,6 +21049,13 @@ GRANT ALL ON FUNCTION public.log_board_act(c uuid, act text, slug text, name tex
 
 REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_board_task(c uuid, act text, agent uuid, task text, title text, change uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_business_line(c uuid, slug text, name text); Type: ACL; Schema: public; Owner: postgres
