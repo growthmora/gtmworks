@@ -104,7 +104,7 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  expect(row(made.id)).toEqual({made_by:owner});
  await page.goto('/c/rs-learning/log');
  const logged=page.locator('.lgp-body .lg-row').filter({hasText:'created the task'}).filter({hasText:'December ad copy'});
- await expect(logged.locator('.lg-name')).toHaveText('Omar Abdo');
+ await expect(logged.locator('.lg-name')).toHaveText('عمر');
  await expect(logged.locator('.lg-change')).toHaveText('Triage');
 });
 
