@@ -220,7 +220,6 @@
   "cwTerminate": "End run",
   "cwTerminateAsk": "End this run? Its worker stops now.",
   "cwTerminateYes": "End the run",
-  "cwTerminated": "The run was ended.",
   "cwTerminateEnded": "That run had already ended.",
   "cwNotify": "Notify home channels",
   "cwNotifyOn": "Sending updates to {0}. Press to stop.",

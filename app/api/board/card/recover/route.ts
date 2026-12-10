@@ -20,7 +20,7 @@ export async function POST(request:NextRequest) {
    :action==='reassign'?await reassignCard(db,{company,person,card,agent,reclaimFirst})
    :await terminateCardRun(db,{company,person,card,run});
   if(done.state==='reclaimed'||done.state==='reassigned'||done.state==='terminated') return await withBoard(who,{done:done.state,logged:done.logged});
-  if(done.state==='refused') return reply({error:'cardRecoverRefused',detail:done.detail},409);
+  if(done.state==='refused') return reply({error:'cardRecoverRefused'},409);
   const [error,status]=failures[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }
