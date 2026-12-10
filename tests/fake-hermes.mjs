@@ -122,11 +122,13 @@ function kanbanState(slug='default') {
  // `/opt/data/kanban/attachments/<task>/<name>` (attachments_root), which `stored_path` names.
  const attachments=/** @type {{id:number,task_id:string,filename:string,stored_path:string,content_type:string|null,size:number,uploaded_by:string|null,created_at:number,body:Uint8Array}[]} */([]);
  let clock=Math.floor(Date.now()/1000);
+ // The Engine's rows are numbered by a sequence, not by how many rows are left: a delete takes rows out and the next one never reuses a number (#2161).
+ const next={event:0,comment:0,run:0,attachment:0};
  /** @param {string} task @param {string} kind @param {any} [payload] @param {number|null} [run] */
- const event=(task,kind,payload=null,run=null)=>{ events.push({id:events.length+1,task_id:task,run_id:run,kind,payload,created_at:++clock}); };
+ const event=(task,kind,payload=null,run=null)=>{ events.push({id:++next.event,task_id:task,run_id:run,kind,payload,created_at:++clock}); };
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
  const subscriptions=/** @type {Map<string,string>} */(new Map());
- return {slug,tasks,links,comments,events,event,runs,attachments,workflow,
+ return {slug,tasks,links,comments,events,event,runs,attachments,workflow,next,
   // The Engine's Kanban orchestration (#2163; plugin_api.py get_orchestration_settings and set_orchestration_settings):
   // the explicit profile names, the two switches, the active profile an unset one resolves to, and every write asked,
   // whose fields alone are written. `defaultProfile` is the root profile's own description, as PATCH /profiles/default
@@ -139,7 +141,7 @@ function kanbanState(slug='default') {
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
   attach(task,{filename,body,content_type=null,uploaded_by='dashboard'}) {
    const bytes=typeof body==='string'?new TextEncoder().encode(body):body;
-   const row={id:attachments.length+1,task_id:task,filename,stored_path:`/opt/data/kanban/attachments/${task}/${filename}`,content_type,size:bytes.byteLength,uploaded_by,created_at:++clock,body:bytes};
+   const row={id:++next.attachment,task_id:task,filename,stored_path:`/opt/data/kanban/attachments/${task}/${filename}`,content_type,size:bytes.byteLength,uploaded_by,created_at:++clock,body:bytes};
    attachments.push(row);
    event(task,'attached',{filename,size:row.size,by:uploaded_by});
    return row;
@@ -183,7 +185,7 @@ function kanbanState(slug='default') {
   },
   /** @param {string} task @param {Record<string,any>} fields */
   run(task,fields={}) {
-   const run={id:runs.length+1,task_id:task,profile:null,step_key:null,status:'running',claim_lock:null,claim_expires:null,worker_pid:null,max_runtime_seconds:null,
+   const run={id:++next.run,task_id:task,profile:null,step_key:null,status:'running',claim_lock:null,claim_expires:null,worker_pid:null,max_runtime_seconds:null,
     last_heartbeat_at:null,started_at:++clock,ended_at:null,outcome:null,summary:null,metadata:null,error:null,...fields};
    runs.push(run);
    return run;
@@ -350,7 +352,7 @@ function kanbanState(slug='default') {
    return {ok:true};
   },
   /** @param {string} task @param {string} author @param {string} body */
-  comment(task,author,body) { comments.push({id:comments.length+1,task_id:task,author,body,created_at:++clock}); event(task,'commented',{author,len:body.length}); },
+  comment(task,author,body) { comments.push({id:++next.comment,task_id:task,author,body,created_at:++clock}); event(task,'commented',{author,len:body.length}); },
   // The Engine's own stop for an open Run (reclaim_task, #838): the worker and its Run end `reclaimed`, the claim is
   // released, the failure counter starts again and the Card goes back to `ready`; false for a Card with no open Run.
   /** @param {string} id @param {string|null} [reason] */
@@ -560,6 +562,8 @@ function kanbanBoard() {
    names.set(slug,typeof parsed.board_name==='string'&&parsed.board_name?parsed.board_name:slug);
    state.tasks.push(...(parsed.tasks??[])); state.links.push(...(parsed.links??[])); state.comments.push(...(parsed.comments??[]));
    state.events.push(...(parsed.events??[])); state.runs.push(...(parsed.runs??[]));
+   // What was imported keeps its own numbers; the sequences go on after the highest of each.
+   for(const [kind,rows] of /** @type {[keyof typeof state.next,{id?:unknown}[]][]} */([['event',state.events],['comment',state.comments],['run',state.runs]])) state.next[kind]=Math.max(0,...rows.map(row=>Number(row.id)||0));
    return {code:200,board:slug,name:names.get(slug),requested_board:wanted,renamed:slug!==wanted};
   },
  });

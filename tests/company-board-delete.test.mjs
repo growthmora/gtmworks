@@ -49,6 +49,8 @@ test('Tasks are deleted one call each on the Engine, with their comments, Runs a
   assert.deepEqual([kanban.comments,kanban.runs,kanban.links].map(rows=>rows.filter(row=>row.task_id===a||row.parent_id===a||row.child_id===a).length),[0,0,0]);
   // gtmworks keeps who deleted it and its title as it was: one row each, with its own change id, through the Role-checked function.
   assert.deepEqual(logs.map(row=>[row.c,row.board,row.task,row.title]),[[company,'default',a,'December ads'],[company,'default',b,'Landing page copy']]);
+  // The row names the Agent the Task was given to, so a Member who may not see that Agent does not read its title in the log.
+  assert.deepEqual(logs.map(row=>row.agent),[ads,ads]);
   assert.equal(new Set(logs.map(row=>row.change)).size,2);
   // The Engine's bulk route is never used for a delete, and nothing else of the third Task was touched.
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).includes('tasks/bulk')));
@@ -125,6 +127,21 @@ test('an Engine that stops answering is asked once, the Tasks after it are left,
   assert.deepEqual(logs.map(row=>row.task),[a]);
   // With the first Task refused, nothing was deleted and the answer is the failure.
   assert.deepEqual(await deleting([b,c],logs),{state:'unreachable'});
+  fake.settings.managedFail=null;
+ } finally { await fake.close(); }
+});
+
+test('an Engine answer lost after it took the delete is read back from the board and the Task is logged once; a Task that stays is left', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const [a,b]=['Lost answer','Still there'].map(title=>kanban.task({title,status:'todo',assignee:profileOf(ads)}).id);
+  const logs=[];
+  // The Engine deletes `a`, then its reply never arrives (the fake answers 500 after the delete); `b` is refused and stays.
+  fake.settings.managedFail=(method,path)=>{ if(method!=='DELETE') return null; if(path.includes(a)) { kanban.delete(a); return 500; } return path.includes(b)?500:null; };
+  assert.deepEqual(await deleting([a,b],logs),{state:'done',deleted:[a],left:[{id:b,why:'engine'}],unlogged:[]});
+  assert.deepEqual(logs.map(row=>[row.task,row.title]),[[a,'Lost answer']]);
+  assert.deepEqual([gone(fake,a),gone(fake,b)],[true,false]);
   fake.settings.managedFail=null;
  } finally { await fake.close(); }
 });

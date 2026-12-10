@@ -54,10 +54,11 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
  useEffect(()=>{ for(const card of cards) seen.current.set(card.id,card); },[cards]);
  const titleOf=(id:string)=>seen.current.get(id)?.title??'';
  /** Opens the confirmation for the Tasks; nothing is asked of the server until it is confirmed. */
- const ask=(ids:string[],done?:(deleted:string[])=>void)=>{
+ const ask=(ids:string[],done?:(deleted:string[])=>void,known?:{id:string,title:string})=>{
   if(!ids.length||busy.current) return;
-  // The Tasks the confirmation names are those as the board last drew them, with the Agent each is given to.
-  const stops:ArchiveStop[]=ids.slice(0,named).map(id=>{ const card=seen.current.get(id); return {about:id,kind:'run',title:card?.title??'',agent:card?.agent?.name??null,agent_id:card?.agent?.id??null}; });
+  // The Tasks the confirmation names are those as the board last drew them, with the Agent each is given to. A Task window opened
+  // before the board was read names its own Task: the title it has loaded, so the confirmation is never one with no name.
+  const stops:ArchiveStop[]=ids.slice(0,named).map(id=>{ const card=seen.current.get(id); return {about:id,kind:'run',title:card?.title||(known?.id===id?known.title:''),agent:card?.agent?.name??null,agent_id:card?.agent?.id??null}; });
   setLeft([]); setAsking({ids,board:boardChoice(company),stops,done});
  };
  async function run({ids,board,done}:{ids:string[],board:string,done?:(deleted:string[])=>void}) {
