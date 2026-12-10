@@ -130,6 +130,25 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
   expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
   expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
+  // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
+  // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
+  await inner.locator('#board-menu-button').click();
+  const menu=await box('#board-menu');
+  expect(Math.abs(menu.width-354),'the board menu is 354 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.y-44),'the board menu is 44 from the top').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.x+menu.width-1428),'the board menu ends 12 from the board side').toBeLessThanOrEqual(2);
+  expect(Math.abs((await box('#board-menu .panel-head')).height-48),'the menu header is 48 high').toBeLessThanOrEqual(2);
+  await inner.locator('#menu-about').click();
+  // The About panel is drawn again when its people arrive, which can detach the button a box was just asked of: ask again.
+  let back=null as Awaited<ReturnType<typeof box>>|null;
+  await expect.poll(async()=>(back=await inner.locator('#board-menu-back').boundingBox())!==null,{message:'the back arrow is drawn'}).toBe(true);
+  back=back!;
+  expect(Math.abs(back.width-32),'the back arrow is 32 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(back.x-(menu.x+8)),'the back arrow is 8 in from the menu').toBeLessThanOrEqual(2);
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-export').click();
+  expect(Math.abs((await box('#board-menu')).width-304),'Print and export is 304 wide').toBeLessThanOrEqual(2);
+  await inner.locator('#board-menu .close').click();
   // A press on the badge row, not only the title, opens the card.
   await inner.locator('.card',{hasText:'A card'}).locator('.badges').click();
   await expect(inner.locator('.card-window')).toBeVisible();
@@ -1139,8 +1158,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(renamed).toHaveCount(0);
    await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"] .card-title-text`)).toHaveText('Two final');
    await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
-   // The title's save on Close lands after the card shows it, so the log is read until it holds the save.
-   await expect.poll(async()=>(await activity(request,board)).map(entry=>entry.kind).slice(0,17)).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
+   // The title redraws before its save lands, so the log is read until it holds the rename: the same list, not a looser one.
+   await expect.poll(async()=>(await activity(request,board)).map(entry=>entry.kind).slice(0,17),{message:'the card\'s changes are in the board\'s activity, newest first'}).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
     'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
     'card.created','card.created']);
   } finally {
@@ -1735,7 +1754,7 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  } finally { await context.close(); }
 });
 
-test('the board menu drawer opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
+test('the board menu opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
  const board=inside(page);
  try {
@@ -1746,8 +1765,11 @@ test('the board menu drawer opened over the Visibility button takes every press 
   await call(page.request,'PATCH',`cards/${card}`,{archived:true});
   await page.goto(`${frame}/b/${made}`);
   await expect(board.locator('#visibility-button')).toBeVisible();
-  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
-  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  // A press the page took before its scripts were all there opens nothing: the menu is pressed again until Archived items is in it.
+  await expect(async()=>{
+   if(!await board.locator('#board-menu').isVisible()) await board.getByRole('button',{name:en.boardMenu,exact:true}).click({timeout:3000});
+   await board.getByRole('button',{name:en.archivedItems,exact:true}).click({timeout:3000});
+  }).toPass({timeout:20000});
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
   // The head's tools sit after its name at a width the font decides. Give the name the width, measured from this page,
   // that keeps the tools on the head's first line and puts the Visibility button under the drawer's left edge; a real

@@ -1,5 +1,6 @@
-/* The board menu (#1381): its name renamed in place, its star, the Boards switcher, the closed banner and the drawer at
-   the board's end side with its panels. */
+/* The board menu (#1381, #2354): its name renamed in place, its star, the Boards switcher, the closed banner, and
+   Trello's board menu at the board's end side with its panels. Its values are tokens.css's, written from DESIGN.md's
+   `pb-` set (#808); logical properties keep the menu mirrored in Arabic. */
 .board-head h1 { display: flex; align-items: center; gap: var(--pb-space-xs); }
 .board-name-button { border: 0; background: none; padding: 2px var(--pb-space-xs); font: inherit; text-align: start; overflow-wrap: anywhere; }
 .board-name-input { font-size: var(--pb-fs-xl); font-weight: var(--pb-fw-semibold); width: min(480px, 80vw); }
@@ -45,40 +46,216 @@
 button.danger { background: var(--pb-danger); color: var(--pb-on-primary); border-color: transparent; font-weight: var(--pb-fw-semibold); }
 .closed-boards { margin-block-start: var(--pb-space-lg); }
 .closed-boards summary { cursor: pointer; color: var(--pb-text-2); margin-block-end: var(--pb-space-sm); }
-.board-menu { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 7; width: min(360px, 100vw); overflow-y: auto; padding: var(--pb-space-md); background: var(--pb-surface); box-shadow: var(--pb-shadow-modal); }
+
+/* ───────── the board menu: Trello's 354 px popover, 4 px under the top bar, its 48 px header and 36 px rows ───────── */
+.board-menu { position: fixed; z-index: 7; inset-block-start: 44px; inset-inline-end: 12px; width: 354px; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 88px); display: flex; flex-direction: column; overflow: hidden; padding: 0; border-radius: var(--pb-r-8);
+  background: var(--pb-pop-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay); }
 .board-menu[hidden] { display: none; }
-.board-menu .panel-head { justify-content: space-between; margin-block-end: var(--pb-space-sm); }
-.board-menu .panel-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--pb-fs-base); text-align: center; }
-.board-menu .close, .board-menu .back { border: 0; background: none; color: var(--pb-text-2); }
-.board-menu .close { font-size: var(--pb-fs-xl); line-height: 1; padding: 0 var(--pb-space-sm); }
-.board-menu h3 { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); margin: var(--pb-space-md) 0 var(--pb-space-xs); }
-.board-menu-items { display: grid; gap: 1px; }
-.board-menu .board-labels { display: grid; gap: var(--pb-space-sm); }
-.board-labels .switch input { width: auto; }
+.board-menu .panel-head { flex: none; height: 48px; margin: 0; padding: 8px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; color: var(--pb-list-fg-subtle); }
+.board-menu .panel-head h2 { grid-column: 2; grid-row: 1; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center;
+  font-size: var(--pb-fs-14); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-600); color: var(--pb-list-fg-subtle); }
+.board-menu .panel-head .head-slot { grid-column: 1; grid-row: 1; width: 32px; height: 32px; }
+.board-menu .panel-head .back, .board-menu .panel-head .close { grid-row: 1; width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6);
+  display: grid; place-items: center; background: none; color: var(--pb-list-fg-subtle); }
+.board-menu .panel-head .back { grid-column: 1; }
+.board-menu .panel-head .close { grid-column: 3; }
+.board-menu .panel-head .back:hover, .board-menu .panel-head .close:hover { background: var(--pb-hover); }
+.board-menu .panel-head .head-icon { width: 16px; height: 16px; }
+[dir="rtl"] .board-menu .panel-head .back .head-icon { transform: scaleX(-1); }
+.board-menu .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 12px 8px; scrollbar-width: thin; }
+
+/* The menu's rows: 36 px, a 16 icon, 16 between icon and words, Trello's subtle ink; About is two lines (56). */
+.board-menu .menu-item { width: 100%; min-height: 36px; padding: 8px 12px; display: flex; align-items: center; gap: 16px; border: 0; border-radius: var(--pb-r-6);
+  background: none; color: var(--pb-list-fg-subtle); font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; text-decoration: none; }
+.board-menu .menu-item:hover { background: var(--pb-hover); }
+.board-menu .menu-item:active { background: var(--pb-pressed); }
+.board-menu .menu-icon, .board-menu .menu-check { width: 16px; height: 16px; flex: none; color: var(--pb-list-fg-subtle); }
+.board-menu .menu-label { flex: 1 1 auto; min-width: 0; }
+.board-menu .menu-sub { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-400); }
+.board-menu .menu-end { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--pb-list-fg-subtle); }
+.board-menu .menu-item.is-starred .menu-icon path { fill: currentColor; }
+.board-menu .menu-swatch { width: 20px; height: 20px; margin: -2px; flex: none; border-radius: var(--pb-r-4); background: var(--ground, var(--pb-board-bg)); }
+.board-menu .menu-sep { height: 1px; margin: 8px 4px; border: 0; background: var(--pb-divider); }
+.board-menu .menu-faces { display: inline-flex; align-items: center; }
+.board-menu .menu-item:has(.menu-sub) { align-items: flex-start; }
+.board-menu .menu-face { width: 28px; height: 28px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
+  color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); box-shadow: 0 0 0 1px var(--pb-pop-bg); }
+.board-menu .menu-face + .menu-face { margin-inline-start: -2px; }
+.board-menu .menu-face-more { margin-inline-start: 4px; font-size: var(--pb-fs-12); font-weight: var(--pb-fw-500); color: var(--pb-list-fg-subtle); }
+
+/* Trello's controls in every panel: 32 px buttons, 36 px fields, 16 px checks and radios, 12 px field labels. */
+.board-menu .panel-body label { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-card-fg); }
+.board-menu .panel-body > label:not(.toggle):not(.check):not(.switch) { display: block; margin: 8px 0 4px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16);
+  font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
+.board-menu .panel-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.board-menu .panel-body select, .board-menu .panel-body textarea { width: 100%; min-height: 36px; padding: 6px 8px; border: 1px solid var(--pb-input-border);
+  border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-card-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.board-menu .panel-body textarea { min-height: 108px; resize: vertical; }
+.board-menu .panel-body select { appearance: none; padding-inline-end: 28px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; cursor: pointer; }
+[dir="rtl"] .board-menu .panel-body select { background-position: 10px 50%, 15px 50%; }
+.board-menu .panel-body input:focus, .board-menu .panel-body select:focus, .board-menu .panel-body textarea:focus { outline: none; border-color: var(--pb-field-focus);
+  box-shadow: inset 0 0 0 1px var(--pb-field-focus); }
+.board-menu .panel-body input::placeholder, .board-menu .panel-body textarea::placeholder { color: var(--pb-list-fg-subtle); }
+.board-menu .panel-body input[type="checkbox"], .board-menu .panel-body input[type="radio"] { appearance: none; width: 16px; height: 16px; margin: 0; flex: none;
+  border: 2px solid var(--pb-input-border); border-radius: 2px; background: var(--pb-input-bg); display: inline-grid; place-items: center; cursor: pointer; }
+.board-menu .panel-body input[type="radio"] { border-radius: var(--pb-r-full); }
+.board-menu .panel-body input[type="checkbox"]:checked, .board-menu .panel-body input[type="radio"]:checked { background: var(--pb-primary-bg); border-color: var(--pb-primary-bg); }
+.board-menu .panel-body input[type="checkbox"]:checked::after { content: ""; width: 8px; height: 4px; border: 2px solid var(--pb-primary-fg); border-top: 0; border-inline-end: 0;
+  transform: translateY(-1px) rotate(-45deg); }
+[dir="rtl"] .board-menu .panel-body input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(45deg) scaleX(-1); }
+.board-menu .panel-body input[type="radio"]:checked::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pb-primary-fg); }
+.board-menu .panel-body input:disabled, .board-menu .panel-body textarea:disabled, .board-menu .panel-body select:disabled { color: var(--pb-list-fg-subtle); background: var(--pb-pressed); cursor: not-allowed; }
+.board-menu .panel-body :where(button:not(.menu-item)) { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background-color: var(--pb-btn-bg); color: var(--pb-btn-fg);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.board-menu .panel-body :where(button:not(.menu-item)):hover { background-color: var(--pb-btn-hover); }
+.board-menu .panel-body :where(button.primary:not(.menu-item)) { background-color: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.board-menu .panel-body :where(button.primary:not(.menu-item)):hover { background-color: var(--pb-primary-bg-hover); }
+.board-menu .panel-body :where(button.danger:not(.menu-item)) { background-color: var(--pb-danger-bg); color: var(--pb-danger-fg); }
+.board-menu .panel-body :where(button.danger:not(.menu-item)):hover { background-color: var(--pb-danger-hover); }
+.board-menu .panel-body :where(button.wide:not(.menu-item)) { width: 100%; }
+.board-menu .panel-body :where(button:not(.menu-item)):disabled { background-color: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); opacity: .6; cursor: not-allowed; }
+.board-menu .panel-body .note, .board-menu .panel-body .empty { margin: 0 0 8px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
+.board-menu .panel-body .share-said { margin: 8px 0 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
+.board-menu .panel-body h3 { margin: 16px 0 4px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
+.board-menu .panel-body .field-name { margin: 12px 0 4px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
+
+/* About this board: the admins, the description in a field, and the save under it. */
+.about-board { padding-block-start: 8px; }
+.about-board .about-made { margin: 0 0 12px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
+.about-board .people { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.about-board .people li { display: flex; align-items: center; gap: 12px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.about-board .about-face { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
+  color: var(--pb-acc-on-bold); font-size: var(--pb-fs-14); font-weight: var(--pb-fw-600); }
+.about-board textarea { min-height: 108px; }
+.about-board button { margin-block-start: 8px; }
+
+/* Visibility: Trello's three rows, each with its icon, its name and what it says. */
+.visibility-panel { margin-inline: -12px; }
+.visibility-panel > p { padding-inline: 12px; }
+.visibility-panel .choices { display: grid; gap: 0; margin: 8px 0 0; padding: 0; }
+.visibility-panel .choices button { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: start; gap: 0 12px; height: auto; min-height: 56px;
+  padding: 8px 12px; border-radius: var(--pb-r-6); background: none; color: var(--pb-card-fg); text-align: start; white-space: normal; }
+.visibility-panel .choices button:hover { background: var(--pb-hover); }
+.visibility-panel .choices button[aria-checked="true"] { background: var(--pb-selected-bg); }
+.visibility-panel .choices .choice-icon, .visibility-panel .choices .choice-check { padding-block-start: 2px; color: var(--pb-list-fg-subtle); }
+.visibility-panel .choices .choice-icon svg, .visibility-panel .choices .choice-check svg { width: 20px; height: 20px; }
+.visibility-panel .choices .choice-words { display: grid; }
+.visibility-panel .choices strong { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-500); }
+.visibility-panel .choices .choice-words span { font-size: var(--pb-fs-12); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-400); color: var(--pb-list-fg-subtle); }
+
+/* Settings and every fieldset in a panel: Trello's section headings over its check rows. */
+.board-menu .panel-body .setting { margin: 0 0 8px; padding: 0; border: 0; display: grid; gap: 0; }
+.board-menu .panel-body .setting legend { padding: 8px 0 4px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-500); color: var(--pb-card-fg); }
+.board-menu .panel-body .setting label, .board-menu .panel-body label.toggle { min-height: 32px; padding: 6px 12px; display: flex; align-items: flex-start; gap: 12px;
+  border-radius: var(--pb-r-6); font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-card-fg); }
+.board-menu .panel-body .setting label:hover, .board-menu .panel-body label.toggle:hover { background: var(--pb-hover); }
+.board-menu .panel-body .setting input, .board-menu .panel-body label.toggle input { margin-block-start: 2px; }
+.board-menu .panel-body .setting.toggle > span { display: grid; }
+.board-menu .board-settings .note { margin: 0 0 8px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+
+/* Labels: the search, each label with its pencil, and the button that makes one. */
+.board-menu .board-labels { display: grid; gap: 8px; padding-block-start: 4px; }
+.board-labels > input[type="search"] { margin-block: 0 4px; }
+.board-labels .picks { gap: 4px; margin: 0; }
+.board-labels .picks.labels li { gap: 4px; }
+.board-labels .picks .chip { flex: 1 1 auto; height: 32px; border-radius: var(--pb-r-4); }
+.board-labels .picks .edit { flex: none; width: 32px; height: 32px; padding: 0; background: none; color: var(--pb-list-fg-subtle); }
+.board-labels .picks .edit:hover { background: var(--pb-hover); }
+.board-labels .switch { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.board-labels .switch input { flex: none; }
 .board-labels .row { margin: 0; }
 .board-labels button.danger { margin-inline-start: auto; }
-.board-menu-items button { border: 0; background: none; text-align: start; padding: var(--pb-space-sm); }
-.board-menu-items button:hover { background: var(--pb-hover); }
-.board-menu-items .check[aria-checked="true"]::after { content: " ✓"; }
-.board-menu-items hr { width: 100%; margin: var(--pb-space-xs) 0; border: 0; border-block-start: 1px solid var(--pb-hairline); }
-.board-menu .choices button { display: grid; gap: 2px; text-align: start; padding: var(--pb-space-sm); }
-.board-menu .choices button[aria-checked="true"] { background: var(--pb-active); }
-.board-menu .choices button span { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
-.setting { border: 0; margin: 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
-.setting legend { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-medium); padding: 0; margin-block-end: var(--pb-space-xs); }
-.setting label, label.toggle, .setting.toggle { display: flex; align-items: flex-start; gap: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
-.setting input, label.toggle input, .archive-items input, .bulk input { width: auto; margin-block-start: 3px; }
-.setting.toggle > span { display: grid; }
-.activity { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-sm); }
-.activity li { display: grid; gap: 2px; padding-block: var(--pb-space-xs); border-block-end: 1px solid var(--pb-hairline); }
-.activity p { margin: 0; overflow-wrap: anywhere; }
-.activity time { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
-.archive-items { list-style: none; margin: var(--pb-space-sm) 0 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
-.archive-items li { display: flex; align-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); background: var(--pb-column); }
-.archive-items .item-name { flex: 1 1 auto; min-width: 0; display: grid; overflow-wrap: anywhere; }
-.archive-items .note { font-size: var(--pb-fs-xs); margin: 0; }
-.bulk { flex-wrap: wrap; }
-.bulk label { display: flex; align-items: center; gap: var(--pb-space-xs); font-size: var(--pb-fs-sm); }
-.confirm { margin-block-start: var(--pb-space-sm); padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); border: 1px solid var(--pb-danger); }
-.description { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Activity and Archived items: Trello's tabs, then its rows. */
+.board-menu .panel-body .tabs { display: flex; gap: 16px; margin: 4px 0 8px; padding: 0; border-block-end: 1px solid var(--pb-divider); }
+.board-menu .panel-body .tabs button { height: auto; margin-block-end: -1px; padding: 6px 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--pb-list-fg-subtle); font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.board-menu .panel-body .tabs button:hover { background: none; color: var(--pb-card-fg); }
+.board-menu .panel-body .tabs button[aria-selected="true"] { color: var(--pb-selected-fg); box-shadow: inset 0 -2px 0 var(--pb-selected-fg); }
+.board-menu .activity { margin: 0; padding: 0; gap: 0; }
+.board-menu .activity li { padding: 8px 0; display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 8px; border-block-end: 1px solid var(--pb-divider); }
+.board-menu .activity li.empty { display: block; }
+.board-menu .activity-face { width: 32px; height: 32px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
+  color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); }
+.board-menu .activity-words { min-width: 0; display: grid; gap: 2px; }
+.board-menu .activity p { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); overflow-wrap: anywhere; }
+.board-menu .activity time { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
+.board-menu .activity .empty { border: 0; }
+
+/* Archived items: searched, chosen and restored or deleted, each a row. */
+.board-archive { padding-block-start: 4px; }
+.board-archive .bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.board-archive .bulk label { display: flex; align-items: center; gap: 8px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.board-archive .bulk .note { margin: 0; font-size: var(--pb-fs-12); }
+.board-archive .archive-items { margin: 0; padding: 0; gap: 0; }
+.board-archive .archive-items li { display: flex; padding: 8px 0; border-block-end: 1px solid var(--pb-divider); border-radius: 0; background: none; align-items: center; gap: 8px; }
+.board-archive .archive-items .item-name { flex: 1 1 auto; min-width: 0; display: grid; overflow-wrap: anywhere; gap: 2px; }
+.board-archive .archive-items .item-name .note { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.board-archive .archive-items button { height: auto; padding: 0; background: none; color: var(--pb-selected-fg); font-weight: var(--pb-fw-500); text-decoration: underline; }
+.board-archive .archive-items button:hover { background: none; text-decoration: none; }
+.board-archive .archive-items button.danger { background: none; color: var(--pb-acc-red-3); }
+.board-archive .confirm { margin: 8px 0; padding: 12px; border: 1px solid var(--pb-danger-bg); border-radius: var(--pb-r-6); }
+.board-archive .confirm p { margin: 0 0 8px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+
+/* Copy, close and delete: a field each, and a button the panel's width. */
+.board-copy { padding-block-start: 4px; }
+.board-copy input, .board-copy select { margin-block-end: 8px; }
+.board-copy label.toggle { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.board-menu .board-copy .note { margin: 0 0 8px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.board-copy .primary { width: 100%; }
+.board-close { padding-block-start: 8px; }
+.board-close .note { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.board-close button { width: 100%; margin-block-start: 8px; }
+
+/* Print and export: Trello's rows above the board's link. */
+.board-export { padding-block-start: 4px; }
+.board-export .board-menu-items { display: grid; margin: 0 -12px 12px; padding: 0; }
+.board-export .board-menu-items button, .board-export .board-menu-items a.button { display: flex; align-items: center; gap: 16px; min-height: 36px; padding: 8px 12px;
+  border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-list-fg-subtle); font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font);
+  text-align: start; text-decoration: none; }
+.board-export .board-menu-items button:hover, .board-export .board-menu-items a.button:hover { background: var(--pb-hover); }
+.board-export .field { display: grid; gap: 4px; margin: 0 0 12px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
+.board-export .qr { margin: 12px auto 8px; }
+.board-export .hint { margin: 0 0 8px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
+
+/* Custom Fields: each field's row, its arrows and pencil, and its form. */
+.board-menu .board-fields { padding-block-start: 4px; }
+.board-menu .field-row button.icon, .board-menu .field-row button.edit { width: 32px; height: 32px; padding: 0; flex: none; }
+.board-menu .field-row .field-row-name { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.board-menu .field-row .note { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.board-menu .board-fields > button.wide { width: 100%; margin-block-start: 8px; }
+.board-menu .option-row select, .board-menu .new-option select { width: auto; flex: none; }
+.board-menu .option-row input[type="text"], .board-menu .new-option input[type="text"] { flex: 1 1 0; min-width: 0; width: auto; }
+
+/* Email-to-board and templates: each field above its button. */
+.board-menu .board-email-panel, .board-menu .board-template { padding-block-start: 4px; }
+.board-menu .board-email-panel input, .board-menu .board-email-panel select { margin-block-end: 8px; }
+.board-menu .board-email-panel .note, .board-menu .board-template .note { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+.board-menu .board-template input, .board-menu .board-template select { margin-block-end: 8px; }
+.board-menu .board-template .primary { width: 100%; }
+
+/* Board features: each feature with what it does and its switch, a row each. */
+
+/* Background: its own tiles for the photos and the colours, then a custom image. */
+.board-background .bg-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 0 8px; }
+.board-background .bg-tile { display: grid; gap: 6px; justify-items: center; height: auto; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle);
+  font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-500); }
+.board-background .bg-tile .pic { display: block; width: 100%; height: 96px; border-radius: var(--pb-r-8); }
+.board-background .bg-tile .pic.photo { background: linear-gradient(135deg, var(--pb-acc-sky-1), var(--pb-acc-sky-3)); }
+.board-background .bg-tile .pic.colours { display: grid; align-content: center; gap: 8px; padding: 0 16px; background: linear-gradient(135deg, var(--pb-acc-purple-2), var(--pb-acc-red-2)); }
+.board-background .bg-tile .pic.colours span { height: 20px; border-radius: var(--pb-r-4); background: var(--pb-acc-blue-2); }
+.board-background .bg-tile .pic.colours span + span { background: var(--pb-acc-red-2); }
+.board-background .bg-tile:hover .pic { filter: brightness(.92); }
+.board-background .picker #upload-background { height: 96px; }
+/* Background: its swatches keep their own square, not the panel's button. */
+.board-menu .panel-body .colours { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 8px; }
+.board-menu .panel-body .colours .swatch { width: auto; height: 32px; padding: 0; border-radius: var(--pb-r-4); background-color: var(--label, transparent); }
+.board-menu .panel-body .colours .swatch.ground { background: var(--ground); }
+.board-menu .panel-body .colours .swatch:hover { filter: brightness(.92); }
+.board-menu .panel-body .photo button { width: 100%; height: auto; padding: 0; border-radius: var(--pb-r-4); background: var(--pb-column); }
+.board-menu .panel-body .photo-search button { flex: none; }
+.board-menu .panel-body .photo-search input { flex: 1 1 auto; }
+
+.description { white-space: pre-wrap; overflow-wrap: anywhere; }

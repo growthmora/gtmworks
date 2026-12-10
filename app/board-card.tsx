@@ -23,7 +23,8 @@ const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',
 /** A Card's own address: it opens over the board (#835). */
 export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/kanban?card=${encodeURIComponent(id)}`;
 
-type Selecting={chosen:boolean,flip:()=>void}|null;
+// A Task's box (the Engine's own page: the card's checkbox): `chosen`, and what a press does, which reads Shift for a range.
+type Pick={chosen:boolean,label:string,flip:(event:MouseEvent<HTMLInputElement>)=>void}|null;
 type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'href'|'onClick'|'children'>;
 
 /**
@@ -67,11 +68,11 @@ export function useWarningWords() {
  * design-reference-card: kcardHTML): above its title its id, its warning badge, its priority when above 0, its Business
  * line when the Company has lines (#1158), its children done of all, and "Needs assignee" when it is Ready with no Agent;
  * then its title, which opens it, the symbol of what it is doing and the hand when it waits on the reader (#841); below,
- * its Agent's face and name, its comments, the Tasks it is linked to and its age. Each count shows only above zero. `selecting`
- * draws it in select mode (#842), where a press chooses it; `link` adds to the title's link what the board's drag and
- * keyboard moves need (#837).
+ * its Agent's face and name, its comments, the Tasks it is linked to and its age. Each count shows only above zero. `pick`
+ * draws the box at the start of its first line, for a Member who may write, which chooses it for the bulk bar (#2160);
+ * `link` adds to the title's link what the board's drag and keyboard moves need (#837).
  */
-export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,selecting?:Selecting,link?:LinkProps}) {
+export function BoardCardBody({card,href,open,pick=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,pick?:Pick,link?:LinkProps}) {
  const {t,locale}=useI18n();
  const warned=useWarningWords();
  const who=card.agent?.name||t('boardCardNoOne');
@@ -82,6 +83,7 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
  const age=ageWords(card.createdAt,locale);
  return <>
   <span className="kt-top">
+   {pick&&<input type="checkbox" className="kt-pick" checked={pick.chosen} aria-label={pick.label} onChange={()=>{}} onClick={pick.flip}/>}
    <span className="kt-id num" title={t('boardCardIdHint')}>{card.id}</span>
    {warnings&&warnings.count>0&&<span className={`kt-warn kt-warn--${warnings.severity}`} role="img" aria-label={warned.summary(warnings)} title={warned.summary(warnings)}><ShellIcon name="alert"/></span>}
    {priority>0&&<span className="kt-pri num" title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}
@@ -89,8 +91,7 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
    {progress&&<span className={`kt-prog num${progress.done===progress.total?' kt-prog--full':''}`} title={t('boardCardProgress',progress.done,progress.total)}>{progress.done}/{progress.total}</span>}
    {card.needsAssignee&&<span className="kt-needs" title={t('boardCardNeedsAssigneeHint')}>{t('boardCardNeedsAssignee')}</span>}
   </span>
-  <span className="kt-head">{selecting?<button type="button" className="authored-title kcard__title kcard__pick" dir="auto" aria-pressed={selecting.chosen} onClick={selecting.flip}><strong>{card.title}</strong></button>
-   :<a {...link} className="kcard__title authored-title" dir="auto" href={href} onClick={open}><strong>{card.title}</strong></a>}
+  <span className="kt-head"><a {...link} className="kcard__title authored-title" dir="auto" href={href} onClick={open}><strong>{card.title}</strong></a>
    {shown.length>0&&<span className="kt-syms">{shown.map(symbol=>{ const look=symbols[symbol.kind]; const name=symbolName(t,symbol);
     return <span key={symbol.kind} className={`sym sym--${look.tone}`} data-sym={symbol.kind} role="img" aria-label={name} title={name}>
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}</span>
@@ -103,7 +104,6 @@ export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCa
     {age&&<span className="kt-age" title={t('boardCardAge',age)}>{age}</span>}
    </span>
   </span>
-  {selecting&&<span className="kt-check" aria-hidden="true">{selecting.chosen&&<ShellIcon name="check"/>}</span>}
  </>;
 }
 

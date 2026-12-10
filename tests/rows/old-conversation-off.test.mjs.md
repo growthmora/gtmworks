@@ -1,1 +1,6 @@
-| `old-conversation-off.test.mjs` | The old Conversation record is switched off (spec #864, #883): no product code (app, components, lib, the worker and the server) names one of its tables (messages, files, queued turns, notes, Run notes, reservations, resets, ran-out accounts, Run ends), and the check itself finds one named in a line of code; the migrations of the spec drop no table and delete, empty, change or alter no row or table of the old record. | 0.1 s | — | new |
+file: `old-conversation-off.test.mjs`
+promise: The old Conversation record is switched off (spec #864, #883): no product code (app, components, lib, the worker and the server) names one of its tables (messages, files, queued turns, notes, Run notes, reservations, resets, ran-out accounts, Run ends)
+promise, and the check itself finds one named in a line of code; the migrations of the spec drop no table and delete, empty, change or alter no row or table of the old record.
+runtime: 0.1 s
+also guarded by: —
+decision: new

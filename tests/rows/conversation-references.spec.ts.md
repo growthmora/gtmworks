@@ -1,4 +1,8 @@
-| `conversation-references.spec.ts` | "@" in a private Conversation (#1501): a Contributor's "@" lists the files and folders of the Agent's own work folder, narrowed as they type and inside a folder after its "/"; one picked is a chip; sent with a link chip, the Agent reads the file's words and the page the Engine fetched and its reply uses the file; the person's message draws its references as chips, also after a reload; @git, @diff and @staged are never offered; a path outside the Agent's folder is not listed, and typed by hand comes back refused, as @diff does, with nothing reaching the Engine. | 20 s | conversation-references.test.mjs (the parsing, the refusals and the staging without a browser) | new (#1501) |
+file: `conversation-references.spec.ts`
+promise: "@" in a private Conversation (#1501): a Contributor's "@" lists the files and folders of the Agent's own work folder, narrowed as they type and inside a folder after its "/"; one picked is a chip; sent with a link chip, the Agent reads the file's words and the page the Engine fetched and its reply uses the file; the person's message draws its references as chips, also after a reload; @git, @diff and @staged are never offered; a path outside the Agent's folder is not listed, and typed by hand comes back refused, as @diff does, with nothing reaching the Engine.
+runtime: 20 s
+also guarded by: conversation-references.test.mjs (the parsing, the refusals and the staging without a browser)
+decision: new (#1501)
 
 ## Cases
 

@@ -28,3 +28,23 @@ test('every route a fake is asked for reaches the run\'s log, and a delete of a 
   assert.equal(existsSync(next),false);
  } finally { await fake.close(); delete process.env.GTMWORKS_ENGINE_ROUTES; }
 });
+
+// #2161: a spec of the delete route, which an Administrator or a Manager uses to delete a Task for good, allows its fake's deletes; a delete by
+// any fake that did not allow it still fails the run.
+test('a delete of a task a spec allowed is no route the run fails on', async () => {
+ delete process.env.GTMWORKS_ENGINE_ROUTES;
+ const log=routesLog();
+ const fake=await fakeHermes();
+ try {
+  const card=fake.settings.kanban.task({title:'Old webinar',status:'done'}).id;
+  fake.settings.taskDeletesAllowed=true;
+  const deleted=await ask(fake,'DELETE',`/api/plugins/kanban/tasks/${card}?board=default`);
+  assert.equal(deleted.status,200);
+  assert.deepEqual(await deleted.json(),{deleted:true,task_id:card});
+  assert.deepEqual(routesAsked(log),[]);
+  assert.doesNotThrow(()=>assertNoCardDeleted(log));
+  // A Task it does not hold is the Engine's 404, in its own words.
+  const missing=await ask(fake,'DELETE',`/api/plugins/kanban/tasks/${card}`);
+  assert.deepEqual([missing.status,await missing.json()],[404,{detail:`task ${card} not found`}]);
+ } finally { await fake.close(); delete process.env.GTMWORKS_ENGINE_ROUTES; }
+});

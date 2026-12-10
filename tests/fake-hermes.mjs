@@ -215,7 +215,7 @@ function kanbanState(slug='default') {
   // A person's drop (#837): leaving `review` for `ready` or `todo` reopens it to its implementer (reopen_review_task), a
   // Card goes back to `todo` rather than `ready` while a Card it waits for is open, and `blocked` or `review` are taken
   // only from `ready` or `running`; a refusal for an open parent names it, as the Engine's does.
-  // Answers null when done, or the Engine's refusal. `delete` is DELETE /tasks/{id}, which gtmworks never asks.
+  // Answers null when done, or the Engine's refusal. `delete` is DELETE /tasks/{id}, which only a Task's delete for good asks (#2161).
   /** @param {string} id @param {string} status @param {{summary?:string|null,result?:string|null}} [fields] @returns {{code:number,detail:string}|null} */
   status(id,status,{summary=null,result=null}={}) {
    const task=tasks.find(found=>found.id===id);
@@ -279,8 +279,49 @@ function kanbanState(slug='default') {
    for(const child of children) if(child.status==='todo'&&satisfied(child.id)) { child.status='ready'; event(child.id,'promoted',null); }
    return null;
   },
+  // POST /tasks/bulk (#2160; plugin_api.py bulk_update, _bulk_apply_one): one patch applied to every id, each on its own, so a
+  // refusal on one never stops the rest. The archive, then the status, the Agent (`reclaim_first` stops a running Task's Run
+  // before it changes hands; otherwise a Task under a claim is refused) and the priority, each refusal recorded as that id's
+  // `error` and its `ok` false; an empty `ids` is a 400 and an id the Engine does not hold is `not found`. `bulks` keeps
+  // every body asked, in order.
+  /** @type {Record<string,any>[]} */
+  bulks:[],
+  /** @param {Record<string,any>} body @returns {{id:string,ok:boolean,error?:string}[]} */
+  bulk(body) {
+   this.bulks.push(body);
+   return (/** @type {string[]} */(body.ids)).map(id=>{
+    const entry=/** @type {{id:string,ok:boolean,error?:string}} */({id,ok:true});
+    const task=tasks.find(found=>found.id===id);
+    if(!task) return Object.assign(entry,{ok:false,error:'not found'});
+    const fail=(/** @type {string} */ error)=>Object.assign(entry,{ok:false,error});
+    if(body.archive===true) { const refused=this.status(id,'archived'); if(refused) fail('archive refused'); }
+    if(typeof body.status==='string'&&body.archive!==true) {
+     if(body.status==='running') return fail("Cannot set status to 'running' directly; use the dispatcher/claim path");
+     const refused=this.status(id,body.status,{summary:body.summary??null,result:body.result??null});
+     if(refused) fail(refused.code===400?`unknown status '${body.status}'`:refused.detail);
+    }
+    if(typeof body.assignee==='string') {
+     if(body.reclaim_first===true) this.reclaim(id,'reassign');
+     if(task.claim_lock&&task.status==='running') fail(`cannot reassign ${id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`);
+     else { if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0; task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
+    }
+    if(Number.isSafeInteger(body.priority)) { task.priority=body.priority; event(id,'reprioritized',{priority:task.priority}); }
+    return entry;
+   });
+  },
+  // DELETE /tasks/{id} (#2161; kanban_db.py delete_task and _delete_task_relations): the task and every row that names it, its
+  // links, comments, events, Runs and files, go in one step, then the Cards that waited for it are promoted (recompute_ready).
+  // Every id asked is kept in `deleted`, in order, so a test sees what the Engine was asked to delete.
+  deleted:/** @type {string[]} */([]),
   /** @param {string} id */
-  delete(id) { const at=tasks.findIndex(found=>found.id===id); if(at<0) return false; tasks.splice(at,1); return true; },
+  delete(id) {
+   const at=tasks.findIndex(found=>found.id===id); if(at<0) return false;
+   tasks.splice(at,1); this.deleted.push(id);
+   for(const rows of /** @type {{task_id?:string,parent_id?:string,child_id?:string}[][]} */([comments,events,runs,attachments])) for(let index=rows.length-1;index>=0;index--) if(rows[index].task_id===id) rows.splice(index,1);
+   for(let index=links.length-1;index>=0;index--) if(links[index].parent_id===id||links[index].child_id===id) links.splice(index,1);
+   this.recompute();
+   return true;
+  },
   // recompute_ready: a `todo` Card whose parents are all done or archived is `ready`.
   recompute() {
    for(const task of tasks.filter(found=>found.status==='todo')) {
@@ -1050,6 +1091,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   videos:/** @type {Map<string,{name:string,isFolder?:boolean,size?:number,mtime?:number,resolves?:string,broken?:boolean}[]>} */(new Map()),
   fileBytes:/** @type {Map<string,{body:string|Uint8Array,type?:string}>} */(new Map()),
   filesUnreadable:/** @type {Set<string>} */(new Set()),
+  // Whether the spec in hand deletes Tasks for good through gtmworks's delete route (#2161); off, the run's teardown fails on any delete.
+  taskDeletesAllowed:false,
   // Every `DELETE /api/files` asked (#1260): the path and whether it asked for the folder whole.
   deleted:/** @type {{path:string,recursive:boolean}[]} */([]),
   // Every write gtmworks's plugin was asked for in an Agent's own folder of the work folder (#1263, gtmworks-plugin/
@@ -3229,6 +3272,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(typeof body?.title!=='string'||!body.title.trim()) return send(response,400,{detail:'title is required'});
     return send(response,200,{task:state.create(body)});
    }
+   // The bulk act (bulk_update, #2160): the same patch for every id, one result each.
+   if(url.pathname==='/api/plugins/kanban/tasks/bulk'&&request.method==='POST') {
+    const ids=Array.isArray(body?.ids)?body.ids.filter((/** @type {unknown} */ id)=>typeof id==='string'&&id):[];
+    if(!ids.length) return send(response,400,{detail:'ids is required'});
+    return send(response,200,{results:state.bulk({...body,ids})});
+   }
    const kanbanTask=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)$/);
    // One Card whole (get_task, #835): the task, its comments, events, links and Runs.
    if(kanbanTask&&request.method==='GET') { const detail=state.detail(decodeURIComponent(kanbanTask[1]));
@@ -3255,7 +3304,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(state.loseAnswer?.(task.id,body)) return response.destroy();
     return send(response,200,{task});
    }
-   if(kanbanTask&&request.method==='DELETE') return state.delete(decodeURIComponent(kanbanTask[1]))?send(response,200,{ok:true}):send(response,404,{detail:'not found'});
+   // A Task deleted for good (delete_task, #2161): `{deleted:true, task_id}`, or 404 `task <id> not found`.
+   if(kanbanTask&&request.method==='DELETE') { const id=decodeURIComponent(kanbanTask[1]);
+    return state.delete(id)?send(response,200,{deleted:true,task_id:id}):send(response,404,{detail:`task ${id} not found`}); }
    if(url.pathname==='/api/plugins/kanban/links'&&request.method==='POST') { const [code,answer]=state.addLink(String(body?.parent_id??''),String(body?.child_id??'')); return send(response,code,answer); }
    if(url.pathname==='/api/plugins/kanban/links'&&request.method==='DELETE') {
     const [parent,child]=[url.searchParams.get('parent_id'),url.searchParams.get('child_id')];
@@ -3269,6 +3320,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const id=decodeURIComponent(kanbanComment[1]);
     if(typeof body?.body!=='string'||!body.body.trim()) return send(response,400,{detail:'body is required'});
     if(!state.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
+    // A test sets `refuseComments` to see what a caller does when the line under a person's name is not taken (#2160).
+    if(state.refuseComments) return send(response,503,{detail:'comments are off'});
     state.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
     return send(response,200,{ok:true});
    }
@@ -3324,7 +3377,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    return manage(request,response);
   }
   settings.managed.push({method:request.method,path:request.url});
-  noteRoute(routes,request.method||'GET',request.url||'');
+  // A Task's delete for good (#2161) is asked only by the delete route of an Administrator or a Manager: a spec of that route says so
+  // with `taskDeletesAllowed`, and its delete is then no route the run's teardown fails on (tests/engine-routes.mjs).
+  if(!(settings.taskDeletesAllowed&&request.method==='DELETE'&&/^\/api\/plugins\/kanban\/tasks\/[^/?]+(\?|$)/.test(request.url||''))) noteRoute(routes,request.method||'GET',request.url||'');
   // `managedFail` answers a request it names with that status (#782): one profile's read failing while the rest answer.
   // Its headers tell apart two callers of one path, the lane's own worker and the spec's own process (#1593).
   const failing=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);

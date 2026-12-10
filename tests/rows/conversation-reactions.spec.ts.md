@@ -1,4 +1,9 @@
-| `conversation-reactions.spec.ts` | Reactions on a message of a private Conversation whose Turns run on the Engine's socket (#1492): the person reacts to their Agent's reply from React's picker of six, Esc closes it and gives the focus back, a choice replaces the one before and stays after a reload where the fake Engine keeps it as the pinned one does, pressing their own chip or choosing it again takes it off, a choice the Engine refuses goes back to the one it kept, and a reaction starts no Turn; the Agent's own reaction shows with its face on the person's message and cannot be pressed, and none is drawn under its reply; a choice sent twice, or three times at once, keeps it, and the person's own message or a row the session lacks takes none; another Member's react is not found. | 20 s | conversation-turns-react-branch-import.test.mjs (the holder's `message.react`); engine-message-reactions.test.mjs (the fake against the probe) | new (#1492) |
+file: `conversation-reactions.spec.ts`
+promise: Reactions on a message of a private Conversation whose Turns run on the Engine's socket (#1492): the person reacts to their Agent's reply from React's picker of six, Esc closes it and gives the focus back, a choice replaces the one before and stays after a reload where the fake Engine keeps it as the pinned one does, pressing their own chip or choosing it again takes it off, a choice the Engine refuses goes back to the one it kept, and a reaction starts no Turn; the Agent's own reaction shows with its face on the person's message and cannot be pressed, and none is drawn under its reply; a choice sent twice, or three times at once, keeps it, and the person's own message or a row the session lacks takes none; another Member's react is not found.
+runtime: 20 s
+also guarded by: conversation-turns-react-branch-import.test.mjs (the holder's `message.react`)
+also guarded by; engine-message-reactions.test.mjs (the fake against the probe)
+decision: new (#1492)
 
 ## Cases
 

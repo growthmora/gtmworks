@@ -1,4 +1,12 @@
-| `agent-instructions.spec.ts` | The Owner edits the standing instructions of an Agent on its own Engine profile and saves them with the page's bar, the counter counts the whole file against the size the Engine loads, and the save is one row of the Company log with the field and no text; a Manager reads the same words with their lines kept, the line naming the Owner alone, no field or bar, and the route refuses their save. (#176) | — | agent-instructions.test.mjs (the service); hermes-agent-instructions.test.mjs (the driver); components/agent-how.test.tsx (the counter and the read-only form); supabase/tests/agent_instructions.sql (the Owner alone, each Role and the log row) | new |
+file: `agent-instructions.spec.ts`
+promise: The Owner edits the standing instructions of an Agent on its own Engine profile and saves them with the page's bar, the counter counts the whole file against the size the Engine loads, and the save is one row of the Company log with the field and no text; a Manager reads the same words with their lines kept, the line naming the Owner alone, no field or bar, and the route refuses their save.
+promise: (#176)
+runtime: —
+also guarded by: agent-instructions.test.mjs (the service)
+also guarded by; hermes-agent-instructions.test.mjs (the driver)
+also guarded by; components/agent-how.test.tsx (the counter and the read-only form)
+also guarded by; supabase/tests/agent_instructions.sql (the Owner alone, each Role and the log row)
+decision: new
 
 ## Cases
 

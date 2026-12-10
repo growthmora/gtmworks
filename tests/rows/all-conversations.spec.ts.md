@@ -1,4 +1,12 @@
-| `all-conversations.spec.ts` | All conversations as a person reaches it (#673): the sidebar keeps its twenty recent chats ordered by their newest message and links to the page, which lists the person's own Conversations (no Channel since #923, the seed's general channel included), newest message first, fifty at a time with "Show more", never another person's; its search reads every title, Arabic marks, tatweel and hamza seats aside, says when nothing matches, and opens the Conversation found;: the Archived list is empty while nothing is archived (#674 archives and restores). Each Conversation is its Agent's Engine session since #883, listed from the Engine. A person filters them by status and archived and orders them by tokens used (#1495): a Run the row holds reads Running, one whose record waits on a question reads Waiting on you once its read behind the list is in, the tokens are the Engine's own session figures, the order stays for them in their browser, Both adds the archived one, idle, in its own Archived part at the end, and Show keeps the filters and the order. | — | supabase/tests/all_conversations.sql (who reads what, the order, the pages and the search, in the database); sidebar.test.mjs (the day groups by the newest message) | added (#673) |
+file: `all-conversations.spec.ts`
+promise: All conversations as a person reaches it (#673): the sidebar keeps its twenty recent chats ordered by their newest message and links to the page, which lists the person's own Conversations (no Channel since #923, the seed's general channel included)
+promise, newest message first, fifty at a time with "Show more", never another person's; its search reads every title, Arabic marks, tatweel and hamza seats aside, says when nothing matches, and opens the Conversation found;: the Archived list is empty while nothing is archived (#674 archives and restores).
+promise: Each Conversation is its Agent's Engine session since #883, listed from the Engine.
+promise: A person filters them by status and archived and orders them by tokens used (#1495): a Run the row holds reads Running, one whose record waits on a question reads Waiting on you once its read behind the list is in, the tokens are the Engine's own session figures, the order stays for them in their browser, Both adds the archived one, idle, in its own Archived part at the end, and Show keeps the filters and the order.
+runtime: —
+also guarded by: supabase/tests/all_conversations.sql (who reads what, the order, the pages and the search, in the database)
+also guarded by; sidebar.test.mjs (the day groups by the newest message)
+decision: added (#673)
 
 ## Cases
 

@@ -1,4 +1,12 @@
-| `team-chat.spec.ts` | An Agent's team chat is its Engine Bot Chat (#1027, ADR 0037): opening it the first time makes the one chat and a later open finds it; one Run carries the Member's words under their name in the Engine's shape and the screen never shows that head; the writer's row names the Company, the Agent, the Member and the Engine's delivery id, and a message whose row is gone is shown as a Member's with no name; two Members write in it and each sees both names with the Agent's reply after each, the other page following without a reload; while a Run is held open the screen says the Agent is writing, no Stop is drawn and the reply shows when it ends; a Viewer reads and cannot write, with the route refused and no Run started, and copies a reply and a Member's message by keyboard and by pointer (#1477); pressing an Agent opens the Member's private Conversation, a Turn on the Engine's socket (#1511), which still has live steps and Stop; no text of any message is in the database. | 60 s | conversation-socket.spec.ts (a Turn on the Engine session and Stop), fake-hermes.mjs (the Bot Chat as the probe measured it), supabase/tests/team_chat_writers.sql (who writes a row) | new (#1027) |
+file: `team-chat.spec.ts`
+promise: An Agent's team chat is its Engine Bot Chat (#1027, ADR 0037): opening it the first time makes the one chat and a later open finds it; one Run carries the Member's words under their name in the Engine's shape and the screen never shows that head; the writer's row names the Company, the Agent, the Member and the Engine's delivery id, and a message whose row is gone is shown as a Member's with no name; two Members write in it and each sees both names with the Agent's reply after each, the other page following without a reload; while a Run is held open the screen says the Agent is writing, no Stop is drawn and the reply shows when it ends; a Viewer reads and cannot write, with the route refused and no Run started, and copies a reply and a Member's message by keyboard and by pointer (#1477)
+promise; pressing an Agent opens the Member's private Conversation, a Turn on the Engine's socket (#1511)
+promise, which still has live steps and Stop; no text of any message is in the database.
+runtime: 60 s
+also guarded by: conversation-socket.spec.ts (a Turn on the Engine session and Stop)
+also guarded by, fake-hermes.mjs (the Bot Chat as the probe measured it)
+also guarded by, supabase/tests/team_chat_writers.sql (who writes a row)
+decision: new (#1027)
 
 ## Cases
 

@@ -86,10 +86,10 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
 
 /**
  * The Card window's More menu (design-reference-card: #cw-more, popHTML 'more'), for a Member who may write: "Archive
- * the card", or "Restore the card" once it is archived. Enter or a press opens it with the keyboard on its item, Escape
+ * the card", or "Restore the card" once it is archived, and for an Administrator or a Manager "Delete the task" (#2161). Enter or a press opens it with the keyboard on its item, Escape
  * closes it back to its button without closing the Card, and the keyboard is back on the button after a choice.
  */
-export function CardMore({archived,archive,restore}:{archived:boolean,archive:()=>void,restore:()=>void}) {
+export function CardMore({archived,archive,restore,remove,removeLabel}:{archived:boolean,archive:()=>void,restore:()=>void,remove?:()=>void,removeLabel?:string}) {
  const {t}=useI18n(); const menuId=useId();
  const [open,setOpen]=useState(false);
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
@@ -111,6 +111,8 @@ export function CardMore({archived,archive,restore}:{archived:boolean,archive:()
   {open&&<div ref={menu} className="menu cw-pop" id={menuId} role="menu" aria-label={t('cardMore')} onKeyDown={keys}>
    {archived?<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(restore)}><ShellIcon name="restore"/><span className="menu__t">{t('cardRestore')}</span></button>
     :<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(archive)}><ShellIcon name="archive"/><span className="menu__t">{t('cardArchive')}</span></button>}
+   {/* Deleting for good (#2161): an Administrator's or a Manager's, and of a Task that is not archived; its own confirmation asks first. */}
+   {remove&&!archived&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(remove)}><ShellIcon name="trash"/><span className="menu__t">{removeLabel}</span></button>}
   </div>}
  </div>;
 }

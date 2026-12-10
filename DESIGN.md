@@ -861,6 +861,26 @@ components:
     rounded: '{rounded.pb-r-4}'
     padding: 4px 8px
     typography: '{typography.pb-calendar-card}'
+  # The board menu (#2354): Trello's popover at the board's end side, its 48 px header and its 36 px rows.
+  plan-board-menu:
+    backgroundColor: '{colors.pb-pop-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-menu-head:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    padding: 8px
+    height: 48px
+    typography: '{typography.pb-body}'
+  plan-board-menu-row:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-6}'
+    padding: 8px 12px
+    height: 36px
+    typography: '{typography.pb-button}'
   # The account pages' settings frame and the shortcuts dialog (#2362).
   plan-board-settings-nav:
     backgroundColor: '{colors.pb-selected-bg}'

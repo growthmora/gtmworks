@@ -1,4 +1,10 @@
-| `agent-models.spec.ts` | On the app (#29): the Owner gives a provider key, which reaches the Engine's space and is never drawn again, applies the Company's default model (#938: written to every Agent's profile after a confirmation naming them, never the shared space, nothing stored) and chooses one Agent's own model (written to that Agent's profile, read back, logged, counted as differing), and reads every Agent's sub-agent settings (#1055: every Agent has them, and no page draws a switch); a Manager and a Viewer read every key state and model with no control, and the server refuses their change. | — | agent-models.test.mjs (the calls and profiles); supabase/tests/agent_models.sql (the permission per Role and the log rows) |
+file: `agent-models.spec.ts`
+promise: On the app (#29): the Owner gives a provider key, which reaches the Engine's space and is never drawn again, applies the Company's default model (#938: written to every Agent's profile after a confirmation naming them, never the shared space, nothing stored) and chooses one Agent's own model (written to that Agent's profile, read back, logged, counted as differing)
+promise, and reads every Agent's sub-agent settings (#1055: every Agent has them, and no page draws a switch)
+promise; a Manager and a Viewer read every key state and model with no control, and the server refuses their change.
+runtime: —
+also guarded by: agent-models.test.mjs (the calls and profiles)
+also guarded by; supabase/tests/agent_models.sql (the permission per Role and the log rows)
 
 ## Cases
 

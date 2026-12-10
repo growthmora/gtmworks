@@ -18,6 +18,14 @@ const owners = [
  ['app/card-window.tsx', 'card-window', /\bc\('([A-Za-z]+)'/g],
  ['app/card-description.tsx', 'card-window', /\bc\('([A-Za-z]+)'/g],
  ['app/card-window-edit.tsx', 'card-window', /\bc\('([A-Za-z]+)'/g],
+ // The bulk bar (#2160): its text helper `b`, and the keys its left line names by why.
+ ['app/board-bulk.tsx', 'board-bulk', /\bb\('([A-Za-z]+)'/g],
+ ['app/board-bulk.tsx', 'board-bulk', /'(bulkLeft[A-Za-z]+)'/g],
+ ['app/c/[slug]/[[...section]]/board.tsx', 'board-bulk', /\bb\('([A-Za-z]+)'/g],
+ // Deleting a Task for good (#2161): its text helper `d` (and the board's `dl`), and the keys its left line names by why.
+ ['app/board-delete.tsx', 'board-delete', /\bd\('([A-Za-z]+)'/g],
+ ['app/board-delete.tsx', 'board-delete', /'(deleteLeft[A-Za-z]+)'/g],
+ ['app/c/[slug]/[[...section]]/board.tsx', 'board-delete', /\bdl\('([A-Za-z]+)'/g],
 ];
 test('every key a split catalogue owner asks for is in its catalogue in both languages', () => {
  for (const [file, name, pattern] of owners) {
@@ -28,6 +36,24 @@ test('every key a split catalogue owner asks for is in its catalogue in both lan
    const catalogue = JSON.parse(readFileSync(`lib/messages/${name}.${language}.json`, 'utf8'));
    for (const key of keys) assert.ok(Object.hasOwn(catalogue, key), `${file}: ${key} in ${name}.${language}.json`);
   }
+ }
+});
+// A counted message (lib/i18n.mjs: counted) is asked by its base and held as its One, Two, Few and Many forms.
+test('every counted message the bulk bar asks for has all four forms in both languages', () => {
+ for (const file of ['app/board-bulk.tsx', 'app/c/[slug]/[[...section]]/board.tsx']) {
+  const bases = [...new Set([...readFileSync(file, 'utf8').matchAll(/counted\('(bulk[A-Za-z]+)'/g)].map(match => match[1]))];
+  for (const language of ['en', 'ar']) {
+   const catalogue = JSON.parse(readFileSync(`lib/messages/board-bulk.${language}.json`, 'utf8'));
+   for (const base of bases) for (const form of ['One', 'Two', 'Few', 'Many']) assert.ok(Object.hasOwn(catalogue, base + form), `${file}: ${base}${form} in board-bulk.${language}.json`);
+  }
+ }
+});
+test('every counted message deleting asks for has all four forms in both languages', () => {
+ const bases = [...new Set([...readFileSync('app/board-delete.tsx', 'utf8').matchAll(/counted\('(delete[A-Za-z]*)'/g)].map(match => match[1]))];
+ assert.deepEqual(bases.sort(), ['deleteHeading', 'deleteLead', 'deleted']);
+ for (const language of ['en', 'ar']) {
+  const catalogue = JSON.parse(readFileSync(`lib/messages/board-delete.${language}.json`, 'utf8'));
+  for (const base of bases) for (const form of ['One', 'Two', 'Few', 'Many']) assert.ok(Object.hasOwn(catalogue, base + form), `${base}${form} in board-delete.${language}.json`);
  }
 });
 test('the message check finds every split catalogue by its files, and needs both languages as message catalogues', async () => {

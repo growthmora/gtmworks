@@ -1,4 +1,14 @@
-| `settings-apps.spec.ts` | Settings, Apps lists the Engine's apps in their real states (connected, needing attention, not connected, then all off; each app that is on reads «Checking…» until its own test answers, #898), searches and filters them; the Owner connects one through the vendor's window, which returns through gtmworks, and disconnects it, both in the Activity log; a Manager reads the states with no button and is refused by the server; no screen names the Engine or shows a path. (#30) The Connect apps sheet over Home shows the same, with the sidebar's count, and walks to one app and back with no change of address; the Owner connects and disconnects from it into the same log; a Viewer reads it with no button; an Engine that does not answer leaves the count out; a page is drawn with no Engine read, the count arriving after it from `GET /api/company-apps`. (#201) The Owner turns Open Design on for Lead and off again (#544). | — | company-apps.test.mjs; supabase/tests/company_apps.sql | keep (#218, case by case above) |
+file: `settings-apps.spec.ts`
+promise: Settings, Apps lists the Engine's apps in their real states (connected, needing attention, not connected, then all off; each app that is on reads «Checking…» until its own test answers, #898)
+promise, searches and filters them; the Owner connects one through the vendor's window, which returns through gtmworks, and disconnects it, both in the Activity log; a Manager reads the states with no button and is refused by the server; no screen names the Engine or shows a path.
+promise: (#30)
+promise: The Connect apps sheet over Home shows the same, with the sidebar's count, and walks to one app and back with no change of address; the Owner connects and disconnects from it into the same log; a Viewer reads it with no button; an Engine that does not answer leaves the count out; a page is drawn with no Engine read, the count arriving after it from `GET /api/company-apps`.
+promise: (#201)
+promise: The Owner turns Open Design on for Lead and off again (#544).
+runtime: —
+also guarded by: company-apps.test.mjs
+also guarded by; supabase/tests/company_apps.sql
+decision: keep (#218, case by case above)
 
 ## Cases
 

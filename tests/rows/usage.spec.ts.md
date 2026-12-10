@@ -1,4 +1,10 @@
-| `usage.spec.ts` | A chat shows its Engine session's tokens, cache reads and writes counted as input with the cached part named on hover (#2143); the Owner and the Managers read each Agent's tokens and each model's own count from its Engine profile, with no price; the period changes, an empty period says so, and a Contributor and a Viewer cannot open it (#347, #32). | 23.8 s | hermes-usage.test.mjs (the parsing), company-apps.test.mjs (who reads it) | keep (#218, case by case above) |
+file: `usage.spec.ts`
+promise: A chat shows its Engine session's tokens, cache reads and writes counted as input with the cached part named on hover (#2143)
+promise; the Owner and the Managers read each Agent's tokens and each model's own count from its Engine profile, with no price; the period changes, an empty period says so, and a Contributor and a Viewer cannot open it (#347, #32).
+runtime: 23.8 s
+also guarded by: hermes-usage.test.mjs (the parsing)
+also guarded by, company-apps.test.mjs (who reads it)
+decision: keep (#218, case by case above)
 
 ## Cases
 

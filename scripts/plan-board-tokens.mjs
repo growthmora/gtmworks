@@ -76,8 +76,13 @@ export function planBoardTokens() {
   // The popovers and the Share dialog (#2353).
   ['pop-bg',colour('pb-pop-bg')],['pop-title',colour('pb-pop-title')],['link',colour('pb-link')],['blanket',colour('pb-blanket')],['sunken-bg',colour('pb-sunken-bg')],
   ['pressed',colour('pb-pressed')],['btn-fg',colour('pb-btn-fg')],['selected-bg',colour('pb-selected-bg')],['selected-fg',colour('pb-selected-fg')],
+  ['btn-bg',colour('pb-btn-bg')],['btn-hover',colour('pb-btn-hover')],
+  ['primary-bg',colour('pb-primary-bg')],['primary-bg-hover',colour('pb-primary-hover')],['primary-fg',colour('pb-primary-fg')],
+  ['danger-bg',colour('pb-danger-bg')],['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],
+  // Trello's `pb-focus` is its blue; gtmworks's teal is already `--pb-focus`, so the board menu's fields take it apart.
+  ['field-focus',colour('pb-focus')],
+  ['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
   ['surface-overlay',colour('pb-surface-overlay')],['surface-sunken',colour('pb-surface-sunken')],['text-danger',colour('pb-text-danger')],
-  ['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
   ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],
   ['nav-bg',colour('pb-nav-bg')],['nav-active-bg',colour('pb-nav-active-bg')],['nav-active-fg',colour('pb-nav-active-fg')],
