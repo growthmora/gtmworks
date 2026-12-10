@@ -221,13 +221,50 @@ def _answer(said: str):
     return said.split(":", 1)[1] if ":" in said else ""
 
 
+async def _stop(process, end: float) -> None:
+    """Ends a script's whole session, and waits for it inside what is left of the script's own deadline."""
+    if process.returncode is None:
+        # The script is its own session, so its whole tree dies: a bash child left behind would hold the pipe and
+        # keep the callback waiting after Hermes stopped reading it.
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+        # Cleanup stays inside what is left of this script's own deadline (at most a second), so a caller with a
+        # tiny hook budget can still return its failure line.
+        left = min(1.0, max(0.0, end - time.monotonic()))
+        if left:
+            try:
+                await asyncio.wait_for(process.wait(), timeout=left)
+            except (asyncio.TimeoutError, TimeoutError):
+                pass
+        if process.returncode is None:
+            try:
+                process._transport.close()
+            except Exception:  # noqa: BLE001 - the killed process is reaped by its watcher thread either way
+                pass
+
+
 async def _run(command: list[str], script: str, chunks=None, *, timeout: float = 120):
     """Runs one script in the sandbox, its standard input the chunks given (none: nothing), and answers what it said. A
     sandbox that stops reading early (a name already there) still says why."""
     end = time.monotonic() + timeout
-    process = await asyncio.create_subprocess_exec(
+    # The start is shielded: a deadline that lands while the process is being started would make asyncio close only the
+    # shell it started, and the script's own children, in their own session, would run on after the caller was told the
+    # copy failed (#2472). The start finishes, and then the whole session is stopped.
+    starting = asyncio.ensure_future(asyncio.create_subprocess_exec(
         *command, f"bash -c {shlex.quote(script)}", start_new_session=True,
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL))
+    try:
+        process = await asyncio.shield(starting)
+    except BaseException:
+        await asyncio.wait({starting})
+        if not starting.cancelled() and starting.exception() is None:
+            await _stop(starting.result(), end)
+        raise
 
     # The chunks are read in this task and nowhere else: a request's body, read from another task under the dashboard's
     # middleware, arrives empty (docs/engine-probes/library-writes.md, section 3). The sandbox's answer is read beside it.
@@ -247,29 +284,7 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
             await process.wait()
     except BaseException as error:
         answer.cancel()
-        if process.returncode is None:
-            # The script is its own session, so its whole tree dies: a bash child left behind would hold the pipe and
-            # keep the callback waiting after Hermes stopped reading it.
-            try:
-                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                try:
-                    process.kill()
-                except ProcessLookupError:
-                    pass
-            # Cleanup stays inside what is left of this script's own deadline (at most a second), so a caller with a
-            # tiny hook budget can still return its failure line.
-            left = min(1.0, max(0.0, end - time.monotonic()))
-            if left:
-                try:
-                    await asyncio.wait_for(process.wait(), timeout=left)
-                except (asyncio.TimeoutError, TimeoutError):
-                    pass
-            if process.returncode is None:
-                try:
-                    process._transport.close()
-                except Exception:  # noqa: BLE001 - the killed process is reaped by its watcher thread either way
-                    pass
+        await _stop(process, end)
         if isinstance(error, asyncio.TimeoutError):
             raise Unavailable("the sandbox did not answer in time") from error
         raise
