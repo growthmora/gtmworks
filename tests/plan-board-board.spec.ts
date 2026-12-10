@@ -166,7 +166,7 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   await page.keyboard.press('Escape');
   await expect(page.locator('#filter-panel')).toBeHidden();
   // Create, the information and the account menu: 304, 360 and 304 px, eight under their buttons.
-  for(const [anchor,width,name] of [['#tb-create',304,'create'],['#tb-info',360,'information'],['#tb-account',304,'account']] as const) {
+  for(const [anchor,width,name] of [['#tb-create',304,'create'],['#tb-info',360,'info'],['#tb-account',304,'account']] as const) {
    await page.locator(anchor).click();
    const pop=page.locator(`#menu-pop[data-kind="${name}"]`);
    await expect(pop).toBeVisible();
