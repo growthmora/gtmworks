@@ -462,6 +462,7 @@ test('someone signed out, or no Member of the Company, opens a public board\'s c
   await expect(shown.getByRole('heading',{level:1,name:'Launch post board'})).toBeVisible();
   await expect(shown.getByText(en.publicReadOnly)).toBeVisible();
   await expect(open.getByRole('textbox')).toHaveCount(0);
+  await expect(open.getByRole('button',{name:en.cardAdd,exact:true})).toHaveCount(0);
   await expect(open.getByRole('button',{name:en.join})).toHaveCount(0);
   await expect(shown.getByRole('button',{name:en.addList})).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('plan-board-public-card.png')});

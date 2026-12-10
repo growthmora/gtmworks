@@ -1030,6 +1030,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     const seen=inside(viewer.page).getByRole('dialog',{name:'Two drafts'});
     await expect(seen).toBeVisible();
     await expect(seen.locator('.chip.label')).toHaveCount(2);
+    await expect(seen.getByRole('button',{name:t.cardAdd,exact:true})).toHaveCount(0);
     await expect(seen.getByRole('button',{name:t.join})).toHaveCount(0);
     await expect(seen.getByRole('textbox')).toHaveCount(0);
    } finally { await viewer.context.close(); }
@@ -1378,6 +1379,7 @@ test('a label made on an open card while a member change is still on its way sta
   await context.route('**/plan/addon/api/cards/*/labels',async route=>{ if(route.request().method()==='POST') await labels.held; await route.continue(); });
   await page.goto(`${frame}/c/${card}`);
   const open=inside(page).getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.join}).click();
   await open.getByRole('button',{name:en.labels,exact:true}).click();
   await open.getByRole('button',{name:en.createLabel}).click();
@@ -1388,7 +1390,8 @@ test('a label made on an open card while a member change is still on its way sta
   const answered=page.waitForResponse(response=>response.url().endsWith('/members')&&response.request().method()==='POST');
   members.open();
   await answered;
-  await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
+  // The member is on the card: their face stands in its Members.
+  await expect(open.locator('.faces .face:not(.add)')).toHaveCount(1);
   await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
   // Taken off before its putting on is saved, the label ends off the card: both writes are answered, in order, and the
   // board as saved has it off.
@@ -1417,6 +1420,7 @@ test('a label taken off an open card before the board has saved it is taken off 
   const card=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].id;
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.labels,exact:true}).click();
   await dialog.getByRole('button',{name:en.createLabel}).click();
   await dialog.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Urgent');
@@ -1455,6 +1459,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
    await expect(inside(page).locator('#status')).toHaveText(en.saveFailed);
   };
   // The Dates form: a due date typed while Join waits stays typed after the refusal, and Save saves it.
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.join}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await dialog.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
@@ -1466,6 +1471,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
   await dialog.getByRole('button',{name:en.save,exact:true}).click();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].due).toBe(new Date('2027-03-10T15:45:00').toISOString());
   // The Move form: a list chosen while Join waits stays chosen after the refusal, and Move moves the card there.
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.join}).click();
   await dialog.getByRole('button',{name:fill(en.moveFromList,'Ideas')}).click();
   await dialog.getByLabel(en.list,{exact:true}).selectOption(doing);
@@ -1499,6 +1505,7 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
   // Clicked once: a repeating card is not left marked done.
   await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   const answered=page.waitForResponse(response=>response.url().endsWith(`/cards/${card}`)&&response.request().method()==='PATCH');
@@ -1532,6 +1539,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
   await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   await dialog.getByLabel(en.dueDateTime).fill('09:00');
@@ -1541,6 +1549,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
   // next occurrence the card has.
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0],{timeout:20000})
    .toMatchObject({due:'2027-01-14T08:30:00.000Z',repeat:'weekly'});
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-14');
  } finally { await context.close(); }

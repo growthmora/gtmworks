@@ -119,13 +119,14 @@ button.wide { width: 100%; background: var(--pb-btn2); }
    scripts/plan-board-tokens.mjs from DESIGN.md's `pb-` set (#808); logical properties keep the page mirrored in Arabic. */
 .card-icon { display: inline-flex; }
 .card-icon svg { display: block; }
-.card-backdrop { display: flex; justify-content: center; align-items: flex-start; padding: var(--pb-card-top) 24px var(--pb-card-bottom); overflow-y: auto;
-  background: var(--pb-card-blanket); }
-.card-window.card-back { position: relative; width: min(var(--pb-card-dialog-w), calc(100% - 48px)); height: calc(100vh - 128px); height: calc(100dvh - var(--pb-card-top) - var(--pb-card-bottom));
+.card-backdrop { display: flex; justify-content: center; align-items: flex-start; padding: var(--pb-card-top) 24px var(--pb-card-bottom); overflow-y: auto; }
+/* The blanket over the dimmed board is the open card's; the quick editor keeps the lighter dim of the base rule. */
+.card-backdrop:has(> .card-back) { background: var(--pb-card-blanket); }
+.card-window.card-back { position: relative; width: min(var(--pb-card-dialog-w), 100%); height: calc(100vh - 128px); height: calc(100dvh - var(--pb-card-top) - var(--pb-card-bottom));
   min-height: 320px; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0; border-radius: var(--pb-r-12); background: var(--pb-card-bg); color: var(--pb-card-fg);
   box-shadow: var(--pb-shadow-overlay); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .card-window.card-back:focus { outline: none; }
-.card-window.card-back.no-pane { width: min(768px, calc(100% - 48px)); }
+.card-window.card-back.no-pane { width: min(768px, 100%); }
 .card-back .card-body { display: grid; grid-template-columns: var(--pb-card-main-w) minmax(0, 1fr); min-height: 0; border-end-start-radius: var(--pb-r-12); border-end-end-radius: var(--pb-r-12); overflow: hidden; }
 .card-back.no-pane .card-body { grid-template-columns: minmax(0, 1fr); }
 .card-back.no-pane .card-side { display: none; }

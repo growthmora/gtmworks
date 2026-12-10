@@ -238,12 +238,15 @@ for(const language of ['en','ar'] as const) {
    await fitsThePhone(inner);
    const items=open.locator('section.checklist',{hasText:'Steps'}).locator('.item');
    await expect(items).toHaveText([/Draft/,/Edit/,/Post/]);
+   // The card is taller than the phone: the items are scrolled into view, as a finger would.
+   await items.nth(2).scrollIntoViewIfNeeded();
    await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
    await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
    // A checklist held still by its head is carried above the other.
    const checklists=open.locator('section.checklist');
    await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
+   await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
    await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
    await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklists where card_id='${one}' order by position`).map(row=>row.name)).toEqual(['Later','Steps']);

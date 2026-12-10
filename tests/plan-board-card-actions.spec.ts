@@ -278,6 +278,7 @@ test('a copy whose answer was lost and is sent again from the same form with its
   await page.goto(`${frame}/c/${card}`);
   const inner=inside(page);
   const open=inner.getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:t.actions,exact:true}).click();
   await open.getByRole('button',{name:t.copyAction}).click();
   const copying=open.getByRole('dialog',{name:t.copyCard});
   await copying.getByRole('textbox',{name:t.cardTitle}).fill('Brief again');
@@ -689,6 +690,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await ideasList.getByRole('textbox',{name:t.cardName}).press('Escape');
    await expect.poll(async()=>(await contents(request,board)).lists[0].cards.map(card=>card.name)).toContain('Fresh');
    await ideasList.locator('.card',{hasText:'Fresh'}).click();
+   await inner.getByRole('dialog',{name:'Fresh'}).getByRole('button',{name:t.actions,exact:true}).click();
    await expect(inner.getByRole('dialog',{name:'Fresh'}).getByRole('group',{name:t.actions})).toBeVisible();
   } finally {
    query(`update public.people set language='en' where id in ('${reviewer}','${manager}')`);

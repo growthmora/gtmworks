@@ -245,8 +245,11 @@ export function drawCard() {
       const card = cardWindow.getBoundingClientRect(), at = trigger.getBoundingClientRect();
       const atLeft = at.left + at.width / 2 < card.left + card.width / 2;
       shown.dataset.side = atLeft === (document.documentElement.dir === 'rtl') ? 'start' : 'end';
-      const below = at.bottom - card.top + 4;
-      shown.style.insetBlockStart = `${below + shown.offsetHeight <= card.height - 8 ? Math.max(56, below) : Math.max(8, at.top - card.top - shown.offsetHeight - 4)}px`;
+      // Below its button, inside the open card's dialog; the quick editor places its own popovers (fronts.css).
+      if (box.classList.contains('card-back')) {
+        const dialog = box.getBoundingClientRect(), below = at.bottom - dialog.top + 4;
+        shown.style.insetBlockStart = `${below + shown.offsetHeight <= dialog.height - 8 ? Math.max(56, below) : Math.max(8, at.top - dialog.top - shown.offsetHeight - 4)}px`;
+      }
     }
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
