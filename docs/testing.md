@@ -28,10 +28,11 @@ on a pull request's head, whatever the change touches, a change to the CI defini
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
 thrown away whenever `main` moves, and its result decides no merge. The merge queue and a push to `main` run the whole
 suite, unchanged: every shard, the chat's open time, the cloud walk and every install area. A fault only the whole suite
-catches is found in the queue, where it removes that entry and rebuilds the ones behind it, the trade-off the ticket
-accepts; so a session that wants the whole suite's verdict before it queues, for a change to the CI definition, `scripts/`,
-the `Dockerfile`, the install path, the Engine's driver or a migration, runs it on its branch with
-`gh workflow run ci.yml --ref <branch> -f full=true`, whose `check` shows on the pull request's head like any other.
+catches is found in the queue, where it removes that entry and rebuilds the ones behind it, the trade-off #2494 accepts. A session that wants the whole suite's verdict before it queues (for a change to the CI
+definition, `scripts/`, the `Dockerfile`, the install path, the Engine's driver or a migration) runs it on its branch with
+`gh workflow run ci.yml --ref <branch> -f full=true`. That run's `check` shows on the pull request's head beside the pull
+request's own, and its jobs count in the commit's code result that a title or body edited alone rests on (#2443): a red or
+running full run holds such an edit.
 
 | Check | What it proves | Pull request | Merge queue | Push to `main` | Nightly | Release |
 |---|---|---|---|---|---|---|

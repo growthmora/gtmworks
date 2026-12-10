@@ -47,8 +47,8 @@ const suites = {
       /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(middleware|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
       // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271). The other
-      // helpers the specs import, `smtp-catcher` and `ui-words` included, run the light check on the specs that import
-      // them, where the stage does not repeat them (#2364, #2432).
+      // helpers the specs import, `smtp-catcher` and `ui-words` included, are placed on the specs that import them by
+      // `scripts/browser-shards.mjs`, and the queue runs the whole suite (#2494).
       /^tests\/(engine-routes|lane|fake-hermes|offline|motion-table|smtp-catcher|ui-words)\.mjs$/,
       // The fake Engine's chat socket and its parts under tests/fake-hermes-socket/ (#1753): the Conversation specs
       // and the cloud walk drive them (#1819).
@@ -75,8 +75,6 @@ const suites = {
     ],
   },
 };
-// The suites only the merge queue, main and a manual run with `full=true` run (#2494).
-const queueOnly = new Set(['integration', 'install']);
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
@@ -104,7 +102,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       runs = paths === null || !paths.every(isDocument);
     } else {
       // The browser suite and the install proof are the queue's (#2494): a pull request's head runs neither.
-      runs = !queueOnly.has(suite) && (paths === null || touches(patterns));
+      runs = suite !== 'integration' && suite !== 'install' && (paths === null || touches(patterns));
     }
     console.log(`${suite}=${runs}`);
   }

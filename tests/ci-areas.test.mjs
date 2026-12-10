@@ -15,7 +15,7 @@ const none = { components: 'false', database: 'false', integration: 'false', spe
 // #2432).
 const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
 // An unknown change list asks a pull request for the light stage's suites only (#2494).
-const everySuite = { ...all, specs: 'true', integration: 'false', install: 'false' };
+const unknownList = { ...all, specs: 'true', integration: 'false', install: 'false' };
 // A pull request runs the light stage only (#2494): never the browser suite or the install proof, whatever changed.
 const light = (components = 'false', database = 'false', specs = 'false') => ({ components, database, integration: 'false', specs, install: 'false' });
 const mainAreas = (...paths) => Object.fromEntries(run(['--main', ...paths]).trim().split('\n').map(line => line.split('=')));
@@ -241,7 +241,7 @@ test('stdin accepts NUL-separated git paths without splitting spaces or newlines
 // An unknown change list asks a pull request for the suites its light stage runs, never for the queue's.
 test('an empty, malformed or unreadable list runs every suite the event runs', t => {
   for (const paths of [[], [''], ['docs/../app/page.tsx'], ['/docs/guide.md'], ['docs//guide.md']]) {
-    assert.deepEqual(areas(...paths), everySuite, JSON.stringify(paths));
+    assert.deepEqual(areas(...paths), unknownList, JSON.stringify(paths));
   }
   assert.equal(run([], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\n');
   assert.equal(run(['--main'], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=true\nspecs=false\ninstall=true\n');
