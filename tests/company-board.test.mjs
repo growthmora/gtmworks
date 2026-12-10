@@ -17,8 +17,8 @@ const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
 // The reader's own session: the Company's profiles (company_engine_target) and the Agents they see (company_app_agents),
 // Seo among the Company's profiles but hidden from this reader.
-// Its rows beside the Cards (kanban_cards, #836): the Member each Card is given to, with their name.
-// The Company's active Members (#841), whom a Card may wait on.
+// Its rows beside the Tasks (kanban_cards, #836, #2155): who made each; no Member Assignee and no publishing date.
+// The Company's active Members (#841), whom a Task may wait on.
 const [omar,sara,mona,vic]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
 const members=[{person_id:omar,role:'owner',people:{name:'Omar Abdo'}},{person_id:sara,role:'manager',people:{name:'Sara'}},{person_id:mona,role:'contributor',people:{name:'Mona'}},{person_id:vic,role:'viewer',people:{name:'Vic'}}];
 const reader=(seen=agents,rows=[],people=members)=>({rpc:async name=>{
@@ -95,29 +95,19 @@ test('a Card of an Agent hidden from the reader is not on their board; a Card fo
  } finally { await fake.close(); }
 });
 
-test('a Card given to a Member shows that Member, and a Card with an Agent on the Engine is the Agent\'s alone', async () => {
+test('a Task is given to an Agent only: the board names no Member for it and no publishing date (#2155)', async () => {
  const fake=await engineServing(company);
  try {
-  const theirs=fake.settings.kanban.task({title:'Shoot the reel',status:'ready'}).id;
+  const bare=fake.settings.kanban.task({title:'Shoot the reel',status:'ready'}).id;
   const taken=fake.settings.kanban.task({title:'Ad copy',status:'ready',assignee:profileOf(ads)}).id;
-  const nobody=fake.settings.kanban.task({title:'Someday',status:'ready'}).id;
-  const read=await readCompanyBoard(reader(agents,[{task_id:theirs,assignee:mona,people:{name:'Mona'}},{task_id:taken,assignee:mona,people:{name:'Mona'}}]),{company,me:omar});
+  const read=await readCompanyBoard(reader(agents,[{task_id:bare,made_by:mona}]),{company,me:omar});
   const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
-  assert.deepEqual([shown[theirs].person,shown[theirs].agent],[{id:mona,name:'Mona'},null]);
-  assert.deepEqual([shown[taken].person,shown[taken].agent],[null,{id:ads,name:'Ads'}]);
-  assert.deepEqual([shown[nobody].person,shown[nobody].agent],[null,null]);
- } finally { await fake.close(); }
-});
-
-test('a Card carries the publishing date gtmworks keeps beside it, or none (#845)', async () => {
- const fake=await engineServing(company);
- try {
-  const dated=fake.settings.kanban.task({title:'Launch reel',status:'ready'}).id;
-  const undated=fake.settings.kanban.task({title:'Someday',status:'todo'}).id;
-  const read=await readCompanyBoard(reader(agents,[{task_id:dated,assignee:null,publish_on:'2026-12-03',people:null}]),{company,me:omar});
-  const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
-  assert.deepEqual([shown[dated].publishOn,shown[dated].person],['2026-12-03',null]);
-  assert.equal(shown[undated].publishOn,null);
+  assert.equal(shown[bare].agent,null);
+  assert.deepEqual(shown[taken].agent,{id:ads,name:'Ads'});
+  for(const card of read.cards) {
+   assert.ok(!('person' in card),'no Member is a Task\'s Assignee');
+   assert.ok(!('publishOn' in card),'no publishing date is read');
+  }
  } finally { await fake.close(); }
 });
 
@@ -137,29 +127,26 @@ test('every column keeps the Engine\'s own order, Done newest finished first', a
  } finally { await fake.close(); }
 });
 
-// #841: who each Card waits on, as this reader reads it. A question on a Card given to a Member waits on them; on a Card
-// a person made, with no Member on it, on its maker; on a Card an Agent made on its own, on every Administrator and
-// Manager; a review on those who may decide it, whoever is on it; a Card given to a Member on them until it is done.
-test('each Card says whom it waits on and whether that is the reader', async () => {
+// #841: who each Task waits on, as this reader reads it; ADR 0050 item 5: only a question or a review. A question waits
+// on the person who made the Task, else on every Administrator and Manager; a review on those who may decide it. A Task
+// moving by itself, or one a person gave to nobody, waits on no one.
+test('each Task says whom it waits on and whether that is the reader', async () => {
  const fake=await engineServing(company);
  try {
   const card=fields=>fake.settings.kanban.task(fields).id;
-  const given=card({title:'Asks Mona',status:'blocked'});
-  const made=card({title:'Asks its maker',status:'blocked',assignee:profileOf(ads)});
-  const agents_=card({title:'Asks the leads',status:'blocked',assignee:profileOf(ads)});
+  const asked=card({title:'Asks its maker',status:'blocked',assignee:profileOf(ads)});
+  const open=card({title:'Asks the leads',status:'blocked'});
   const review=card({title:'Needs a decision',status:'review',assignee:profileOf(ads)});
-  const planned=card({title:'Mona shoots the reel',status:'todo'});
-  const done=card({title:'Mona shot it',status:'done'});
   const idle=card({title:'Nobody on it',status:'ready'});
-  const rows=[{task_id:given,assignee:mona,made_by:omar,people:{name:'Mona'}},{task_id:made,assignee:null,made_by:mona,people:null},{task_id:review,assignee:null,made_by:mona,people:null},
-   {task_id:planned,assignee:mona,made_by:omar,people:{name:'Mona'}},{task_id:done,assignee:mona,made_by:omar,people:{name:'Mona'}},{task_id:idle,assignee:null,made_by:omar,people:null}];
+  const later=card({title:'Made by Mona, worked by nobody',status:'todo'});
+  const rows=[{task_id:asked,made_by:mona},{task_id:review,made_by:mona},{task_id:idle,made_by:omar},{task_id:later,made_by:mona}];
   const as=async me=>Object.fromEntries((await readCompanyBoard(reader(agents,rows),{company,me})).cards.map(found=>[found.id,found.waits]));
   const byMona={mine:false,person:{id:mona,name:'Mona'}}, leads={mine:false,person:null};
-  assert.deepEqual(await as(omar),{[given]:byMona,[made]:byMona,[agents_]:{...leads,mine:true},[review]:{...leads,mine:true},[planned]:byMona,[done]:null,[idle]:null});
-  assert.deepEqual(await as(sara),{[given]:byMona,[made]:byMona,[agents_]:{...leads,mine:true},[review]:{...leads,mine:true},[planned]:byMona,[done]:null,[idle]:null});
-  const mine={...byMona,mine:true};
-  assert.deepEqual(await as(mona),{[given]:mine,[made]:mine,[agents_]:leads,[review]:leads,[planned]:mine,[done]:null,[idle]:null});
-  assert.deepEqual(await as(vic),{[given]:byMona,[made]:byMona,[agents_]:leads,[review]:leads,[planned]:byMona,[done]:null,[idle]:null});
+  assert.deepEqual(await as(omar),{[asked]:byMona,[open]:{...leads,mine:true},[review]:{...leads,mine:true},[idle]:null,[later]:null});
+  // A Task with no Agent and no row is the Administrator's alone to see (#842): a Manager and below do not read it.
+  assert.deepEqual(await as(sara),{[asked]:byMona,[review]:{...leads,mine:true},[idle]:null,[later]:null});
+  assert.deepEqual(await as(mona),{[asked]:{...byMona,mine:true},[review]:leads,[idle]:null,[later]:null});
+  assert.deepEqual(await as(vic),{[asked]:byMona,[review]:leads,[idle]:null,[later]:null});
   // A reader the board does not know is waited on by nothing; a Members read that fails gives no board.
   assert.deepEqual(Object.values(await as(undefined)).filter(waits=>waits?.mine),[]);
   assert.deepEqual(await readCompanyBoard(reader(agents,rows,null),{company,me:omar}),{state:'failed'});

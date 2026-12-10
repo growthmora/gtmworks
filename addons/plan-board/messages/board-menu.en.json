@@ -11,6 +11,8 @@
   "boardsSwitcher": "Boards",
   "starBoard": "Star this board",
   "unstarBoard": "Unstar this board",
+  "switchSearch": "Search your boards",
+  "switchCurrent": "Current board",
   "boardMenu": "Menu",
   "boardClosedSaid": "This board is closed. Reopen it to change it.",
   "reopenBoard": "Reopen board",

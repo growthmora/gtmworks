@@ -1,7 +1,7 @@
 import { canvas, moveOf, placedAmong, putBack, rtl } from './shared.js';
 import { idle, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
-import { placeListAt } from './list-menu.js';
+import { closeOpenMenu, placeListAt } from './list-menu.js';
 import { held } from './state.js';
 import { scrollNearEdges, whenHeld } from './touch-drag.js';
 
@@ -185,8 +185,6 @@ export function start() {
   // A press outside an open list menu closes it, and only it: the control pressed stays, so its press still works.
   document.addEventListener('pointerdown', event => {
     if (!held.menu || event.target.closest('.list-menu, .list-menu-button')) return;
-    held.menu = null;
-    canvas.querySelector('.list-menu')?.remove();
-    for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
+    closeOpenMenu();
   });
 }

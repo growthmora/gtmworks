@@ -9,6 +9,11 @@ const omar = '20000000-0000-0000-0000-000000000001', writer = '30000000-0000-000
 test('Card, Member and Agent rows say who changed what', () => {
  const moved = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'stage_id', old_name: 'أفكار', new_name: 'كتابة' } });
  assert.deepEqual([moved.act, moved.from, moved.to], [['logActMoved'], { text: 'أفكار' }, { text: 'كتابة' }]);
+ // A message an Outside assistant sent in a Conversation (#2135) names the Agent it went to, not a change to it.
+ const sent = describeEntry({ subject: 'agent', action: 'conversation_message', agent_id: lead, details: { agent_name: 'Lead' } },
+  { agentName: id => id === lead ? 'Lead' : undefined });
+ assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
+  [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so, in both languages.

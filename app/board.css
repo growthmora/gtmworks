@@ -43,11 +43,7 @@
 .gw .board-view .board-h1 { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 767px) { .gw .board-view .board-h1 { display: none; } }
 
-/* ---------- the views: Board, Calendar, List, at the start of the board's one row of tools (#1780) ---------- */
-.gw .board-view .work-toolbar { margin: 0; display: flex; align-items: center; gap: var(--s2); flex: none; }
-.gw .board-view .work-toolbar .tabs { display: flex; gap: 2px; margin: 0; padding: 2px; border-radius: var(--gw-r-full); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; overflow: visible; }
-.gw .board-view .work-toolbar .tabs .button { min-height: 30px; height: 30px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-full); background: transparent; box-shadow: none; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
-.gw .board-view .work-toolbar .tabs .button.active { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
+/* ---------- the board's one row of tools (#1780) ---------- */
 .gw .board-view .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); white-space: nowrap; min-height: 0; text-decoration: none; }
 .gw .board-view .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw .board-view .btn--secondary { background: var(--b-btn-secondary-bg); color: var(--gw-text-1); box-shadow: var(--b-btn-secondary-ring) 0 0 0 1px inset; }
@@ -213,55 +209,6 @@
 .gw .board-view .ln-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: 4px; }
 .gw .board-view .ln-acts .btn { flex: 1 1 auto; }
 
-/* ---------- list and calendar share the head ---------- */
-.gw .board-view--page .board-body { padding: 0 var(--s8) var(--s8); font-size: var(--gw-fs-base); }
-/* The list's four filters wrap on a narrow screen. The calendar keeps its undated Cards beside the month on a wide
-   screen, and under it, side by side with the month's dates, where a day would grow too narrow for its titles (#845). */
-.gw .board-view--page .work-filters { flex-wrap: wrap; }
-.gw .board-view--page .view-calendar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
-.gw .board-view--page .day__n { display: block; }
-/* The phone's day heading and a Card's status and Assignee are drawn only there (#1781). */
-.gw .board-view--page :is(.day__head, .day__meta) { display: none; }
-.gw .board-view--page .muted { color: var(--gw-text-3); }
-.gw .board-view--page .view-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); align-items: start; }
-.gw .board-view--page .view-side__h { margin: 0 0 var(--s3); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); }
-.gw .board-view--page .view-side ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s2); }
-.gw .board-view--page .view-side__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); font-size: var(--gw-fs-sm); }
-.gw .board-view--page .view-side__row .authored-title { min-width: 0; overflow-wrap: anywhere; }
-.gw .board-view--page .view-date { height: 30px; min-height: 0; padding: 0 var(--s2); font-size: var(--gw-fs-xs); }
-@media (min-width: 1600px) {
-  .gw .board-view--page .view-calendar { grid-template-columns: minmax(0, 1fr) 280px; }
-  .gw .board-view--page .view-side { grid-template-columns: minmax(0, 1fr); }
-}
-/* On a phone (#1781) the Calendar is the month as a list of the days that hold Cards, today among them: each day's
-   name and date, then its Cards with their status and Assignee. The List's rows stack: the title, then its status,
-   Assignee, line and date. Both fit the phone with no sideways scroll, and every control takes a finger's 44px. */
-@media (max-width: 767px) {
-  .gw .board-view--page :is(.calendar-wrap, .table-wrap) { overflow-x: visible; }
-  .gw .board-view--page .calendar { display: block; min-width: 0; border: 0; background: none; }
-  .gw .board-view--page .calendar > .calendar-heading,
-  .gw .board-view--page .calendar > .day:not(.has-cards):not(.is-today) { display: none; }
-  .gw .board-view--page .calendar > .day { min-height: 0; padding: var(--s4) 0; background: none; border-bottom: 1px solid var(--gw-border-1); }
-  .gw .board-view--page .calendar > .day:last-child { border-bottom: 0; }
-  .gw .board-view--page .calendar > .day .day__n { display: none; }
-  .gw .board-view--page .day__head { display: block; margin: 0 0 var(--s2); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
-  .gw .board-view--page .day__today { margin-inline-start: var(--s2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
-  .gw .board-view--page .day__card a { min-height: 44px; display: flex; align-items: center; }
-  .gw .board-view--page .day__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-  .gw .board-view--page .table { min-width: 0; display: block; }
-  .gw .board-view--page .table :is(thead, tbody) { display: block; }
-  .gw .board-view--page .table thead tr { display: flex; flex-wrap: wrap; gap: var(--s2); }
-  .gw .board-view--page .table thead th { padding: 0; border: 0; background: none; }
-  .gw .board-view--page .table th button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border-radius: var(--gw-r-full); box-shadow: var(--gw-ring-hairline); }
-  .gw .board-view--page .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding-block: var(--s2); }
-  .gw .board-view--page .table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
-  .gw .board-view--page .table tbody td:first-child { flex: 1 0 100%; }
-  .gw .board-view--page .table tbody td:first-child a { display: inline-flex; align-items: center; min-height: 44px; }
-  .gw .board-view--page .view-side__row .authored-title { display: inline-flex; align-items: center; min-height: 44px; }
-  .gw .board-view--page .view-date,
-  .gw .board-view--page .work-filters :is(select, input) { height: auto; min-height: 44px; }
-}
-
 /* ---------- motion and narrow screens ---------- */
 @media (prefers-reduced-motion: reduce) {
   .gw .board-view .kcard, .gw .board-view .col, .gw .board-view .chip { transition: none; }
@@ -285,16 +232,12 @@
   .gw .board-view .bt-filter .bf-menu { inset-inline: var(--s4); top: calc(100% - var(--s2)); width: auto; }
   .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s4); }
   .gw .board-view .bt-new { flex: none; width: 44px; padding: 0; }
-  /* The Calendar's and the List's own filters take the line under the switch and New card. */
-  .gw .board-view--page .board-tools { flex-wrap: wrap; row-gap: var(--s3); }
-  .gw .board-view--page .board-tools .work-filters { order: 1; flex-basis: 100%; }
   .gw .board-view .bt-new__t { display: none; }
   .gw .board-view .board-cols { scroll-padding-inline: var(--s4); }
   .gw .board-view .board-nav__pos { display: none; }
-  .gw .board-view--page .board-body { padding: 0 var(--s4) var(--s6); }
   /* 44px touch targets on a phone, where the reference draws smaller controls. */
   .gw .board-view .board-nav .circle-btn, .gw .board-view .col__head .add-btn { width: 44px; height: 44px; }
-  .gw .board-view .chip, .gw .board-view .work-toolbar .tabs .button, .gw .board-view .btn--sm { height: 44px; }
+  .gw .board-view .chip, .gw .board-view .btn--sm { height: 44px; }
   .gw .board-view .col { grid-template-rows: 52px minmax(0, 1fr); }
   .gw .board-view .col__head { height: 52px; }
 }
@@ -445,12 +388,7 @@
 .gw .sym__dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--gw-accent); animation: gw-dot-ping 1.6s var(--gw-ease-out) infinite; }
 .gw .kcard > .kcard__foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; row-gap: 4px; padding-top: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .kt-face { display: inline-flex; flex: none; }
-/* A Card given to a Member shows that Member's initial where an Agent shows its face (#836); New card opens from the
-   board's tools, at their end (design-reference-card: .bt-new). */
-.gw .kt-face .lg-av {
-  width: var(--av, 20px); height: var(--av, 20px); border-radius: 50%; flex: none; background: var(--gw-bg-active); box-sizing: border-box; border: 0.5px solid var(--gw-border-3);
-  color: var(--gw-text-2); display: inline-flex; align-items: center; justify-content: center; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1;
-}
+/* New task opens from the board's tools, at their end (design-reference-card: .bt-new). */
 .gw .board-view .bt-new { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; }
 .gw .board-view .bt-new .gw-icon { width: 16px; height: 16px; }
 .gw .kt-face .cw-noone { width: var(--av, 20px); height: var(--av, 20px); border-radius: 50%; display: inline-block; box-sizing: border-box; border: 1px solid var(--gw-border-1); }

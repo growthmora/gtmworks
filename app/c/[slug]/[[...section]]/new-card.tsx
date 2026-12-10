@@ -8,19 +8,18 @@ import { boardQuery, type BoardLine } from '@/app/board-read';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/new-card.css';
 
-// New card (spec #831, #836; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML 'nc-asg'): one small
-// form over the board, a title, a description, an Assignee and a publishing date. The Card is made on the Company's
-// Engine: given to an Agent it starts at once (the lightning symbol says so), given to a Member it waits for them and no
-// Agent picks it up, and given to nobody it waits. The menu offers "Assign to me" first, then the Agents the reader sees
-// and the Members, then "No one yet". One request key for the dialog's life, so a double press or a retried request is
-// one Card. Escape, Cancel and Close make nothing; the keyboard goes back where it was when the dialog closes.
+// New task (spec #831, #836; ADR 0050 item 5; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML
+// 'nc-asg'): one small form over the board, a title, a description and an Assignee. The Task is made on the Company's
+// Engine: given to an Agent it starts at once (the lightning symbol says so), and given to nobody it waits. A Task is
+// given to an Agent only: the menu offers the Agents the reader sees, then "No one yet". One request key for the dialog's
+// life, so a double press or a retried request is one Card. Escape, Cancel and Close make nothing; the keyboard goes back
+// where it was when the dialog closes.
 // An answer that never came back (the request threw, or no JSON came) is not a Card refused: it may be on the board, and
 // the next press, with the same key, will not make it twice (#1744). A retry the server finds changed after the key made
 // its Card (cardAlreadyMade) changes nothing; the dialog says so and opens that Card (`onOpen`), where it is changed.
 export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
-type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
+type Choices={agents:{id:string,name:string}[]};
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
-const Initial=({name,size}:{name:string,size:number})=><span className="me__av lg-av" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true">{Array.from(name.trim())[0]||'?'}</span>;
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 
 // A Card's Business line is chosen here (#1161, spec #1050), the Engine's tenant, which it takes only when a Card is made:
@@ -32,7 +31,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  const menuId=useId(); const lineMenuId=useId();
  const [key]=useState(()=>crypto.randomUUID());
  const [choices,setChoices]=useState<Choices|null>(null);
- const [title,setTitle]=useState(''); const [description,setDescription]=useState(''); const [assignee,setAssignee]=useState(''); const [publishOn,setPublishOn]=useState(''); const [chosenLine,setLine]=useState(filteredBy);
+ const [title,setTitle]=useState(''); const [description,setDescription]=useState(''); const [assignee,setAssignee]=useState(''); const [chosenLine,setLine]=useState(filteredBy);
  // A line the board no longer reads (removed meanwhile) is Whole company here and in what is sent.
  const line=lines.some(held=>held.slug===chosenLine)?chosenLine:'';
  const [missing,setMissing]=useState(false); const [failed,setFailed]=useState(''); const [saving,setSaving]=useState(false);
@@ -56,7 +55,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  // The open menu is placed as the reference places every Card popover (#1777, lib/menu-place.mjs): under its button when
  // it fits in the viewport, else above it, else on the side with more room and no taller than it, so on a phone its last
  // choice can be reached. Placed again when the window changes size or its choices arrive.
- const choiceCount=(choices?.agents.length??0)+(choices?.people.length??0)+lines.length;
+ const choiceCount=(choices?.agents.length??0)+lines.length;
  useLayoutEffect(()=>{
   const list=menu.current; const button=opener.current; if(!open||!list||!button) return;
   const place=()=>{
@@ -91,10 +90,8 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
   return ()=>document.removeEventListener('pointerdown',outside);
  },[open,opener]);
  const agentOf=(value:string)=>value.startsWith('agent:')?choices?.agents.find(agent=>agent.id===value.slice(6)):undefined;
- const personOf=(value:string)=>value.startsWith('member:')?choices?.people.find(person=>person.id===value.slice(7)):undefined;
- const nameOf=(value:string)=>agentOf(value)?.name??personOf(value)?.name??'';
- const faceOf=(value:string,size:number)=>{ const agent=agentOf(value); const person=personOf(value);
-  return agent?<AgentFace agent={agent.id} size={size}/>:person?<Initial name={person.name} size={size}/>:<NoOne size={size}/>; };
+ const nameOf=(value:string)=>agentOf(value)?.name??'';
+ const faceOf=(value:string,size:number)=>{ const agent=agentOf(value); return agent?<AgentFace agent={agent.id} size={size}/>:<NoOne size={size}/>; };
  const shown=nameOf(assignee)||t('ncNoOneYet');
  const starting=agentOf(assignee);
  const choose=(value:string)=>{ setAssignee(value); setOpened(''); setFailed(''); pick.current?.focus(); };
@@ -108,8 +105,8 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
   const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
   list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
  };
- const item=(value:string,label:ReactNode,lead:ReactNode,checkable=true)=><button key={checkable?value||'none':'me'} type="button" className="menu__item" role="menuitemradio"
-  aria-checked={checkable&&assignee===value} onClick={()=>choose(value)}>{lead}<span className="menu__t">{label}</span>{checkable&&assignee===value&&<ShellIcon name="check"/>}</button>;
+ const item=(value:string,label:ReactNode,lead:ReactNode)=><button key={value||'none'} type="button" className="menu__item" role="menuitemradio"
+  aria-checked={assignee===value} onClick={()=>choose(value)}>{lead}<span className="menu__t">{label}</span>{assignee===value&&<ShellIcon name="check"/>}</button>;
  const lineItem=(value:string,label:ReactNode)=><button key={value||'whole'} type="button" className="menu__item" role="menuitemradio" aria-checked={line===value}
   onClick={()=>chooseLine(value)}><ShellIcon name="folder"/><span className="menu__t">{label}</span>{line===value&&<ShellIcon name="check"/>}</button>;
  const close=()=>box.current?.close();
@@ -118,7 +115,7 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
   if(!title.trim()) { setMissing(true); titleField.current?.focus(); return; }
   setSaving(true); setFailed(''); setMadeBefore('');
   let answer:Response|null=null;
-  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,publishOn,...line?{line}:{}})}); } catch { answer=null; }
+  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,...line?{line}:{}})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
   if(answer?.ok&&body?.made) { onMade(body); close(); return; }
   setSaving(false);
@@ -145,8 +142,6 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
       aria-label={t('ncAssigneeIs',shown)} title={t('ncAssignee')} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{faceOf(assignee,20)}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
      {starting&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
      <span className="od-fill"/>
-     <label className="sr-only" htmlFor="nc-date">{t('publishingDate')}</label>
-     <input type="date" className="set-input nc-date" id="nc-date" title={t('publishingDate')} value={publishOn} onChange={event=>setPublishOn(event.target.value)}/>
      {lines.length>0&&<button ref={linePick} type="button" className="nc-pick nc-line" id="nc-line" aria-haspopup="menu" aria-expanded={opened==='line'} aria-controls={opened==='line'?lineMenuId:undefined}
       aria-label={t('ncLineIs',lineName??t('wholeCompany'))} title={t('businessLine')} onClick={()=>setOpened(opened==='line'?'':'line')}>
       <ShellIcon name="folder"/><span className="od-truncate">{lineName?<bdi dir="auto">{lineName}</bdi>:t('wholeCompany')}</span><ShellIcon name="chevronDown"/></button>}
@@ -156,12 +151,8 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
       {lineItem('',t('wholeCompany'))}
      </div>}
      {opened==='assignee'&&<div ref={menu} className="menu nc-menu" id={menuId} role="menu" aria-label={t('ncAssignee')} onKeyDown={keys}>
-      {choices&&item(`member:${choices.me}`,t('assignToMe'),<Initial name={choices.people.find(person=>person.id===choices.me)?.name??''} size={22}/>,false)}
-      {choices&&<div className="menu__sep" role="separator"/>}
       {!!choices?.agents.length&&<div className="menu__label" role="presentation">{t('ncAgents')}</div>}
       {choices?.agents.map(agent=>item(`agent:${agent.id}`,<bdi>{agent.name}</bdi>,<AgentFace agent={agent.id} size={22}/>))}
-      {!!choices?.people.length&&<div className="menu__label" role="presentation">{t('ncPeople')}</div>}
-      {choices?.people.map(person=>item(`member:${person.id}`,<><bdi>{person.name}</bdi>{person.id===choices.me&&<> <span className="menu__d" style={{display:'inline'}}>{t('ncYou')}</span></>}</>,<Initial name={person.name} size={22}/>))}
       <div className="menu__sep" role="separator"/>
       {item('',t('ncNoOneYet'),<NoOne size={22}/>)}
      </div>}

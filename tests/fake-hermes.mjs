@@ -2018,7 +2018,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    // #1569: an Agent's profile given a new name to show, as the plugin's route does (gtmworks-plugin/names.py): the name
    // trimmed, 1 to 64 characters, nothing like a secret; the profile's id kept. Another Company's profile may show it.
-   if(url.pathname==='/api/plugins/gtmworks/agent-names') {
+   // `/agent-names/if-empty` (#2391) writes only a profile that shows no name, as its own route, so an Engine whose plugin
+   // predates it answers 404 and never treats it as a plain rename.
+   if(url.pathname==='/api/plugins/gtmworks/agent-names'||url.pathname==='/api/plugins/gtmworks/agent-names/if-empty') {
+    const conditional=url.pathname.endsWith('/if-empty');
     const named=url.searchParams.get('profile')||'default';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
@@ -2033,7 +2036,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const held=settings.profiles.get(target);
     if(!held) return send(response,404,{detail:{code:'missing'}});
     const old=typeof held.display_name==='string'&&held.display_name.trim()?held.display_name.trim():null;
-    if(old!==name) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
+    if(old!==name&&!(conditional&&old)) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
     if(turn==='lose') { request.socket.destroy(); return; }
     return send(response,200,{ok:true,profile:target,old,name});
    }

@@ -59,7 +59,7 @@ export async function rerunConversation(db:Database,service:Service,{company,per
  const references=said.body.slice(0,said.body.length-leading.words.length).trim();
  const words=message===undefined?said.body:references?`${references} ${message.trim()}`:message;
  if(!words.trim()&&!refs.length&&!files.length) return {state:'refused',error:'conversationFailed',status:400};
- const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:message===undefined?true:stagedReferences(said.body),from:row,latest:message===undefined});
+ const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:message===undefined?true:stagedReferences(said.body),from:row,latest:message===undefined,...(message===undefined&&said.via?{mark:said.via}:{})});
  if(sent.state==='refused'&&sent.error==='conversationHermesFailed') return {...sent,error:'conversationRerunFailed'};
  if(sent.state==='refused'&&sent.error==='conversationEngineBusy') return {...sent,error:'conversationRerunBusy'};
  return sent;
