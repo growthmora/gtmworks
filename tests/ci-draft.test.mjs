@@ -125,16 +125,17 @@ test('a draft that changes only documents starts no heavy suite', () => {
 });
 
 // #2407: a title or body edited to fix it re-reads `check` alone. An edit starts the workflow; the first job asks for
-// no suite, because no file changed; the fast job and every heavy suite skip; and `check` reads the text again. An
-// edit that retargets the pull request moves the diff, so it classifies as a push does.
-test('a pull request edited alone runs check and no suite, and a retarget classifies as a push', () => {
+// no suite, because no file changed; the fast job and every heavy suite skip; the edit-code-result job reads the code
+// result (#2443); and `check` reads the text again and the edit job's answer. An edit that retargets the pull request
+// moves the diff, so it classifies as a push does.
+test('a pull request edited alone runs check, the edit result, and no suite, and a retarget classifies as a push', () => {
   assert.ok(ci.on.pull_request.types.includes('edited'), 'an edit starts a run');
   const step = ci.jobs.changes.steps.find(s => s.id === 'classify');
   assert.equal(step.env.EVENT_ACTION, '${{ github.event.action }}');
   assert.equal(step.env.BASE_FROM, '${{ github.event.changes.base.ref.from }}');
   const answers = classify('pull_request', heavyFiles, 'edited');
   assert.deepEqual(answers, { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', 'edit-only': 'true', 'install-areas': '[]' });
-  assert.deepEqual(started({ event: 'pull_request', draft: false, files: heavyFiles, answers }), ['changes', 'check']);
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: heavyFiles, answers }), ['changes', 'check', 'edit-code-result']);
   const retarget = classify('pull_request', heavyFiles, 'edited', 'release');
   assert.equal(retarget['edit-only'], 'false');
   for (const suite of heavy) assert.equal(retarget[suite], 'true', suite);

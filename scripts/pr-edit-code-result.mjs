@@ -50,8 +50,9 @@ export function report(verdict, waitSeconds = 0) {
 
 /**
  * The commit's verdict, holding while a suite is still running: the check runs are read again every `everySeconds`, for
- * at most `waitSeconds`, and a wait that runs out judges the result still running as red. `now` and `sleep` are given so
- * a test drives the clock instead of waiting.
+ * at most `waitSeconds`, and a wait that runs out judges the result still running as red. A read that answers green at
+ * the bound passes on it; the bound stops waiting on a suite that is still running, never a verdict that arrived. `now`
+ * and `sleep` are given so a test drives the clock instead of waiting.
  */
 export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
   // A bound or a poll that is not a number would keep the deadline from ever passing; judge at once instead.
@@ -75,7 +76,8 @@ export async function waitFor(fetchChecks, { runId, waitSeconds = 0, everySecond
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const readChecks = () => {
-    const run = spawnSync('gh', ['api', `repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '--paginate', '--jq', '.check_runs[] | {id, name, status, conclusion, details_url}'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    // A read is cut at two minutes, so a stalled call cannot hold the job to its own ceiling without a verdict.
+    const run = spawnSync('gh', ['api', `repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '--paginate', '--jq', '.check_runs[] | {id, name, status, conclusion, details_url}'], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
     if (run.status !== 0) {
       console.error(`Reading the commit's check runs failed: ${(run.stderr || run.error?.message || '').trim()}`);
       process.exit(1);

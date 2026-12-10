@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { judge, report, waitFor } from '../scripts/pr-edit-code-result.mjs';
 
@@ -27,6 +30,21 @@ const clock = () => {
 const snapshots = (...answers) => {
   let calls = 0;
   return { fetch: () => answers[Math.min(calls++, answers.length - 1)], calls: () => calls };
+};
+// The command the step runs, with a `gh` stub in front of PATH that prints the snapshot: the exit status and the log
+// line are part of what `check` reads, so they are proved through the real process and not only through judge/report.
+const script = resolve('scripts/pr-edit-code-result.mjs');
+const command = checks => {
+  const dir = mkdtempSync(join(tmpdir(), 'pr-edit-code-result-'));
+  const fixture = join(dir, 'checks.jsonl');
+  writeFileSync(fixture, checks.map(check => JSON.stringify(check)).join('\n'));
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\ncat "$CHECKS"\n', { mode: 0o755 });
+  const result = spawnSync(process.execPath, [script], {
+    encoding: 'utf8',
+    env: { PATH: `${dir}:${process.env.PATH}`, CHECKS: fixture, REPO: 'o/r', HEAD_SHA: 'abc', RUN_ID: '99', EDIT_WAIT_SECONDS: '0' },
+  });
+  rmSync(dir, { recursive: true, force: true });
+  return result;
 };
 
 test('a commit whose suites are green passes, and the edit\'s own check runs are no evidence', () => {
@@ -106,18 +124,40 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'failure')]).state, 'red');
 });
 
-test('check reads this commit\'s check runs on an edit alone, before the verdict, and waits inside its limit', () => {
-  const { check } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
-  const step = check.steps.find(s => s.run?.includes('node scripts/pr-edit-code-result.mjs'));
-  assert.ok(step, 'check has the edit-alone code-result step');
-  assert.equal(step.if, "${{ needs.changes.outputs.edit-only == 'true' }}");
+test('the command exits 0 on a green commit and 1 on a red or running one, naming it', () => {
+  const ok = command(green);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /The commit's suites are green: fast, integration \(light\)/);
+  const failed = command([...green, job(7, 'fast', 'completed', 'failure')]);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /newest fast result is failure, not a green suite/);
+  const cancelled = command([...green, job(7, 'fast', 'completed', 'cancelled')]);
+  assert.equal(cancelled.status, 1);
+  assert.match(cancelled.stderr, /newest fast result is cancelled/);
+  const running = command([job(7, 'fast', 'in_progress', null)]);
+  assert.equal(running.status, 1);
+  assert.match(running.stderr, /newest fast result is in_progress/);
+});
+
+test('the edit runs in its own job that reads this commit\'s check runs, and the required check only reads its answer', () => {
+  const { check, 'edit-code-result': edit } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs;
+  const step = edit.steps.find(s => s.run === 'node scripts/pr-edit-code-result.mjs');
+  assert.ok(step, 'the edit-code-result job has the wait step');
+  assert.equal(edit.if, "${{ !cancelled() && needs.changes.outputs.edit-only == 'true' }}");
+  assert.deepEqual(edit.needs, ['changes']);
+  assert.equal(edit.permissions.checks, 'read');
   assert.equal(step.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(step.env.RUN_ID, '${{ github.run_id }}');
-  assert.equal(step.run, 'node scripts/pr-edit-code-result.mjs');
   assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /check-runs\?per_page=100&filter=all/);
   const wait = Number(step.env.EDIT_WAIT_SECONDS);
   assert.ok(Number.isInteger(wait) && wait > 0, 'the wait is bounded');
-  assert.ok(wait < check['timeout-minutes'] * 60, 'the wait fits inside the job\'s limit');
-  assert.ok(check.steps.indexOf(step) < check.steps.length - 1, 'the verdict stays the last step');
-  assert.equal(check.permissions.checks, 'read');
+  assert.ok(wait < edit['timeout-minutes'] * 60, 'the wait fits inside the edit job\'s limit');
+  // The required check waits for the edit job's answer but keeps its own short ceiling, for every push and the queue.
+  assert.ok(check.needs.includes('edit-code-result'));
+  assert.equal(check['timeout-minutes'], 30);
+  assert.equal(check.permissions.checks, undefined, 'the required check reads no check runs itself');
+  const gate = check.steps.find(s => s.if?.includes('needs.edit-code-result.result != \'success\''));
+  assert.ok(gate, 'check fails when the edit job is not green');
+  assert.match(gate.run, /exit 1/);
+  assert.ok(check.steps.indexOf(gate) < check.steps.length - 1, 'the verdict stays the last step');
 });
