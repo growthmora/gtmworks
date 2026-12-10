@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, freshSeed } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
@@ -86,7 +87,7 @@ async function refused(client: Client, name: string, args: Record<string, unknow
 test('the tools list the Member\'s Companies and the Agents picked for them, and one not picked is absent', async () => {
  const client = await connectOutsideAssistant(current);
  try {
-  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'get_file', 'list_agents', 'list_companies', 'list_conversations', 'read_messages', 'send_message', 'start_conversation', 'steer_turn', 'stop_turn', 'wait_for_reply']);
+  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'get_file', 'list_agents', 'list_companies', 'list_conversations', 'read_activity_log', 'read_messages', 'send_message', 'start_conversation', 'steer_turn', 'stop_turn', 'wait_for_reply']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
   expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', speciality: 'General' }, { id: nour, name: 'Nour', speciality: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
@@ -151,6 +152,67 @@ test('a Conversation is started, sent in and read with its Steps, the mark is dr
   await expect(page.locator('.composer-error')).toContainText('Outside assistant’s mark');
   await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
  } finally { await client.close(); }
+});
+
+// Read here, right after the Conversation's two messages, which are the only rows through the assistant it counts; the tests below add more.
+test('the Activity log is read with its filters, fifty at a time, only as the Member may see it, and the browser shows «from Claude» on each row', async ({ page }) => {
+ test.setTimeout(120000);
+ // Sixty older rows of the Company's own, so a page is full and a second one is older; and a row of the Manager's private
+ // Conversation, which the Contributor's own log never shows (row-level security on `company_log`).
+ query(`insert into public.company_log(company_id,actor_kind,subject,action,source,source_id,created_at)
+   select '${company}','system','company','company_created','company_audit',9139000+n,now()-interval '1 day'-n*interval '1 minute' from generate_series(1,60) n;
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
+   values ('${company}','${manager}','person','Manager','agent','${lead}','conversation_message',
+    jsonb_build_object('private',true,'teller','${manager}'::uuid,'agent_name','Secret Agent'),'outside_assistant',9139999,now()-interval '2 hours','Claude');`);
+ const client = await connectOutsideAssistant(current);
+ try {
+  const first = await call(client, 'read_activity_log', { company: 'rs-learning' });
+  expect(first.entries).toHaveLength(50);
+  expect(first.hasMore).toBe(true);
+  expect(typeof first.next).toBe('string');
+  // The assistant's own two messages lead, newest first, each naming the person and the assistant, never the words.
+  const marked = first.entries.filter((entry: { via: string | null }) => entry.via);
+  expect(marked).toHaveLength(2);
+  expect(marked.map((entry: { via: string; act: string; who: { id: string; name: string } }) => [entry.via, entry.act, entry.who.id])).toEqual([['Claude', 'sent a message to Lead', person], ['Claude', 'sent a message to Lead', person]]);
+  expect(first.entries.slice(0, 2).every((entry: { via: string | null }) => entry.via === 'Claude')).toBe(true);
+  expect(JSON.stringify(first)).not.toContain('launch post');
+  expect(JSON.stringify(first)).not.toContain('Secret Agent');
+  // The second page is the rows older than the first, with none repeated and the Manager's private row still unseen.
+  const second = await call(client, 'read_activity_log', { company: 'rs-learning', before: first.next });
+  expect(second.entries.length).toBeGreaterThan(0);
+  const ids = [...first.entries, ...second.entries].map((entry: { id: number }) => entry.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(Math.min(...first.entries.map((entry: { id: number; at: string }) => Date.parse(entry.at)))).toBeGreaterThanOrEqual(Math.max(...second.entries.map((entry: { at: string }) => Date.parse(entry.at))));
+  expect(JSON.stringify(second)).not.toContain('Secret Agent');
+  expect(first.count).toBe(second.count);
+  // The browser's filters: one person's acts, one Agent's, gtmworks's own.
+  const mine = await call(client, 'read_activity_log', { company: 'rs-learning', who: `p:${person}` });
+  expect(mine.entries.length).toBeGreaterThanOrEqual(2);
+  expect(mine.entries.every((entry: { who: { id: string } }) => entry.who.id === person)).toBe(true);
+  // An Agent's filter reads the acts made to it: the assistant's two messages to Lead, and no system row.
+  const toLead = await call(client, 'read_activity_log', { company: 'rs-learning', who: `a:${lead}` });
+  expect(toLead.entries.filter((entry: { via: string | null }) => entry.via)).toHaveLength(2);
+  expect(toLead.entries.some((entry: { who: { kind: string } }) => entry.who.kind === 'system')).toBe(false);
+  const system = await call(client, 'read_activity_log', { company: 'rs-learning', who: 's' });
+  expect(system.entries.every((entry: { who: { kind: string } }) => entry.who.kind === 'system')).toBe(true);
+  expect(system.entries.some((entry: { via: string | null }) => entry.via)).toBe(false);
+  // A cursor no call answered, and a Company the Member left, are refused with a reason.
+  expect(await refused(client, 'read_activity_log', { company: 'rs-learning', before: 'yesterday' })).toContain('cursor');
+  expect(await refused(client, 'read_activity_log', { company: 'aleem' })).toContain('not a Member');
+ } finally { await client.close(); }
+ // The Activity log screen names the assistant on each of those rows (#2139).
+ await signIn(page, 'multi@example.com', '/c/rs-learning/log');
+ await expect(page.locator('.lg-via')).toHaveCount(2);
+ await expect(page.locator('.lg-via').first()).toHaveText('from Claude');
+ await expect(page.locator('.lg-row', { has: page.locator('.lg-via') }).first()).toContainText('sent a message to Lead');
+ // The metric (docs/outside-assistant-metric.md, vault decision 0154) counts the same rows per week: the assistant's two
+ // messages and the Manager's, not the filler rows, and the Contributor's two come from one person.
+ const doc = readFileSync('docs/outside-assistant-metric.md', 'utf8');
+ const metric = /```sql\n([\s\S]*?)```/.exec(doc)?.[1];
+ expect(metric, 'the metric document holds its query').toBeTruthy();
+ const weeks = read(metric!.trim().replace(/;\s*$/, '')) as Array<{ acts: number; people: number }>;
+ expect(weeks.reduce((sum, week) => sum + week.acts, 0)).toBe(3);
+ expect(weeks.every(week => week.people >= 1)).toBe(true);
 });
 
 /** The Turn the fake Engine holds for a stored session, released when the test says so. */

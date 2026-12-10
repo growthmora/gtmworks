@@ -368,17 +368,25 @@ function kanbanBoard() {
    Object.assign(task,{status:'ready',assignee:implementer,claim_lock:null,current_run_id:null});
    event(id,'changes_requested',{reason,implementer,reviewer:open.profile,status:'ready'},open.id);
   },
-  // POST /tasks (create_task, #836): a Card made by a person on the dashboard. With an idempotency key it already holds on
-  // a Card that is not archived, the Engine answers that Card again. `ready` unless asked for triage or a parent is not
-  // done, an assignee or none (hermes_cli/kanban_db_graph.py initial_task_state).
+  // POST /tasks (create_task, #836, #2157): a Task made by a person on the dashboard, with every field Hermes's create
+  // form sends (kanban/dashboard/dist/index.js InlineCreate). With an idempotency key it already holds on a Task that is
+  // not archived, the Engine answers that Task again. `ready` unless asked for triage or a parent is not done, an
+  // assignee or none (hermes_cli/kanban_db_graph.py initial_task_state). Skills are stripped and deduped as
+  // _normalize_task_skills does; a workspace kind the release does not know is refused as create_task refuses it.
   /** @param {Record<string,any>} body */
   create(body) {
    const key=typeof body.idempotency_key==='string'&&body.idempotency_key?body.idempotency_key:null;
    const again=key&&tasks.find(task=>task.idempotency_key===key&&task.status!=='archived');
    if(again) return again;
+   if(body.workspace_kind!==undefined&&!['scratch','worktree','dir'].includes(body.workspace_kind)) throw new Error('workspace_kind must be one of');
    const parents=Array.isArray(body.parents)?body.parents:[];
    const open=parents.some(parent=>tasks.find(task=>task.id===parent)?.status!=='done');
+   const skills=Array.isArray(body.skills)?[...new Set(body.skills.map(skill=>String(skill).trim()).filter(skill=>skill&&!skill.includes(',')))]:null;
    const made=this.task({title:String(body.title).trim(),body:body.body??null,assignee:body.assignee||null,tenant:body.tenant??null,idempotency_key:key,
+    priority:Number.isSafeInteger(body.priority)?body.priority:0,skills:skills?.length?skills:null,
+    workspace_kind:['scratch','worktree','dir'].includes(body.workspace_kind)?body.workspace_kind:'scratch',
+    workspace_path:typeof body.workspace_path==='string'&&body.workspace_path?body.workspace_path:null,
+    goal_mode:body.goal_mode===true,goal_max_turns:Number.isSafeInteger(body.goal_max_turns)?body.goal_max_turns:null,
     status:body.triage?'triage':open?'todo':'ready'});
    for(const parent of parents) links.push({parent_id:parent,child_id:made.id});
    return made;
@@ -511,7 +519,8 @@ function dashboardAnswer(settings,request,response) {
   request.on('end',()=>{
    let body=null; try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* no body */ }
    if(typeof body?.title!=='string'||!body.title.trim()) { answer(400,'application/json','{"detail":"title is required"}'); return; }
-   answer(200,'application/json',JSON.stringify({task:settings.kanban.create(body)}));
+   try { answer(200,'application/json',JSON.stringify({task:settings.kanban.create(body)})); }
+   catch(error) { answer(400,'application/json',JSON.stringify({detail:String(error?.message||error)})); }
   });
  }
  else if(page) answer(200,'text/html; charset=utf-8',dashboardPage(prefix));
