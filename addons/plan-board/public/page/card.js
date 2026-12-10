@@ -93,7 +93,7 @@ function keptAgain() {
   if (!kept || kept.isConnected) return kept;
   const key = kept.closest?.('[data-key]')?.dataset.key;
   return (key && canvas.querySelector(`[data-key="${CSS.escape(key)}"]`))
-    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.querySelector('#view-switch [aria-pressed="true"]') : null);
+    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.getElementById('views-button') : null);
 }
 
 /**

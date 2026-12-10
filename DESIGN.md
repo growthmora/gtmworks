@@ -326,6 +326,18 @@ colors:
   pb-acc-black-t-dark: '#F5F5F5'
   pb-acc-on-bold: '#FFFFFF'
   pb-acc-on-bold-dark: '#1F1F21'
+  # The Plan board's views (#2358, spec #2350): Trello's values for the view switcher and the five views, from
+  # design-reference-plan-board/c/ and shared/views.css. The rest of a view's values are the `pb-` tokens above.
+  pb-view-panel: '#FFFFFF'
+  pb-view-panel-dark: '#1F1F21'
+  pb-view-off: '#F8F8F8'
+  pb-view-off-dark: '#18191A'
+  pb-view-soon: '#E2B203'
+  pb-view-soon-dark: '#DDB30E'
+  pb-view-later: '#E06C00'
+  pb-view-later-dark: '#FCA700'
+  pb-done-icon: '#6A9A23'
+  pb-done-icon-dark: '#82B536'
 typography:
   body:
     fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
@@ -680,6 +692,24 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
+  # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.
+  plan-board-view-switcher:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 4px 12px 12px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-view-panel:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-view-bar:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    padding: 8px
+    height: 49px
 ---
 
 # Design System: gtmworks Look

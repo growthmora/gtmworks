@@ -216,9 +216,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open).toHaveCount(0);
 
    // ---------- the Map view ----------
-   const switcher=inner.getByRole('group',{name:t.views});
-   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard,t.viewMap]);
-   await switcher.getByRole('button',{name:t.viewMap}).click();
+   await inner.getByRole('button',{name:t.views,exact:true}).click();
+   await expect(inner.locator('.views-menu .views-item')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard,t.viewMap]);
+   await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
+   await inner.locator('.views-menu .views-item[data-view="map"]').click();
    const map=inner.getByRole('application',{name:t.mapOfBoard});
    await expect(map).toBeVisible();
    await expect(map).toHaveAttribute('dir','ltr');
@@ -228,10 +229,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Its tiles are the install's, credited; satellite where the install has it.
    await expect(inner.locator('.board-map .map-credit')).toHaveText('© OpenStreetMap contributors');
    await expect.poll(()=>asked.some(one=>/^tile \/\d+\/\d+\/\d+\.png$/.test(one))).toBe(true);
-   await inner.locator('.board-map').getByRole('button',{name:t.mapSatellite}).click();
+   const mapView=inner.locator('.map-view');
+   await mapView.getByRole('button',{name:t.mapSatellite}).click();
    await expect(inner.locator('.board-map .map-credit')).toHaveText('Imagery © Lane fake');
    await expect.poll(()=>asked.some(one=>one.startsWith('tile /sat/'))).toBe(true);
-   await inner.locator('.board-map').getByRole('button',{name:t.mapStreet}).click();
+   await mapView.getByRole('button',{name:t.viewMap,exact:true}).click();
    // A pin opens its card.
    await pin.click();
    await expect(inner.locator('.card-window')).toBeVisible();
