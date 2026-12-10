@@ -25,6 +25,6 @@ The audit proposed keeping a closed Run's Steps and usage with its reply in the 
 ## Consequences
 
 - "Used N tools" can appear a moment after its reply. If it is still more than one second late three days after the release that carries this, the question of keeping closed-Run Steps comes back with that number.
-- A person can see a value up to about a minute old in an Engine-backed part.
+- A person can see a value up to about a minute old in an Engine-backed part. Since #2477 the web process keeps each part's last good read too (`lib/settings-part-kept.mjs`), per Company, reader, Role and the Agents the reader sees: a part read before shows from it at once, whatever its age, while the browser reads the Engine again behind it, and a write to the Company's Engine drops it. A value shown from it is as old as the last read, never older than the last save made through this web process, and is replaced by the read behind it.
 - ADR 0017's line "Opening a chat reads the Hermes session. It must stay under 1 second" now reads: opening a chat draws without the Hermes session, and its first byte stays under 1 second at p95 on a busy server.
 - A new screen that needs something the Engine keeps adds a part of this kind, not an awaited read in its page.

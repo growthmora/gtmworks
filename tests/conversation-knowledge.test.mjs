@@ -27,11 +27,14 @@ function loadRoute({role='contributor',parts={}}={}) {
   '@/lib/member-roles.mjs':require('../lib/member-roles.mjs'),
   '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
   '@/lib/settings-overlay.mjs':require('../lib/settings-overlay.mjs'),
+  // The part's read is measured and its log line written by the real modules (#2477); it has no Engine here to keep one from.
+  '@/lib/settings-part-kept.mjs':require('../lib/settings-part-kept.mjs'),
+  '@/lib/diagnostics.mjs':require('../lib/diagnostics.mjs'),
  };
  const {outputText}=ts.transpileModule(readFileSync('app/api/settings-parts/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const exports={};
  const load=name=>given[name]??(name.startsWith('@/')?stub(name):require(name));
- runInNewContext(outputText,{exports,require:load,URL,URLSearchParams,Error,Response,Request,Headers,process});
+ runInNewContext(outputText,{exports,require:load,URL,URLSearchParams,Error,Response,Request,Headers,process,performance});
  return {route:exports,calls};
 }
 const ask=route=>route.GET(new server.NextRequest(`http://app.test/api/settings-parts?company=${company}&part=knowledgePages`));

@@ -14,9 +14,11 @@ function Part({url}:{url:string}) {
 }
 // Each read answers when the test lets it, with the reader it is told; one no longer wanted ends as fetch ends it,
 // except the first when `late`: it ignores being stopped and still answers, as a response already on its way does.
-function held({late=false}:{late?:boolean}={}) {
+// The web process's kept read (#2477) is asked for first, beside the read: `kept` is what it answers (nothing, by default).
+function held({late=false,kept}:{late?:boolean,kept?:{who:string}}={}) {
  const waiting:((who:string)=>void)[]=[];
- vi.stubGlobal('fetch',(_url:string,init?:RequestInit)=>new Promise<Response>((resolve,reject)=>{
+ vi.stubGlobal('fetch',(url:string,init?:RequestInit)=>new Promise<Response>((resolve,reject)=>{
+  if(url.endsWith('&kept=1')) { resolve(new Response(JSON.stringify(kept?{data:kept,readAt:5,kept:true}:{kept:false}),{status:200})); return; }
   if(!(late&&waiting.length===0)) init?.signal?.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')));
   waiting.push(who=>resolve(new Response(JSON.stringify({data:{who},readAt:Date.now()}),{status:200})));
  }));
@@ -84,4 +86,41 @@ test('a read kept while the part is read again for a newer drawing says it answe
  answers[1]('after');
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('after');
  await expect.element(screen.getByTestId('for')).toHaveTextContent('read@2');
+});
+
+test('a part with nothing shown asks the web process for its last read and shows it at once, still reading, until its own read lands',async()=>{
+ const url=partUrl('co-web-kept','about',{agent:'a'});
+ const answers=held({kept:{who:'web process'}});
+ const screen=await render(draw('person-a',url));
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('web process');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('reading');
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]('new read');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('new read');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
+});
+
+test('a web process that kept nothing leaves the part reading until its read lands, and its kept read never covers a read that landed first',async()=>{
+ const url=partUrl('co-web-none','about',{agent:'a'});
+ const answers=held();
+ const screen=await render(draw('person-a',url));
+ await expect.poll(()=>answers.length).toBe(1);
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('nothing');
+ answers[0]('own read');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('own read');
+});
+
+test('a part this browser already shows is not asked of the web process',async()=>{
+ const url=partUrl('co-browser-kept','about',{agent:'a'});
+ const first=held();
+ const screen=await render(draw('person-a',url));
+ await expect.poll(()=>first.length).toBe(1);
+ first[0]('browser read');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('browser read');
+ const asked:string[]=[];
+ vi.stubGlobal('fetch',(asking:string)=>{ asked.push(asking); return new Promise<Response>(()=>{}); });
+ await screen.rerender(draw('person-a',url,'again'));
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('browser read');
+ await expect.poll(()=>asked.length).toBe(1);
+ expect(asked[0]).not.toContain('kept=1');
 });

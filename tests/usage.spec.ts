@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { dropKept } from './drop-kept';
 
 // #347 (decision 0042): token use is the Engine's own, never counted by gtmworks. #32: each Agent's profile also answers
 // by_model, which the Usage section keeps per model with no price; only the Owner and the Managers see and open Usage,
@@ -188,7 +189,11 @@ test('with the Engine down, Usage keeps the last good read and says so, and with
   await page.getByRole('link',{name:'Last 7 days'}).click();
   await expect(page.getByRole('status').filter({hasText:'Couldn’t read this just now. Reading it again…'})).toBeVisible();
   await expect(writerRow.getByRole('cell'),'the last good read stays').toHaveText(good);
-  // A new page keeps nothing: the Engine's silence reads as unknown usage, never as zero.
+  // A new page shows the last good read the web process kept (#2477); once a save has dropped that, it keeps nothing, and
+  // the Engine's silence reads as unknown usage, never as zero.
+  await page.reload();
+  await expect(writerRow.getByRole('cell'),'the web process kept the last good read').toHaveText(good);
+  await dropKept(page,rs,rsLead);
   await page.reload();
   await expect(writerRow.getByRole('cell').nth(2)).toHaveText('Usage unknown');
  } finally { fake.settings.managedFail=null; }

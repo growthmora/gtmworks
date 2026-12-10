@@ -7,7 +7,9 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 // (GET /api/settings-parts): the section never waits for it, and no part waits for another. Every part of the page waits
 // its turn in one queue of four (lib/settings-part-queue.mjs), so a page cannot fill its Engine's listener. Two places
 // that show the same part share one read. `kept` says the data is a good read, the last one, while a new read runs or
-// after it failed: a good read is kept in this browser's memory for a minute, never in storage, and a part whose read
+// after it failed: a good read is kept in this browser's memory for a minute, never in storage (the web process keeps the last
+// one of each part for as long as no save drops it, and a part this browser shows nothing of asks it for that first, beside
+// its own read, lib/settings-part-kept.mjs, #2477), and a part whose read
 // fails shows it and is read again after a pause, longer each time, while it is open. `asked` is the drawing the data
 // was read for (0 when not known: one kept from before this visit): while a newer drawing's read is on its way the last
 // read stays shown, still saying the older one (#1924).
@@ -39,6 +41,7 @@ function share(url:string,round:string) {
  return {answer:used.answer,leave:()=>{ if(left) return; left=true; if(--used.users===0) { used.stop.abort(); if(inflight.get(key)===used) inflight.delete(key); } }};
 }
 
+const settingsPartsPath='/api/settings-parts?';
 export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`/api/settings-parts?${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
 
 // `asked` is when the overlay was last drawn on the server: a save that draws it again (router.refresh) reads the part
@@ -72,8 +75,17 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
     fail(body?.data as T|undefined);
    });
   };
+  // A part this browser shows nothing of yet asks the web process for what it last read of it (#2477): no Engine call, so
+  // it never waits in the queue, and it shows at once, still reading, while the queued read behind it lands.
+  const probe=new AbortController();
+  if(read.data===undefined&&url.startsWith(settingsPartsPath)) {
+   void fetch(`${url}&kept=1`,{cache:'no-store',signal:probe.signal}).then(response=>response.ok?response.json() as Promise<Answer&{kept?:boolean}>:null).then(body=>{
+    if(stopped||readerOf!==reader||!body?.kept||!good(body.data as T)) return;
+    setRead(was=>was.state==='reading'&&!was.kept?{data:body.data as T,readAt:body.readAt,asked:0,state:'reading',kept:true}:was);
+   }).catch(()=>{});
+  }
   ask(String(asked));
-  return ()=>{ stopped=true; clearTimeout(timer); leave(); };
+  return ()=>{ stopped=true; probe.abort(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  return read;
 }
