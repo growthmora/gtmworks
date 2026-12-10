@@ -78,6 +78,8 @@ export function planBoardTokens() {
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
   ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],
   ['nav-bg',colour('pb-nav-bg')],['nav-active-bg',colour('pb-nav-active-bg')],['nav-active-fg',colour('pb-nav-active-fg')],
+  // The quick card editor's scrim and side buttons (#2352).
+  ['qe-overlay',colour('pb-qe-overlay')],['qe-btn-bg',colour('pb-qe-btn-bg')],['qe-btn-hover',colour('pb-qe-btn-hover')],['qe-btn-fg',colour('pb-qe-btn-fg')],
   ['scroll-thumb',colour('pb-scroll-thumb')],['scroll-track',colour('pb-scroll-track')],['list-scroll-thumb',colour('pb-list-scroll-thumb')],
   // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
   ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],

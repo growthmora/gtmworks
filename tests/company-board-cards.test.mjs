@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { assignCompanyCard, makeCompanyCard } from '../lib/company-board-cards.mjs';
+import { assignCompanyCard, makeCompanyCard as makeAs } from '../lib/company-board-cards.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -17,14 +17,22 @@ const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:a
 const [omar,mona]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
 // The reader's session, Seo among the Company's profiles but hidden from them: their Role (members) and gtmworks's rows
 // beside the Cards (kanban_cards), whose writes are kept.
+// The Activity log row is the server's own write (service role): the test's database stands in for both the maker's session
+// and the server's client, and records the one call.
+const makeCompanyCard=(db,card)=>makeAs(db,card,{store:db});
 function reader({role='owner',rows=[]}={}) {
- const kept=rows.map(task_id=>({company_id:company,task_id}));
- return {kept,rpc:async name=>{
+ const kept=rows.map(task_id=>({company_id:company,task_id})); const logged=[];
+ return {kept,logged,rpc:async(name,...args)=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
+  if(name==='log_kanban_card_made') { logged.push(args[0]); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
-  if(table==='members') { const member={select:()=>member,eq:()=>member,is:()=>member,maybeSingle:async()=>({data:{role},error:null})}; return member; }
+  if(table==='members') {
+   const list={data:[{person_id:omar,role,people:{name:'Omar Abdo'}}],error:null};
+   const member={select:()=>member,eq:()=>member,is:()=>member,maybeSingle:async()=>({data:{role},error:null}),then:(done,failed)=>Promise.resolve(list).then(done,failed)};
+   return member;
+  }
   assert.equal(table,'kanban_cards');
   const where={}; let change=null;
   const chain={update:value=>{ change=value; return chain; },eq:(field,value)=>{ where[field]=value; return chain; },
@@ -83,6 +91,55 @@ test('a Card made under a line carries its slug as its tenant, Whole Company non
  } finally { await fake.close(); }
 });
 
+// #2157 (spec #2118): New Task sends every field Hermes's create form asks, as its own form sends it: a priority, the
+// skills, a workspace and its path, the one parent Task, triage, and goal mode with its turn limit. A Member is no Task's
+// Assignee, an Agent the reader does not see is refused, and a parent they may not see is refused before the Engine is
+// asked; the Activity log row is written under the maker's name by log_kanban_card_made.
+test('a Task made the way Hermes asks reaches the Engine with every field, and a Member, an unseen Agent or a hidden parent is refused (#2157)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const parent=kanban.task({title:'The Ramadan plan',status:'ready'}).id;
+  const db=reader();
+  const key=crypto.randomUUID();
+  const made=await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
+   skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',parents:[parent],triage:true,goalMode:true,goalMaxTurns:12,line:''});
+  assert.equal(made.state,'made');
+  const task=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(made).id);
+  assert.deepEqual([task.status,task.assignee,task.priority,task.skills,task.workspace_kind,task.workspace_path,task.goal_mode,task.goal_max_turns],
+   ['triage',profileOf(ads),3,['translation','github-code-review'],'worktree','/srv/repo',true,12]);
+  assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,task_id:task.id,made_by:omar}]);
+  // The Activity log row is written by the server's own client from the Engine's answer (its title, its status, the Agent),
+  // under the signed-in maker, and the maker's own session is never the one that writes it.
+  assert.deepEqual(db.logged.filter(row=>row.task===task.id),[{c:company,maker:omar,task:task.id,title:'December ad copy',placed:'triage',agent:ads}]);
+  const asked=[]; const session={...db,rpc:async(name,...args)=>{ asked.push(name); return db.rpc(name,...args); }};
+  assert.equal((await makeAs(session,{company,person:omar,key:crypto.randomUUID(),title:'Session never logs',assignee:''},{store:null})).state,'notKept');
+  assert.ok(!asked.includes('log_kanban_card_made'));
+  // A retry that drops the parent is a different Task from the one the key made, and no link is changed.
+  assert.deepEqual(await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
+   skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',triage:true,goalMode:true,goalMaxTurns:12,line:''}),{state:'alreadyMade',id:task.id});
+  assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
+  // The form's own defaults: a scratch workspace, no skills, no parent, goal mode off, and nothing but its title.
+  const plain=await makeCompanyCard(db,{company,person:omar,key:crypto.randomUUID(),title:'Plain task',assignee:''});
+  const bare=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(plain).id);
+  assert.deepEqual([bare.status,bare.assignee,bare.priority,bare.skills,bare.workspace_kind,bare.workspace_path,bare.goal_mode,bare.goal_max_turns],
+   ['ready',null,0,null,'scratch',null,false,null]);
+  // A Member is no Task's Assignee (the form names an Agent only, so it is refused as invalid); an Agent the reader does not see is no Agent of theirs.
+  const attempt={company,person:omar,title:'Not made'};
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'invalid'});
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:`agent:${seo}`}),{state:'assigneeInvalid'});
+  // A parent Task of an Agent hidden from the reader is not on their board, so it is no parent.
+  const hiddenParent=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:'',parents:[hiddenParent]}),{state:'parentInvalid'});
+  assert.ok(!kanban.tasks.some(found=>found.title==='Not made'));
+  // Numbers Hermes's form cannot send are refused before the Engine is asked.
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:'',priority:-1}),{state:'invalid'});
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:'',goalMode:true,goalMaxTurns:0}),{state:'invalid'});
+  assert.deepEqual(await makeCompanyCard(db,{...attempt,key:crypto.randomUUID(),assignee:'',workspaceKind:'dir'}),{state:'invalid'});
+ } finally { await fake.close(); }
+});
+
 // #1744: New task's request key is the Engine's idempotency key, as Hermes defines it: a retry with it answers the Task
 // already made. The same fields again are that Task, made once; a retry that changed what the person typed (a title fixed
 // after a lost answer, a description, an Agent or a line added) is refused with the first Task's id,
@@ -101,11 +158,17 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.deepEqual(await makeCompanyCard(db,first),{state:'made',id});
   assert.deepEqual(await makeCompanyCard(db,{...first,title:'  S3 run2 — typo titel '}),{state:'made',id},'the title as it is kept');
   assert.equal(kanban.tasks.length,count,'no second Card');
-  for(const changed of [{title:'S3 run2 — corrected title'},{description:'تفاصيل مهمة: ريل ٣٠ ثانية'},
-   {assignee:`agent:${ads}`}]) {
+  for(const changed of [{title:'S3 run2 — corrected title'},{description:'تفاصيل مهمة: ريل ٣٠ ثانية'},{assignee:`agent:${ads}`},{priority:4},{skills:['translation']},{workspaceKind:'worktree',workspacePath:'/srv/repo'},
+   {goalMode:true,goalMaxTurns:12},{triage:true}]) {
    assert.deepEqual(await makeCompanyCard(db,{...first,...changed}),{state:'alreadyMade',id},JSON.stringify(changed));
   }
+  // A Member is no Task's Assignee (ADR 0050 item 5): the write is refused before the Engine is asked.
+  assert.deepEqual(await makeCompanyCard(db,{...first,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'invalid'});
   assert.equal(kanban.tasks.length,count,'no second Card');
+  // A parent added on the retry is a change too: the stored Task has none, and no link is made.
+  const parent=kanban.task({title:'The plan',status:'ready'}).id;
+  assert.deepEqual(await makeCompanyCard(db,{...first,parents:[parent]}),{state:'alreadyMade',id});
+  assert.ok(!kanban.links.some(link=>link.child_id===id));
   const task=kanban.tasks.find(found=>found.id===id);
   assert.equal(task.title,'S3 run2 — typo titel');
   assert.ok(!task.body);
