@@ -114,7 +114,7 @@ test('→ Todo, Block and Unblock are one bulk call each, and the Activity log n
  await expect(inColumn(page,'todo',cards.ramadan)).toBeVisible();
  expect(fake.settings.kanban.bulks.length).toBe(calls+1);
  expect(fake.settings.kanban.bulks.at(-1)).toMatchObject({ids:[cards.email,cards.ramadan],status:'todo'});
- for(const id of [cards.email,cards.ramadan]) expect(commentsOn(id)).toContain(`Status changed to todo by ${name}`);
+ for(const id of [cards.email,cards.ramadan]) await expect.poll(()=>commentsOn(id)).toContain(`Status changed to todo by ${name}`);
  await expect(toast(page)).toContainText('Two tasks moved to “Todo”');
  // Undo puts them back in one more call.
  await toast(page).getByRole('button',{name:'Undo'}).click();
@@ -175,7 +175,7 @@ test('a priority and an Agent are each one bulk call; "Reclaim first" is sent; u
  await expect(bar(page)).toHaveCount(0);
  expect(kanban.bulks.length).toBe(calls+1);
  expect(task(cards.ramadan).priority).toBe(7);
- for(const id of [cards.email,cards.ramadan]) expect(commentsOn(id)).toContain(`Priority changed to 7 by ${person()}`);
+ for(const id of [cards.email,cards.ramadan]) await expect.poll(()=>commentsOn(id)).toContain(`Priority changed to 7 by ${person()}`);
  await box(page,cards.email).check();
  await box(page,cards.ramadan).check();
  calls=kanban.bulks.length;
@@ -185,7 +185,8 @@ test('a priority and an Agent are each one bulk call; "Reclaim first" is sent; u
  await expect.poll(()=>task(cards.email).assignee).toBe(adsProfile);
  expect(kanban.bulks.length).toBe(calls+1);
  expect(kanban.bulks.at(-1)).toMatchObject({assignee:adsProfile,reclaim_first:true});
- expect(commentsOn(cards.email)).toContain(`Given to Ads by ${person()}`);
+ // The line under the person's name is written just after the Engine's answer, so it is waited for.
+ await expect.poll(()=>commentsOn(cards.email)).toContain(`Given to Ads by ${person()}`);
  kanban.status(cards.email,'ready'); task(cards.email).assignee=null; task(cards.ramadan).assignee=null;
 });
 
@@ -208,7 +209,7 @@ test('Archive asks once for what stops across the Tasks, archives them in one bu
  await confirm.getByRole('button',{name:'Archive and stop'}).click();
  await expect(toast(page)).toContainText('3 archived');
  expect(kanban.bulks.length).toBe(calls+1);
- for(const id of [cards.idea,cards.email,cards.meta]) { await expect(onBoard(page,id)).toHaveCount(0); expect(commentsOn(id)).toContain(`Archived by ${person()}`); }
+ for(const id of [cards.idea,cards.email,cards.meta]) { await expect(onBoard(page,id)).toHaveCount(0); await expect.poll(()=>commentsOn(id)).toContain(`Archived by ${person()}`); }
  await toast(page).getByRole('button',{name:'Undo'}).click();
  await expect(toast(page)).toContainText('3 restored');
  await expect(inColumn(page,'triage',cards.idea)).toBeVisible();
@@ -227,7 +228,7 @@ test('dragging one chosen Task carries every chosen Task into the column, with t
  await expect(inColumn(page,'todo',cards.ramadan)).toBeVisible();
  expect(kanban.bulks.length).toBe(calls+1);
  expect(kanban.bulks.at(-1)).toMatchObject({ids:[cards.email,cards.ramadan],status:'todo'});
- for(const id of [cards.email,cards.ramadan]) expect(commentsOn(id)).toContain(`Status changed to todo by ${person()}`);
+ for(const id of [cards.email,cards.ramadan]) await expect.poll(()=>commentsOn(id)).toContain(`Status changed to todo by ${person()}`);
  await toast(page).getByRole('button',{name:'Undo'}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  await expect(bar(page)).toHaveCount(0);
