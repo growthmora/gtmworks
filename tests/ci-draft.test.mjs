@@ -170,7 +170,9 @@ test('a pull request that changes a browser spec starts the repeated specs stage
   assert.ok(pull.includes('specs'), 'the pull request starts the repeated specs stage');
   assert.equal(started({ event: 'merge_group', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
   assert.equal(started({ event: 'push', files: ['tests/frame.spec.ts'] }).includes('specs'), false);
-  // A pull request with no browser spec or helper does not start it.
+  // #2432: a pull request that changes only a test helper does not start it: the light `integration` job runs the
+  // specs that import the helper once, and the stage has no spec of the pull request's own to repeat.
+  assert.equal(started({ event: 'pull_request', draft: false, files: ['tests/offline-browser.ts'] }).includes('specs'), false);
   assert.equal(started({ event: 'pull_request', draft: false, files: heavyFiles }).includes('specs'), false);
 });
 

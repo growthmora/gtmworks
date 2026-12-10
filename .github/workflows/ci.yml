@@ -621,9 +621,10 @@ jobs:
 
   # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
   # in three passes a pull request's one run too often, then fails the merge queue and every pull request behind it.
-  # Playwright's --only-changed takes the spec files that changed and the specs that import a changed test helper;
-  # --repeat-each=10 and --retries=0 make one failed repeat the pull request's. It runs only on a pull request whose files
-  # include a browser spec or a test helper, and never in the merge queue or on main, where the whole suite already runs.
+  # --repeat-each=10 and --retries=0 make one failed repeat the pull request's. Only those spec files repeat, never the
+  # specs that import a changed helper (#2432): that selection is often the whole suite, whose ten repeats cannot fit the
+  # job's hour, and the light `integration` job runs those specs once. It runs only on a pull request whose files include
+  # a browser spec, and never in the merge queue or on main, where the whole suite already runs.
   # It starts no image: the main suite builds the app from the checkout, as `chat-open` does.
   specs:
     needs: [changes]
@@ -635,7 +636,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # --only-changed reads the pull request's base commit, which a shallow checkout does not hold.
+          # The diff against the pull request's base commit needs it, which a shallow checkout does not hold.
           fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
