@@ -6,7 +6,7 @@ import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };

@@ -1,5 +1,5 @@
 import { el, say, t } from './shared.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';

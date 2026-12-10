@@ -6,7 +6,7 @@ import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from '
 import { imageTypes } from './description.js';
 import { photoLibrary } from './photo-library.js';
 import { held } from './state.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 
 // A Plan card's attachments, cover and stickers (#1375, #1701).
 // The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.

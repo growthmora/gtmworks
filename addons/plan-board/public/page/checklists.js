@@ -5,7 +5,7 @@ import { warnPast } from './lists.js';
 import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, when } from './card.js';
 import { held } from './state.js';
 import { fingerDrag } from './touch-drag.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 
 // The open card's checklists and their items (#1374, #1701).
 // Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title

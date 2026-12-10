@@ -2,7 +2,7 @@ import { api, el, failedWith, say, t } from './shared.js';
 import { cardOf, cardWindow, drawCard, saveCard } from './card.js';
 import { layers, tileMap } from './map-tiles.js';
 import { held } from './state.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 
 // A Plan card's location (#1389, spec #1365 story 49): set in its Location popover by a place found in the install's
 // place search (searched when the person presses Enter or Search, never as they type, as the search's terms ask) or by

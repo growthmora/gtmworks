@@ -1,5 +1,5 @@
 import { api, boardPage, el, say, t } from './shared.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 import { day, when } from './activity-words.js';
 import { draw } from './lists.js';
 import { held } from './state.js';

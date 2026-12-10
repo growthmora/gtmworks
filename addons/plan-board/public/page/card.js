@@ -19,7 +19,7 @@ import { held } from './state.js';
 import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };

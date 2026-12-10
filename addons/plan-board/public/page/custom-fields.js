@@ -6,7 +6,7 @@ import { valueWords } from './activity-words.js';
 import { closed, drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { featureOn } from './features.js';
 import { held } from './state.js';
-import { icon } from '../card-icons.mjs';
+import { icon } from '../card-icons.js';
 
 /** When this area starts: its panel is in the board menu before the menu is first drawn, after Board features', where it is turned on (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels', after: ['features'] };
