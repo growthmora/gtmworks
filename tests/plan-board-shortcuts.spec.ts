@@ -298,6 +298,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     await expect(said.locator('kbd')).toHaveText(row.keys);
     await expect(said.locator('p')).toHaveText(row.said.split('\n'));
    }
+   // The dialog names every shortcut the old list named, from a list of its own (#2362), so a row lost from the
+   // renderer's data fails here too; the 1-9 label keys keep the help they had.
+   const required=['scBulkTitle','scNavigateCardsTitle','scCardBacksTitle','scCopyCardTitle','scMoveCardTitle','scPasteTextTitle',
+    'scBoardMenuTitle','scBoardsMenuTitle','scSearchTitle','scArchiveTitle','scDueTitle','scChecklistTitle','scQuickEditTitle',
+    'scEscapeTitle','scSaveTextTitle','scOpenCardTitle','scFilterTitle','scLabelTitle','scLabelNamesTitle','scLabelNumberTitle',
+    'scMembersTitle','scNewCardTitle','scMoveBesideTitle','scMyCardsTitle','scWatchTitle','scAssignSelfTitle','scTitleTitle',
+    'scVoteTitle','scClearFiltersTitle','scShortcutsTitle','scMentionTitle','scUndoTitle','scScrollTitle'];
+   for(const key of required) await expect(list.getByRole('heading',{name:t[key]})).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-${language}.png`)});
    await page.keyboard.press('Escape');
    await expect(list).toBeHidden();

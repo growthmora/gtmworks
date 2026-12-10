@@ -54,9 +54,10 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await expect(inner.locator('.top-bar')).toHaveCSS('background-color','rgb(12, 102, 228)');
    const side=inner.locator('#st-side');
    await expect(side).toBeVisible();
-   const sidebar=await side.boundingBox();
-   expect(Math.round(sidebar!.width)).toBe(296);
-   expect(Math.round(sidebar!.x)).toBe(language==='ar'?1440-296:0);
+   const frameWidth=await inner.locator('html').evaluate(html=>html.clientWidth);
+   const sidebar=await side.evaluate(element=>element.getBoundingClientRect().toJSON());
+   expect(Math.round(sidebar.width)).toBe(296);
+   expect(Math.round(sidebar.x)).toBe(language==='ar'?frameWidth-296:0);
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
    await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab]);
    await expect(personal.getByRole('link',{name:t.settingsTab})).toHaveAttribute('aria-current','page');
@@ -94,6 +95,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
     await expect(found.locator('p')).toHaveText(t[row.said].split('\n'));
    }
    await expect(dialog.getByRole('checkbox',{name:t.shortcutsEnabled})).toBeChecked();
+   // The label-by-number help the old list named is still there (#2362).
+   await expect(dialog.getByRole('heading',{name:t.scLabelNumberTitle})).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`account-shortcuts-${language}-${theme}.png`)});
    await page.keyboard.press('Escape');
    await expect(dialog).toBeHidden();

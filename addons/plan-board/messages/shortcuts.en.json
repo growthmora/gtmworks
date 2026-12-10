@@ -7,7 +7,7 @@
   "linkAttached": "Link attached.",
   "shortcutsEnabled": "Shortcuts enabled",
   "scBulkTitle": "Bulk select cards",
-  "scBulkSaid": "When hovering over a card, pressing Shift + click will allow you to start bulk selecting cards on the board displayed. Pressing Shift + click on a second card allows you to select a range of cards in a single list. Clicking a card while in bulk select mode allows you to bulk select a single card.\nRight clicking on any selected card or pressing “e” will show the bulk actions bar.",
+  "scBulkSaid": "When hovering over a card, Shift + click adds that card to the cards selected together, and Shift + click on each other card adds it or takes it off. Right-clicking a selected card or pressing “e” goes to the bulk actions bar.",
   "scNavigateCardsTitle": "Navigate cards",
   "scNavigateCardsSaid": "Pressing the arrow keys will select adjacent cards on a board. Pressing “j” will select the card below the current card. Pressing “k” will select the card above the current card.",
   "scCardBacksTitle": "Navigate card backs",
@@ -17,7 +17,7 @@
   "scMoveCardTitle": "Move card",
   "scMoveCardSaid": "When hovering over a card, pressing Control + X (Windows) or Command + X (Mac) will cut the card. Pasting by pressing Control + V (Windows) or Command + V (Mac) while hovering over a list will move the card to the list. This will work between different boards.",
   "scPasteTextTitle": "Paste text or a link",
-  "scPasteTextSaid": "Pasting text while hovering over a list creates a card with that text. Pasting a link while hovering over a card attaches the link to the card.",
+  "scPasteTextSaid": "Pasting text while hovering over a list creates a card with that text. Pasting a link on the open card attaches the link to it.",
   "scBoardMenuTitle": "Toggle board menu",
   "scBoardMenuSaid": "Pressing “]” will open or close the board menu.",
   "scBoardsMenuTitle": "Open boards menu",
@@ -69,5 +69,13 @@
   "scUndoTitle": "Undo, redo, repeat",
   "scUndoSaid": "Pressing “z” undoes your last action on the board, Shift + “z” redoes it, and “r” repeats it on the card you are hovering over.",
   "scScrollTitle": "Scroll sideways",
-  "scScrollSaid": "Holding Shift while scrolling moves the board sideways."
+  "scScrollSaid": "Holding Shift while scrolling moves the board sideways.",
+  "undone": "Your last change was undone.",
+  "redone": "The change you undid was made again.",
+  "repeated": "Your last change was repeated on this card.",
+  "nothingToUndo": "Nothing to undo.",
+  "nothingToRedo": "Nothing to make again.",
+  "nothingToRepeat": "Nothing to repeat on this card.",
+  "scLabelNumberTitle": "Label by number",
+  "scLabelNumberSaid": "Pressing 1 to 9 or 0 puts the board’s label of that colour on the card, or takes it off: 1 green, 2 yellow, 3 orange, 4 red, 5 purple, 6 blue, 7 sky, 8 lime, 9 pink, 0 black."
 }

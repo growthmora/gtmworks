@@ -256,7 +256,7 @@ const initialsOf=name=>[...name.trim().split(/\s+/).slice(0,2).map(word=>[...wor
 function accountPage(at,view,title,inner,settings) {
  const t=wordsOf(at.language);
  return page(at,title,`<div class="st-page"><div class="st-app" id="st-app">`
-  +`<a class="st-skip visually-hidden" href="#mine">${escape(t('skipToContent'))}</a>`
+  +`<a class="st-skip visually-hidden" href="${view}#mine">${escape(t('skipToContent'))}</a>`
   +`<aside class="st-side" id="st-side"><h2 class="st-h">${escape(t('personalSettings'))}</h2>`
   +`<nav class="st-nav" aria-label="${escape(t('personalSettings'))}">`
   +accountPages.map(([name,icon,word])=>`<a href="${name}"${name===view?' aria-current="page"':''} id="nav-${name}">${accountIcons[icon]}<span>${escape(t(word))}</span></a>`).join('')
