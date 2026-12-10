@@ -1,0 +1,6 @@
+{
+ "issue": 2477,
+ "date": "2026-12-10",
+ "en": { "title": "Settings parts you opened before show at once", "body": "A part of Settings you have read before, such as Models, now shows what it last read as soon as the page draws, while it reads again behind it and shows anything new when it lands." },
+ "ar": { "title": "أجزاء الإعدادات اللي فتحتها قبل كده بتظهر على طول", "body": "أي جزء في الإعدادات قرأته قبل كده، زي النماذج، بقى بيعرض آخر اللي قرأه أول ما الصفحة تترسم، وبيقرأ تاني من ورا وبيعرض أي جديد أول ما يوصل." }
+}
