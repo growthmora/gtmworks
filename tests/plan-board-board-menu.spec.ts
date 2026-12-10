@@ -592,12 +592,20 @@ for(const language of ['en','ar'] as const) {
    await expect(card('Finished')).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`plan-board-menu-${language}.png`)});
    if(language==='ar') {
-    // Right to left, the menu opens 12 px in from the board's end side: the left.
+    // Right to left, the menu opens 12 px in from the board's end side: the left, its back arrow on the right and its
+    // close on the left, each 8 px in from the menu's own side.
     const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-    expect(Math.abs(box.x-page.x-12)).toBeLessThan(3);
+    expect(Math.abs(box.x-page.x-12)).toBeLessThan(2);
+    const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
+    expect(Math.abs(box.x+box.width-(back.x+back.width)-8)).toBeLessThan(2);
+    expect(Math.abs(close.x-box.x-8)).toBeLessThan(2);
    } else {
+    // Left to right, its back arrow on the left and its close on the right, each 8 px in from the menu's own side.
     const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-    expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(3);
+    expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
+    const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
+    expect(Math.abs(back.x-box.x-8)).toBeLessThan(2);
+    expect(Math.abs(box.x+box.width-(close.x+close.width)-8)).toBeLessThan(2);
    }
 
    // Copied without its cards: the copy opens, with the lists and none of the cards.

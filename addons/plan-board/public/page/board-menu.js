@@ -68,7 +68,7 @@ export const closed = boardPage.dataset.closed === 'true';
 const makesBoards = !visiting && companyRoleOf() !== 'viewer';
 /**
  * The menu's panels of other areas (#1382, #1383): background, print and export, templates, collections and the calendar link each add one, as
- * { name, title, item() (its menu button, or null), draw(body), open() (read what it shows) }, and a drawing of
+ * { name, title, width (its popover's, when not 354), item() (its menu button, or null), draw(body), open() (read what it shows) }, and a drawing of
  * their own beside the board's head (`heads`).
  */
 export const morePanels = [], heads = [];
@@ -251,8 +251,8 @@ export function drawBoardMenu() {
 // custom fields and board features; automation, labels and a template; activity and archived items; watch, copy,
 // email-to-board and close. A panel another area adds (`morePanels`) is dressed as a row here, so each keeps its own
 // behaviour and only the look is the menu's. Power-Ups and Stickers are not drawn: no code stands behind them yet.
-const panelIcons = { export: 'print', fields: 'field', features: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
-const menuPanels = ['export', 'background', 'fields', 'features', 'automation', 'fromTemplate', 'calendar', 'collections', 'email'];
+const panelIcons = { export: 'print', background: 'swatch', fields: 'field', features: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
+const menuPanels = Object.keys(panelIcons);
 function drawMenuItems(body) {
   body.classList.add('menu-list');
   const starred = Boolean(held.board.you?.starred), watching = Boolean(held.board.you?.watching);

@@ -358,7 +358,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.locator('#rule-by')).toHaveValue('anyone');
    // The board menu sits 12 px in from the board's end side, right to left too (#2354).
    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x-12)).toBeLessThan(3); else expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(3);
+   if(language==='ar') expect(Math.abs(box.x-page.x-12)).toBeLessThan(2); else expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
    // Its action: mention an Agent, offered only those picked for the Admin, with a message; and a label.
    await panel.locator('#rule-action-0-do').selectOption('mention');
    await expect(panel.locator('#rule-action-0-agent option')).toHaveText(['Nour']);

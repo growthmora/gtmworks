@@ -240,7 +240,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.locator('[data-section="boardButtons"] [role="alert"]')).toHaveText(t.buttonDeleteSaid);
    // The board menu sits 12 px in from the board's end side, right to left too (#2354).
    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x-12)).toBeLessThan(3); else expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(3);
+   if(language==='ar') expect(Math.abs(box.x-page.x-12)).toBeLessThan(2); else expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
    await admin.page.screenshot({path:test.info().outputPath(`buttons-directory-${language}.png`)});
    expect((await call(admin.request,'PATCH',`lists/${gone}`,{archived:true})).status).toBe(200);
 

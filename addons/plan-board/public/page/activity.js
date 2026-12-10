@@ -23,7 +23,7 @@ export function drawActivity(body) {
   const time = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
   const list = el('ol', { class: 'activity', id: 'activity-list', role: 'tabpanel', 'aria-labelledby': `activity-${held.activityTab}` });
   // The person's first letters, as Trello's face at the row's start; the sentence names them anyway.
-  const face = name => (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const face = name => [...(name ?? '').trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
   if (!held.activity) list.append(el('li', { class: 'empty', text: '…' }));
   else if (!held.activity.length) list.append(el('li', { class: 'empty', text: t(held.activityTab === 'comments' ? 'noComments' : 'noActivity') }));
   else for (const entry of held.activity) list.append(el('li', { 'data-kind': entry.kind },

@@ -71,6 +71,7 @@ export function planBoardTokens() {
   ['btn-bg',colour('pb-btn-bg')],['btn-hover',colour('pb-btn-hover')],
   ['primary-bg',colour('pb-primary-bg')],['primary-bg-hover',colour('pb-primary-hover')],['primary-fg',colour('pb-primary-fg')],
   ['danger-bg',colour('pb-danger-bg')],['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],
+  // Trello's `pb-focus` is its blue; gtmworks's teal is already `--pb-focus`, so the board menu's fields take it apart.
   ['field-focus',colour('pb-focus')],
   ['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
