@@ -1,8 +1,9 @@
-/* New card (spec #831, #836; design-reference-card/index.html: #newcard, .modal--sm.modal--fit, .nc-form, .nc-field,
-   .nc-title, .nc-row, .nc-pick, #nc-bolt, .set-input, .set-err, .modal__foot--end): the reference's native dialog, as tall
-   as its form, over the board. The Assignee is the reference's own menu; the dialog lets it spill over its edge, and
-   where it opens (under its button, above it, or on the side with more room and no taller) is set when it opens
-   (#1777, lib/menu-place.mjs), so a long team list on a phone stays inside the screen. The rule below is its first draw. */
+/* New Task (spec #2118, #2157; Hermes's create form, kanban/dashboard dist/index.js InlineCreate; gtmworks's own look:
+   .modal--sm.modal--fit, .nc-form, .nc-field, .nc-title, .nc-pick, #nc-bolt, .set-input, .set-err, .modal__foot--end):
+   the reference's native dialog, as tall as its form, over the board. The Agent is the reference's own menu; the dialog
+   lets it spill over its edge, and where it opens (under its button, above it, or on the side with more room and no
+   taller) is set when it opens (#1777, lib/menu-place.mjs), so a long list on a phone stays inside the screen. The form
+   has more fields than the old one, so its body scrolls within the dialog. */
 .gw.modal.nc-dlg {
   --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
   width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: min(820px, calc(100dvh - 48px)); overflow: visible;
@@ -11,10 +12,22 @@
 .gw.modal.nc-dlg :where(h2, p) { margin: 0; letter-spacing: normal; text-transform: none; }
 .gw.modal.nc-dlg .modal__inner { display: flex; flex-direction: column; max-height: inherit; }
 .gw.modal.nc-dlg .modal__inner > * { flex: none; }
-.gw.modal.nc-dlg .modal__body { padding: var(--s2) var(--s6) var(--s4); }
+.gw.modal.nc-dlg .modal__body { flex: 1 1 auto; overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding: var(--s2) var(--s6) var(--s4); }
 .gw.modal.nc-dlg .modal__foot { border-end-start-radius: var(--gw-r-lg); border-end-end-radius: var(--gw-r-lg); }
 .gw.nc-dlg .nc-form { display: grid; gap: var(--s4); }
 .gw.nc-dlg .nc-field { display: grid; gap: 6px; justify-items: stretch; }
+.gw.nc-dlg .nc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: var(--s3); align-items: start; }
+.gw.nc-dlg .nc-label { font-size: var(--gw-fs-xs); line-height: 1.5; font-weight: var(--gw-fw-medium); color: var(--gw-text-2); }
+.gw.nc-dlg .nc-hint { font-size: var(--gw-fs-xs); line-height: 1.5; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw.nc-dlg .nc-warn { color: var(--gw-danger-text); }
+.gw.nc-dlg .nc-agent { position: relative; }
+.gw.nc-dlg .nc-agent .nc-pick { width: 100%; }
+.gw.nc-dlg .nc-priority .set-input { width: 100%; }
+.gw.nc-dlg .nc-check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer; user-select: none; }
+.gw.nc-dlg .nc-check input { width: 14px; height: 14px; margin: 0; flex: none; }
+.gw.nc-dlg .nc-goal { grid-template-columns: max-content minmax(0, 220px); align-items: center; }
+.gw.nc-dlg .nc-goal .nc-hint { grid-column: 1 / -1; }
+.gw.nc-dlg .nc-line-field { position: relative; }
 .gw.nc-dlg .set-input {
   display: block; width: 100%; height: 34px; min-height: 0; margin: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;
@@ -24,10 +37,9 @@
 .gw.nc-dlg .set-input::placeholder { color: var(--gw-text-4); opacity: 1; }
 .gw.nc-dlg .set-input[aria-invalid="true"] { border-color: var(--gw-danger-text); }
 .gw.nc-dlg .nc-title { height: 44px; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
-.gw.nc-dlg .nc-desc { height: auto; min-height: 96px; padding-block: 8px; line-height: 1.6; resize: vertical; }
 .gw.nc-dlg .set-err { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw.nc-dlg .set-err[hidden] { display: none; }
-.gw.nc-dlg .nc-row { position: relative; display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+
 .gw.nc-dlg .nc-pick {
   position: relative; display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 100%; min-height: 36px; padding: 0 var(--s3) 0 var(--s2);
   border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-sm);
@@ -56,11 +68,14 @@
 }
 @media (max-width: 599px) {
   .gw.modal.nc-dlg .modal__body { padding-inline: var(--s4); }
+  /* The Agent and the priority stack, and the turn limit sits under the goal toggle, so every field keeps its width. */
+  .gw.nc-dlg .nc-grid { grid-template-columns: minmax(0, 1fr); }
+  .gw.nc-dlg .nc-goal { grid-template-columns: max-content minmax(0, 1fr); }
   /* 44px touch targets on a phone (PRODUCT.md): the footer buttons keep the reference's 36px with an invisible band. */
   .gw.nc-dlg .modal__foot--end .btn { position: relative; }
   .gw.nc-dlg .modal__foot--end .btn::before { content: ""; position: absolute; inset: -4px 0; }
 }
-/* A Card's Business line, chosen when it is made (#1161): the Engine's tenant. Its menu starts at its own button's end (the start on a phone); --nc-menu-side tells new-card.tsx which. */
+/* A Task's Business line, chosen when it is made (#1161): the Engine's tenant. Its menu starts at its own button's end (the start on a phone); --nc-menu-side tells new-card.tsx which. */
 .gw.nc-dlg .nc-line { max-width: 200px; flex: none; }
 .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 200px; --nc-menu-side: end; }
 @media (max-width: 599px) { .gw.nc-dlg .nc-line { max-width: 100%; } .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: 0; inset-inline-end: auto; --nc-menu-side: start; } }
