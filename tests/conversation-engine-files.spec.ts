@@ -238,7 +238,11 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   const {conversation}=await openConversation(page,[{role:'user',content:'Make the banner',timestamp:1},
    {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.mp4\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
   const reply=page.locator('.msg[data-author=agent]');
-  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['banner.png','clip.mp4'],{timeout:20000});
+  await expect(reply.locator('.reply-media__image')).toHaveCount(1,{timeout:20000});
+  await expect(reply.getByText('banner.png',{exact:true})).toBeVisible();
+  // The clip's bytes here are text, which no browser decodes: its player may already have given way to the quiet chip that
+  // names it, so the clip is held to its name and its address, not to the element (the WAV test below keeps a player).
+  await expect(reply.getByText('clip.mp4',{exact:true})).toBeVisible();
   await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
   await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
   const banner=reply.locator('.reply-media__item--image');
@@ -249,10 +253,8 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   const opened=await page.request.get(href);
   expect(opened.status()).toBe(200);
   expect(Buffer.from(await opened.body())).toEqual(png);
-  // A video the Engine generated is a player, served inline as the video it is (#2481).
-  const player=reply.locator('video');
-  await expect(player).toHaveAttribute('controls','');
-  const video=await page.request.get((await player.getAttribute('src'))!);
+  // A video the Engine generated is served inline as the video it is (#2481), by the thread's own address for it.
+  const video=await page.request.get(href.replace(/-0$/,'-1'));
   expect(video.status()).toBe(200);
   expect(video.headers()['content-type']).toBe('video/mp4');
   expect(await video.text()).toBe('the video');
@@ -269,17 +271,27 @@ for(const [language,words,label,box] of [['en','Here are the slides.','Preview a
   fake.settings.files.set(`/opt/data/work/${space}`,[{name:'marketing',isFolder:true}]);
   fake.settings.files.set(`/opt/data/work/${space}/marketing`,[{name:'designs',isFolder:true}]);
   fake.settings.files.set(`/opt/data/work/${space}/marketing/designs`,[{name:'trial',isFolder:true}]);
-  fake.settings.files.set(folder,[{name:'ai-standards-1.png',size:png.length},{name:'ai-standards-2.png',size:png.length}]);
   for(const name of ['ai-standards-1.png','ai-standards-2.png']) fake.settings.fileBytes.set(`${folder}/${name}`,{body:new Uint8Array(png),type:'image/png'});
+  // A real sound (0.1 s of silence), which a browser decodes, so its player stays a player.
+  const wav=Buffer.alloc(44+1600); wav.write('RIFF',0); wav.writeUInt32LE(36+1600,4); wav.write('WAVEfmt ',8); wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22);
+  wav.writeUInt32LE(8000,24); wav.writeUInt32LE(16000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(1600,40);
+  fake.settings.files.set(folder,[{name:'ai-standards-1.png',size:png.length},{name:'ai-standards-2.png',size:png.length},{name:'jingle.wav',size:wav.length}]);
+  fake.settings.fileBytes.set(`${folder}/jingle.wav`,{body:new Uint8Array(wav),type:'audio/wav'});
   query(`update public.people set language='${language}' where id='${omar}'`);
   try {
    const shared=`/work/${space}/marketing/designs/trial`;
    const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
-    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\``,finish_reason:'stop',timestamp:2}],box);
+    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\`\n\`${shared}/jingle.wav\``,finish_reason:'stop',timestamp:2}],box);
    const reply=page.locator('.msg[data-author=agent]');
    await expect(reply.locator('.reply-media__image')).toHaveCount(2,{timeout:20000});
    for(const image of await reply.locator('.reply-media__image').all()) await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
-   await expect(reply.locator('.reply-media__name bdi')).toHaveText(['ai-standards-1.png','ai-standards-2.png']);
+   await expect(reply.locator('.reply-media__name bdi')).toHaveText(['ai-standards-1.png','ai-standards-2.png','jingle.wav']);
+   // The sound is a player that plays from the thread's own address, served inline as audio and cut by a Range.
+   const player=reply.locator('audio');
+   await expect(player).toHaveAttribute('controls','');
+   await expect.poll(()=>player.evaluate(element=>(element as HTMLAudioElement).readyState)).toBeGreaterThan(0);
+   const sound=await page.request.get((await player.getAttribute('src'))!,{headers:{Range:'bytes=0-99'}});
+   expect([sound.status(),sound.headers()['content-type'],sound.headers()['content-range']]).toEqual([206,'audio/wav','bytes 0-99/1644']);
    await expect(reply.locator('.bubble--agent')).toHaveText(words,{useInnerText:true});
    expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|cs-1000/);
    expect(await page.locator('.turns').innerText()).not.toMatch(/\/work\/|\/opt\/data/);
