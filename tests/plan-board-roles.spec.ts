@@ -566,11 +566,15 @@ for(const when of ['before the change was sent','while the change was on its way
    await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();
    // Once the held read is answered and drawn (its members listed), the control still says what was saved.
    await expect(board.locator('#share ul.people li')).toHaveCount(0);
+   const answered=owner.page.waitForResponse(answer=>answer.request().method()==='GET'&&answer.url().endsWith(`/api/boards/${boardId}/members`));
    releaseRead();
    // Open, the dialog lists the members the held read answered; closed (the dialog is closed before the change here), it
-   // draws nothing, so the control is all the answer could change.
+   // draws nothing, so the control is all the answer could change: the page has the answer, and has drawn two frames.
    if(when==='while the change was on its way') await expect(board.locator('#share ul.people li')).not.toHaveCount(0);
-   else await owner.page.waitForTimeout(500);
+   else {
+    await answered;
+    await board.locator('body').evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+   }
    await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();
   } finally { await owner.context.close(); }
  });
