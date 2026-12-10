@@ -58,7 +58,7 @@ test.beforeEach(()=>{
 const section=(page:Page,name:string)=>page.getByRole('complementary',{name:`Details: ${name}`,exact:true}).locator('.dp-tools');
 // Each row's name, line and end, as the person reads them.
 const rowsOf=(page:Page,name:string)=>section(page,name).locator('.panel-row').evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,
- row.querySelector('.panel-row__d')!.textContent,row.querySelector(':scope > .panel-row__meta, :scope > button')!.textContent]));
+ row.querySelector('.panel-row__d')!.textContent,row.querySelector('.panel-row__meta, :scope > button')!.textContent]));
 const appLog=()=>JSON.parse(query(`select actor_id,action,details->>'app' as app,details->>'agent_name' as agent from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`));
 // What each app is for, as the reader sees it (lib/messages/apps.en.json).
 const use=(key:string)=>(appsEn as Record<string,string>)[`use.${key}`];

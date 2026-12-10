@@ -110,6 +110,8 @@ const board = '/c/rs-learning/work/kanban';
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
 /** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
 async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
+// The account pages (#2362) are the Add-on's own, signed in as the same Member.
+const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
@@ -150,6 +152,18 @@ export const placements: Record<string, Placement> = {
   'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
   'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },
   'plan-board-menu-row': { path: planBoard, selector: '#menu-settings', open: openBoardMenu },
+  // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
+  // the dialog ? opens with its keys.
+  'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },
+  'plan-board-settings-title': { path: planBoardAccount, selector: '.st-main h1.st-title' },
+  'plan-board-shortcuts-dialog': { path: planBoardAccount, selector: '#shortcuts', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
+  'plan-board-shortcuts-key': { path: planBoardAccount, selector: '.sc-row .kbd', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
   // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
   // and icon.
   'plan-board-automation-panel': { path: planBoard, selector: '#automation-panel .au-panel', open: async page => {

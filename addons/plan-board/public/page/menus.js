@@ -1,4 +1,4 @@
-import { el, say, t } from './shared.js';
+import { el, say, t, toggleShortcuts } from './shared.js';
 
 // The top bar's menus (#2353, spec #2350 A5): the Create menu, the information menu and the account menu with its Theme
 // sub-menu, each drawn as Trello draws it and anchored under its button, on every page of a person's. Behaviour already
@@ -9,7 +9,6 @@ import { el, say, t } from './shared.js';
 const createButton = document.getElementById('tb-create');
 const infoButton = document.getElementById('tb-info');
 const accountButton = document.getElementById('tb-account');
-const shortcuts = document.getElementById('shortcuts');
 
 /** A 16 px line icon of our own, at Trello's places. */
 const icon = name => {
@@ -113,11 +112,7 @@ const infoPanel = () => ({
     return body;
   },
 });
-function openShortcuts() {
-  if (!shortcuts) return;
-  shortcuts.hidden = false;
-  document.getElementById('shortcuts-close')?.focus();
-}
+const openShortcuts = () => toggleShortcuts(true);
 function push(next) {
   if (!here) return;
   here.stack.push(next);

@@ -11,6 +11,11 @@ test('the marker is one line naming the assistant, with nothing of a second line
  assert.equal(assistantMarkName('  Claude\tCode  '), 'Claude Code');
  assert.equal(assistantMarkName('Claude' + String.fromCharCode(27) + '['), 'Claude');
  assert.equal(assistantMarkName(''), 'Assistant');
+ // A long name is cut to 100 characters and then trimmed, so the cut never leaves a space at the end nor half an emoji (#2138).
+ assert.equal(assistantMarkName(`${'a'.repeat(99)} b`), 'a'.repeat(99));
+ assert.equal(assistantMarkName('x'.repeat(99) + '😀'), 'x'.repeat(99) + '😀');
+ assert.equal([...assistantMarkName('😀'.repeat(101))].length, 100);
+ assert.equal(assistantMarkName('😀'.repeat(101)), '😀'.repeat(100));
 });
 
 test('a marked Turn is read without its marker line, and its text is kept whole after it', () => {

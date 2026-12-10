@@ -59,8 +59,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .tb-avatar svg { width: 24px; height: 24px; }
 
 /* ───────── the board header: 56 px, 12 px padding, Trello's translucent band ───────── */
-/* The shortcut sheet sits under the top bar, over the board, so the bar's own controls stay in reach. */
-.shortcuts { inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-lg)); max-height: calc(100vh - var(--pb-topbar-h) - 2 * var(--pb-space-lg)); }
 .board { position: relative; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--pb-list-fg); }
 .board > .back { display: none; }
 .board-head { min-height: var(--pb-boardbar-h); padding: 12px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 4px; flex: none;

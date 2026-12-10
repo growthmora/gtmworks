@@ -1,0 +1,6 @@
+{
+ "issue": 2478,
+ "date": "2026-12-10",
+ "en": { "title": "Settings opens much faster with many Agents", "body": "Models, Apps and the other Settings parts now read all of your Agents' profiles in one call to the Engine, so a Company with 19 Agents no longer waits 17 seconds for them." },
+ "ar": { "title": "الإعدادات بتفتح أسرع بكتير مع وكلاء كتير", "body": "النماذج والتطبيقات وباقي أجزاء الإعدادات بقت تقرا ملفات كل وكلائك في طلب واحد للمحرّك، فالشركة اللي فيها ١٩ وكيل مبقتش تستنى ١٧ ثانية." }
+}

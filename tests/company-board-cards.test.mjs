@@ -120,6 +120,11 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   assert.deepEqual(await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
    skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',triage:true,goalMode:true,goalMaxTurns:12,line:''}),{state:'alreadyMade',id:task.id});
   assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
+  // A Task an Outside assistant made names the assistant on that same row (#2138), and only then.
+  const viaDb=reader();
+  const viaMade=await makeCompanyCard(viaDb,{company,person:omar,key:crypto.randomUUID(),title:'From Claude',assignee:'',via:'Claude'});
+  assert.deepEqual(viaDb.logged.map(row=>row.assistant),['Claude']);
+  assert.equal(viaMade.state,'made');
   // The form's own defaults: a scratch workspace, no skills, no parent, goal mode off, and nothing but its title.
   const plain=await makeCompanyCard(db,{company,person:omar,key:crypto.randomUUID(),title:'Plain task',assignee:''});
   const bare=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(plain).id);
