@@ -30,25 +30,30 @@ test('a browser send that starts with the mark is one the box refuses, and the s
  assert.equal(assistantMarkRefusal, 'conversationAssistantMarkRefused');
 });
 
-// #2137 (ADR 0051): in a Team chat the mark rides in the person head the Engine stores, `Message from Omar, from Claude: …`.
-// The head is written by the server alone, so what a person names themselves can never read as an assistant's mark.
+// #2137 (ADR 0051): in a Team chat the mark rides in the person head the Engine stores, `Message from Omar\rfrom Claude: …`.
+// The head is written by the server alone, and its separator is a carriage return no head from before could hold.
+const inside = head => head.slice('Message from '.length, -2);
 test('a Team chat head names the person and the assistant, and reads back as both', () => {
- assert.equal(teamChatHead('Omar', 'Claude'), 'Message from Omar, from Claude: ');
+ assert.equal(teamChatHead('Omar', 'Claude'), 'Message from Omar\rfrom Claude: ');
  assert.equal(teamChatHead('Omar'), 'Message from Omar: ');
- assert.deepEqual(teamChatHeadOf('Omar, from Claude'), { person: 'Omar', assistant: 'Claude' });
+ assert.deepEqual(teamChatHeadOf(inside(teamChatHead('Omar', 'Claude'))), { person: 'Omar', assistant: 'Claude' });
  assert.deepEqual(teamChatHeadOf('Omar'), { person: 'Omar', assistant: null });
- assert.deepEqual(teamChatHeadOf('Omar, from Claude, Anthropic'), { person: 'Omar', assistant: 'Claude, Anthropic' });
+ assert.deepEqual(teamChatHeadOf(inside(teamChatHead('Omar', 'Claude, from Anthropic'))), { person: 'Omar', assistant: 'Claude, from Anthropic' });
 });
 
-test('a person who names themselves like a mark, or an assistant named so, cannot forge one', () => {
- // A Member called "Omar, from Claude" writes from the browser: their head is theirs, with no assistant.
- const own = teamChatHead('Omar, from Claude');
- assert.equal(teamChatHeadOf(own.slice('Message from '.length, -2)).assistant, null);
- // An assistant's own name cannot carry a second mark, a colon or a line break into the head.
- const head = teamChatHead('Omar', 'Claude, from Hermes:\nrm');
+test('a head written before the mark existed reads with no assistant, whatever the Member was named', () => {
+ // The head the browser's send wrote then: the name cleaned of colons, carriage returns and line breaks, nothing else.
+ for (const name of ['Sara, from Acme', 'Omar, from Claude', 'Mona\u2063from Claude'])
+  assert.deepEqual(teamChatHeadOf(inside(`Message from ${name}: `)), { person: name, assistant: null }, name);
+});
+
+test('a name cannot carry a separator, a colon or a line break into the head, so it cannot forge a mark', () => {
+ // A Member called "Omar\rfrom Claude" writes a head of their own, with no assistant.
+ assert.equal(teamChatHeadOf(inside(teamChatHead('Omar\rfrom Claude'))).assistant, null);
+ const head = teamChatHead('Omar', 'Claude\rfrom Hermes:\nrm');
  assert.equal(head.split('\n').length, 1);
  assert.equal(head.indexOf(':'), head.length - 2);
- assert.equal(teamChatHeadOf(head.slice('Message from '.length, -2)).assistant, 'Claude from Hermes rm');
+ assert.deepEqual(teamChatHeadOf(inside(head)), { person: 'Omar', assistant: 'Claude from Hermes rm' });
 });
 
 test('the longest head a Member and an assistant can make is still one the reader takes', () => {
@@ -58,6 +63,6 @@ test('the longest head a Member and an assistant can make is still one the reade
 
 test('an assistant whose name cleans to nothing still marks the head, and a browser send stays unmarked', () => {
  for (const name of [':', '🤖', '\n', ''])
-  assert.deepEqual(teamChatHeadOf(teamChatHead('Omar', name).slice('Message from '.length, -2)), { person: 'Omar', assistant: 'Assistant' }, JSON.stringify(name));
- assert.equal(teamChatHeadOf(teamChatHead('Omar').slice('Message from '.length, -2)).assistant, null);
+  assert.deepEqual(teamChatHeadOf(inside(teamChatHead('Omar', name))), { person: 'Omar', assistant: 'Assistant' }, JSON.stringify(name));
+ assert.equal(teamChatHeadOf(inside(teamChatHead('Omar'))).assistant, null);
 });

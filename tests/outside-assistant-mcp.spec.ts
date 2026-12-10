@@ -153,14 +153,15 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
   // The Engine's Run carries the words under the Member's name and the assistant's, in the head the chat already uses; the
   // fake Agent answers with the first line it was given, so its reply is the head itself.
   const chat = fake.settings.botChats.get(nourProfile)!;
-  expect(fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input)).toEqual([`Message from ${me.name}, from Claude: Draft the launch post.`]);
+  expect(fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input)).toEqual([`Message from ${me.name}\rfrom Claude: Draft the launch post.`]);
   const page1 = async () => call(client, 'read_team_chat', { company: 'rs-learning', agent: nour });
   await expect.poll(async () => (await page1()).messages.some((message: { author: string }) => message.author === 'agent'), { timeout: 30000 }).toBe(true);
   const read1 = await page1();
   expect(read1.agent).toEqual({ id: nour, name: 'Nour' });
   const mine = read1.messages.find((message: { author: string }) => message.author === 'person');
   expect(mine).toMatchObject({ body: 'Draft the launch post.', author_name: me.name, via: 'Claude' });
-  expect(read1.messages.find((message: { author: string }) => message.author === 'agent').body).toBe(`Message from ${me.name}, from Claude: Draft the launch post.`);
+  // The Agent saw the head with its carriage return, which the chat draws as a space.
+  expect(read1.messages.find((message: { author: string }) => message.author === 'agent').body).toBe(`Message from ${me.name} from Claude: Draft the launch post.`);
   expect(read1).toMatchObject({ more: false, writing: false });
   // The row names the person, the Agent and the assistant, never the words, and is not private: the chat is shared.
   const rows = read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where action='team_chat_message'`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
@@ -172,13 +173,14 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
   const message = page.locator('.msg[data-author=person]').filter({ hasText: 'Draft the launch post.' });
   await expect(message.locator('.sender--user')).toHaveText(me.name, { timeout: 20000 });
   await expect(message.locator('.msg-via')).toHaveText('from Claude');
-  // A Member who writes from the browser is a Member's own words: no mark, whatever they name themselves.
+  // A Member who writes from the browser is a Member's own words: no mark, whatever they name themselves, and a head with
+  // `, from` in a name is read as it was written before the mark existed.
   query(`update public.people set name='${me.name}, from Claude' where id='${person}'`);
   const box = page.getByLabel('Message', { exact: true });
   await box.fill('Looks good.');
   await box.press('Enter');
   await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' })).toBeVisible();
-  await expect.poll(() => fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input).at(-1)).toBe(`Message from ${me.name} from Claude: Looks good.`);
+  await expect.poll(() => fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input).at(-1)).toBe(`Message from ${me.name}, from Claude: Looks good.`);
   await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Looks good.' }).locator('.msg-via')).toHaveCount(0);
   query(`update public.people set name='${me.name}' where id='${person}'`);
  } finally {
