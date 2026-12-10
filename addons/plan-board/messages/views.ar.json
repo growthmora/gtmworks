@@ -19,7 +19,7 @@
   "previousWeek": "الأسبوع اللي فات",
   "nextWeek": "الأسبوع الجاي",
   "addOnDay": "ضيف كارت يوم {0}",
-  "showAllOnDay": "اعرض الكل ({0})",
+  "showAllOnDay": "{0} كمان",
   "fewerOnDay": "اعرض أقل",
   "itemOfCard": "البند {0} في {1}",
   "dayMoveHint": "اسحبه ليوم تاني، أو دوس Alt وسهم.",
@@ -28,5 +28,10 @@
   "calendarEmpty": "مفيش حاجة متجدولة",
   "calendarEmptySaid": "لسه مفيش كارت ولا بند على البورد ده ليه ميعاد نهائي.",
   "viewTimeline": "تايم لاين",
-  "viewDashboard": "داشبورد"
+  "viewDashboard": "داشبورد",
+  "closeView": "اقفل طريقة العرض",
+  "pickMonth": "اختار الشهر",
+  "viewAdd": "ضيف",
+  "emptyCell": "فاضي",
+  "mapFull": "ملء الشاشة"
 }

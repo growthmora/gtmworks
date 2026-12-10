@@ -1607,13 +1607,14 @@ test('the board menu drawer opened over the Visibility button takes every press 
   // name of that width does the same, without this test depending on the font's text widths. At 1280 by 720 a press at
   // that edge is then the drawer's, not the button's.
   const layout=await board.locator('.board-head').evaluate(head=>{
-   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
+   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, views=document.getElementById('views-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
    const button=document.getElementById('visibility-button')!, drawer=document.getElementById('board-menu')!;
    const width=(element:Element)=>element.getBoundingClientRect().width, gap=parseFloat(getComputedStyle(head).columnGap)||0;
    const box=drawer.getBoundingClientRect(), shown=button.getBoundingClientRect();
    const filter=shown.left-tools.getBoundingClientRect().left;
-   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(role)-width(tools)-3*gap-4,
-    box.left+1-head.getBoundingClientRect().left-3*gap-width(star)-width(role)-filter-shown.width/2));
+   // The name, the star, the views button, the role and the tools are the head's own line, four gaps between them.
+   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(views)-width(role)-width(tools)-4*gap-4,
+    box.left+1-head.getBoundingClientRect().left-4*gap-width(star)-width(views)-width(role)-filter-shown.width/2));
    h1.style.width=`${name}px`;
    const placed=button.getBoundingClientRect();
    const at=document.elementFromPoint(box.left+1,placed.top+placed.height/2);

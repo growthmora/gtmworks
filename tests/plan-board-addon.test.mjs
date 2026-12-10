@@ -603,9 +603,9 @@ test('a Plan card\'s cover takes a photo only as the gate read it from the libra
  /** @type {Array<{body:any}>} */
  const seen=[];
  const covering={...store,setCover:async(by,card,body)=>{ seen.push({body}); return {cover:{photo:body.photo,size:'half'}}; }};
- const coverPort=port+1001;
  const server=planBoardServer({key,store:covering});
- await new Promise(resolve=>server.listen(coverPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const coverPort=server.address().port;
  try {
   const card='70000000-0000-4000-8000-0000000000cc';
   const url=`http://127.0.0.1:${coverPort}/api/cards/${card}/cover`;
