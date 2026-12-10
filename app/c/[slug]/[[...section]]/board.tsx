@@ -156,7 +156,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const toggleColumn=(column:string)=>{ const ids=drawn.filter(card=>card.column===column).map(card=>card.id); const all=ids.length>0&&ids.every(id=>selected.has(id));
   setSelected(now=>{ const next=new Set(now); for(const id of ids) { if(all) next.delete(id); else next.add(id); } return next; }); if(ids.length) setAnchor(ids[0]); };
  // What a bar act answers: the Tasks it left stay chosen, the rest are let go.
- const act=async(asked:Promise<{changed:string[],left:string[]}|null>)=>{ const done=await asked; if(done) keep(done.left); };
+ const act=async(asked:Promise<{changed:string[],left:string[]}|null>)=>{ const done=await asked; if(done) letGo(done.changed); };
  const flipFor=(id:string)=>(event:MouseEvent<HTMLInputElement>)=>{ if(event.shiftKey) range(id); else toggle(id); };
  // A move the board makes (#837): one the Engine's workflow does not allow says why at once; any other is the Engine's
  // to take, and the keyboard stays on the Task where it is drawn after.
@@ -168,11 +168,11 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   const going=chosen.filter(one=>canDrop(workflow,one.column,to)); const refused=chosen.filter(one=>!canDrop(workflow,one.column,to)).map(one=>one.id);
   if(!going.length) { const first=cards?.find(found=>found.id===id); if(first&&first.column!==to) toast(t(refusalKey(workflow,first.column,to),columnName(to)),{icon:'x'}); return false; }
   moving.current=true;
-  try { const done=await bulk.move(going.map(one=>one.id),to,{refused}); if(done) keep(done.left); return !!done&&done.changed.length>0; }
+  try { const done=await bulk.move(going.map(one=>one.id),to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; }
   finally { moving.current=false; }
  };
- // After an act the Tasks it left stay chosen and the rest are let go.
- const keep=(left:string[])=>setSelected(new Set(left));
+ // After an act the Tasks it changed are let go; the ones it left stay chosen, and a Task chosen meanwhile stays too.
+ const letGo=(changed:string[])=>setSelected(now=>{ const next=new Set(now); for(const id of changed) next.delete(id); return next; });
  const move=async(id:string,to:string):Promise<boolean>=>{
   const card=cards?.find(found=>found.id===id); if(!card||!writer||moving.current) return false;
   if(selected.size>1&&selected.has(id)) return together(id,to);

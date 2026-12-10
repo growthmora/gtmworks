@@ -53,8 +53,10 @@ const confirmOf=(page:Page)=>page.getByRole('dialog',{name:/^Archive/});
 const status=(id:string)=>fake.settings.kanban.tasks.find(task=>task.id===id)?.status;
 const task=(id:string)=>fake.settings.kanban.tasks.find(one=>one.id===id)!;
 const commentsOn=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task_id===id).map(one=>one.body);
-const person=()=>{ const out=JSON.parse(query(`select name from public.people where id=${reviewer}`)); return (out.rows??out)[0].name as string; };
-const open=async(page:Page)=>{ await signIn(page,'reviewer@example.com',board); await expect(onBoard(page,cards.idea)).toBeVisible(); await hydrated(box(page,cards.idea)); };
+let personName='';
+const person=()=>{ if(!personName) personName=readPerson(); return personName; };
+const readPerson=()=>{ const out=JSON.parse(query(`select name from public.people where id=${reviewer}`)); return (out.rows??out)[0].name as string; };
+const open=async(page:Page)=>{ person(); await signIn(page,'reviewer@example.com',board); await expect(onBoard(page,cards.idea)).toBeVisible(); await hydrated(box(page,cards.idea)); };
 // Carry a Task with the mouse into a column; the board is wide enough for all eight columns.
 async function carry(page:Page,id:string,column:string) {
  await page.setViewportSize({width:3200,height:900});
@@ -123,6 +125,7 @@ test('→ Todo, Block and Unblock are one bulk call each, and the Activity log n
  await box(page,cards.email).check();
  await bar(page).getByRole('button',{name:'Block',exact:true}).click();
  await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
+ await expect(bar(page)).toHaveCount(0);
  await box(page,cards.email).check();
  await bar(page).getByRole('button',{name:'Unblock',exact:true}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
@@ -168,6 +171,8 @@ test('a priority and an Agent are each one bulk call; "Reclaim first" is sent; u
  await bar(page).getByRole('spinbutton',{name:'Priority for the selected tasks'}).fill('7');
  await bar(page).getByRole('button',{name:'Set priority'}).click();
  await expect.poll(()=>task(cards.email).priority).toBe(7);
+ // The Tasks the act changed are let go, so the bar goes before they are chosen again.
+ await expect(bar(page)).toHaveCount(0);
  expect(kanban.bulks.length).toBe(calls+1);
  expect(task(cards.ramadan).priority).toBe(7);
  for(const id of [cards.email,cards.ramadan]) expect(commentsOn(id)).toContain(`Priority changed to 7 by ${person()}`);
@@ -225,6 +230,7 @@ test('dragging one chosen Task carries every chosen Task into the column, with t
  for(const id of [cards.email,cards.ramadan]) expect(commentsOn(id)).toContain(`Status changed to todo by ${person()}`);
  await toast(page).getByRole('button',{name:'Undo'}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
+ await expect(bar(page)).toHaveCount(0);
  // Into Running a Member does not drop: the refusal is the one a single Task gets, and nothing is asked of the Engine.
  await box(page,cards.email).check();
  await box(page,cards.ramadan).check();
