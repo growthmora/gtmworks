@@ -196,3 +196,13 @@ test('a Viewer reads but every write is refused with its reason, and an Agent no
  expect(commentsOf(hiddenCard)).toEqual([]);
  expect(rows().length).toBe(before);
 });
+
+test('a make sent again with the same key is the same Card, not a second one', async () => {
+ const key = randomUUID();
+ await as('contributor', async client => {
+  const first = await call(client, 'make_card', { company: 'rs-learning', title: 'Retried Card', agent: nour, key });
+  const again = await call(client, 'make_card', { company: 'rs-learning', title: 'Retried Card', agent: nour, key });
+  expect(again.card).toBe(first.card);
+ });
+ expect(fake.settings.kanban.tasks.filter(found => found.title === 'Retried Card')).toHaveLength(1);
+});
