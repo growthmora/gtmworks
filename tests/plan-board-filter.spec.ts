@@ -243,7 +243,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // The Filter button opens the filter, its keyword box with the focus.
    const button=inner.locator('#filter-button');
-   await expect(button).toHaveText(t.boardFilter);
+   await expect(button).toHaveAccessibleName(t.boardFilterLabel);
    await button.click();
    const panel=inner.getByRole('dialog',{name:t.filterTitle});
    await expect(panel).toBeVisible();
@@ -277,7 +277,8 @@ for(const language of ['en','ar'] as const) {
    await expect(names).toHaveText([`Plain ${language}`]);
    await rename(`Plain ${language}`,`إعلانُ ${language}`);
    await expect(fronts).toHaveCount(0);
-   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatches,'0')]);
+   await expect(inner.locator('.list .count')).toHaveText(['0/2','0/4']);
+   await expect(inner.locator('.list .count').first()).toHaveAccessibleName(fill(t.filterListMatches,'0'));
    // Renamed back into the keyword in its card window, the hidden card is shown again at once, with its list's count.
    await page.goto(`${frame}/c/${plain}?filter=keyword:plain`);
    const opened=inner.locator('.card-window');
@@ -288,7 +289,8 @@ for(const language of ['en','ar'] as const) {
    await expect(names).toHaveText([`Plain ${language}`]);
    // Its answer draws the card window again: the next title is written in the window drawn then.
    await titleSaved;
-   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatch,'1')]);
+   await expect(inner.locator('.list .count')).toHaveText(['0/2','1/4']);
+   await expect(inner.locator('.list .count').nth(1)).toHaveAccessibleName(fill(t.filterListMatch,'1'));
    // A title written and left for a button of the card window: the board follows, and the window is not drawn over the
    // press (#1888), so the button opens what it offers.
    const againSaved=titleSave();
@@ -310,14 +312,14 @@ for(const language of ['en','ar'] as const) {
    // Labels: Any match shows a card with either, Exact match a card with both; each part narrows the others.
    await panel.getByRole('checkbox',{name:`Urgent ${language}`}).check();
    await expect(names).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
-   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'2'),fill(t.filterListMatches,'0')]);
+   await expect(inner.locator('.list .count')).toHaveText(['2/2','0/4']);
    await panel.getByRole('checkbox',{name:`Video ${language}`}).check();
    await expect(names).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
    await expect(button).toHaveAccessibleName(fill(t.boardFilterOn,'2'));
    await match.selectOption('exact');
    await expect(inner.locator('#filter-match-said')).toHaveText(t.filterExactMatchSaid);
    await expect(names).toHaveText([`Labelled ${language}`]);
-   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatch,'1'),fill(t.filterListMatches,'0')]);
+   await expect(inner.locator('.list .count')).toHaveText(['1/2','0/4']);
    await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','6'));
    await match.selectOption('any');
    await panel.getByRole('checkbox',{name:t.filterAssignedToMe,exact:true}).check();
@@ -426,7 +428,8 @@ for(const language of ['en','ar'] as const) {
    // A collapsed list says how many of its cards match too (#1878).
    await call(request,'PATCH',`lists/${other}`,{collapsed:true});
    await page.goto(`${frame}/b/${board}?filter=complete:yes`);
-   await expect(inner.locator('.list.collapsed .filter-list-count')).toHaveText(fill(t.filterListMatch,'1'));
+   await expect(inner.locator('.list.collapsed .count')).toHaveText('1/4');
+   await expect(inner.locator('.list.collapsed .count')).toHaveAccessibleName(fill(t.filterListMatch,'1'));
    await call(request,'PATCH',`lists/${other}`,{collapsed:false});
    // The search page's Recent boards (#1866): this board was opened, then Earlier and Latest after it.
    for(const viewed of [earlier,latest]) expect((await request.get(`${addon}/b/${viewed}`)).status()).toBe(200);

@@ -348,6 +348,18 @@ colors:
   pb-acc-black-t-dark: '#F5F5F5'
   pb-acc-on-bold: '#FFFFFF'
   pb-acc-on-bold-dark: '#1F1F21'
+  # The popovers and the Share dialog (#2353), read from the same reference: Trello's overlay surface, its title and
+  # link, and the blanket behind a dialog.
+  pb-pop-bg: '#FFFFFF'
+  pb-pop-bg-dark: '#2B2C2F'
+  pb-pop-title: '#505258'
+  pb-pop-title-dark: '#A9ABAF'
+  pb-link: '#1868DB'
+  pb-link-dark: '#669DF1'
+  pb-blanket: '#050C1F75'
+  pb-blanket-dark: '#10121499'
+  pb-sunken-bg: '#F1F2F4'
+  pb-sunken-bg-dark: '#22272B'
   # The Plan board's views (#2358, spec #2350): Trello's values for the view switcher and the five views, from
   # design-reference-plan-board/c/ and shared/views.css. The rest of a view's values are the `pb-` tokens above.
   pb-view-panel: '#FFFFFF'
@@ -531,6 +543,7 @@ rounded:
   gw-r-composer: 22px
   gw-r-card: 24px
   gw-r-full: 9999px
+  pb-r-3: 3px
   pb-r-4: 4px
   pb-r-6: 6px
   pb-r-8: 8px
@@ -570,6 +583,12 @@ spacing:
   pb-switch-thumb-w: 40px
   pb-switch-thumb-h: 32px
   pb-planner-hour-h: 48px
+  pb-pop-w: 304px
+  pb-info-w: 360px
+  pb-filter-w: 384px
+  pb-notif-w: 432px
+  pb-share-w: 584px
+  pb-pop-h: 48px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
