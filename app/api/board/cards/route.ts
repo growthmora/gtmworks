@@ -3,16 +3,16 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { assignCompanyCard, cardChoices, makeCompanyCard } from '@/lib/company-board-cards.mjs';
 import { reading, reply, withBoard, writing } from '../guard';
 
-// New task and a Task's Assignee (spec #831, #836; ADR 0050 items 4 and 5): GET is whom a Task may be given to (the
-// Agents the reader sees), POST makes a Task on the Company's Engine, under one of the Company's
-// Business lines (`line`, its slug; a typed `project` name is refused, #1161) or Whole Company, and PATCH gives one to
-// an Agent or to nobody (`assignee`). A Task is given to an Agent only: there is no Member Assignee and no publishing
-// date. An Owner, a Manager or a Contributor; a Viewer is refused here, before anything reaches
-// the Engine, and a person who is no Member finds no such board. The request runs as the signed-in person, so the
-// database checks the row's Role again (ADR 0004). A write answers with the board as it now reads, so the Task is drawn
-// where the Engine put it; no answer names the Engine, its address, its key or a profile.
+// New Task and a Task's Assignee (spec #831, #836, #2157; ADR 0050 items 4 and 5): GET is whom a Task may be given to (the
+// Agents the reader sees), POST makes a Task on the Company's Engine with every field Hermes's create form asks (title, Agent,
+// priority, skills, workspace and path, parent, triage and goal mode) under one of the Company's Business lines (`line`, its
+// slug; a typed `project` name is refused, #1161) or Whole Company, and PATCH gives one to an Agent or to nobody (`assignee`).
+// A Task is given to an Agent only: there is no Member Assignee and no publishing date. An Owner, a Manager or a Contributor;
+// a Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no such board. The request
+// runs as the signed-in person, so the database checks the row's Role again (ADR 0004). A write answers with the board as it
+// now reads, so the Task is drawn where the Engine put it; no answer names the Engine, its address, its key or a profile.
 const file='app/api/board/cards/route.ts';
-const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],assigneeInvalid:['cardAssigneeInvalid',400],lineInvalid:['cardLineInvalid',400],missing:['cardNotFound',404],busy:['cardBusy',409],
+const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],assigneeInvalid:['cardAssigneeInvalid',400],lineInvalid:['cardLineInvalid',400],parentInvalid:['cardParentInvalid',400],missing:['cardNotFound',404],busy:['cardBusy',409],
  noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardUnreachable',503],notKept:['cardNotKept',500]};
 
 export async function GET(request:NextRequest) {
@@ -28,7 +28,9 @@ export async function POST(request:NextRequest) {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {db,company,person,sent}=who;
   if(Object.hasOwn(sent,'project')) return reply({error:'cardLineInvalid'},400);
-  const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,line:sent.line,board:who.board});
+  const made=await makeCompanyCard(db,{company,person,key:sent.key,title:sent.title,description:sent.description,assignee:sent.assignee,
+   priority:sent.priority,skills:sent.skills,workspaceKind:sent.workspace_kind,workspacePath:sent.workspace_path,parents:sent.parents,triage:sent.triage,
+   goalMode:sent.goal_mode,goalMaxTurns:sent.goal_max_turns,line:sent.line,board:who.board});
   if(made.state==='made') return await withBoard(who,{made:made.id});
   // A retry whose key had made a Task, sent changed (#1744): nothing is changed, and the answer names that Task.
   if(made.state==='alreadyMade') return reply({error:'cardAlreadyMade',made:made.id},409);

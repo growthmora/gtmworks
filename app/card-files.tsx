@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import type { CardFile } from '@/lib/company-card.mjs';
-import { boardChoice } from '@/app/board-read';
+import { boardChoice, boardQuery } from '@/app/board-read';
 import './card-files.css';
 import { counted } from '@/lib/i18n.mjs';
 
@@ -70,7 +70,7 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
  async function remove(file:CardFile) {
   setSaid(null);
   let answer:Response|null=null;
-  try { answer=await fetch('/api/board/card/files',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
+  try { answer=await fetch(`/api/board/card/files?${boardQuery(company)}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as {error?:string}|null;
   if(answer?.ok) { onRemoved?.(); return; }
   setSaid({text:body?.error==='cardNotAllowed'?c('cwFileNotAllowed'):c('cwFileRemoveFailed',file.name),bad:true});

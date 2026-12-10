@@ -115,14 +115,14 @@ function CardLog({company,card,c}:{company:string;card:string;c:(key:string,...v
  const [log,setLog]=useState<WorkerLog|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
    .then(found=>{ if(!live) return; if(found) { setLog(found); setState('read'); } else setState('failed'); });
   return ()=>{ live=false; };
  },[company,card]);
  const refresh=()=>{
   setState('reading');
-  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+  void fetch(`/api/board/card/log?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as WorkerLog:null,()=>null)
    .then(found=>{ if(found) { setLog(found); setState('read'); } else setState('failed'); });
  };

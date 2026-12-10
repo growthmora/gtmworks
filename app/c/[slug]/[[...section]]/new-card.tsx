@@ -8,36 +8,44 @@ import { boardQuery, type BoardLine } from '@/app/board-read';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/new-card.css';
 
-// New task (spec #831, #836; ADR 0050 item 5; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML
-// 'nc-asg'): one small form over the board, a title, a description and an Assignee. The Task is made on the Company's
-// Engine: given to an Agent it starts at once (the lightning symbol says so), and given to nobody it waits. A Task is
-// given to an Agent only: the menu offers the Agents the reader sees, then "No one yet". One request key for the dialog's
-// life, so a double press or a retried request is one Card. Escape, Cancel and Close make nothing; the keyboard goes back
-// where it was when the dialog closes.
-// An answer that never came back (the request threw, or no JSON came) is not a Card refused: it may be on the board, and
-// the next press, with the same key, will not make it twice (#1744). A retry the server finds changed after the key made
-// its Card (cardAlreadyMade) changes nothing; the dialog says so and opens that Card (`onOpen`), where it is changed.
+// New Task (spec #2118, #2157; Hermes's own create form, kanban/dashboard dist/index.js InlineCreate): a person who may
+// write presses "+" on a column or New task, and gives a Task every option Hermes's form has: a title, an Agent or none
+// (so the dispatcher picks), a priority, skills, a workspace (temporary, a git worktree or a folder, with its path), a
+// parent Task, and goal mode with a turn limit. An Agent chosen with no parent starts at once (the bolt); with a parent
+// the Engine may make the Task `todo` until that parent is done. In Triage the Agent field is the specifier, as Hermes's does. The
+// Business line is a choice of the Company's lines (ADR 0038), never a typed name. The form is Hermes's: it sends only
+// the fields it holds, and the Engine decides the Task's status (triage from Triage, ready else, todo behind an open
+// parent) with every other field as Hermes's form sends it. One request key for the dialog's life, so a double press or
+// a retried request is one Task. Escape, Cancel and Close make nothing; the keyboard goes back where it was when the
+// dialog closes. An answer that never came back (the request threw, or no JSON came) is not a Task refused: it may be on
+// the board, and the next press, with the same key, will not make it twice (#1744). A retry the server finds changed
+// after the key made its Task (cardAlreadyMade) changes nothing; the dialog says so and opens that Task (`onOpen`).
 export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
 type Choices={agents:{id:string,name:string}[]};
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
 
-// A Card's Business line is chosen here (#1161, spec #1050), the Engine's tenant, which it takes only when a Card is made:
-// a menu of the Company's lines, as the board read them, then Whole company (no tenant), never a typed name. It starts on
-// the line the board is filtered by (`line`, a slug; '' for Whole company). A Company with no lines sees no choice.
-export default function NewCard({company,line:filteredBy='',lines=[],onClose,onMade,onOpen}:{company:string,line?:string,lines?:BoardLine[],onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
+// `column` is the column whose "+" opened it, and `columnName` its label in the reader's language; neither is given when
+// New task opens the board's own form. `tasks` is the board as the reader sees it, offered as the one parent Hermes's form
+// offers. `line` is the Business line the board is filtered by (a slug, '' for Whole company).
+export default function NewCard({company,column='',columnName='',line:filteredBy='',lines=[],tasks=[],onClose,onMade,onOpen}:{company:string,column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
+ // Triage's Agent is the specifier, as Hermes's form labels it.
+ const triage=column==='triage';
  const [key]=useState(()=>crypto.randomUUID());
  const [choices,setChoices]=useState<Choices|null>(null);
- const [title,setTitle]=useState(''); const [description,setDescription]=useState(''); const [assignee,setAssignee]=useState(''); const [chosenLine,setLine]=useState(filteredBy);
+ const [title,setTitle]=useState(''); const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
+ const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [workspacePath,setWorkspacePath]=useState('');
+ const [parent,setParent]=useState(''); const [goalMode,setGoalMode]=useState(false); const [goalTurns,setGoalTurns]=useState('');
+ const [chosenLine,setLine]=useState(filteredBy);
  // A line the board no longer reads (removed meanwhile) is Whole company here and in what is sent.
  const line=lines.some(held=>held.slug===chosenLine)?chosenLine:'';
  const [missing,setMissing]=useState(false); const [failed,setFailed]=useState(''); const [saving,setSaving]=useState(false);
- // The Card the request key had already made, when a changed retry was refused; opened once the dialog has closed.
+ // The Task the request key had already made, when a changed retry was refused; opened once the dialog has closed.
  const [madeBefore,setMadeBefore]=useState(''); const opening=useRef('');
- // The menu open now: the Assignee's, the Business line's, or none.
+ // The menu open now: the Agent's, the Business line's, or none.
  const [menuFor,setOpened]=useState<''|'assignee'|'line'>('');
  // The line menu closes when the Company's last line goes while it is open.
  const opened=menuFor==='line'&&!lines.length?'':menuFor; const open=opened!=='';
@@ -52,14 +60,14 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  // ...and the keyboard goes back to the title.
  const lineMenuGone=menuFor==='line'&&!lines.length;
  useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);
- // The open menu is placed as the reference places every Card popover (#1777, lib/menu-place.mjs): under its button when
+ // The open menu is placed as the reference places every Task popover (#1777, lib/menu-place.mjs): under its button when
  // it fits in the viewport, else above it, else on the side with more room and no taller than it, so on a phone its last
  // choice can be reached. Placed again when the window changes size or its choices arrive.
  const choiceCount=(choices?.agents.length??0)+lines.length;
  useLayoutEffect(()=>{
   const list=menu.current; const button=opener.current; if(!open||!list||!button) return;
   const place=()=>{
-   const parent=(list.offsetParent??list.parentElement) as HTMLElement|null; if(!parent) return;
+   const el=(list.offsetParent??list.parentElement) as HTMLElement|null; if(!el) return;
    // Its side is read from the stylesheet's --nc-menu-side (the line menu starts at its button's end, at its start on a phone), then it
    // is measured at the row's start, where it has the row's whole width.
    Object.assign(list.style,{maxHeight:'',top:'',left:'',right:'',bottom:''});
@@ -72,8 +80,8 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
    const seen=button.getBoundingClientRect();
    const placed=menuPlace({top:seen.top-y,bottom:seen.bottom-y,left:seen.left-x,right:seen.right-x},{width:list.offsetWidth,height:tallest},{width:view?.width??window.innerWidth,height:view?.height??window.innerHeight},{atEnd,rtl});
    const at={...placed,top:placed.top+y,left:placed.left+x};
-   const from=parent.getBoundingClientRect();
-   Object.assign(list.style,{top:`${at.top-from.top-parent.clientTop}px`,left:`${at.left-from.left-parent.clientLeft}px`,maxHeight:`${at.height}px`});
+   const from=el.getBoundingClientRect();
+   Object.assign(list.style,{top:`${at.top-from.top-el.clientTop}px`,left:`${at.left-from.left-el.clientLeft}px`,maxHeight:`${at.height}px`});
    // Choices that arrive after it opened do not push the chosen one out of sight.
    if(list.contains(document.activeElement)) document.activeElement?.scrollIntoView({block:'nearest'});
   };
@@ -91,12 +99,12 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  },[open,opener]);
  const agentOf=(value:string)=>value.startsWith('agent:')?choices?.agents.find(agent=>agent.id===value.slice(6)):undefined;
  const nameOf=(value:string)=>agentOf(value)?.name??'';
- const faceOf=(value:string,size:number)=>{ const agent=agentOf(value); return agent?<AgentFace agent={agent.id} size={size}/>:<NoOne size={size}/>; };
  const shown=nameOf(assignee)||t('ncNoOneYet');
  const starting=agentOf(assignee);
  const choose=(value:string)=>{ setAssignee(value); setOpened(''); setFailed(''); pick.current?.focus(); };
  const chooseLine=(value:string)=>{ setLine(value); setOpened(''); setFailed(''); linePick.current?.focus(); };
  const lineName=lines.find(held=>held.slug===line)?.name;
+ const agentLabel=triage?t('ncSpecifier'):t('ncAgent');
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpened(''); opener.current?.focus(); return; }
   if(event.key==='Tab') { setOpened(''); return; }
@@ -113,50 +121,85 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  async function save() {
   if(saving) return;
   if(!title.trim()) { setMissing(true); titleField.current?.focus(); return; }
+  // Hermes's numbers are whole numbers: a priority of 0 or more (blank is 0), and a turn limit of at least one.
+  if(priority.trim()&&(!/^\d+$/.test(priority.trim())||!Number.isSafeInteger(Number(priority)))) { setFailed(t('ncNumberInvalid')); return; }
+  const turns=goalTurns.trim();
+  if(goalMode&&turns&&(!/^\d+$/.test(turns)||Number(turns)<1||Number(turns)>1000||!Number.isSafeInteger(Number(turns)))) { setFailed(t('ncGoalTurnsInvalid')); return; }
+  if(workspaceKind==='dir'&&!workspacePath.trim()) { setFailed(t('ncWorkspacePathMissing')); return; }
   setSaving(true); setFailed(''); setMadeBefore('');
+  const skillList=skills.split(',').map(skill=>skill.trim()).filter(Boolean);
+  const body={company,key,title,assignee,priority:Number(priority)||0,
+   ...skillList.length?{skills:skillList}:{},
+   ...workspaceKind!=='scratch'?{workspace_kind:workspaceKind}:{},
+   ...workspacePath.trim()?{workspace_path:workspacePath.trim()}:{},
+   ...parent?{parents:[parent]}:{},triage,
+   ...goalMode?{goal_mode:true,...turns?{goal_max_turns:Number(turns)}:{}}:{},
+   ...line?{line}:{}};
   let answer:Response|null=null;
-  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,key,title,description,assignee,...line?{line}:{}})}); } catch { answer=null; }
-  const body=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
-  if(answer?.ok&&body?.made) { onMade(body); close(); return; }
+  try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); } catch { answer=null; }
+  const sent=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
+  if(answer?.ok&&sent?.made) { onMade(sent); close(); return; }
   setSaving(false);
-  if(!body) { setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
-  if(body.error==='cardAlreadyMade'&&typeof body.made==='string'&&body.made) { setMadeBefore(body.made); setFailed(t('ncAlreadyMade')); return; }
-  setFailed(body.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):body.error==='cardLineInvalid'?t('ncLineGone'):t('ncFailed'));
+  if(!sent) { setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
+  if(sent.error==='cardAlreadyMade'&&typeof sent.made==='string'&&sent.made) { setMadeBefore(sent.made); setFailed(t('ncAlreadyMade')); return; }
+  setFailed(sent.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):sent.error==='cardLineInvalid'?t('ncLineGone'):sent.error==='cardParentInvalid'?t('ncParentGone'):t('ncFailed'));
  }
  return <dialog ref={box} className="gw modal modal--sm modal--fit nc-dlg" aria-labelledby="nc-title" onClose={()=>{ onClose(); if(opening.current) onOpen?.(opening.current); }}>
   <div className="modal__inner">
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="nc-title">{t('newCard')}</h2></div>
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="nc-title">{columnName?t('ncTitleIn',columnName):t('newCard')}</h2></div>
     <button type="button" className="circle-btn" data-close aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></header>
    <div className="modal__body"><div className="nc-form">
-    <div className="nc-field"><label className="sr-only" htmlFor="nc-t">{t('title')}</label>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-t">{t('title')}</label>
      <input ref={titleField} type="text" className="set-input nc-title" id="nc-t" dir="auto" autoComplete="off" aria-required="true" aria-describedby="nc-t-err" aria-invalid={missing||undefined}
-      placeholder={t('title')} value={title} maxLength={500}
+      placeholder={triage?t('ncTriageTitle'):t('ncTitlePlaceholder')} value={title} maxLength={500}
       onChange={event=>{ setTitle(event.target.value); if(event.target.value.trim()) setMissing(false); }}
-      onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}
-      onBlur={event=>{ if(!event.target.value.trim()&&!(event.relatedTarget as HTMLElement|null)?.closest('[data-close]')) setMissing(true); }}/>
+      onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}/>
      <span className="set-err" id="nc-t-err" hidden={!missing}>{t('ncTitleMissing')}</span></div>
-    <div className="nc-field"><label className="sr-only" htmlFor="nc-d">{t('ncDescription')}</label>
-     <textarea className="set-input nc-desc" id="nc-d" dir="auto" placeholder={t('ncDescription')} value={description} maxLength={20000} onChange={event=>setDescription(event.target.value)}/></div>
-    <div className="nc-row">
-     <button ref={pick} type="button" className="nc-pick" id="nc-asg" aria-haspopup="menu" aria-expanded={opened==='assignee'} aria-controls={opened==='assignee'?menuId:undefined}
-      aria-label={t('ncAssigneeIs',shown)} title={t('ncAssignee')} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{faceOf(assignee,20)}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
-     {starting&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
-     <span className="od-fill"/>
-     {lines.length>0&&<button ref={linePick} type="button" className="nc-pick nc-line" id="nc-line" aria-haspopup="menu" aria-expanded={opened==='line'} aria-controls={opened==='line'?lineMenuId:undefined}
+    <div className="nc-grid">
+     <div className="nc-field nc-agent"><span className="nc-label" id="nc-ag-l">{agentLabel}</span>
+      <button ref={pick} type="button" className="nc-pick" id="nc-ag" aria-haspopup="menu" aria-expanded={opened==='assignee'} aria-controls={opened==='assignee'?menuId:undefined}
+       aria-label={t(triage?'ncSpecifierIs':'ncAgentIs',shown)} title={agentLabel} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{agentOf(assignee)?<AgentFace agent={assignee.slice(6)} size={20}/>:<NoOne size={20}/>}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
+      {starting&&!triage&&!parent&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
+      <span className="nc-hint">{t('ncAgentHint')}</span>
+      {opened==='assignee'&&<div ref={menu} className="menu nc-menu" id={menuId} role="menu" aria-label={agentLabel} onKeyDown={keys}>
+       {!!choices?.agents.length&&<div className="menu__label" role="presentation">{t('ncAgents')}</div>}
+       {choices?.agents.map(agent=>item(`agent:${agent.id}`,<bdi>{agent.name}</bdi>,<AgentFace agent={agent.id} size={22}/>))}
+       <div className="menu__sep" role="separator"/>
+       {item('',t('ncNoOneYet'),<NoOne size={22}/>)}
+      </div>}
+     </div>
+     <div className="nc-field nc-priority"><label className="nc-label" htmlFor="nc-pri">{t('ncPriority')}</label>
+      <input type="number" className="set-input" id="nc-pri" min={0} step={1} inputMode="numeric" title={t('ncPriorityHint')} value={priority} onChange={event=>setPriority(event.target.value)}/></div>
+    </div>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-skills">{t('skills')} <span className="nc-hint">{t('ncSkillsHint')}</span></label>
+     <input type="text" className="set-input" id="nc-skills" dir="auto" autoComplete="off" placeholder={t('ncSkillsPlaceholder')} value={skills} maxLength={200} onChange={event=>setSkills(event.target.value)}/></div>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-ws">{t('ncWorkspace')}</label>
+     <select className="set-input" id="nc-ws" value={workspaceKind} onChange={event=>{ setWorkspaceKind(event.target.value); setFailed(''); }}>
+      <option value="scratch">{t('ncWorkspaceScratch')}</option>
+      <option value="worktree">{t('ncWorkspaceWorktree')}</option>
+      <option value="dir">{t('ncWorkspaceDir')}</option>
+     </select>
+     {workspaceKind!=='scratch'&&<><label className="nc-label" htmlFor="nc-wsp">{t('ncWorkspacePath')}</label>
+      <input type="text" className="set-input" id="nc-wsp" dir="ltr" autoComplete="off" spellCheck={false} placeholder={workspaceKind==='dir'?t('ncWorkspacePathDir'):t('ncWorkspacePathWorktree')} value={workspacePath} maxLength={1000} onChange={event=>{ setWorkspacePath(event.target.value); setFailed(''); }}/></>}
+     {workspaceKind==='scratch'&&<span className="nc-hint nc-warn">{t('ncWorkspaceScratchWarning')}</span>}</div>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-parent">{t('ncParent')} <span className="nc-hint">{t('ncParentHint')}</span></label>
+     <select className="set-input" id="nc-parent" value={parent} onChange={event=>setParent(event.target.value)}>
+      <option value="">{t('ncNoParent')}</option>
+      {tasks.map(task=><option key={task.id} value={task.id}>{`${task.id} — ${task.title.slice(0,50)}`}</option>)}
+     </select></div>
+    <div className="nc-field nc-goal">
+     <label className="nc-check" title={t('ncGoalHint')}><input type="checkbox" checked={goalMode} onChange={event=>{ setGoalMode(event.target.checked); setFailed(''); }}/><span>{t('ncGoalMode')}</span></label>
+     {goalMode&&<input type="number" className="set-input" id="nc-turns" min={1} max={1000} step={1} inputMode="numeric" aria-label={t('ncGoalMaxTurns')} placeholder={t('ncGoalMaxTurns')} value={goalTurns} onChange={event=>setGoalTurns(event.target.value)}/>}
+     <span className="nc-hint">{t('ncGoalHint')}</span></div>
+    {lines.length>0&&<div className="nc-field nc-line-field"><span className="nc-label">{t('businessLine')}</span>
+     <button ref={linePick} type="button" className="nc-pick nc-line" id="nc-line" aria-haspopup="menu" aria-expanded={opened==='line'} aria-controls={opened==='line'?lineMenuId:undefined}
       aria-label={t('ncLineIs',lineName??t('wholeCompany'))} title={t('businessLine')} onClick={()=>setOpened(opened==='line'?'':'line')}>
-      <ShellIcon name="folder"/><span className="od-truncate">{lineName?<bdi dir="auto">{lineName}</bdi>:t('wholeCompany')}</span><ShellIcon name="chevronDown"/></button>}
+      <ShellIcon name="folder"/><span className="od-truncate">{lineName?<bdi dir="auto">{lineName}</bdi>:t('wholeCompany')}</span><ShellIcon name="chevronDown"/></button>
      {opened==='line'&&<div ref={menu} className="menu nc-menu nc-line-menu" id={lineMenuId} role="menu" aria-label={t('businessLine')} onKeyDown={keys}>
       {lines.map(held=>lineItem(held.slug,<bdi dir="auto">{held.name}</bdi>))}
       <div className="menu__sep" role="separator"/>
       {lineItem('',t('wholeCompany'))}
-     </div>}
-     {opened==='assignee'&&<div ref={menu} className="menu nc-menu" id={menuId} role="menu" aria-label={t('ncAssignee')} onKeyDown={keys}>
-      {!!choices?.agents.length&&<div className="menu__label" role="presentation">{t('ncAgents')}</div>}
-      {choices?.agents.map(agent=>item(`agent:${agent.id}`,<bdi>{agent.name}</bdi>,<AgentFace agent={agent.id} size={22}/>))}
-      <div className="menu__sep" role="separator"/>
-      {item('',t('ncNoOneYet'),<NoOne size={22}/>)}
-     </div>}
-    </div>
+     </div>}</div>}
     {failed&&<p className="set-err" role="alert">{failed}</p>}
     {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; close(); }}>{t('ncOpenCard')}</button></div>}
    </div></div>
