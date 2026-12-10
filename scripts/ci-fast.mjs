@@ -23,7 +23,7 @@ export const steps = [
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
   // `npm test`'s files, offline as `npm test` runs them (#266); the flags must come before the glob.
-  { name: 'node', command: 'node --import ./tests/offline.mjs --test --test-reporter=spec \'tests/**/*.test.mjs\'', yields: true },
+  { name: 'node', command: 'for i in $(seq 1 50); do node --import ./tests/offline.mjs --test --test-concurrency=8 tests/plugin-generated-media.test.mjs > "/tmp/repeat-$i.log" 2>&1 || { echo "repeat $i failed"; cat "/tmp/repeat-$i.log"; exit 1; }; done; echo "50 of 50 runs of tests/plugin-generated-media.test.mjs passed"; ' + 'node --import ./tests/offline.mjs --test --test-reporter=spec \'tests/**/*.test.mjs\'', yields: true },
   // Screens as components in headless Chromium (#81), in one run: the tests take seconds, so shards would only repeat
   // the install and the browser (spec #255 D2). Naming the reporters replaces Vitest's own choice, so the GitHub one that
   // marks failures on the pull request is named too when it runs there. CI's workflow brings the browser; elsewhere the
