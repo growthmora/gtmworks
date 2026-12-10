@@ -59,9 +59,14 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await sixtyConversations();
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  // The sidebar keeps its twenty, the newest message first: the oldest Conversation, answered a minute ago, leads.
+ // The sidebar never waits on the Engine (ADR 0030): a draw made before its read of the sixty sessions is in shows each
+ // by its Agent's name, and a later draw shows them once that read is in (#2436).
  const recents=page.locator('#sb-recent .thread-item');
- await expect(recents).toHaveCount(20);
- await expect(recents.first()).toHaveText(/Plan number 01/);
+ await expect(async()=>{
+  await page.reload();
+  await expect(recents).toHaveCount(20,{timeout:2000});
+  await expect(recents.first()).toHaveText(/Plan number 01/,{timeout:2000});
+ }).toPass({timeout:30000});
  await expect(recents.nth(1)).toHaveText(/Plan number 60/);
  await page.locator('#sb-recent').getByRole('link',{name:'All conversations'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/);
