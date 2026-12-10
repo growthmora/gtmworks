@@ -89,9 +89,11 @@ test('a Task\'s box and a column\'s box choose Tasks, Shift chooses a range, and
  await expect(bar(page)).toHaveCount(0);
  // Shift with a press chooses every Task between the last one chosen and this one, in the order the columns draw them.
  await box(page,cards.idea).check();
- await box(page,cards.landing).click({modifiers:['Shift']});
- const between=await page.locator('#board-cols .kt-pick:checked').count();
- expect(between).toBeGreaterThanOrEqual(4);
+ await box(page,cards.ramadan).click({modifiers:['Shift']});
+ // Triage's Task, Todo's, and Ready's two: the Tasks between are chosen too.
+ await expect(box(page,cards.landing)).toBeChecked();
+ await expect(box(page,cards.email)).toBeChecked();
+ await expect(page.locator('#board-cols .kt-pick:checked')).toHaveCount(4);
  await bar(page).getByRole('button',{name:'Select all visible'}).click();
  await expect(bar(page)).toContainText(`${await page.locator('#board-cols .kcard').count()} selected`);
  await bar(page).getByRole('button',{name:'Clear'}).click();
@@ -119,10 +121,10 @@ test('→ Todo, Block and Unblock are one bulk call each, and the Activity log n
  // The selection was let go after the act: the bar is gone until Tasks are chosen again.
  await expect(bar(page)).toHaveCount(0);
  await box(page,cards.email).check();
- await bar(page).getByRole('button',{name:'Block'}).click();
+ await bar(page).getByRole('button',{name:'Block',exact:true}).click();
  await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
  await box(page,cards.email).check();
- await bar(page).getByRole('button',{name:'Unblock'}).click();
+ await bar(page).getByRole('button',{name:'Unblock',exact:true}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
 });
 
@@ -130,12 +132,12 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  await open(page);
  const kanban=fake.settings.kanban;
  const parent=kanban.task({title:'Course launch',status:'todo'}).id;
- const child=kanban.task({title:'Launch email',status:'todo'}).id; kanban.link(parent,child);
+ const child=kanban.task({title:'Launch email',status:'ready'}).id; kanban.link(parent,child);
  query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${parent}'),('${rs}','${child}') on conflict do nothing`);
  await page.reload();
  await hydrated(box(page,child));
  await box(page,child).check();
- await box(page,cards.landing).check();
+ await box(page,cards.email).check();
  const calls=kanban.bulks.length;
  await bar(page).getByRole('button',{name:'Complete',exact:true}).click();
  await bar(page).getByRole('button',{name:'Complete the tasks'}).click();
@@ -143,15 +145,15 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  expect(kanban.bulks.length).toBe(calls);
  await bar(page).getByRole('textbox',{name:'Completion summary'}).fill('Shipped to the list.');
  await bar(page).getByRole('button',{name:'Complete the tasks'}).click();
- await expect(inColumn(page,'done',cards.landing)).toBeVisible();
+ await expect(inColumn(page,'done',cards.email)).toBeVisible();
  expect(kanban.bulks.length).toBe(calls+1);
  expect(kanban.bulks.at(-1)).toMatchObject({status:'done',result:'Shipped to the list.'});
- expect(task(cards.landing).status).toBe('done');
+ expect(task(cards.email).status).toBe('done');
  // The child waits on its parent: it stays, is named, and stays chosen.
- expect(task(child).status).toBe('todo');
+ expect(task(child).status).toBe('ready');
  await expect(page.getByRole('alert').filter({hasText:'Launch email'})).toBeVisible();
  await expect(box(page,child)).toBeChecked();
- kanban.status(cards.landing,'todo');
+ kanban.status(cards.email,'ready');
  await page.reload();
 });
 
