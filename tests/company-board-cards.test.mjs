@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { assignCompanyCard, makeCompanyCard } from '../lib/company-board-cards.mjs';
+import { assignCompanyCard, makeCompanyCard as makeAs } from '../lib/company-board-cards.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -17,13 +17,15 @@ const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:a
 const [omar,mona]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
 // The reader's session, Seo among the Company's profiles but hidden from them: their Role (members) and gtmworks's rows
 // beside the Cards (kanban_cards), whose writes are kept.
+// The Activity log row is the server's own write (service role): the test's database stands in for both the maker's session
+// and the server's client, and records the one call.
+const makeCompanyCard=(db,card)=>makeAs(db,card,{store:db});
 function reader({role='owner',rows=[]}={}) {
- const kept=rows.map(task_id=>({company_id:company,task_id}));
- return {kept,rpc:async(name,...args)=>{
+ const kept=rows.map(task_id=>({company_id:company,task_id})); const logged=[];
+ return {kept,logged,rpc:async(name,...args)=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
   if(name==='company_app_agents') return {data:agents,error:null};
-  if(name==='log_kanban_card_made') return {data:null,error:null};
-  void args;
+  if(name==='log_kanban_card_made') { logged.push(args[0]); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
   if(table==='members') {
@@ -108,6 +110,12 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
    ['triage',profileOf(ads),3,['translation','github-code-review'],'worktree','/srv/repo',true,12]);
   assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
   assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,task_id:task.id,made_by:omar}]);
+  // The Activity log row is written by the server's own client from the Engine's answer (its title, its status, the Agent),
+  // under the signed-in maker, and the maker's own session is never the one that writes it.
+  assert.deepEqual(db.logged.filter(row=>row.task===task.id),[{c:company,maker:omar,task:task.id,title:'December ad copy',placed:'triage',agent:ads}]);
+  const asked=[]; const session={...db,rpc:async(name,...args)=>{ asked.push(name); return db.rpc(name,...args); }};
+  assert.equal((await makeAs(session,{company,person:omar,key:crypto.randomUUID(),title:'Session never logs',assignee:''},{store:null})).state,'notKept');
+  assert.ok(!asked.includes('log_kanban_card_made'));
   // A retry that drops the parent is a different Task from the one the key made, and no link is changed.
   assert.deepEqual(await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
    skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',triage:true,goalMode:true,goalMaxTurns:12,line:''}),{state:'alreadyMade',id:task.id});
