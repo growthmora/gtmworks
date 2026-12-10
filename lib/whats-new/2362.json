@@ -1,0 +1,6 @@
+{
+ "issue": 2362,
+ "date": "2026-12-10",
+ "en": { "title": "Your account pages and the keyboard shortcuts list look like Trello", "body": "Profile, Activity, Cards and Settings now open in a Personal Settings frame, and the ? shortcuts list is a dialog with every shortcut and a switch to turn them off." },
+ "ar": { "title": "صفحات حسابك وقايمة اختصارات الكيبورد شكلها بقى زي Trello", "body": "الملف الشخصي والنشاط والكروت والإعدادات بقوا بيفتحوا في إطار الإعدادات الشخصية، وقايمة الاختصارات اللي بتفتح بعلامة ? بقت نافذة فيها كل الاختصارات ومفتاح لإيقافها." }
+}
