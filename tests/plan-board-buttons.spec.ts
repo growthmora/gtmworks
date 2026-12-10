@@ -279,6 +279,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect.poll(async()=>(await call(admin.request,'GET',`cards/${card}`)).body.complete).toBe(true);
    await member.page.screenshot({path:test.info().outputPath(`buttons-card-${language}.png`)});
    await open.getByRole('button',{name:t.closeCard}).click();
+   // Nothing opens the Automation panel but a press on it: the list menu's own Automation section keeps its own state.
+   await expect(theirs.locator('#automation-panel .au-panel')).toHaveCount(0);
 
    // The board button in the board's head cannot move cards to an archived list: it says so, and leads to the log.
    const clear=theirs.locator('.board-buttons').getByRole('button',{name:'Clear'});
