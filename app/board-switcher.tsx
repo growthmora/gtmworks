@@ -32,14 +32,16 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
   setFailed(false); setBoards(answer.boards);
   return answer.boards;
  }
+ // The list is read as the page draws, so the tool row names the chosen board before the dialog is ever opened, and the
+ // fallback below can put a board deleted elsewhere back to the default board on the load itself. It is read again when
+ // the chosen board changes and when the dialog opens.
  useEffect(()=>{
-  if(!open) return;
   const timer=setTimeout(()=>void readList(),0);
   const dialog=box.current;
-  if(dialog&&!dialog.open) dialog.showModal();
+  if(open&&dialog&&!dialog.open) dialog.showModal();
   return ()=>clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the list is read when the dialog opens
- },[open]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the list is read on the page's draw, when the chosen board changes and when the dialog opens
+ },[open,company,choice]);
  // A chosen board the Engine no longer has (deleted elsewhere, or a stale address) falls back to the default board.
  useEffect(()=>{
   if(!boards||!boards.length) return;
@@ -121,11 +123,11 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
   {manage&&<span className="bsw__acts">
    <button type="button" className="ib ib--sm" aria-label={t('boardRenameAsk',board.name)} title={t('boardRename')} onClick={()=>{ setTarget(board); setName(board.name); setMode('rename'); }}><ShellIcon name="pencil"/></button>
    <button type="button" className="ib ib--sm" aria-label={t('boardExportAsk',board.name)} title={t('boardExport')} onClick={()=>void exportBoard(board)}><ShellIcon name="download"/></button>
-   <button type="button" className="ib ib--sm" aria-label={t('boardDeleteAsk',board.name)} title={t('boardDelete')} onClick={()=>{ setTarget(board); setMode('delete'); }}><ShellIcon name="trash"/></button>
+   {board.slug!=='default'&&<button type="button" className="ib ib--sm" aria-label={t('boardDeleteAsk',board.name)} title={t('boardDelete')} onClick={()=>{ setTarget(board); setMode('delete'); }}><ShellIcon name="trash"/></button>}
   </span>}
  </li>;
  return <>
-  <button ref={opener} type="button" className="chip chip--plain bsw__button" aria-label={t('boardSwitcher')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>{ setMode('list'); setSaid(''); setOpen(true); }}>
+  <button ref={opener} type="button" className="chip chip--plain bsw__button" aria-label={current?t('boardSwitcherNamed',current.name):t('boardSwitcher')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>{ setMode('list'); setSaid(''); setOpen(true); }}>
    <ShellIcon name="board"/><span className="bsw__label">{current?.name??t('boardSwitcher')}</span>{current&&<span className="bsw__n num">{current.total}</span>}<ShellIcon name="chevronDown"/>
   </button>
   {open&&<dialog ref={box} className="gw modal modal--sm cf-dlg bsw" aria-labelledby={titleId} onClose={close} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>

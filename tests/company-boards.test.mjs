@@ -13,11 +13,11 @@ const me='20000000-0000-0000-0000-000000000001';
 const people=[{person_id:me,role:'owner',people:{name:'Omar Abdo'}}];
 const agent={agent:me,name:'Lead',profile:companyProfile,main:true};
 /** The reader's own session: the Company's Engine, its Agents, its rows beside the Tasks, its Members, and log_board_act. */
-function reader(logged=[]) {
+function reader(logged=[],{logFails=false}={}) {
  return {rpc:async(name,args)=>{
   if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile]}],error:null};
   if(name==='company_app_agents') return {data:[agent],error:null};
-  if(name==='log_board_act') { logged.push(args); return {data:null,error:null}; }
+  if(name==='log_board_act') { if(logFails) return {data:null,error:{message:'the log refused it'}}; logged.push(args); return {data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
   const answer=table==='kanban_cards'?{data:[],error:null}:table==='members'?{data:people,error:null}:{data:null,error:{message:`unexpected ${table}`}};
@@ -98,5 +98,29 @@ test('the Engine\'s default board cannot be deleted, and an empty name or a bad 
   assert.equal((await makeCompanyBoard(reader(),{company,slug:'launch',name:'  '})).state,'invalid');
   assert.equal((await renameCompanyBoard(reader(),{company,board:'launch',name:'  '})).state,'invalid');
   assert.deepEqual(kanbanPaths(fake),[]);
+ } finally { await fake.close(); }
+});
+
+test('a board the Engine never held writes no Activity row, and an act whose row did not write completes on its retry', async () => {
+ const fake=await engineServing(company);
+ const logged=[]; const db=reader(logged); const noLog=reader(logged,{logFails:true});
+ try {
+  // A delete of a board that never was is not an act: no row under the person's name.
+  assert.equal((await deleteCompanyBoard(db,{company,board:'never-was',name:'Never was'})).state,'missing');
+  assert.deepEqual(logged,[]);
+  // The Engine deletes and the row does not write: the act answers failed, and its retry writes the one row it earned.
+  await makeCompanyBoard(db,{company,slug:'gone',name:'Gone'});
+  assert.equal((await deleteCompanyBoard(noLog,{company,board:'gone',name:'Gone'})).state,'failed');
+  assert.equal(fake.settings.kanban.on('gone'),null);
+  assert.deepEqual(logged.map(row=>row.act),['board_made']);
+  assert.equal((await deleteCompanyBoard(db,{company,board:'gone',name:'Gone'})).state,'deleted');
+  assert.deepEqual(logged.at(-1),{c:company,act:'board_deleted',slug:'gone',name:'Gone',old_name:null});
+  // A rename's row says the name before it: the Engine's own, never one the request makes up.
+  await makeCompanyBoard(db,{company,slug:'rename-me',name:'Before'});
+  assert.equal((await renameCompanyBoard(db,{company,board:'rename-me',name:'After',was:'Never read'})).state,'renamed');
+  assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'rename-me',name:'After',old_name:'Before'});
+  assert.equal((await renameCompanyBoard(noLog,{company,board:'rename-me',name:'Later',was:'After'})).state,'failed');
+  assert.equal((await renameCompanyBoard(db,{company,board:'rename-me',name:'Later',was:'After'})).state,'renamed');
+  assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'rename-me',name:'Later',old_name:'After'});
  } finally { await fake.close(); }
 });

@@ -2583,6 +2583,7 @@
   "boardColBlocked": "Blocked",
   "boardColReview": "Review",
   "boardSwitcher": "Boards",
+  "boardSwitcherNamed": "Boards: {0}",
   "boardReadingList": "Reading the boards…",
   "boardListFailed": "Couldn’t read the boards.",
   "boardActFailed": "Couldn’t change the board. Try again.",

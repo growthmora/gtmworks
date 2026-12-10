@@ -2583,6 +2583,7 @@
   "boardColBlocked": "متعطلة",
   "boardColReview": "مراجعة",
   "boardSwitcher": "اللوحات",
+  "boardSwitcherNamed": "اللوحات: {0}",
   "boardReadingList": "بنقرا اللوحات…",
   "boardListFailed": "معرفناش نقرا اللوحات.",
   "boardActFailed": "معرفناش نغيّر اللوحة. جرّب تاني.",

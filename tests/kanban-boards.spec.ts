@@ -52,6 +52,8 @@ test('a Member switches boards in their own browser, and every board read carrie
  // The browser keeps the choice: a reload reads the same board, and every board call names it.
  await page.reload();
  await expect(page.getByRole('article',{name:/Plan the launch/})).toBeVisible();
+ // The tool row names the board this browser chose, so a reload does not hide where the next Card goes.
+ await expect(page.getByRole('button',{name:'Boards: Launch'})).toBeVisible();
  expect(asked.some(url=>url.includes('board=launch'))).toBe(true);
  // gtmworks never switches the Engine's own current board; the Engine sees `board=launch` on its board reads.
  expect(fake.settings.managementRequests.some(request=>/^\/api\/plugins\/kanban\/boards\/[^/]+\/switch(?:\?|$)/.test(String(request.path)))).toBe(false);
@@ -61,6 +63,9 @@ test('a Member switches boards in their own browser, and every board read carrie
 test('an Administrator makes, renames, exports, imports and deletes a board, each in the Activity log under their name',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
+ // The default board cannot be deleted, so it is offered no delete at all.
+ await expect(boards(page).getByRole('button',{name:'Delete “Default”'})).toHaveCount(0);
+ await expect(boards(page).getByRole('button',{name:'Delete “Launch”'})).toBeVisible();
  await boards(page).getByRole('button',{name:'New board'}).click();
  await boards(page).getByLabel('Board name').fill('Product launch');
  await boards(page).getByLabel('Board address').fill('product-launch');
@@ -119,6 +124,21 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
    expect(exported.status()).toBe(403);
   } finally { await other.close(); await viewerContext.close(); }
  }
+});
+
+test('a board deleted elsewhere is replaced by the default board on the next load, without opening the switcher',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await page.getByRole('button',{name:'Boards'}).click();
+ await boards(page).getByRole('button',{name:'Launch 1 task'}).click();
+ await expect(page.getByRole('button',{name:'Boards: Launch'})).toBeVisible();
+ // Another Manager deletes the board this browser chose; the load itself puts the choice back on the default board.
+ const gone=await page.request.delete(`/api/board/boards?company=${rs}&board=launch`,{data:{company:rs,board:'launch',name:'Launch'}});
+ expect(gone.status()).toBe(200);
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Boards: Default'})).toBeVisible();
+ await expect(page.getByRole('article',{name:/The default board task/})).toBeVisible();
+ await expect(page.getByRole('article',{name:/Plan the launch/})).toHaveCount(0);
+ await expect(boards(page)).toHaveCount(0);
 });
 
 test('the switcher reads in Egyptian Arabic, right to left',async({page})=>{
