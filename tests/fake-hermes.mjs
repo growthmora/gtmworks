@@ -124,6 +124,13 @@ function kanbanBoard() {
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
  const subscriptions=/** @type {Map<string,string>} */(new Map());
  return {tasks,links,comments,events,event,runs,attachments,workflow,
+  // The Engine's Kanban orchestration (#2163; plugin_api.py get_orchestration_settings and set_orchestration_settings):
+  // the explicit profile names, the two switches, the active profile an unset one resolves to, and every write asked,
+  // whose fields alone are written. `defaultProfile` is the root profile's own description, as PATCH /profiles/default
+  // and describe-auto would write it.
+  orchestration:{orchestrator_profile:'',default_assignee:'',auto_decompose:true,auto_promote_children:true,active_profile:'default'},
+  orchestrationWrites:/** @type {Record<string,unknown>[]} */([]),
+  defaultProfile:{description:'',description_auto:true},
   // The Engine's one cap for a Card's file, the dashboard's, the tools' and the CLI's (KANBAN_ATTACHMENT_MAX_BYTES).
   attachmentLimit:25*1024*1024,
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
@@ -2989,6 +2996,58 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban), the default
    // board when no ?board= is named. Its workflow (#2154) is the one definition of the columns and the manual moves.
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,settings.kanban.workflow);
+   // The orchestration settings (#2163; get_orchestration_settings and set_orchestration_settings): the explicit names,
+   // the two switches and what an unset name resolves to, and a write of only the fields it sends.
+   if(url.pathname==='/api/plugins/kanban/orchestration') {
+    const o=settings.kanban.orchestration;
+    const exists=name=>name==='default'||settings.profiles.has(name);
+    const resolved=name=>name&&exists(name)?name:o.active_profile||'default';
+    const answer=()=>({orchestrator_profile:o.orchestrator_profile||'',default_assignee:o.default_assignee||'',
+     auto_decompose:o.auto_decompose!==false,auto_promote_children:o.auto_promote_children!==false,
+     resolved_orchestrator_profile:resolved(o.orchestrator_profile||''),resolved_default_assignee:resolved(o.default_assignee||''),active_profile:o.active_profile||'default'});
+    if(request.method==='GET') return send(response,200,answer());
+    if(request.method==='PUT') {
+     for(const [key,value] of Object.entries(body&&typeof body==='object'?body:{})) {
+      if(key==='orchestrator_profile'||key==='default_assignee') {
+       const name=typeof value==='string'?value.trim():null;
+       if(name===null||name&&!exists(name)) return send(response,400,{detail:`profile '${String(value)}' does not exist`});
+       o[key]=name;
+      } else if(key==='auto_decompose'||key==='auto_promote_children') {
+       if(typeof value!=='boolean') return send(response,422,{detail:`${key} must be a boolean`});
+       o[key]=value;
+      }
+     }
+     settings.kanban.orchestrationWrites.push(body);
+     return send(response,200,answer());
+    }
+   }
+   // The profiles with their descriptions the orchestrator reads (#2163; list_profile_roster, update_profile_description and
+   // auto_describe_profile): the root profile first, then each profile the Engine holds, the description written as a person
+   // wrote it with description_auto false, and the Engine's own describer with description_auto true.
+   if(url.pathname==='/api/plugins/kanban/profiles'&&request.method==='GET') {
+    return send(response,200,{profiles:[{name:'default',is_default:true,model:'',provider:'',description:settings.kanban.defaultProfile.description,
+     description_auto:settings.kanban.defaultProfile.description_auto!==false,skill_count:0},
+     ...[...settings.profiles].map(([name,profile])=>({name,is_default:false,model:profile.model||'',provider:profile.provider||'',description:profile.description||'',
+      description_auto:profile.description_auto!==false,skill_count:0}))]});
+   }
+   const kanbanProfile=url.pathname.match(/^\/api\/plugins\/kanban\/profiles\/([^/]+)(\/describe-auto)?$/);
+   if(kanbanProfile) {
+    const name=decodeURIComponent(kanbanProfile[1]);
+    const profile=name==='default'?settings.kanban.defaultProfile:settings.profiles.get(name);
+    if(!profile) return send(response,404,{detail:`profile '${name}' not found`});
+    if(kanbanProfile[2]&&request.method==='POST') {
+     const overwrite=body?.overwrite===true;
+     if(profile.description&&profile.description_auto===false&&!overwrite)
+      return send(response,200,{ok:false,profile:name,reason:'profile already has a user-authored description (use --overwrite to replace)',description:null});
+     profile.description=`Auto-described ${name}`; profile.description_auto=true;
+     return send(response,200,{ok:true,profile:name,reason:'described',description:profile.description});
+    }
+    if(request.method==='PATCH') {
+     profile.description=typeof body?.description==='string'?body.description.trim():'';
+     profile.description_auto=false;
+     return send(response,200,{ok:true,profile:name,description:profile.description});
+    }
+   }
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,settings.kanban.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A one-use ticket for a socket upgrade, 30 seconds (dashboard_auth/routes.py api_auth_ws_ticket), which the board's
    // event socket takes as `?ticket=` (#840).
