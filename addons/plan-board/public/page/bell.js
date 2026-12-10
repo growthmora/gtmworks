@@ -118,10 +118,16 @@ function noteItem(note) {
       title: t(note.read ? 'markUnread' : 'markRead'), onclick: () => mark(note, !note.read) }, el('span', { class: 'dot', 'aria-hidden': 'true' })));
 }
 
+/** Puts the panel under the bell where it is drawn, not under where the top bar starts: a page with body padding is taller than 48. */
+function place() {
+  const at = bell.getBoundingClientRect(), top = at.bottom + 8;
+  panel.style.top = `${top}px`;
+  panel.style.maxHeight = `${Math.max(240, innerHeight - top - 4)}px`;
+}
 function open(opened) {
   panel.hidden = !opened;
   bell.setAttribute('aria-expanded', String(opened));
-  if (opened) { void read(); void showDesktop(); void email.read(); panel.querySelector('input,select,button')?.focus(); }
+  if (opened) { place(); void read(); void showDesktop(); void email.read(); panel.querySelector('input,select,button')?.focus(); }
 }
 
 // ---------- the socket: notifications as they are made ----------
@@ -250,6 +256,7 @@ if (bell) {
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); open(false); bell.focus(); } });
   // A click outside closes it: by the click's path, as a click inside may redraw what it hit out of the page.
   document.addEventListener('click', event => { if (!panel.hidden && !event.composedPath().some(node => node === panel || node === bell)) open(false); });
+  addEventListener('resize', () => { if (!panel.hidden) place(); });
   void read();
   connect();
   // A browser that already shows the person's notifications tells the Add-on again, so it keeps it (and their language).

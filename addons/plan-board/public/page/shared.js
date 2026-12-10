@@ -26,6 +26,21 @@ export const say = text => { if (status) status.textContent = text; };
 export const shortcutsOn = () => document.body.dataset.shortcuts !== 'off';
 /** The person's shortcuts choice shown wherever it is read (#1841): the body's flag and each box of it. */
 export const showShortcuts = value => { document.body.dataset.shortcuts = value ? 'on' : 'off'; for (const box of document.querySelectorAll('[data-setting="shortcuts"]')) box.checked = value; };
+/**
+ * Opens or closes the shortcuts dialog (#2362), the one place that does it for the keyboard, its button on Settings and
+ * the top bar's menus (#2353): the blanket goes with it, and the keyboard goes back where it was when it closes.
+ */
+let shortcutsKept = null;
+export const toggleShortcuts = open => {
+  const dialog = document.getElementById('shortcuts');
+  if (!dialog || dialog.hidden === !open) return;
+  const blanket = document.getElementById('shortcut-blanket');
+  if (open) shortcutsKept = document.activeElement;
+  dialog.hidden = !open;
+  if (blanket) blanket.hidden = !open;
+  if (open) document.getElementById('shortcuts-close')?.focus();
+  else if (shortcutsKept?.isConnected) shortcutsKept.focus();
+};
 // A person's own settings (#1372, #1841), written one after another in the order they were chosen, so a slow save of
 // one never lands after a newer choice of another. @returns {Promise<boolean>} whether it was saved
 let settingsWrites = Promise.resolve();

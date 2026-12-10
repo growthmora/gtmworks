@@ -1,4 +1,4 @@
-import { saveSettings, shortcutsOn, showShortcuts } from './page/shared.js';
+import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './page/shared.js';
 
 // The Plan board's page script (#1366): its keyboard shortcut, on every page of the Add-on.
 //
@@ -12,20 +12,10 @@ import { saveSettings, shortcutsOn, showShortcuts } from './page/shared.js';
 // closes it, and the keyboard goes back where it was.
 const shortcuts = document.getElementById('shortcuts');
 const blanket = document.getElementById('shortcut-blanket');
-let kept = null;
-const toggle = open => {
-  if (shortcuts.hidden === !open) return;
-  if (open) kept = document.activeElement;
-  shortcuts.hidden = !open;
-  if (blanket) blanket.hidden = !open;
-  if (open) document.getElementById('shortcuts-close').focus();
-  else if (kept?.isConnected) kept.focus();
-};
+const toggle = toggleShortcuts;
 document.getElementById('shortcuts-close').addEventListener('click', () => toggle(false));
 blanket?.addEventListener('click', () => toggle(false));
-// The app bar's information opens the shortcuts list (#2351), the help gtmworks already has, and so does the account
-// Settings page's button (#2362).
-document.getElementById('tb-info')?.addEventListener('click', () => toggle(shortcuts.hidden));
+// The account Settings page's button opens the list (#2362); the top bar's information menu does too (#2353, menus.js).
 for (const button of document.querySelectorAll('[data-open-shortcuts]')) button.addEventListener('click', () => toggle(true));
 // Tab stays in the dialog while it is open, as Trello's does.
 shortcuts.addEventListener('keydown', event => {

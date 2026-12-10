@@ -90,6 +90,7 @@
   --pb-list-bg: light-dark(#F1F2F4, #101204);
   --pb-list-fg: light-dark(#292A2E, #CECFD2);
   --pb-list-fg-subtle: light-dark(#505258, #A9ABAF);
+  --pb-text-subtlest: light-dark(#6B6E76, #96999E);
   --pb-addlist-bg: #FFFFFF3D;
   --pb-addlist-hover: #FFFFFF29;
   --pb-addlist-fg: #FFFFFF;
@@ -97,6 +98,11 @@
   --pb-card-fg: light-dark(#292A2E, #CECFD2);
   --pb-card-hover-ring: light-dark(#388BFF, #8FB8F6);
   --pb-placeholder-bg: light-dark(#0B120E24, #E3E4F21F);
+  --pb-pop-bg: light-dark(#FFFFFF, #2B2C2F);
+  --pb-pop-title: light-dark(#505258, #A9ABAF);
+  --pb-link: light-dark(#1868DB, #669DF1);
+  --pb-blanket: light-dark(#050C1F75, #10121499);
+  --pb-sunken-bg: light-dark(#F1F2F4, #22272B);
   --pb-pressed: light-dark(#0B120E24, #E3E4F21F);
   --pb-btn-fg: light-dark(#505258, #A9ABAF);
   --pb-selected-bg: light-dark(#E9F2FE, #1C2B42);
@@ -128,7 +134,6 @@
   --pb-surface-hovered: light-dark(#F0F1F2, #242528);
   --pb-background-neutral: light-dark(#0515240F, #CECED912);
   --pb-background-neutral-hovered: light-dark(#0B120E24, #E3E4F21F);
-  --pb-blanket-bg: light-dark(#050C1F75, #10121499);
   --pb-icon-success: light-dark(#6A9A23, #82B536);
   --pb-qe-overlay: light-dark(#00000099, #000000B2);
   --pb-qe-btn-bg: light-dark(#F1F2F4, #2B2C2F);
@@ -157,6 +162,7 @@
   --pb-lh-20: 20px;
   --pb-lh-24: 24px;
   --pb-lh-32: 32px;
+  --pb-r-3: 3px;
   --pb-r-4: 4px;
   --pb-r-6: 6px;
   --pb-r-8: 8px;
@@ -179,6 +185,12 @@
   --pb-switch-thumb-w: 40px;
   --pb-switch-thumb-h: 32px;
   --pb-planner-hour-h: 48px;
+  --pb-pop-w: 304px;
+  --pb-info-w: 360px;
+  --pb-filter-w: 384px;
+  --pb-notif-w: 432px;
+  --pb-share-w: 584px;
+  --pb-pop-h: 48px;
   --pb-acc-green-1: light-dark(#BAF3DB, #164B35);
   --pb-acc-green-2: light-dark(#4BCE97, #216E4E);
   --pb-acc-green-3: light-dark(#1F845A, #4BCE97);
