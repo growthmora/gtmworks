@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { load } from 'js-yaml';
 import type { Page } from '@playwright/test';
+import { readDesign } from '../lib/design-parts.mjs';
 
-// The components DESIGN.md names, read from the drawn page (#808): each component's front-matter values, resolved for a
+// The components DESIGN.md names (the shared file and each screen's part, lib/design-parts.mjs), read from the drawn page (#808): each component's front-matter values, resolved for a
 // theme and a language, against the computed styles of the element that draws it. Nothing is compared as a picture.
 
 type Design = Record<string, Record<string, unknown>>;
@@ -12,7 +11,7 @@ export type Language = 'en' | 'ar';
 // A component's values as CSS: background, text colour, radius, padding, height, width, shadow and the font.
 export type Expected = Partial<Record<'backgroundColor' | 'color' | 'borderRadius' | 'padding' | 'height' | 'width' | 'boxShadow' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing', string>>;
 
-export const design = load(readFileSync('DESIGN.md', 'utf8').match(/^---\n([\s\S]*?)\n---\n/)![1]) as Design;
+export const design = readDesign('.') as Design;
 
 /** One front-matter reference ({section.name}) or literal, as its value in a theme; a dark value is the name with -dark. */
 const resolve = (value: unknown, theme: Theme): string => String(value).replace(/\{(\w+)\.([\w-]+)\}/g, (_, section: string, name: string) => {

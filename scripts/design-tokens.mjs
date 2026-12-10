@@ -3,6 +3,8 @@
 // live"): DESIGN.md's front matter is the one source of them, and this writes its colours, radii, spacing, shadows and
 // type into lib/design-tokens.mjs, which such code imports in place of writing a value itself (lib/design-css.mjs reads
 // it). The file is generated, never edited; tests/design-values.test.mjs fails when it differs from the front matter.
+// It holds DESIGN.md's front matter only, the shared system: a screen's part (lib/design-parts.mjs, ADR 0053) is read from
+// its own file by its own generator, so a change to a screen's tokens never rewrites this one.
 //
 // Usage: node scripts/design-tokens.mjs write
 import { readFileSync, writeFileSync } from 'node:fs';
