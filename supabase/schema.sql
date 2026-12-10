@@ -7261,6 +7261,43 @@ ALTER FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) O
 COMMENT ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) IS 'A message an Outside assistant sent in a private Conversation: its person, Agent and registered assistant in the Activity log, never its words (#2135).';
 
 --
+-- Name: log_outside_assistant_team_chat_message(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_outside_assistant_team_chat_message(c uuid, agent uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare client uuid; named text; found_name text;
+begin
+ if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ select a.name into found_name from public.hermes_agents a where a.id=log_outside_assistant_team_chat_message.agent and a.company_id=c;
+ if found_name is null or not public.agent_visible_to(c,auth.uid(),log_outside_assistant_team_chat_message.agent)
+  then raise exception 'teamChatNotFound' using errcode='P0002'; end if;
+ client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
+ if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
+  into named
+  from auth.oauth_clients o
+  where o.id=client::uuid and o.deleted_at is null
+   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
+ if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
+   'agent',log_outside_assistant_team_chat_message.agent,'team_chat_message',
+   jsonb_build_object('agent_name',found_name),
+   'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
+end $$;
+
+ALTER FUNCTION public.log_outside_assistant_team_chat_message(c uuid, agent uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_outside_assistant_team_chat_message(c uuid, agent uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_outside_assistant_team_chat_message(c uuid, agent uuid) IS 'A message an Outside assistant wrote in an Agent''s Team chat: its person, Agent and registered assistant in the Activity log, never its words (#2137).';
+
+--
 -- Name: log_permission_revoked(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -21172,6 +21209,13 @@ GRANT ALL ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid
 
 REVOKE ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_outside_assistant_team_chat_message(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_outside_assistant_team_chat_message(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_outside_assistant_team_chat_message(c uuid, agent uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_permission_revoked(c uuid, agent uuid, permission text, entry text); Type: ACL; Schema: public; Owner: postgres
