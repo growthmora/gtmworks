@@ -17,6 +17,8 @@ const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 // A one-pixel PNG.
+// A 0.2 s, 16 px VP8 clip a browser decodes, so its player stays a player.
+const webm=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHiEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHM7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiEBpAAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYjqaFtBhaskW5yBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBELqBEJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYjqaFtBhaskW2fIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMjAwMDAwMDAwAB9DtnWo54EAo6OBAACAEAIAnQEqEAAQAABHCIWFiIWEiAICAAwNYAD+/6tQgBxTu2uRu4+zgQC3iveBAfGCAZ/wgQM=','base64');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // Every place a person's image or an Agent's file was ever kept: the old record's file rows and the private bucket.
@@ -231,18 +233,15 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
  const videos=`/opt/data/profiles/${profile}/cache/generated/videos`;
  fake.settings.files.set(generated,[{name:'banner.png',size:png.length}]);
  fake.settings.fileBytes.set(`${generated}/banner.png`,{body:new Uint8Array(png),type:'image/png'});
- fake.settings.files.set(videos,[{name:'clip.mp4',size:9}]);
- fake.settings.fileBytes.set(`${videos}/clip.mp4`,{body:'the video',type:'video/mp4'});
+ fake.settings.files.set(videos,[{name:'clip.webm',size:webm.length}]);
+ fake.settings.fileBytes.set(`${videos}/clip.webm`,{body:new Uint8Array(webm),type:'video/webm'});
  fake.settings.sandboxDown=true;
  try {
   const {conversation}=await openConversation(page,[{role:'user',content:'Make the banner',timestamp:1},
-   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.mp4\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
+   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.webm\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
   const reply=page.locator('.msg[data-author=agent]');
   await expect(reply.locator('.reply-media__image')).toHaveCount(1,{timeout:20000});
   await expect(reply.getByText('banner.png',{exact:true})).toBeVisible();
-  // The clip's bytes here are text, which no browser decodes: its player may already have given way to the quiet chip that
-  // names it, so the clip is held to its name and its address, not to the element (the WAV test below keeps a player).
-  await expect(reply.getByText('clip.mp4',{exact:true})).toBeVisible();
   await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
   await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
   const banner=reply.locator('.reply-media__item--image');
@@ -253,11 +252,21 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   const opened=await page.request.get(href);
   expect(opened.status()).toBe(200);
   expect(Buffer.from(await opened.body())).toEqual(png);
-  // A video the Engine generated is served inline as the video it is (#2481), by the thread's own address for it.
-  const video=await page.request.get(href.replace(/-0$/,'-1'));
-  expect(video.status()).toBe(200);
-  expect(video.headers()['content-type']).toBe('video/mp4');
-  expect(await video.text()).toBe('the video');
+  // A video the Engine generated is a player that decodes and stays, read from the Engine whatever the sandbox does (#2481):
+  // its own address answers inline as the video it is, and a Range of it is cut as asked.
+  const player=reply.locator('video');
+  await expect(player).toHaveAttribute('controls','');
+  await expect(player).toHaveAttribute('preload','metadata');
+  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['banner.png','clip.webm']);
+  await expect.poll(()=>player.evaluate(element=>(element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+  const src=(await player.getAttribute('src'))!;
+  expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+  const video=await page.request.get(src);
+  expect([video.status(),video.headers()['content-type'],video.headers()['accept-ranges']]).toEqual([200,'video/webm','bytes']);
+  expect(Buffer.from(await video.body())).toEqual(webm);
+  const part=await page.request.get(src,{headers:{Range:'bytes=0-9'}});
+  expect([part.status(),part.headers()['content-range']]).toEqual([206,`bytes 0-9/${webm.length}`]);
+  expect(Buffer.from(await part.body())).toEqual(webm.subarray(0,10));
  } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
 });
 
