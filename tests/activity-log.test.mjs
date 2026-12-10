@@ -14,6 +14,21 @@ test('Card, Member and Agent rows say who changed what', () => {
   { agentName: id => id === lead ? 'Lead' : undefined });
  assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
   [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
+ // An act an Outside assistant made on a Card of the Kanban board (#2138) says what was done and names its Agent, in both
+ // languages; the assistant itself is the row's via.
+ const passed = describeEntry({ subject: 'company', action: 'kanban_card_passed', agent_id: lead, details: { card: 't_1', agent_name: 'Lead' } });
+ assert.deepEqual([passed.act, passed.to, i18n('en').t('logActKanbanPassed'), i18n('ar').t('logActKanbanPassed')],
+  [['logActKanbanPassed'], { text: 'Lead' }, 'passed a Task in review', 'وافق على مهمة في المراجعة']);
+ const own = { moved: 'logActKanbanMoved', changed: 'logActKanbanChanged', commented: 'logActKanbanCommented', stopped: 'logActKanbanStopped', continued: 'logActKanbanContinued', passed: 'logActKanbanPassed', sent_back: 'logActKanbanSentBack' };
+ for (const [act, key] of Object.entries(own)) {
+  const row = describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1', agent_name: 'Lead' }, agent_id: lead });
+  assert.equal(row.act[0], key, `${act} reads as its own words`);
+  assert.deepEqual(row.to, { text: 'Lead' }, `${act} names its Agent`);
+  const [en, ar] = [i18n('en').t(key), i18n('ar').t(key)];
+  assert.ok(en && ar && en !== key && ar !== key && en !== ar, `${act} has words in both languages`);
+  assert.equal(describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1' } }).to, undefined, `${act} with no Agent names none`);
+ }
+ assert.equal(new Set(Object.values(own).map(key => i18n('en').t(key))).size, 7, 'no two acts share their words');
  // The same for a message it wrote in that Agent's Team chat (#2137).
  const chatted = describeEntry({ subject: 'agent', action: 'team_chat_message', agent_id: lead, details: { agent_name: 'Lead' } },
   { agentName: id => id === lead ? 'Lead' : undefined });

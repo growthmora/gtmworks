@@ -215,8 +215,8 @@ test('a Card\'s line changes to another line and to Whole Company, each change o
   assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
   assert.equal(kanban.tasks[0].tenant,null);
   assert.deepEqual(comments(),[['gtmworks','Line changed: rs-learning -> courses, by Omar Abdo'],['gtmworks','Line changed: courses -> none, by Omar Abdo']]);
-  // The line the Card already has changes nothing and leaves no comment.
-  assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
+  // The line the Card already has changes nothing and leaves no comment, and says it changed nothing (#2138).
+  assert.deepEqual(await change(db,id,{line:null}),{state:'changed',same:true});
   assert.equal(comments().length,2);
   // The Engine logs each change as an edit of the Card.
   assert.equal(kanban.events.filter(event=>event.task_id===id&&event.kind==='edited').length,2);

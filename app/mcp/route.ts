@@ -16,6 +16,7 @@ import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
 import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
+import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
 import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-read';
 
@@ -26,6 +27,7 @@ import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-rea
 // sign in again. Every act goes through the browser's own Conversation modules; nothing of what a person writes is kept
 // here, except the Activity log's row naming who wrote and through which assistant, never the words. A Team chat's tools
 // (#2137) go through the browser's own Team chat module, which owns the Engine's Bot Chat and the head a message is written under.
+// The Card tools are in lib/outside-assistant-cards.ts (#2138), registered here beside these.
 const file = 'app/mcp/route.ts';
 
 export const GET = handle;
@@ -196,6 +198,7 @@ async function handle(request: NextRequest) {
   return text({ run: sent.run });
  });
  registerTurnTools(server, { db: signer.db, person: signer.person, token, clientId });
+ registerCardTools(server, { db: signer.db, person: signer.person, assistant: () => outsideAssistantName(token, clientId) });
  server.registerTool('read_activity_log', {
   description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see, each with the words the screen shows for it (an answered question reads as the question and the answer). An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
   inputSchema: {
