@@ -216,3 +216,21 @@ test('a bulk write holds each Task\'s own queue, so it never lands between the s
  await Promise.all([restore,bulk,other]);
  assert.deepEqual(order,['restore holds','restore ends','bulk runs','other runs']);
 });
+
+test('an archive waits for the queue a restore of the same Task holds, and goes out as one bulk call once it is let go', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'Being restored',status:'todo'}).id;
+  let release=()=>{};
+  // The queue is keyed by the Engine's address, as the handle's own restore holds it.
+  const connection=await (await import('../lib/company-engine.mjs')).engineOf(company);
+  const holding=whileCards(connection,[id],'default',()=>new Promise(done=>{ release=()=>done(null); }));
+  const archiving=act([id],{archive:true});
+  await new Promise(done=>setTimeout(done,50));
+  assert.deepEqual(asked(fake),[]);
+  release(); await holding;
+  assert.deepEqual(await archiving,{state:'done',changed:[id],left:[],unnamed:[]});
+  assert.deepEqual(asked(fake),['POST /api/plugins/kanban/tasks/bulk']);
+ } finally { await fake.close(); }
+});

@@ -262,6 +262,59 @@ test('more Tasks than the route takes at once: the bar says so and offers no act
  } finally { for(const id of many) kanban.status(id,'archived'); }
 });
 
+test('"Archive everything in Done" archives exactly the Tasks shown in Done, and Undo puts them back; a Viewer has no such button',async({page,browser})=>{
+ const kanban=fake.settings.kanban;
+ const made=['Spring post','Summer post'].map(title=>{ const id=kanban.task({title,status:'done'}).id; kanban.run(id,{status:'done',outcome:'completed',summary:`${title} is out.`,ended_at:Math.floor(Date.now()/1000)}); return id; });
+ // With no Agent, a Task shows where gtmworks's row beside it is (fail closed, ADR 0033).
+ const rows=(ids:string[])=>query(`insert into public.kanban_cards(company_id,task_id) values ${ids.map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ rows(made);
+ await open(page);
+ for(const id of made) await expect(inColumn(page,'done',id)).toBeVisible();
+ // A Task finished on the Engine after the board last read it is not shown, so it is not archived: the board's own reads fail
+ // from here on, so it keeps showing what it last read.
+ await page.route(/\/api\/board\?company=/,route=>route.abort());
+ const late=kanban.task({title:'Autumn post',status:'done'}).id;
+ rows([late]);
+ kanban.run(late,{status:'done',outcome:'completed',summary:'Autumn post is out.',ended_at:Math.floor(Date.now()/1000)});
+ await expect(page.getByText('Couldn’t refresh the board. Showing what it last read.')).toBeVisible();
+ const calls=kanban.bulks.length;
+ await hydrated(page.locator('button.col__act[aria-label="Archive everything in Done"]'));
+ await page.getByRole('button',{name:'Archive everything in Done'}).click();
+ await expect(toast(page)).toContainText('2 archived');
+ expect(kanban.bulks.length).toBe(calls+1);
+ expect([status(made[0]),status(made[1]),status(late)]).toEqual(['archived','archived','done']);
+ for(const id of made) await expect(onBoard(page,id)).toHaveCount(0);
+ // The archive's answer is the board as it now reads, the late Task in it.
+ await expect(inColumn(page,'done',late)).toBeVisible();
+ await toast(page).getByRole('button',{name:'Undo'}).click();
+ await expect(toast(page)).toContainText('2 restored');
+ for(const id of made) await expect(inColumn(page,'done',id)).toBeVisible();
+ expect([status(made[0]),status(made[1])]).toEqual(['done','done']);
+ const reader=await (await browser.newContext()).newPage();
+ await signIn(reader,'viewer@example.com',board);
+ await expect(inColumn(reader,'done',made[0])).toBeVisible();
+ await expect(reader.getByRole('button',{name:'Archive everything in Done'})).toHaveCount(0);
+ await reader.context().close();
+});
+
+test('a chosen Task that changed meanwhile is left and named; the others are archived',async({page})=>{
+ await open(page);
+ await box(page,cards.idea).check();
+ await box(page,cards.email).check();
+ // Someone else archives the email Task on the Engine before this person presses Archive. The board's own reads fail from here on,
+ // so the page keeps showing (and keeps chosen) what it last read, however long the press takes.
+ await page.route(/\/api\/board\?company=/,route=>route.abort());
+ expect(fake.settings.kanban.status(cards.email,'archived')).toBeNull();
+ try {
+  await bar(page).getByRole('button',{name:'Archive'}).click();
+  await expect(toast(page)).toContainText('Archived');
+  await expect(page.getByRole('alert').filter({hasText:'Not archived'})).toContainText('Not archived: “Email to old subscribers”');
+  await expect(onBoard(page,cards.idea)).toHaveCount(0);
+  await toast(page).getByRole('button',{name:'Undo'}).click();
+  await expect(inColumn(page,'triage',cards.idea)).toBeVisible();
+ } finally { fake.settings.kanban.status(cards.email,'ready'); }
+});
+
 test('a Viewer has no box and no bar, and the server refuses a bulk write before the Engine is asked',async({page})=>{
  await signIn(page,'viewer@example.com',board);
  await expect(onBoard(page,cards.email)).toBeVisible();
