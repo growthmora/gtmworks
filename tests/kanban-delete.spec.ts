@@ -143,12 +143,13 @@ test('the bulk bar\'s Delete names every chosen Task, deletes each on the Engine
  await page.getByRole('button',{name:'Refresh'}).click();
  await expect(onBoard(page,goneMeanwhile)).toBeVisible();
  await box(page,goneMeanwhile).check();
- fake.settings.kanban.delete(goneMeanwhile);
  await bar(page).getByRole('button',{name:'Delete',exact:true}).click();
  const dialog=confirmOf(page,/^Delete these 3 tasks for good\?/);
  await expect(dialog).toContainText('Draft reel script');
  await expect(dialog).toContainText('Draft email series');
  await expect(dialog).toContainText('Their comments, files and runs go with them. This can’t be undone.');
+ // Gone while the confirmation is open: the page cannot drop it from the choice first, so the dialog above names all three.
+ fake.settings.kanban.delete(goneMeanwhile);
  await dialog.getByRole('button',{name:'Delete for good'}).click();
  await expect(onBoard(page,cards.first)).toHaveCount(0);
  await expect(onBoard(page,cards.second)).toHaveCount(0);
