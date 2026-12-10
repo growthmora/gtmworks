@@ -357,8 +357,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.locator('#rule-list')).toHaveValue(review);
    await expect(panel.locator('#rule-by')).toHaveValue('anyone');
    // Read right to left in Arabic: the side menu opens at the panel's start side.
-   const sideBox=(await panel.locator('.au-side').boundingBox())!, panelBox=(await panel.boundingBox())!;
-   if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-panelBox.x-panelBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-panelBox.x)).toBeLessThan(2);
+   // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
+   await expect(async()=>{
+    const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
+    expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
+    if(language==='ar') expect(Math.abs(sideBox!.x+sideBox!.width-panelBox!.x-panelBox!.width)).toBeLessThan(2); else expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
+   }).toPass();
    // Its action: mention an Agent, offered only those picked for the Admin, with a message; and a label.
    await panel.locator('#rule-action-0-remove').click();
    await panel.locator('#rule-add-action').click();

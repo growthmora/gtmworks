@@ -252,8 +252,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveText(t.buttonDeleteSure);
    await expect(panel.locator('[data-section="boardButtons"] [role="alert"]')).toHaveText(t.buttonDeleteSaid);
    // Read right to left in Arabic: the side menu opens at the panel's start side.
-   const sideBox=(await panel.locator('.au-side').boundingBox())!, panelBox=(await panel.boundingBox())!;
-   if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-panelBox.x-panelBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-panelBox.x)).toBeLessThan(2);
+   // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
+   await expect(async()=>{
+    const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
+    expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
+    if(language==='ar') expect(Math.abs(sideBox!.x+sideBox!.width-panelBox!.x-panelBox!.width)).toBeLessThan(2); else expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
+   }).toPass();
    await admin.page.screenshot({path:test.info().outputPath(`buttons-directory-${language}.png`)});
    // A delete left half-done is forgotten when the panel closes: reopened, the button deletes once more, after a press.
    await panel.locator('#automation-close').click();
