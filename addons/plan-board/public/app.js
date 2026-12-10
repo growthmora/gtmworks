@@ -8,11 +8,33 @@ import { saveSettings, shortcutsOn, showShortcuts } from './page/shared.js';
 // its file alone.
 
 // ---------- keyboard shortcuts ----------
+// The list is Trello's dialog (#2362): a blanket over the page, the shortcuts at its head, a press outside or Escape
+// closes it, and the keyboard goes back where it was.
 const shortcuts = document.getElementById('shortcuts');
-const toggle = open => { shortcuts.hidden = !open; if (open) document.getElementById('shortcuts-close').focus(); };
+const blanket = document.getElementById('shortcut-blanket');
+let kept = null;
+const toggle = open => {
+  if (shortcuts.hidden === !open) return;
+  if (open) kept = document.activeElement;
+  shortcuts.hidden = !open;
+  if (blanket) blanket.hidden = !open;
+  if (open) document.getElementById('shortcuts-close').focus();
+  else if (kept?.isConnected) kept.focus();
+};
 document.getElementById('shortcuts-close').addEventListener('click', () => toggle(false));
-// The app bar's information opens the shortcuts list (#2351), the help gtmworks already has.
+blanket?.addEventListener('click', () => toggle(false));
+// The app bar's information opens the shortcuts list (#2351), the help gtmworks already has, and so does the account
+// Settings page's button (#2362).
 document.getElementById('tb-info')?.addEventListener('click', () => toggle(shortcuts.hidden));
+for (const button of document.querySelectorAll('[data-open-shortcuts]')) button.addEventListener('click', () => toggle(true));
+// Tab stays in the dialog while it is open, as Trello's does.
+shortcuts.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  const stops = [...shortcuts.querySelectorAll('button, input')].filter(stop => !stop.disabled && stop.getClientRects().length);
+  if (!stops.length) return;
+  const first = stops[0], last = stops[stops.length - 1];
+  if (event.shiftKey ? event.target === first : event.target === last) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+});
 // The shortcuts page's "Shortcuts enabled" box (#1841): it reads the person's setting, and a press saves it for them
 // alone, on every board. It is applied once saved, so a refusal leaves the page on the setting the person still has.
 const enabled = document.getElementById('shortcuts-enabled');

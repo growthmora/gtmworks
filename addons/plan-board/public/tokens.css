@@ -117,6 +117,16 @@
   --pb-nav-bg: light-dark(#FFFFFF, #18191B);
   --pb-nav-active-bg: light-dark(#E9F2FE, #1C2B42);
   --pb-nav-active-fg: light-dark(#1868DB, #669DF1);
+  --pb-home-topbar-bg: #0C66E4;
+  --pb-home-topbar-fg: #FFFFFF;
+  --pb-settings-side-bg: light-dark(#F8F8F8, #18191A);
+  --pb-settings-main-bg: light-dark(#FFFFFF, #1F1F21);
+  --pb-surface-overlay: light-dark(#FFFFFF, #2B2C2F);
+  --pb-surface-hovered: light-dark(#F0F1F2, #242528);
+  --pb-background-neutral: light-dark(#0515240F, #CECED912);
+  --pb-background-neutral-hovered: light-dark(#0B120E24, #E3E4F21F);
+  --pb-blanket-bg: light-dark(#050C1F75, #10121499);
+  --pb-icon-success: light-dark(#6A9A23, #82B536);
   --pb-scroll-thumb: light-dark(#FFFFFF66, #FFFFFF4D);
   --pb-scroll-track: light-dark(#00000026, #00000040);
   --pb-list-scroll-thumb: light-dark(#8C8F97, #63666B);
@@ -125,6 +135,8 @@
   --pb-fs-14: 14px;
   --pb-fs-16: 16px;
   --pb-fs-17: 17px;
+  --pb-fs-24: 24px;
+  --pb-fs-20: 20px;
   --pb-fw-400: 400;
   --pb-fw-500: 500;
   --pb-fw-600: 600;
@@ -143,6 +155,9 @@
   --pb-list-w: 272px;
   --pb-card-w: 246px;
   --pb-panel-h: 44px;
+  --pb-settings-side-w: 296px;
+  --pb-settings-content-w: 1144px;
+  --pb-shortcuts-w: 674px;
   --pb-acc-green-1: light-dark(#BAF3DB, #164B35);
   --pb-acc-green-2: light-dark(#4BCE97, #216E4E);
   --pb-acc-green-3: light-dark(#1F845A, #4BCE97);

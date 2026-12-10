@@ -71,12 +71,18 @@ export function planBoardTokens() {
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
   ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],
   ['nav-bg',colour('pb-nav-bg')],['nav-active-bg',colour('pb-nav-active-bg')],['nav-active-fg',colour('pb-nav-active-fg')],
+  // The account pages and the shortcuts dialog (#2362): Trello's home top bar, settings frame and dialog surface.
+  ['home-topbar-bg',colour('pb-home-topbar-bg')],['home-topbar-fg',colour('pb-home-topbar-fg')],
+  ['settings-side-bg',colour('pb-settings-side-bg')],['settings-main-bg',colour('pb-settings-main-bg')],
+  ['surface-overlay',colour('pb-surface-overlay')],['surface-hovered',colour('pb-surface-hovered')],['background-neutral',colour('pb-background-neutral')],
+  ['background-neutral-hovered',colour('pb-background-neutral-hovered')],['blanket-bg',colour('pb-blanket-bg')],['icon-success',colour('pb-icon-success')],
   ['scroll-thumb',colour('pb-scroll-thumb')],['scroll-track',colour('pb-scroll-track')],['list-scroll-thumb',colour('pb-list-scroll-thumb')],
-  ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],
+  ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],['fs-24',fontSize('pb-settings-title')],['fs-20',fontSize('pb-dialog-title')],
   ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],
   ['lh-16',lineHeight('pb-label')],['lh-20',lineHeight('pb-body')],['lh-24',lineHeight('pb-logo')],['lh-32',lineHeight('pb-board-name')],
   ['r-4',radius('pb-r-4')],['r-6',radius('pb-r-6')],['r-8',radius('pb-r-8')],['r-12',radius('pb-r-12')],['r-full',radius('pb-r-full')],
   ['topbar-h',space('pb-topbar-h')],['boardbar-h',space('pb-boardbar-h')],['list-w',space('pb-list-w')],['card-w',space('pb-card-w')],['panel-h',space('pb-panel-h')],
+  ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['shortcuts-w',space('pb-shortcuts-w')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),

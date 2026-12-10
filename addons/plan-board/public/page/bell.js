@@ -1,6 +1,6 @@
 import { api, el, later, say, t } from './shared.js';
 import { noteQuote, noteSaid } from './note-words.js';
-import { readEmail } from './email-notifications.js';
+import { emailPanel } from './email-notifications.js';
 
 // The Plan board's bell (#1377, spec #1365 story 89), on every page of a person's (a visitor has none): how many of their
 // notifications are unread, and a panel of them, grouped by Plan card (a board's own in the board's group), newest
@@ -16,6 +16,7 @@ const onlyUnread = document.getElementById('bell-unread');
 const filter = document.getElementById('bell-filter');
 const desktop = document.getElementById('bell-desktop');
 const desktopSaid = document.getElementById('bell-desktop-said');
+const email = emailPanel(document.getElementById('bell-email'));
 const when = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
 const pageSize = 50;
 
@@ -120,7 +121,7 @@ function noteItem(note) {
 function open(opened) {
   panel.hidden = !opened;
   bell.setAttribute('aria-expanded', String(opened));
-  if (opened) { void read(); void showDesktop(); void readEmail(); panel.querySelector('input,select,button')?.focus(); }
+  if (opened) { void read(); void showDesktop(); void email.read(); panel.querySelector('input,select,button')?.focus(); }
 }
 
 // ---------- the socket: notifications as they are made ----------

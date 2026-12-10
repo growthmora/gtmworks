@@ -108,6 +108,8 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+// The account pages (#2362) are the Add-on's own, signed in as the same Member.
+const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
@@ -144,6 +146,18 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
+  // the dialog ? opens with its keys.
+  'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },
+  'plan-board-settings-title': { path: planBoardAccount, selector: '.st-main h1.st-title' },
+  'plan-board-shortcuts-dialog': { path: planBoardAccount, selector: '#shortcuts', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
+  'plan-board-shortcuts-key': { path: planBoardAccount, selector: '.sc-row .kbd', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */
