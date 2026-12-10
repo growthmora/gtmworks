@@ -238,7 +238,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     await expect(panel.locator(`#feature-${feature}`)).toHaveAttribute('aria-pressed',String(on));
    }
    // Read right to left in Arabic: the directory's side menu opens at its start side.
-   const sideBox=(await panel.locator('.pu-nav').boundingBox())!, dirBox=(await panel.locator('.pu-dir').boundingBox())!;
+   const sideBox=(await panel.locator('.pu-nav').boundingBox())!, dirBox=(await panel.boundingBox())!;
    if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-dirBox.x-dirBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-dirBox.x)).toBeLessThan(2);
 
    // Card aging on: old cards fade; the style is offered in Settings, and the second one wears them.

@@ -188,8 +188,8 @@ function drawAction(action, index, prefix = `rule-action-${index}`, tag = 'li') 
       break;
     }
     case 'sort':
-      add(word(t('automationSortTheList')), inside(id('list'), t('ruleList'), action.list ?? '', listOptions(), list => { action.list = list; }),
-        word(t('automationBy')), inside(id('by'), t('ruleSortBy'), action.by, sortChoices(), by => { Object.assign(action, freshKey(by, action)); if (by !== 'field') delete action.field; }),
+      // Where it sorts is the card's list, or a scheduled rule's list: the store takes no list on the action (#1392).
+      add(word(t('automationSortTheList')), word(t('automationBy')), inside(id('by'), t('ruleSortBy'), action.by, sortChoices(), by => { Object.assign(action, freshKey(by, action)); if (by !== 'field') delete action.field; }),
         action.by === 'field' && inside(id('field'), t('ruleCustomField'), action.field ?? '', (held.board.fields ?? []).map(field => [field.id, field.name]), field => { action.field = field; }),
         inside(id('order'), t('ruleOrder'), action.order, [['asc', t('ruleAscending')], ['desc', t('ruleDescending')]], order => { action.order = order; }),
         word(t('automationThenBy')), inside(id('then'), t('ruleSortThenBy'), action.then?.by ?? '', [['', t('ruleSortNothing')], ...sortChoices()],
@@ -261,7 +261,12 @@ function drawButtonForm(box) {
   const draft = held.ruleDraft;
   box.append(...editorHeads.map(drawn => drawn(draft)).filter(Boolean),
     el('label', { class: 'rule-field', for: 'rule-name' }, el('span', { text: t('buttonTitle') }),
-      el('input', { id: 'rule-name', type: 'text', maxlength: '100', dir: 'auto', value: draft.name, oninput: event => { draft.name = event.target.value; } })));
+      el('input', { id: 'rule-name', type: 'text', maxlength: '100', dir: 'auto', value: draft.name, oninput: event => {
+        draft.name = event.target.value;
+        // Save waits for a name, and is enabled at once when one is typed or cleared (#2465).
+        const save = document.getElementById('rule-save');
+        if (save) save.disabled = !(draft.name.trim() && draft.actions.length);
+      } })));
   moreTriggers.find(one => one.of(draft.trigger))?.draw(box, draft.trigger);
 }
 /** A rule's name: optional, named after its trigger when it is left empty. */

@@ -190,6 +190,7 @@ export function openAutomation(view = 'rules') {
   held.autoOpen = true;
   held.autoView = view;
   held.ruleDraft = null;
+  held.ruleConfirm = null;
   held.autoPicking = null;
   held.autoSaid = '';
   if (held.menuOpen) closeBoardMenu();
@@ -201,6 +202,7 @@ export function openAutomation(view = 'rules') {
 export function closeAutomation() {
   held.autoOpen = false;
   held.ruleDraft = null;
+  held.ruleConfirm = null;
   held.autoPicking = null;
   document.getElementById('automation-panel')?.remove();
   document.getElementById('automation-button')?.setAttribute('aria-expanded', 'false');
@@ -209,6 +211,7 @@ export function closeAutomation() {
 /** The editor opened on a new rule (or a list's own, `draft`), or on one of the board's to change it. */
 export function editRule(draft, view) {
   held.autoOpen = true;
+  held.ruleConfirm = null;
   const fresh = view === 'cardBtns' || view === 'boardBtns' ? freshTrigger(view === 'boardBtns' ? 'boardButton' : 'cardButton') : null;
   held.ruleDraft = structuredClone(draft ?? { name: '', trigger: fresh, actions: [], pickCat: view === 'scheduled' ? 'schedule' : view === 'due' ? 'due' : 'card' });
   held.autoView = view ?? viewOfTrigger(held.ruleDraft.trigger);
@@ -321,7 +324,7 @@ function drawSide() {
     side.append(el('h3', { text: t(title) }));
     for (const [view, ic, said] of views.filter(([, , , at]) => at === group)) side.append(el('button', { type: 'button', 'data-auv': view,
       'aria-current': !held.ruleDraft && held.autoView === view ? 'page' : undefined, onclick: () => {
-        held.ruleDraft = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; redraw(); document.getElementById('automation-title')?.focus(); } },
+        held.ruleDraft = null; held.ruleConfirm = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; redraw(); document.getElementById('automation-title')?.focus(); } },
     icon(ic), el('span', { class: 'fill', text: t(said) })));
   }
   return side;

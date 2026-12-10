@@ -255,6 +255,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const sideBox=(await panel.locator('.au-side').boundingBox())!, panelBox=(await panel.locator('.au-panel').boundingBox())!;
    if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-panelBox.x-panelBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-panelBox.x)).toBeLessThan(2);
    await admin.page.screenshot({path:test.info().outputPath(`buttons-directory-${language}.png`)});
+   // A delete left half-done is forgotten when the panel closes: reopened, the button deletes once more, after a press.
+   await panel.locator('#automation-close').click();
+   await inner.locator('#automation-button').click();
+   await panel.locator('[data-auv="boardBtns"]').click();
+   await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveAttribute('aria-label',t.ruleDelete);
    expect((await call(admin.request,'PATCH',`lists/${gone}`,{archived:true})).status).toBe(200);
 
    // The Member opens the card: its button, pressed, marks it complete as the Admin.
@@ -300,6 +305,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inside(admin.page).locator('.card-window')).toHaveCount(0);
    await inside(admin.page).locator('#rule-name').fill('Mine');
    await expect(inside(admin.page).locator('#rule-name')).toHaveValue('Mine');
+   // Its name is what Save was waiting for: typed, it is enabled without another redraw.
+   await expect(inside(admin.page).locator('#rule-save')).toBeEnabled();
   } finally {
    query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
    for(const one of [admin,member]) await one.context.close();

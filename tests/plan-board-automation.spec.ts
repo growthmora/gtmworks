@@ -417,6 +417,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.locator('#rule-every')).toHaveValue('week');
    await expect(panel.locator('#rule-day-1')).toBeChecked();
    await expect(panel.locator('#rule-zone')).toHaveText(fill(t.ruleZone,zone));
+   // A rule's sort sorts its trigger's list: the editor offers no second list that would be ignored.
+   await expect(panel.locator('#rule-action-0-list')).toHaveCount(0);
    // On the last working day of each month instead: the editor says which days are working days on that clock.
    await panel.locator('#rule-every').selectOption('month');
    await panel.locator('#rule-month-on').selectOption('lastWorking');
