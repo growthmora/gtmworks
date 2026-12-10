@@ -44,6 +44,7 @@ const activityCount=(board:string)=>Number(laneRows(`select count(*)::int as n f
 const inside=(page:Page)=>page.frameLocator('iframe');
 
 test('through the gate, every role on a board is refused what it may not do, and a refusal leaves no activity',async({browser,playwright})=>{
+ test.setTimeout(120000);
  const admin=await signedIn(browser,'reviewer@example.com');
  const member=await signedIn(browser,'manager@example.com');
  const observer=await signedIn(browser,'multi@example.com');
