@@ -273,3 +273,42 @@ test('the Agents a reader sees are read by profile, and a Company profile with n
  assert.deepEqual([...read.companyProfiles],[companyProfile,profileOf(ads),profileOf(seo)]);
  assert.equal(agentsByProfile([{agent:lead,name:null,profile:companyProfile}],[]).byProfile.get(companyProfile)?.name,'');
 });
+
+// #2156: a Task's face is the Engine's own read of it: its priority, its children done of all, the Tasks it is linked to,
+// its warnings, "Needs assignee", the border its age earns it, and its description for search; each from the Engine's
+// answer, none kept in gtmworks.
+test('each Task carries what the Engine\'s own face shows: priority, progress, links, warnings, needs-assignee, stale border and description', async () => {
+ const fake=await engineServing(company);
+ try {
+  const card=fields=>fake.settings.kanban.task(fields).id;
+  const day=24*60*60, now=Math.floor(Date.now()/1000);
+  const parent=card({title:'Launch the course',body:'Everything for the December launch',status:'running',assignee:profileOf(ads),priority:3,created_at:now-2*day,started_at:now-11*60,
+   warnings:{count:3,kinds:{stale_running:1,repeated_failures:2},latest_at:now-60,highest_severity:'error'}});
+  const one=card({title:'Write the page',status:'done',assignee:profileOf(ads)});
+  const two=card({title:'Record the video',status:'todo'});
+  fake.settings.kanban.link(parent,one); fake.settings.kanban.link(parent,two);
+  const loose=card({title:'Pick a venue',status:'ready',created_at:now-2*day});
+  const fresh=card({title:'Brand new',status:'ready',assignee:profileOf(ads),created_at:now-5});
+  const read=await readCompanyBoard(reader(),{company,me:omar});
+  const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
+  assert.equal(shown[parent].priority,3);
+  assert.deepEqual(shown[parent].progress,{done:1,total:2});
+  assert.equal(shown[parent].linked,2);
+  assert.deepEqual(shown[parent].warnings,{count:3,severity:'error',kinds:['stale_running','repeated_failures'],latestAt:now-60});
+  assert.equal(shown[parent].description,'Everything for the December launch');
+  // A Running Task's border counts from its current Run's start (10 minutes: amber); a Ready one from when it was made.
+  assert.equal(shown[parent].stale,'amber');
+  assert.equal(shown[loose].stale,'red');
+  assert.equal(shown[fresh].stale,null);
+  // "Needs assignee": Ready with no Agent. A Task of an Agent, or one that is not Ready, never says it.
+  assert.equal(shown[loose].needsAssignee,true);
+  assert.equal(shown[fresh].needsAssignee,false);
+  assert.equal(shown[two].needsAssignee,false);
+  assert.equal(shown[one].progress,null);
+  assert.equal(shown[one].warnings,null);
+  assert.equal(shown[one].priority,0);
+  // The answer to the browser still names no profile and no key.
+  const sent=JSON.stringify(read);
+  for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
+ } finally { await fake.close(); }
+});

@@ -396,6 +396,44 @@
 .gw .kt-m { display: inline-flex; align-items: center; gap: 3px; }
 .gw .kt-m .gw-icon { width: 13px; height: 13px; }
 .gw .kt-line { flex: 0 1 auto; }
+/* A Task's face (#2156; the Engine's own page: TaskCard): above its title its id, its warning badge, its priority, its
+   Business line, its children done of all and "Needs assignee"; below it its Agent's name beside the face and the counts, the
+   links and its age at the end. The Engine's own amber and red borders mark a Task that sat too long (lib/board-stale.mjs). */
+.gw .kcard > .kt-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; margin-bottom: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .kt-id { font-family: var(--gw-font-mono); direction: ltr; unicode-bidi: isolate; color: var(--gw-text-3); }
+.gw .kt-warn { display: inline-flex; align-items: center; flex: none; }
+.gw .kt-warn .gw-icon { width: 14px; height: 14px; }
+.gw .kt-warn--warning { color: var(--gw-wait-text); }
+.gw .kt-warn--error, .gw .kt-warn--critical { color: var(--gw-danger-text); }
+.gw .kt-warn--critical .gw-icon { stroke-width: 2.4; }
+.gw .kt-pri, .gw .kt-prog, .gw .kt-needs { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+.gw .kt-prog--full { background: var(--gw-accent); color: var(--gw-on-primary); }
+.gw .kt-needs { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw .kt-who { flex: 0 1 auto; min-width: 0; color: var(--gw-text-2); }
+.gw .kt-age { white-space: nowrap; }
+.gw .kcard[data-stale="amber"] { outline: 2px solid var(--gw-wait); outline-offset: -2px; }
+.gw .kcard[data-stale="red"] { outline: 2px solid var(--gw-danger-text); outline-offset: -2px; }
+/* "Lanes by profile": the Running column's Tasks under one head for each Agent. */
+.gw .lane { display: grid; gap: var(--s2, 8px); }
+.gw .lane + .lane { margin-top: var(--s3, 12px); }
+.gw .lane__head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
+.gw .lane__head .cw-noone { width: var(--av, 16px); height: var(--av, 16px); border-radius: 50%; display: inline-block; box-sizing: border-box; border: 1px solid var(--gw-border-1); flex: none; }
+.gw .lane__n { margin-inline-start: auto; color: var(--gw-text-3); }
+/* The attention strip (#2156; the Engine's own page: AttentionStrip) above the columns: the worst severity colours it. */
+.gw .board-view .attn { margin: 0 var(--s8) var(--s4); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); box-shadow: var(--b-shadow-card); border-inline-start: 4px solid var(--gw-wait); font-size: var(--gw-fs-sm); }
+.gw .board-view .attn--error, .gw .board-view .attn--critical { border-inline-start-color: var(--gw-danger-text); }
+.gw .board-view .attn__bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3) var(--s2) var(--s4); }
+.gw .board-view .attn__icon { display: inline-flex; color: var(--gw-wait-text); }
+.gw .board-view .attn--error .attn__icon, .gw .board-view .attn--critical .attn__icon { color: var(--gw-danger-text); }
+.gw .board-view .attn__text { flex: 1 1 auto; min-width: 0; font-weight: var(--gw-fw-semibold); }
+.gw .board-view .attn__list { list-style: none; margin: 0; padding: 0 var(--s4) var(--s3); display: grid; gap: var(--s2); max-height: 40vh; overflow-y: auto; }
+.gw .board-view .attn__row { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; min-width: 0; }
+.gw .board-view .attn__id { color: var(--gw-text-3); direction: ltr; unicode-bidi: isolate; }
+.gw .board-view .attn__title { flex: 1 1 160px; min-width: 0; font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .board-view .attn__meta { color: var(--gw-text-3); min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1023px) { .gw .board-view .attn { margin-inline: var(--s5); } }
+@media (max-width: 767px) { .gw .board-view .attn { margin-inline: var(--s4); } }
+.gw .board-view .bt-nudge .gw-icon { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .gw .sym__dot::after { animation: none; } }
 
 /* The board's filters and moves (#837; design-reference-card: .ib.is-val, .ib__v, .col.is-blocked): an icon button that
@@ -449,3 +487,6 @@
   .gw .board-view .bsw__button .bsw__label, .gw .board-view .bsw__button .bsw__n, .gw .board-view .bsw__button > .gw-icon:last-child { display: none; }
   .gw .board-view .bsw__pick { min-height: 48px; }
 }
+
+/* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156). */
+.gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; }

@@ -33,6 +33,9 @@ export type BoardRead={board:Board|null,state:'reading'|'read'|'failed'};
 // change reported while a read is on its way reads again once that read has answered.
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
+// A border that comes due (lib/board-stale.mjs) is drawn by a read, and a quiet stream asks for none: the board reads again a
+// second after the soonest one is due, never sooner than every five seconds and never later than every hour.
+const dueIn=(cards:BoardCard[])=>{ const soonest=Math.min(...cards.map(card=>card.staleIn??Infinity)); return Number.isFinite(soonest)?Math.min(Math.max(soonest*1000+1000,5000),3600000):null; };
 
 type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void};
 type Selection={value:string,listeners:Set<()=>void>};
@@ -105,7 +108,8 @@ function start(company:string,board:string,reader:Reader) {
     if(body&&Array.isArray(body.cards)) {
      tries=0; reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
-     if(stale) ask(); else if(live) clearTimeout(timer); else next(slowRead);
+     const due=dueIn(body.cards as BoardCard[]);
+     if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
      return;
     }
     reader.set({board:kept.get(readerKey(company,board))??null,state:'failed'});
