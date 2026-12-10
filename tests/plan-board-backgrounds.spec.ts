@@ -334,7 +334,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // A background another sets while the Photos panel is open is drawn in it, and a search being typed keeps its words,
    // its focus and its caret.
    await inner.locator('#board-menu-back').click();
-   await panel.getByRole('button',{name:t.photos}).click();
+   await panel.getByRole('button',{name:t.photos,exact:true}).click();
+   // The newest photos finish loading first, so only the background change's own redraw is left to keep the caret.
+   await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
    const typed=panel.getByRole('searchbox',{name:t.searchPhotos});
    await typed.fill('coast');
    await typed.evaluate((element:HTMLInputElement)=>element.setSelectionRange(2,2));
@@ -353,7 +355,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect.poll(()=>body.evaluate(element=>getComputedStyle(element).backgroundImage)).toContain('/api/files/');
 
    // The photo library: its newest at first, then a search; each photo names whom it is by.
-   await panel.getByRole('button',{name:t.photos}).click();
+   await panel.getByRole('button',{name:t.photos,exact:true}).click();
    await expect(panel.getByRole('link',{name:'Laila Fawzy'})).toBeVisible();
    await panel.getByRole('searchbox',{name:t.searchPhotos}).fill('sea');
    await panel.getByRole('button',{name:t.search,exact:true}).click();
