@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { dropKept } from './drop-kept';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
 // The Company knowledge (#27) in the settings overlay: a Manager fills an empty part and clears it again, every edit is
@@ -215,7 +216,15 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
 
 // #630: an Engine that does not answer leaves Settings standing. The part says it cannot be read, with no editor that
 // could save over text nobody saw, and the other sections still open from the same overlay.
-test('when the Engine does not answer, the part says it cannot be read, with no Edit button, and Settings stay open',async({page})=>{
+test('when the Engine does not answer, the part says it cannot be read, with no Edit button, and Settings stay open',async({page,browser})=>{
+ // The Manager read this part earlier in the file, so the web process holds its last good read (#2477); an Owner's save
+ // drops it, and this open is then a first read with none kept.
+ const owner=await browser.newContext(); const ownerPage=await owner.newPage();
+ try {
+  await signIn(ownerPage,'omar@example.com','/c/rs-learning/home');
+  const [lead]=rows(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`);
+  await dropKept(ownerPage,rsLearning,String(lead.id));
+ } finally { await owner.close(); }
  fake.settings.managementStatus=503;
  try {
   await signIn(page,'manager@example.com','/c/rs-learning/settings?section=knowledge');
