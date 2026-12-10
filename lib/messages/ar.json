@@ -614,6 +614,7 @@
   "logActAgentProvided": "جهّز الوكيل",
   "logActAgentChanged": "غيّر الوكيل",
   "logActConversationMessage": "بعت رسالة لـ{0}",
+  "logActTeamChatMessage": "بعت رسالة في شات الفريق مع {0}",
   "logActConversationSteer": "وجّه شغل {0}",
   "logActConversationStop": "وقّف شغل {0}",
   "logActConversationAnswer": "جاوب على سؤال من {0}",

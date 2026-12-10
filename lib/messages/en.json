@@ -614,6 +614,7 @@
   "logActAgentProvided": "set up the agent",
   "logActAgentChanged": "changed the agent",
   "logActConversationMessage": "sent a message to {0}",
+  "logActTeamChatMessage": "sent a message in {0}’s Team chat",
   "logActConversationSteer": "steered the work of {0}",
   "logActConversationStop": "stopped the work of {0}",
   "logActConversationAnswer": "answered a question from {0}",
