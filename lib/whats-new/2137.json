@@ -1,0 +1,6 @@
+{
+ "issue": 2137,
+ "date": "2026-12-10",
+ "en": { "title": "Read and write in an Agent’s Team chat from Claude", "body": "From Claude you can now read an Agent’s Team chat and write in it under your name. The message shows “from Claude” under it, and each one is written to the Activity log, never its words." },
+ "ar": { "title": "اقرا واكتب في شات فريق الوكيل من Claude", "body": "بقى تقدر من Claude تقرا شات فريق الوكيل وتكتب فيه باسمك. الرسالة بتظهر تحتها «من Claude»، وكل رسالة بتتسجل في سجل النشاط من غير كلامها." }
+}
