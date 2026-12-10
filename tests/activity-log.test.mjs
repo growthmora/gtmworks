@@ -14,6 +14,33 @@ test('Card, Member and Agent rows say who changed what', () => {
   { agentName: id => id === lead ? 'Lead' : undefined });
  assert.deepEqual([sent.act, sent.obj, i18n('en').t('logActConversationMessage', 'Lead'), i18n('ar').t('logActConversationMessage', 'Lead')],
   [['logActConversationMessage', { text: 'Lead' }], undefined, 'sent a message to Lead', 'بعت رسالة لـLead'], 'the assistant itself is the row\'s via (#2139)');
+ // An act an Outside assistant made on a Card of the Kanban board (#2138) says what was done and names its Agent, in both
+ // languages; the assistant itself is the row's via.
+ const passed = describeEntry({ subject: 'company', action: 'kanban_card_passed', agent_id: lead, details: { card: 't_1', agent_name: 'Lead' } });
+ assert.deepEqual([passed.act, passed.to, i18n('en').t('logActKanbanPassed'), i18n('ar').t('logActKanbanPassed')],
+  [['logActKanbanPassed'], { text: 'Lead' }, 'passed a Task in review', 'وافق على مهمة في المراجعة']);
+ const own = { moved: 'logActKanbanMoved', changed: 'logActKanbanChanged', commented: 'logActKanbanCommented', stopped: 'logActKanbanStopped', continued: 'logActKanbanContinued', passed: 'logActKanbanPassed', sent_back: 'logActKanbanSentBack' };
+ for (const [act, key] of Object.entries(own)) {
+  const row = describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1', agent_name: 'Lead' }, agent_id: lead });
+  assert.equal(row.act[0], key, `${act} reads as its own words`);
+  assert.deepEqual(row.to, { text: 'Lead' }, `${act} names its Agent`);
+  const [en, ar] = [i18n('en').t(key), i18n('ar').t(key)];
+  assert.ok(en && ar && en !== key && ar !== key && en !== ar, `${act} has words in both languages`);
+  assert.equal(describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1' } }).to, undefined, `${act} with no Agent names none`);
+ }
+ assert.equal(new Set(Object.values(own).map(key => i18n('en').t(key))).size, 7, 'no two acts share their words');
+ // The same for a message it wrote in that Agent's Team chat (#2137).
+ const chatted = describeEntry({ subject: 'agent', action: 'team_chat_message', agent_id: lead, details: { agent_name: 'Lead' } },
+  { agentName: id => id === lead ? 'Lead' : undefined });
+ assert.deepEqual([chatted.act, chatted.obj, i18n('en').t('logActTeamChatMessage', 'Lead'), i18n('ar').t('logActTeamChatMessage', 'Lead')],
+  [['logActTeamChatMessage', { text: 'Lead' }], undefined, 'sent a message in Lead’s Team chat', 'بعت رسالة في شات الفريق مع Lead'], 'in both languages');
+ // The acts an Outside assistant makes on a running Turn (#2136) name the Agent too, in both languages, and carry no words.
+ const turnActs = { conversation_steer: ['logActConversationSteer', 'steered the work of Lead', 'وجّه شغل Lead'], conversation_stop: ['logActConversationStop', 'stopped the work of Lead', 'وقّف شغل Lead'],
+  conversation_answer: ['logActConversationAnswer', 'answered a question from Lead', 'جاوب على سؤال من Lead'], conversation_permission: ['logActConversationPermission', 'answered a Permission request from Lead', 'جاوب على طلب إذن من Lead'] };
+ for (const [action, [key, en, ar]] of Object.entries(turnActs)) {
+  const row = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Lead' } }, { agentName: id => id === lead ? 'Lead' : undefined });
+  assert.deepEqual([row.act, row.note, i18n('en').t(key, 'Lead'), i18n('ar').t(key, 'Lead')], [[key, { text: 'Lead' }], undefined, en, ar], action);
+ }
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so, in both languages.
@@ -560,6 +587,18 @@ test('a Business line removed names the line as it was and the slug its archived
  for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved', language);
 });
 
+test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names, in both languages (#2162)', () => {
+ const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
+ for(const [action,key] of Object.entries(cases)) {
+  const entry=describeEntry({ subject: 'company', action, details: { slug: 'launch', name: 'Launch', ...action==='board_renamed'?{old_name:'Launch one'}:{} } });
+  assert.deepEqual(entry.act,[key],action);
+  assert.equal(entry.obj,'Launch',action);
+  for(const language of ['en','ar']) assert.notEqual(i18n(language).t(key),key,`${language} ${action}`);
+ }
+ const renamed=describeEntry({ subject: 'company', action: 'board_renamed', details: { slug: 'launch', old_name: 'Launch one', name: 'Launch' } });
+ assert.deepEqual([renamed.from,renamed.to],[{text:'Launch one'},{text:'Launch'}]);
+});
+
 test('a hub Skill installed, updated or removed names the Skill, and the Agent it was for or every Agent, in both languages (#1259)', () => {
  const forOne = describeEntry({ subject: 'company', action: 'skill_hub_installed', details: { skill: 'one-three-one-rule', for: 'agent', agent_name: 'Writer' } });
  assert.deepEqual([forOne.act, forOne.obj], [['logActSkillHubInstalledFor', { text: 'Writer' }], 'one-three-one-rule']);
@@ -709,6 +748,21 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
   ['sent the results of a routine of Reels Ideas to the team chat', 'خلّى نتايج روتين لـReels Ideas توصل لشات الفريق']);
+});
+
+test('a Task taken back, handed over or a Run ended from the Task window says so, in both languages (#2159)', () => {
+ const task = { subject: 'company', agent_id: lead, details: { title: 'December ads', task: 'abc', change: '7a000000-0000-0000-0000-000000002159' } };
+ const reclaimed = describeEntry({ ...task, action: 'task_reclaimed' });
+ assert.deepEqual([reclaimed.act, reclaimed.obj], [['logActTaskReclaimed'], 'December ads']);
+ const given = describeEntry({ ...task, action: 'task_reassigned', details: { ...task.details, agent_name: 'SEO' } });
+ assert.deepEqual(given.act, ['logActTaskReassigned', { text: 'SEO' }]);
+ const unassigned = describeEntry({ ...task, action: 'task_reassigned' });
+ assert.deepEqual(unassigned.act, ['logActTaskUnassigned']);
+ const ended = describeEntry({ ...task, action: 'run_terminated' });
+ assert.deepEqual([ended.act, ended.obj], [['logActRunTerminated'], 'December ads']);
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActTaskReclaimed'), i18n(language).t('logActTaskReassigned', 'SEO'), i18n(language).t('logActRunTerminated')]),
+  [['took the task back from its Agent', 'gave the task to SEO', 'ended a running run of the task'], [i18n('ar').t('logActTaskReclaimed'), i18n('ar').t('logActTaskReassigned', 'SEO'), i18n('ar').t('logActRunTerminated')]]);
+ assert.ok(i18n('ar').t('logActTaskReclaimed') !== 'logActTaskReclaimed' && /[؀-ۿ]/.test(i18n('ar').t('logActRunTerminated')));
 });
 
 // #2157: a Task made from the board names its maker, its title and the Engine's column it landed in, in both languages.

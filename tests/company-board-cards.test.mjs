@@ -109,7 +109,7 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   assert.deepEqual([task.status,task.assignee,task.priority,task.skills,task.workspace_kind,task.workspace_path,task.goal_mode,task.goal_max_turns],
    ['triage',profileOf(ads),3,['translation','github-code-review'],'worktree','/srv/repo',true,12]);
   assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
-  assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,task_id:task.id,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===task.id),[{company_id:company,board:'default',task_id:task.id,made_by:omar}]);
   // The Activity log row is written by the server's own client from the Engine's answer (its title, its status, the Agent),
   // under the signed-in maker, and the maker's own session is never the one that writes it.
   assert.deepEqual(db.logged.filter(row=>row.task===task.id),[{c:company,maker:omar,task:task.id,title:'December ad copy',placed:'triage',agent:ads}]);
@@ -120,6 +120,11 @@ test('a Task made the way Hermes asks reaches the Engine with every field, and a
   assert.deepEqual(await makeCompanyCard(db,{company,person:omar,key,title:'December ad copy',assignee:`agent:${ads}`,priority:3,
    skills:['translation','github-code-review'],workspaceKind:'worktree',workspacePath:'/srv/repo',triage:true,goalMode:true,goalMaxTurns:12,line:''}),{state:'alreadyMade',id:task.id});
   assert.deepEqual(kanban.links.filter(link=>link.child_id===task.id),[{parent_id:parent,child_id:task.id}]);
+  // A Task an Outside assistant made names the assistant on that same row (#2138), and only then.
+  const viaDb=reader();
+  const viaMade=await makeCompanyCard(viaDb,{company,person:omar,key:crypto.randomUUID(),title:'From Claude',assignee:'',via:'Claude'});
+  assert.deepEqual(viaDb.logged.map(row=>row.assistant),['Claude']);
+  assert.equal(viaMade.state,'made');
   // The form's own defaults: a scratch workspace, no skills, no parent, goal mode off, and nothing but its title.
   const plain=await makeCompanyCard(db,{company,person:omar,key:crypto.randomUUID(),title:'Plain task',assignee:''});
   const bare=kanban.tasks.find(found=>found.id===/** @type {{id:string}} */(plain).id);
@@ -174,7 +179,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.ok(!task.body);
   assert.equal(task.assignee,null);
   assert.ok(!kanban.patches.some(patch=>patch.id===id),'the Engine\'s task is not edited');
-  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,task_id:id,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,board:'default',task_id:id,made_by:omar}]);
   // A line chosen on the retry is a change too, and the Card keeps Whole Company.
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
   fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
@@ -186,6 +191,6 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   const other=/** @type {{id:string}} */(await makeCompanyCard(db,lostRow)).id;
   db.kept.splice(db.kept.findIndex(row=>row.task_id===other),1);
   assert.deepEqual(await makeCompanyCard(db,{...lostRow,title:'Lost row, fixed'}),{state:'alreadyMade',id:other});
-  assert.deepEqual(db.kept.filter(row=>row.task_id===other),[{company_id:company,task_id:other,made_by:omar}]);
+  assert.deepEqual(db.kept.filter(row=>row.task_id===other),[{company_id:company,board:'default',task_id:other,made_by:omar}]);
  } finally { await fake.close(); }
 });

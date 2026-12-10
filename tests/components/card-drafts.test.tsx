@@ -23,7 +23,7 @@ let made = 0;
 const cardOf = (id: string, change: Partial<CompanyCard> = {}): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
+ modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
 });
 // The browser's kept drafts, as lib/unsent-draft writes them.
 const kept = () => JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null') as { person: string, drafts: Record<string, { text: string, from?: string }> } | null;
@@ -157,7 +157,7 @@ test('a send answered after the box was left and written again leaves the newer 
  let answer: (response: Response) => void = () => {};
  vi.stubGlobal('fetch', async (url: string) => {
   if (url.startsWith('/api/board/card?')) return Response.json({ card });
-  if (url === '/api/board/card/comments') return await new Promise<Response>(resolve => { answer = resolve; });
+  if (url.startsWith('/api/board/card/comments')) return await new Promise<Response>(resolve => { answer = resolve; });
   return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(windowOf(card, 'p1'));

@@ -102,8 +102,9 @@ case "${1:-check}" in
   # Any further arguments go to the browser suite; CI passes --shard=<i>/<n>, n its matrix's count (#335, #404, #653, #710, #755), and the proxy suite runs in
   # shard 1 only. A shard runs the spec files scripts/browser-shards.mjs gives it, split by measured time, in place of
   # Playwright's own --shard, which splits by test count (#653).
-  # On a pull request it passes --light=<base> instead (#2364): one job on the specs the change touches or that import a
-  # changed file, chosen by the same script; no image and no proxy suite, which the full check runs in the queue.
+  # --light=<base> is for a session's own run (#2364): the specs the change touches or that import a changed file, chosen
+  # by the same script, with no image and no proxy suite. No CI job runs it: a pull request runs no browser suite and the
+  # queue runs every shard (#2494).
   shift
   shard='' light='' args=()
   for arg in "$@"; do
@@ -173,10 +174,10 @@ case "${1:-check}" in
   # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
   # --retries=0 makes every failed repeat count, and Playwright's own report names the spec, the line and how many
   # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
-  # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the light `integration`
-  # job already runs those specs once; the merge queue runs the whole suite. A helper-only change has nothing to repeat
+  # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
+  # whole suite once. A helper-only change has nothing to repeat
   # and skips the stage. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
-  # message-drawn, face-frames or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
+  # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
   # give it.
   shift
   base=${1:-}
@@ -199,7 +200,7 @@ case "${1:-check}" in
   while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
   rm -f "$changed_file"
   if (( ${#changed[@]} == 0 )); then
-    echo 'this pull request adds or changes no browser spec; the light integration job runs the specs its change touches' >&2
+    echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2
     exit 0
   fi
   # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with

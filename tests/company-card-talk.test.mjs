@@ -45,7 +45,7 @@ test('a comment shows under the writer\'s name for every reader, and a Card that
   // A comment starts nothing: the Card keeps its status and no tick was asked for.
   assert.equal(kanban.tasks.find(task=>task.id===id).status,'running');
   assert.equal(kanban.ticks,ticks);
-  assert.deepEqual(writes(fake).map(request=>request.method+' '+request.path),[`POST /api/plugins/kanban/tasks/${id}/comments`]);
+  assert.deepEqual(writes(fake).map(request=>request.method+' '+request.path),[`POST /api/plugins/kanban/tasks/${id}/comments?board=default`]);
  } finally { await fake.close(); }
 });
 

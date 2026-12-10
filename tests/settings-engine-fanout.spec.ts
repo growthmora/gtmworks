@@ -1,0 +1,78 @@
+import { test, expect, freshSeed } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+import { i18n } from '../lib/i18n.mjs';
+
+// Settings shows every section's Engine-backed parts within a second of its page, however many Agents the Company has
+// (#2478). The Company has 20 Agents, each with its own profile in the Engine, and every call to the Engine takes 150 ms.
+// A part used to read each Agent's profile with several calls, a few at a time: on the production install 19 Agents made
+// Models 17 s and Apps 18 s. gtmworks's plugin answers every profile's reads in one call (gtmworks-plugin/profile_reads.py),
+// so a part is one call, and each section has no "Reading…" left one second after its page has drawn.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const company='10000000-0000-0000-0000-000000000001';
+const co=`co-${company.replaceAll('-','')}`;
+const AGENTS=20;
+const en=i18n('en').t;
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.use({actionTimeout:15000});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.bundledPlugin=true;
+ const lead=randomUUID();
+ const rows=[{id:lead,name:'Lead',profile:co,main:true},...Array.from({length:AGENTS-1},(_,at)=>{ const id=randomUUID(); return {id,name:`Agent ${at+1}`,profile:`ag-${id.replaceAll('-','')}`,main:false}; })];
+ for(const row of rows) fake.settings.profiles.set(row.profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},
+  display_name:row.name,description:'Works for the team.',description_auto:false,bot_title:'Marketing'});
+ fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
+ fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
+ query(`do $$ begin
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}','Marketing',${row.main},'${row.profile}')`).join(',')};
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterEach(()=>{ fake.settings.managedDelay=null; });
+test.afterAll(async()=>{ await fake?.close(); });
+
+// Each section, what gtmworks stores that it draws at once, and what fills in from the Engine.
+const sections:{name:string,address:string,stored:string,filled:string}[]=[
+ {name:'Models',address:'/c/rs-learning/settings?section=models',stored:'#sov-h',filled:'section[aria-labelledby="md-h-stt"]'},
+ {name:'Apps',address:'/c/rs-learning/settings?section=apps',stored:'#sov-h',filled:'#apps-q'},
+ {name:'Company',address:'/c/rs-learning/settings?section=company',stored:'#co-name',filled:'#co-tools'},
+ {name:'Learning',address:'/c/rs-learning/settings?section=learning',stored:'#sov-h',filled:'section[aria-labelledby="ln-h-rules"]'},
+ {name:'Routines',address:'/c/rs-learning/settings?section=routines',stored:'#sov-h',filled:'#sov-h'},
+ {name:'Company knowledge',address:'/c/rs-learning/settings?section=knowledge',stored:'#know-tab-voice',filled:'#know-h'},
+];
+
+test(`with every Engine call taking 150 ms, each Settings section of a Company of ${AGENTS} Agents has nothing left to read a second after its page drew`,async({page})=>{
+ test.setTimeout(240000);
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
+ // A part that shows nothing while it reads (the work sandbox's note) has no "Reading…" to wait for: its request is what is
+ // waited for. Every Engine-backed read of a section goes to one of these routes.
+ const partRoute=/\/api\/(?:settings-parts|company-apps|voice-settings)(?:\?|$)/;
+ // Counted per document: a request the page left behind when it navigated away is no read of the next one.
+ const pending=new Set<unknown>(); let asked=0;
+ page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) pending.clear(); });
+ page.on('request',request=>{ if(partRoute.test(request.url())) { pending.add(request); asked++; } });
+ page.on('requestfinished',request=>{ pending.delete(request); });
+ page.on('requestfailed',request=>{ pending.delete(request); });
+ // Each section is drawn once first, with the Engine at its own speed: a lane's server draws a page slower the first time.
+ for(const each of sections) { await page.goto(each.address); await expect(page.locator(each.filled).first(),`${each.name}: drawn once before it is measured`).toBeVisible({timeout:60000}); }
+ fake.settings.managedDelay=()=>150;
+ for(const each of sections) {
+  asked=0;
+  await page.goto(each.address);
+  await expect(page.locator(each.stored).first(),`${each.name}: what gtmworks stores`).toBeVisible();
+  const drawn=Date.now();
+  // Done is: its parts have asked, and every request has answered and every "Reading…" is gone.
+  await expect.poll(async()=>asked>0?(await reading.count())+pending.size:1,{message:`${each.name}: nothing left to read 1 s after the page drew`,timeout:1000,intervals:[50]}).toBe(0);
+  expect(Date.now()-drawn,`${each.name}: time after the page drew`).toBeLessThan(1000);
+  await expect(page.locator(each.filled).first()).toBeVisible();
+ }
+});

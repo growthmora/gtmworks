@@ -27,6 +27,8 @@
   "searchByBoard": "Filter cards by board",
   "searchFindBoard": "Find a board",
   "searchRecentBoards": "Recent boards",
+  "advancedSearch": "Advanced search",
+  "searchHint": "Type to search cards and boards",
   "searchClosed": "Closed boards and Archived cards",
   "searchClosedOff": "Do not show Closed boards and Archived cards",
   "searchStarredOnly": "Only include results from Starred Boards",

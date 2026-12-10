@@ -1,31 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { personOf } from '@/lib/cookie-session.mjs';
 import { permitted, routePermission } from '@/lib/route-permissions.mjs';
 import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } from '@/lib/outside-assistant.mjs';
-import { supabaseConfig } from '@/lib/supabase-config';
 import { conversationMessagesPage } from '@/lib/conversation-messages';
 import { personConversations } from '@/lib/conversation-list';
 import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
+import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
+import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
+import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
+import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
 import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-read';
 
-// The Outside assistant's door (ADR 0051, #2134, #2135): a Streamable HTTP MCP server in the web server process. A client
+// The Outside assistant's door (ADR 0051, #2134 to #2136): a Streamable HTTP MCP server in the web server process. A client
 // reaches it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that
 // person's own database client, so membership, Role and row-level security apply as they do in the browser. A revoked
 // grant has its session deleted by Supabase Auth, so the next call is refused with the OAuth error that makes a client
 // sign in again. Every act goes through the browser's own Conversation modules; nothing of what a person writes is kept
-// here, except the Activity log's row naming who wrote and through which assistant, never the words.
+// here, except the Activity log's row naming who wrote and through which assistant, never the words. A Team chat's tools
+// (#2137) go through the browser's own Team chat module, which owns the Engine's Bot Chat and the head a message is written under.
+// The Card tools are in lib/outside-assistant-cards.ts (#2138), registered here beside these.
 const file = 'app/mcp/route.ts';
-type PersonDb = NonNullable<Awaited<ReturnType<typeof personOf>>>['db'];
-type Owned = { id: string; company_id: string; agent_id: string | null; agent_name: string; hermes_session_id: string | null; lead_opening: boolean; person_id: string; created_at: string };
 
 export const GET = handle;
 export const POST = handle;
@@ -141,12 +144,61 @@ async function handle(request: NextRequest) {
   if (!found) return failure(conversationNotFound);
   const read = await conversationMessagesPage(signer.db, found.company_id, found, { offset: offset ?? 0, limit: limit ?? 50 }).catch(() => null);
   if (!read) return failure('The Conversation could not be read. Try again.');
-  if (read.state === 'found') return text({ messages: read.messages, nextOffset: read.nextOffset, hasMore: read.hasMore });
+  if (read.state === 'found') return text({ messages: read.messages.map(withFileAddresses(conversation)), nextOffset: read.nextOffset, hasMore: read.hasMore });
   if (read.state === 'none') return text({ messages: [], nextOffset: 0, hasMore: false });
   if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
   return failure('The agent engine could not be read. Try again.');
  });
+ server.registerTool('read_team_chat', {
+  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. `writing` is true while the Agent is still writing a reply.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   agent: z.string().min(1).describe('The Agent id from list_agents.'),
+   offset: z.number().int().min(0).optional().describe('How many older messages to skip: 0 or absent for the newest page; the nextOffset of the page before.'),
+  },
+ }, async ({ company, agent, offset }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  const picked = await pickedAgent(signer.db, place.id, agent);
+  if (!picked) return failure(agentNotPicked);
+  const page = await teamChatPage(signer.db, { company: place.id, agent: picked, offset: offset ?? 0 }).catch(() => null);
+  if (!page || page.state === 'failed' || page.state === 'unread') return failure('The Team chat could not be read. The agent engine may be unreachable; try again.');
+  if (page.state === 'missing') return failure(agentNotPicked);
+  return text({ agent: page.agent, messages: page.record.messages, writing: page.writing, more: page.more, nextOffset: page.nextOffset });
+ });
+ server.registerTool('send_team_chat', {
+  description: 'Write in an Agent\'s Team chat under this person\'s name, marked as sent from this Outside assistant. Every Member who may see the Agent reads it. Answers the Run the Agent starts; read_team_chat shows its reply once it lands.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   agent: z.string().min(1).describe('The Agent id from list_agents.'),
+   message: z.string().min(1).describe('The message to the Agent, for the whole team to read.'),
+  },
+ }, async ({ company, agent, message }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  if (!await mayWrite(signer.db, place.id)) return failure(viewerReason);
+  const picked = await pickedAgent(signer.db, place.id, agent);
+  if (!picked) return failure(agentNotPicked);
+  if (!message.trim()) return failure('The message is empty.');
+  if (messageTooLong(message)) return failure(tooLong);
+  const via = await outsideAssistantName(token, clientId);
+  if (!via) return failure(assistantUnread);
+  const sent = await sendTeamChat(signer.db, { company: place.id, agent: picked, person: signer.person, message, sendKey: randomUUID(), via: assistantMarkName(via) });
+  if (sent.state === 'notFound') return failure(agentNotPicked);
+  if (sent.state === 'notAllowed') return failure(viewerReason);
+  if (sent.state !== 'started') return failure('The message could not be sent. The agent engine may be unreachable; try again.');
+  // The Member's name over the message is written once the Engine answers its delivery id, after this answer (the browser's
+  // route does it in `after`; this server process outlives the request, and the person's client holds its own token). A row
+  // never written shows the message as a Member's, with no name; its cause is one structured server line.
+  if (sent.engine) void recordTeamChatWriter(signer.db, sent.engine, { company: place.id, agent: picked, run: sent.run })
+   .catch(error => logActionFailure('conversation', new Error(`Outside assistant's Team chat writer not recorded: ${error?.message || 'unknown error'}`)));
+  const { error } = await signer.db.rpc('log_outside_assistant_team_chat_message', { c: place.id, agent: picked });
+  if (error) logActionFailure('conversation', new Error(`Outside assistant's Team chat message not logged: ${error.message || 'unknown error'}`));
+  return text({ run: sent.run });
+ });
+ registerTurnTools(server, { db: signer.db, person: signer.person, token, clientId });
+ registerCardTools(server, { db: signer.db, person: signer.person, assistant: () => outsideAssistantName(token, clientId) });
  server.registerTool('read_activity_log', {
   description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see, each with the words the screen shows for it (an answered question reads as the question and the answer). An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
   inputSchema: {
@@ -182,47 +234,6 @@ async function handle(request: NextRequest) {
  return transport.handleRequest(request);
 }
 
-const companyNotFound = 'That Company was not found, or this person is not a Member of it.';
-const conversationNotFound = 'That Conversation was not found, or is not this person\'s.';
-const agentNotPicked = 'That Agent was not found, or is not picked for this person.';
-const viewerReason = 'This person is a Viewer in that Company, so the Outside assistant cannot send messages there.';
-const assistantUnread = 'The assistant\'s own name could not be read. Sign in again to reconnect it.';
-const tooLong = 'A message can be up to 20,000 characters. Shorten it and send again.';
-
-/** The Company a slug names, read as the person the token names; null when they are not a Member of it. */
-async function companyOf(db: PersonDb, slug: string): Promise<{ id: string; name: string } | null> {
- const { data, error } = await db.from('companies').select('id,name').eq('slug', slug).maybeSingle();
- return error || !data ? null : data;
-}
-
-/** Whether this person may send in the Company, read as the browser's composer reads it; a Viewer may not. */
-async function mayWrite(db: PersonDb, company: string): Promise<boolean> {
- const { data } = await db.rpc('conversation_can_write', { c: company });
- return data === true;
-}
-
-/** The Agent the id names, when this person may talk to it; null when it is hidden from them or gone. The table's own
- * row-level security shows only the Agents picked for them, so a hidden one is absent here. */
-async function pickedAgent(db: PersonDb, company: string, agent: string | null): Promise<string | null> {
- if (!agent || !isUuid(agent)) return null;
- const { data, error } = await db.from('hermes_agents').select('id').eq('id', agent).eq('company_id', company).maybeSingle();
- return error || !data ? null : data.id;
-}
-
-/** One of the person's own Conversations in any Company; another person's is not found, as it is in the browser. */
-async function ownConversation(db: PersonDb, person: string, conversation: string): Promise<Owned | null> {
- if (!isUuid(conversation)) return null;
- const { data, error } = await db.from('conversations')
-  .select('id,company_id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at')
-  .eq('id', conversation).eq('person_id', person).maybeSingle();
- return error || !data ? null : data;
-}
-
-/** The service client the Conversation's Engine work needs, as the browser's route makes it. */
-function service() {
- return createClient(supabaseConfig.url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
 /** A send the browser's modules refused, in the plain words the assistant repeats to its person. */
 function refused(sent: EngineSend) {
  if (sent.state === 'nothing') return failure('That message is no longer the Conversation\'s last. Read it again.');
@@ -250,8 +261,3 @@ function challenge(request: NextRequest, invalid = false) {
   headers: { 'WWW-Authenticate': value, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
  });
 }
-
-/** @param {unknown} body */
-const text = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body) }] });
-/** @param {string} message */
-const failure = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true as const });

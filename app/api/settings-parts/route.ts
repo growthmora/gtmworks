@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { visibleSections } from '@/lib/settings-overlay.mjs';
-import { companyEngine, seenAgents } from '@/lib/engine/handle.mjs';
+import { companyEngine, inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
 import { keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
@@ -112,7 +112,8 @@ export async function GET(request:NextRequest) {
    return reply({data:entry.data,readAt:entry.readAt,kept:true});
   }
   const readAt=Date.now();
-  const read=await measuredRead(()=>part.read({db,company,role,person:user.id,agent,skill,days}));
+  // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
+  const read=await measuredRead(()=>inReadScope(()=>part.read({db,company,role,person:user.id,agent,skill,days})));
   if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:read.good,company,person:user.id,section:part.section});
   written('engine',read.profiles);
   return reply({data:read.value,readAt,...(read.good?{}:{partial:true})});

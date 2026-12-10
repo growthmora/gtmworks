@@ -108,6 +108,8 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+// The account pages (#2362) are the Add-on's own, signed in as the same Member.
+const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
@@ -144,6 +146,42 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
+  // the dialog ? opens with its keys.
+  'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },
+  'plan-board-settings-title': { path: planBoardAccount, selector: '.st-main h1.st-title' },
+  'plan-board-shortcuts-dialog': { path: planBoardAccount, selector: '#shortcuts', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
+  'plan-board-shortcuts-key': { path: planBoardAccount, selector: '.sc-row .kbd', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
+  // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
+  // and icon.
+  'plan-board-automation-panel': { path: planBoard, selector: '#automation-panel .au-panel', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-panel').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-side': { path: planBoard, selector: '#automation-panel .au-side', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-side').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-rule': { path: planBoard, selector: '#automation-panel .rule', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .rule').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-card': { path: planBoard, selector: '#power-ups-directory .pu-card', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory .pu-card').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-icon': { path: planBoard, selector: '#power-ups-directory [data-power-up="calendarSync"] .pu-ico', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory [data-power-up="calendarSync"] .pu-ico').waitFor({ state: 'visible' });
+  } },
   // The view switcher and the panel a view is drawn in (#2358): Trello's 304 px popover, its white panel and 49 px bar.
   'plan-board-view-switcher': { path: planBoardViews, selector: '.views-menu', open: async page => {
     await page.locator('#views-button').click();

@@ -169,6 +169,13 @@ colors:
   pb-list-fg-dark: '#CECFD2'
   pb-list-fg-subtle: '#505258'
   pb-list-fg-subtle-dark: '#A9ABAF'
+  # A panel laid over the board and its sunken side (#2361), Trello's overlay and sunken surfaces.
+  pb-surface-overlay: '#FFFFFF'
+  pb-surface-overlay-dark: '#2B2C2F'
+  pb-surface-sunken: '#F8F8F8'
+  pb-surface-sunken-dark: '#18191A'
+  pb-text-danger: '#AE2E24'
+  pb-text-danger-dark: '#FD9891'
   pb-text-subtlest: '#6B6E76'
   pb-text-subtlest-dark: '#96999E'
   pb-addlist-bg: '#FFFFFF3D'
@@ -341,6 +348,34 @@ colors:
   pb-acc-black-t-dark: '#F5F5F5'
   pb-acc-on-bold: '#FFFFFF'
   pb-acc-on-bold-dark: '#1F1F21'
+  # The Plan board's account pages and the keyboard shortcuts dialog (#2362): Trello's home top bar, its settings
+  # frame and the dialog's surface, read from design-reference-plan-board/shared/tokens.css and d.css.
+  pb-home-topbar-bg: '#0C66E4'
+  pb-home-topbar-fg: '#FFFFFF'
+  pb-settings-side-bg: '#F8F8F8'
+  pb-settings-side-bg-dark: '#18191A'
+  pb-settings-main-bg: '#FFFFFF'
+  pb-settings-main-bg-dark: '#1F1F21'
+  pb-surface-hovered: '#F0F1F2'
+  pb-surface-hovered-dark: '#242528'
+  pb-background-neutral: '#0515240F'
+  pb-background-neutral-dark: '#CECED912'
+  pb-background-neutral-hovered: '#0B120E24'
+  pb-background-neutral-hovered-dark: '#E3E4F21F'
+  pb-icon-success: '#6A9A23'
+  pb-icon-success-dark: '#82B536'
+  # The popovers and the Share dialog (#2353), read from the same reference: Trello's overlay surface, its title and
+  # link, and the blanket behind a dialog.
+  pb-pop-bg: '#FFFFFF'
+  pb-pop-bg-dark: '#2B2C2F'
+  pb-pop-title: '#505258'
+  pb-pop-title-dark: '#A9ABAF'
+  pb-link: '#1868DB'
+  pb-link-dark: '#669DF1'
+  pb-blanket: '#050C1F75'
+  pb-blanket-dark: '#10121499'
+  pb-sunken-bg: '#F1F2F4'
+  pb-sunken-bg-dark: '#22272B'
   # The Plan board's views (#2358, spec #2350): Trello's values for the view switcher and the five views, from
   # design-reference-plan-board/c/ and shared/views.css. The rest of a view's values are the `pb-` tokens above.
   pb-view-panel: '#FFFFFF'
@@ -506,6 +541,26 @@ typography:
     fontSize: 14px
     fontWeight: 500
     lineHeight: 20px
+  pb-settings-title:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 24px
+    fontWeight: 653
+    lineHeight: 32px
+  pb-settings-nav:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+  pb-shortcut-key:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 20px
+  pb-dialog-title:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 24px
 rounded:
   sm: 4.8px
   md: 6.4px
@@ -524,6 +579,7 @@ rounded:
   gw-r-composer: 22px
   gw-r-card: 24px
   gw-r-full: 9999px
+  pb-r-3: 3px
   pb-r-4: 4px
   pb-r-6: 6px
   pb-r-8: 8px
@@ -563,6 +619,15 @@ spacing:
   pb-switch-thumb-w: 40px
   pb-switch-thumb-h: 32px
   pb-planner-hour-h: 48px
+  pb-settings-side-w: 296px
+  pb-settings-content-w: 1144px
+  pb-shortcuts-w: 674px
+  pb-pop-w: 304px
+  pb-info-w: 360px
+  pb-filter-w: 384px
+  pb-notif-w: 432px
+  pb-share-w: 584px
+  pb-pop-h: 48px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
@@ -709,6 +774,61 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The account pages' settings frame and the shortcuts dialog (#2362).
+  plan-board-settings-nav:
+    backgroundColor: '{colors.pb-selected-bg}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 6px 8px
+    height: 34px
+    typography: '{typography.pb-settings-nav}'
+  plan-board-settings-title:
+    textColor: '{colors.pb-list-fg}'
+    height: 32px
+    typography: '{typography.pb-settings-title}'
+  plan-board-shortcuts-dialog:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 24px 32px 32px
+    shadow: '{shadows.pb-shadow-overlay}'
+    typography: '{typography.pb-body}'
+  plan-board-shortcuts-key:
+    backgroundColor: '{colors.pb-background-neutral}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 0px 12px
+    height: 32px
+    typography: '{typography.pb-shortcut-key}'
+  # Automation and Power-Ups (#2361): the panel laid over the board, its sunken side menu, a rule's card and a
+  # Power-Up's card and icon, from design-reference-plan-board/d/ and shared/d.css.
+  plan-board-automation-panel:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-automation-side:
+    backgroundColor: '{colors.pb-surface-sunken}'
+    textColor: '{colors.pb-list-fg}'
+    padding: 32px 16px 24px
+    typography: '{typography.pb-body}'
+  plan-board-automation-rule:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 12px 16px
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-power-up-card:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 16px
+  plan-board-power-up-icon:
+    backgroundColor: '{colors.pb-acc-blue-3}'
+    textColor: '{colors.pb-acc-on-bold}'
+    rounded: '{rounded.pb-r-8}'
+    size: 40px
   # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
   # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.
   plan-board-view-switcher:

@@ -11,7 +11,7 @@ import { refusals, reply, withBoard, writing, cardTextWrite } from '../../guard'
 export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,'app/api/board/card/comments/route.ts','POST',company,person),cardTextWrite); if('answer' in who) return who.answer;
-  const done=await commentOnCard(who.db,{company:who.company,person:who.person,card:who.sent.card,body:who.sent.body,answer:who.sent.answer===true});
+  const done=await commentOnCard(who.db,{company:who.company,person:who.person,card:who.sent.card,body:who.sent.body,answer:who.sent.answer===true,board:who.board});
   if(done.state==='commented'||done.state==='answered') return await withBoard(who,{[done.state]:who.sent.card});
   const [error,status]=refusals[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

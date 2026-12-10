@@ -3,6 +3,7 @@ import type { SessionMessage } from '../engine.mjs';
 import { agentEngine } from '../engine/handle.mjs';
 import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
 import { diffFiles } from '../turn-cards.mjs';
+import { sharedSpace } from '../shared-skills.mjs';
 import { fileKey, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
 
 // A Conversation's files (#880, #1331, #1753): one read by its key, and every file of the Conversation as its Files tab
@@ -41,12 +42,12 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(key[1]==='c') {
   const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length);
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
-  return readReplyFile(target.engine,diffFiles(changed.message)[n].path);
+  return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company);
  }
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id);
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const path=messageParts(reply.message,target.engine.profile).paths[n];
- return path?readReplyFile(target.engine,path):{state:'missing'};
+ return path?readReplyFile(target.engine,path,company):{state:'missing'};
 }
 
 // One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
@@ -84,18 +85,22 @@ export async function conversationFiles(db:Database,{company,person,conversation
  const trusted=await personImageTrust(engine,found.hermes_session_id,once);
  const shown=pageMessages(once,[],[],found.agent_name,{profile:engine.profile,images:trusted===null?new Set<string>():trusted},true).filter(message=>message.files?.length);
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
- const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string}>();
+ const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string,space?:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
+ // A file in another Company's shared folder is never readable: it is left out of the list, not told as waiting on the sandbox.
+ const refused=new Set<string>();
  for(const message of shown) if(message.author==='agent') for(const file of message.files??[]) {
   // A question's row is named by the question (#1637) while its files keep the key of the message that wrote them, so the
   // message a file belongs to is the one its key names; a reply's key names its own row.
   const named=/^[a-z](\d+)-\d+$/.exec(file.key??'');
   const path=messageParts(raw.get(named?Number(named[1]):message.id),engine.profile).paths[file.id]; const at=path?ownReplyFile(path,engine.profile):null;
   if(!at||!file.key) continue;
-  const place=`${at.root}:${at.folder}`; places.set(place,{root:at.root,folder:at.folder}); placeOf.set(file.key,{place,name:at.name});
+  // A file of the Company's shared folder (#2481) is listed in that folder, and only the Company's own space is read.
+  if(at.space&&at.space!==sharedSpace(company)) { refused.add(file.key); continue; }
+  const place=`${at.root}:${at.space??''}:${at.folder}`; places.set(place,{root:at.root,folder:at.folder,...(at.space?{space:at.space}:{})}); placeOf.set(file.key,{place,name:at.name});
  }
  const [listed,sandbox]=await Promise.all([
-  Promise.all([...places].map(async([place,{root,folder}])=>[place,await engine.files.list(folder,root).catch(()=>({state:'unreachable',entries:null}))] as const)),
+  Promise.all([...places].map(async([place,{root,folder,space}])=>[place,await engine.files.list(folder,root,space).catch(()=>({state:'unreachable',entries:null}))] as const)),
   // A file of the Agent's work folder is read from the work sandbox, and cannot be while it is stopped; one the Engine
   // generated (its images and videos roots) is read from the Engine itself, sandbox or not.
   [...places.values()].some(place=>place.root==='work')?engine.files.sandbox().catch(()=>null):Promise.resolve(null),
@@ -105,7 +110,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
  // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
  let images=0;
  const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
-  if(!file.key) return [];
+  if(!file.key||refused.has(file.key)) return [];
   if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;

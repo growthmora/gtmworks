@@ -1,0 +1,12 @@
+{
+  "createBoard": "Create board",
+  "createBoardSub": "A board is made up of cards ordered on lists. Use it to manage projects, track information, or organize anything.",
+  "startTemplate": "Start with a template",
+  "startTemplateSub": "Get started faster with a board template.",
+  "information": "Information",
+  "accountH": "Account",
+  "theme": "Theme",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeSystem": "System"
+}

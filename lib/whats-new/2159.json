@@ -1,0 +1,12 @@
+{
+ "issue": 2159,
+ "date": "2026-12-10",
+ "en": {
+  "title": "The task window: specify, decompose, take back, reassign, end a run, get notified",
+  "body": "From a task you can now specify or decompose one that is still a rough idea, take back or hand over a task its warnings flag, and end a run that is still going — taking back, handing over and ending a run are in your name in the activity log — and choose which of your connected chat platforms are told about the task."
+ },
+ "ar": {
+  "title": "نافذة المهمة: فصّل وقسّم واسحب وغيّر الوكيل ووقّف التشغيلة واستلم إشعارات",
+  "body": "من المهمة نفسها تقدر دلوقتي تفصّل أو تقسّم مهمة لسه فكرة مبدئية، وتسحب مهمة التحذيرات بتشاور عليها أو تدّيها لوكيل تاني، وتوقّف تشغيلة لسه شغّالة — والسحب والتسليم والتوقيف بيظهروا باسمك في سجل النشاط — وتختار أنهي منصّات الشات المتوصّلة تتبعت لها إشعارات عن المهمة."
+ }
+}

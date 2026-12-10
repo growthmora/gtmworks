@@ -22,7 +22,7 @@ let made = 0;
 const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], comments, review: null, activity, runs: [], files: [],
+ modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments, review: null, activity, runs: [], files: [],
 });
 const openCard = async (more: Partial<CompanyCard>, language: 'en' | 'ar' = 'en') => {
  const id = `t_${String(++made).padStart(8, '0')}`;
@@ -171,7 +171,7 @@ test.each([['en', 'Stopped on the same question again: it waits for a person'], 
   column: 'waiting', symbol: { kind: 'question' }, question: 'Here is the draft with your two hooks. OK?' };
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url.startsWith('/api/board/card?')) return new Response(JSON.stringify({ card }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  if (url === '/api/board/card/comments') { posted.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  if (url.startsWith('/api/board/card/comments')) { posted.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
