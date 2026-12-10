@@ -90,6 +90,8 @@ function previewOf(card, name) {
   for (const part of ['data-cover-colour', 'data-age']) if (front.hasAttribute(part)) preview.setAttribute(part, front.getAttribute(part));
   for (const part of ['.front-edit', '.front-complete', '.stickers']) preview.querySelector(part)?.remove();
   preview.querySelectorAll('[tabindex]').forEach(part => part.removeAttribute('tabindex'));
+  // A link the front draws is a decoration here: without its address, Tab and Enter cannot leave the editor and lose the draft (#2352).
+  preview.querySelectorAll('a[href]').forEach(link => link.removeAttribute('href'));
   preview.removeAttribute('dir');
   preview.removeAttribute('aria-label');
   const title = preview.querySelector('.card-title-text');
@@ -138,7 +140,7 @@ const popoverRoom = 336;
  * Arabic).
  */
 function fit(box) {
-  if (!box.isConnected || matchMedia('(max-width: 749px)').matches) return;
+  if (!box.isConnected || matchMedia('(max-width: 640px)').matches) return;
   const edge = 8;
   const drawn = box.getBoundingClientRect();
   // Up from the window's foot when its acts run past it.
@@ -153,8 +155,8 @@ function fit(box) {
   const now = box.getBoundingClientRect();
   const beyond = rtl ? now.left : innerWidth - now.right, near = rtl ? innerWidth - now.right : now.left;
   box.dataset.popovers = beyond >= popoverRoom ? 'beyond' : near >= popoverRoom ? 'near' : 'over';
-  // Its acts on the side with room for them, as Trello turns them round (#2352).
-  box.classList.toggle('flip', beyond < 200);
+  // Its acts on the side with room for them, as Trello turns them round (#2352); under 750 px they are already under the card.
+  if (innerWidth > 749) box.classList.toggle('flip', beyond < 200);
 }
 
 /** The editor's keys: Tab stays in it; Escape closes its popover, else the editor. */

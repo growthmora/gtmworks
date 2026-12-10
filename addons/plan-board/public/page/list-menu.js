@@ -25,7 +25,7 @@ export function closeOpenMenu() {
   for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
 }
 /** Another panel of the menu, its first control focused. */
-const openPanel = (list, name) => { held.panel = name; draw('.list-menu input, .list-menu select, .list-menu .panel-body button'); };
+const openPanel = (list, name) => { held.panel = name; draw('.list-menu input, .list-menu select, .list-menu textarea, .list-menu .panel-body button'); };
 
 export function drawMenu(list) {
   const onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(list); } };
@@ -37,11 +37,11 @@ export function drawMenu(list) {
     // A section of the menu that unfolds (#2352): Trello draws "Change list color" and "Automation" that way.
     const section = (text, open, extra, onclick) => el('button', { type: 'button', class: `section-head ${extra}`, 'aria-expanded': String(open), onclick },
       el('span', { text }), el('span', { class: 'chev', 'aria-hidden': 'true', text: '▴' }));
-    const rule = held.autoOpen && [
+    const rule = held.autoOpen ? [
       item(t('ruleWhenAddedHere'), () => listRule(list)),
       item(t('ruleSortDaily'), () => { held.ruleSort = { every: 'day', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
       item(t('ruleSortMonday'), () => { held.ruleSort = { every: 'week', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
-      item(t('ruleCreate'), () => { closeMenu(list); editRule(); })];
+      item(t('ruleCreate'), () => { closeMenu(list); editRule(); })] : [];
     // A Drawer keeps its one list as it is (#1394): only its cards are added, sorted and archived there (#1808).
     const ofList = !held.board.drawer;
     return el('div', { class: 'list-menu pop', role: 'menu', 'aria-label': t('listActions', list.name), tabindex: '-1', onkeydown },
@@ -66,7 +66,7 @@ export function drawMenu(list) {
         ofList && isAdmin && !closed && [
           el('hr', { role: 'separator', class: 'sep' }),
           section(t('listAutomation'), held.autoOpen, 'auto-head', () => { held.autoOpen = !held.autoOpen; draw('.list-menu .auto-head'); }),
-          rule],
+          ...rule],
         ofList && el('hr', { role: 'separator', class: 'sep' }),
         ofList && item(t('archiveList'), () => archiveList(list, true)),
         item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),

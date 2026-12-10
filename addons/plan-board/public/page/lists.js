@@ -38,9 +38,9 @@ export function draw(focus, { keepCard = false } = {}) {
   // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
   const menuList = held.menu && held.board.lists.find(one => one.id === held.menu);
   if (menuList) canvas.append(drawMenu(menuList));
-  placeMenu();
   for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
   holdPinned();
+  placeMenu();
   drawHead();
   drawBar();
   if (!keepCard) redraw();
