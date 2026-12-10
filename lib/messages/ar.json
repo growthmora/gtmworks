@@ -2643,7 +2643,6 @@
   "logActAutoDecomposeOff": "قفل تفكيك مهام الترياج الجديدة",
   "logActAutoPromoteOn": "شغّل ترقية مهام المهمة لما تخلص",
   "logActAutoPromoteOff": "قفل ترقية مهام المهمة لما تخلص",
-  "logActKanbanMade": "عمل مهمة",
   "logActKanbanMoved": "نقل مهمة",
   "logActKanbanChanged": "عدّل مهمة",
   "logActKanbanCommented": "علّق على مهمة",

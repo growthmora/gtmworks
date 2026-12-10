@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(33);
 -- #2135 (ADR 0051): a message an Outside assistant sent in a private Conversation is one row of the Company's Activity
 -- log with the person, the Agent, the action and the assistant's name in `via`, never the message's words. The assistant is
 -- the registered OAuth client the request's token was issued to, with the person's live consent, never a caller's text. A
@@ -71,9 +71,9 @@ select ok(not has_function_privilege('service_role','public.log_outside_assistan
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
-select lives_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','made','a1384000-0000-4000-8000-000000000001')$$,'a Contributor records a Card they made through their registered assistant');
-select results_eq($$select actor_id,actor_kind,subject,agent_id,action,source,via,body,details from public.company_log where action='kanban_card_made'$$,
- $$values ('20000000-0000-0000-0000-000000000003'::uuid,'person','company','a1384000-0000-4000-8000-000000000001'::uuid,'kanban_card_made','outside_assistant','Claude',null::text,
+select lives_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','moved','a1384000-0000-4000-8000-000000000001')$$,'a Contributor records a Card they moved through their registered assistant');
+select results_eq($$select actor_id,actor_kind,subject,agent_id,action,source,via,body,details from public.company_log where action='kanban_card_moved'$$,
+ $$values ('20000000-0000-0000-0000-000000000003'::uuid,'person','company','a1384000-0000-4000-8000-000000000001'::uuid,'kanban_card_moved','outside_assistant','Claude',null::text,
   jsonb_build_object('card','t_card_1','agent_name','Lead'))$$,
  'the row names the person, the Card, its Agent and the assistant, and keeps no words');
 select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','passed','a1384000-0000-4000-8000-000000000001')$$,'42501','cardNotAllowed','a Contributor may not pass a Card in review');
@@ -90,6 +90,15 @@ select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-
 select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','not a task id','moved',null)$$,'22023','cardLineUnknown','a Card id that is not the Engine''s shape is refused');
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003"}',true);
 select throws_ok($$select public.log_outside_assistant_card('10000000-0000-0000-0000-000000000001','t_card_1','moved',null)$$,'42501','outsideAssistantRequired','a browser session without an OAuth client writes nothing');
+reset role;
+-- #2138: a Task an assistant made has the row log_kanban_card_made writes (#2157), with the assistant's name in the same
+-- insert; the name is held to the column's rule and no signed-in session can write the row.
+insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','t_card_9','20000000-0000-0000-0000-000000000003');
+select lives_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'Claude')$$,'the server writes a made Task''s row naming the assistant');
+select is((select via from public.company_log where details->>'task_id'='t_card_9'),'Claude','the row carries it');
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'bad'||chr(10)||'name')$$,'22023','cardInvalid','a name that breaks the column''s rule is refused');
+set local role authenticated;
+select throws_ok($$select public.log_kanban_card_made('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','t_card_9','A Task','triage',null,'Mine')$$,'42501','permission denied for function log_kanban_card_made','no signed-in session writes a made Task''s row');
 reset role;
 select ok(has_function_privilege('authenticated','public.log_outside_assistant_card(uuid,text,text,uuid)','execute') and not has_function_privilege('anon','public.log_outside_assistant_card(uuid,text,text,uuid)','execute'),'only a signed-in person reaches the Card log');
 select ok(not has_function_privilege('authenticated','public.outside_assistant_name()','execute'),'the assistant''s name is read only inside the database''s own functions');

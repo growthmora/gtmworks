@@ -11,6 +11,7 @@ import { commentOnCard, continueCard, reach, stopCard } from '@/lib/company-card
 import { passCard, sendBackCard } from '@/lib/company-card-review.mjs';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { assistantMarkName } from '@/lib/outside-assistant-mark.mjs';
 import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/outside-assistant-tool';
 
 // The Card tools of an Outside assistant (ADR 0051 item 6.4, #2138): read the Kanban board and one Card, make a Card, move
@@ -19,13 +20,13 @@ import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/
 // (lib/route-permissions.mjs, asked by the route's file and method), so the Role and create-permission rules are one thing
 // in two places. The board is Hermes's own, for Agents only (ADR 0050): a Card has no Member Assignee and no publishing
 // date, so these tools set neither. A comment, a pass and a return carry the person's name, written by the same module.
-// Every act that writes also writes one Activity log row, naming the person, the Card, its Agent and the assistant
+// Every act that writes also writes one Activity log row (a make's is the browser's own, which gets the assistant's name), naming the person, the Card, its Agent and the assistant
 // (`via`), never the Card's words; a row that could not be written never undoes the act, and its cause is a server line.
 //
 // What an answer names is what the browser's answer names: no profile, no Engine address, no key.
 
-type Who = { db: PersonDb; person: string };
-type Act = 'made' | 'moved' | 'changed' | 'commented' | 'stopped' | 'continued' | 'passed' | 'sent_back';
+type Who = { db: PersonDb; person: string; assistant: () => Promise<string | null> };
+type Act = 'moved' | 'changed' | 'commented' | 'stopped' | 'continued' | 'passed' | 'sent_back';
 type Gate = { file: string; method: string };
 
 // The browser's own routes, by what they do: the Role each needs is the entry the route is held to.
@@ -65,7 +66,7 @@ const reasons: Record<string, string> = {
 };
 const refusalOf = (state: string, why?: string) => failure(reasons[state === 'refused' ? why || 'engine' : state] || unreachable);
 
-export function registerCardTools(server: McpServer, { db, person }: Who) {
+export function registerCardTools(server: McpServer, { db, person, assistant }: Who) {
  /** The Company a slug names for this person, when their Role there allows the act the browser's route allows; or the
   * refusal to give: no such Company, or the Role in plain words. */
  async function gate(slug: string, gated: Gate, doing: string) {
@@ -135,11 +136,11 @@ export function registerCardTools(server: McpServer, { db, person }: Who) {
   const gated = await gate(company, make, 'make a Task');
   if (gated.refusal) return gated.refusal;
   if (agent !== undefined && !isUuid(agent)) return refusalOf('assigneeInvalid');
-  const made = await makeCompanyCard(db, { company: gated.place.id, person, key: key ?? randomUUID(), title, description: description ?? '', assignee: agent ? `agent:${agent}` : null, line: line ?? null });
-  if (made.state === 'made') {
-   await logged(gated.place.id, made.id, 'made', agent ?? null);
-   return text({ card: made.id });
-  }
+  // The Task's own Activity row (log_kanban_card_made, written by the module as for a browser make) names the assistant.
+  const via = await assistant();
+  if (!via) return failure('The assistant\'s own name could not be read. Sign in again to reconnect it.');
+  const made = await makeCompanyCard(db, { company: gated.place.id, person, key: key ?? randomUUID(), title, description: description ?? '', assignee: agent ? `agent:${agent}` : null, line: line ?? null, via: assistantMarkName(via) });
+  if (made.state === 'made') return text({ card: made.id });
   if (made.state === 'alreadyMade') return failure(`${reasons.alreadyMade} (${made.id})`);
   return refusalOf(made.state);
  });

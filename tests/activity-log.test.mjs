@@ -19,7 +19,7 @@ test('Card, Member and Agent rows say who changed what', () => {
  const passed = describeEntry({ subject: 'company', action: 'kanban_card_passed', agent_id: lead, details: { card: 't_1', agent_name: 'Lead' } });
  assert.deepEqual([passed.act, passed.to, i18n('en').t('logActKanbanPassed'), i18n('ar').t('logActKanbanPassed')],
   [['logActKanbanPassed'], { text: 'Lead' }, 'passed a Task in review', 'وافق على مهمة في المراجعة']);
- for (const act of ['made', 'moved', 'changed', 'commented', 'stopped', 'continued', 'passed', 'sent_back']) {
+ for (const act of ['moved', 'changed', 'commented', 'stopped', 'continued', 'passed', 'sent_back']) {
   const row = describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1' } });
   assert.notEqual(row.act[0], 'logActOther', `${act} has its own words`);
   assert.equal(row.to, undefined, `${act} with no Agent names none`);

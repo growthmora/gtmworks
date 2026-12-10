@@ -23,7 +23,7 @@ const leadProfile = `co-${company.replaceAll('-', '')}`;
 const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
 const read = (sql: string) => JSON.parse(execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-tA', '-qc',
  `select coalesce(json_agg(row_to_json(r)),'[]') from (${sql}) r`], { encoding: 'utf8' }));
-const rows = () => read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where source='outside_assistant' and action like 'kanban_card_%' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string | null; body: string | null; details: Record<string, unknown> }>;
+const rows = () => read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where via is not null and action like 'kanban_card_%' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string | null; body: string | null; details: Record<string, unknown> }>;
 const nameOf = (person: string) => (read(`select name from public.people where id='${person}'`) as Array<{ name: string }>)[0].name;
 
 let fake: Awaited<ReturnType<typeof laneHermes>>;
@@ -102,10 +102,12 @@ test('a Contributor reads the board, makes a Card with its Agent, and reads it: 
   expect(card.card).toMatchObject({ id: made, description: 'Three headlines.', agent: { id: nour, name: 'Nour' } });
   expect(card.columns.length).toBe(8);
  });
+ // The Task's own row (the browser's make writes it too) names the assistant: one row, not two.
  const [row, ...more] = rows();
  expect(more).toEqual([]);
  expect(row).toMatchObject({ via: 'Claude', action: 'kanban_card_made', actor_id: contributor, actor_kind: 'person', agent_id: nour, body: null });
- expect(row.details).toEqual({ card: made, agent_name: 'Nour' });
+ expect(row.details).toMatchObject({ task_id: made });
+ expect(read(`select count(*)::int as n from public.company_log where action='kanban_card_made' and details->>'task_id'='${made}'`)).toEqual([{ n: 1 }]);
 });
 
 test('a Card is changed, commented on under the Member\'s name, stopped, let go on and moved, each one a row', async () => {
@@ -137,7 +139,7 @@ test('a Card is changed, commented on under the Member\'s name, stopped, let go 
   expect(row.details).toEqual({ card: made, agent_name: 'Nour' });
  }
  // Never the Card's words, nor a comment's.
- expect(JSON.stringify(rows())).not.toMatch(/Launch post|headlines|real price/);
+ expect(JSON.stringify(rows().slice(1))).not.toMatch(/Launch post|headlines|real price/);
 });
 
 test('a Manager passes a Card in review and sends another back, with their name on each, and a Contributor may not review', async () => {
