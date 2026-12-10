@@ -514,7 +514,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   // Settings: their own, not the Admin's, who turned colour-blind mode on for themself; saved for them and kept on a reload.
   expect((await call(admin.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
   await page.goto(`${frame}/settings`);
-  await expect(inside.getByRole('heading',{name:en.settingsTab})).toBeVisible();
+  await expect(inside.getByRole('heading',{name:en.settingsTab,exact:true})).toBeVisible();
   const box=inside.getByRole('checkbox',{name:en.colourBlind});
   await expect(box).not.toBeChecked();
   await box.check();
@@ -524,15 +524,28 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await expect(inside.getByRole('checkbox',{name:en.colourBlind})).toBeChecked();
   await page.screenshot({path:test.info().outputPath('plan-board-guest-settings.png')});
 
-  // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload.
+  // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload. Home and
+  // the Company views are reached from Home's own way; the account pages (#2362) are drawn in Trello's settings frame, so
+  // they lead to one another through its Personal Settings sidebar, and its close leads back Home.
   await page.goto(frame);
-  for(const [tab,path,heading] of [['myCards','/cards','myCards'],['myActivity','/activity','myActivity'],['companyViews','/views','companyViews'],['settingsTab','/settings','settingsTab'],['homeTab','','planBoards']] as const) {
-   await inside.locator('nav.me-nav').getByRole('link',{name:en[tab],exact:true}).click();
+  const tabs=async(nav:'home'|'personal',tab:keyof typeof en,path:string,heading:keyof typeof en)=>{
+   const way=nav==='home'?inside.locator('nav.me-nav'):inside.getByRole('navigation',{name:en.personalSettings});
+   await way.getByRole('link',{name:en[tab],exact:true}).click();
    await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
    await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
    expect((await page.reload())?.status(),path).toBe(200);
    await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
-  }
+  };
+  await tabs('home','companyViews','/views','companyViews');
+  await tabs('home','myCards','/cards','myCards');
+  await tabs('personal','myActivity','/activity','myActivity');
+  await tabs('personal','settingsTab','/settings','settingsTab');
+  await tabs('personal','myCards','/cards','myCards');
+  await inside.getByRole('link',{name:en.close,exact:true}).click();
+  await expect(page).toHaveURL(new RegExp(`${frame}$`));
+  await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
+  expect((await page.reload())?.status()).toBe(200);
+  await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
  } finally {
   const id=guestStanding('pages.guest@example.com')?.id;
   if(id) query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
