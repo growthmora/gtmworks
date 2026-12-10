@@ -128,6 +128,10 @@ const offered=async()=>{
  const batch=(paths,key)=>manage('/api/plugins/gtmworks/reads?profile=default',{method:'POST',body:JSON.stringify({paths})},key);
  const asked=[...new Set([profile,...agents,'default'])].flatMap(name=>[`/api/config?profile=${name}`,`/api/config?profile=${name}&include_defaults=false`,`/api/config/schema?profile=${name}`,
   `/api/env?profile=${name}`,`/api/model/options?profile=${name}`,`/api/tools/toolsets/image_gen/config?profile=${name}`,`/api/providers/oauth?profile=${name}`,`/api/mcp/catalog?profile=${name}`]);
+ // Each route is asked alone once first: the Engine's model list is built from a catalog it fetches and keeps (a profile's
+ // first read can differ from its later ones), so a body compared with another taken before the catalog was kept would
+ // differ with no fault of the batch's.
+ for(const path of asked) await (await manage(path)).arrayBuffer();
  const together=await batch(['/api/profiles','/api/config/defaults','/api/providers/oauth','/api/credentials/pool',...asked]);
  assert.equal(together.status,200,'the batch route answers');
  const answers=(await together.json()).answers;
