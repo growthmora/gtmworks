@@ -1,5 +1,7 @@
 {
   "printExport": "اطبع، صدّر، وشارك",
+  "showQr": "اعرض كود الـ QR",
+  "qrCodeTitle": "كود QR",
   "printBoard": "اطبع",
   "exportCsv": "صدّر CSV",
   "exportSaid": "الملف اللي بيتصدّر فيه اللي إنت شايفه في البورد ده.",

@@ -52,11 +52,11 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .menu-swatch { width: 20px; height: 20px; margin: -2px; flex: none; border-radius: var(--pb-r-4); background: var(--ground, var(--pb-board-bg)); }
 .board-menu .menu-sep { height: 1px; margin: 8px 4px; border: 0; background: var(--pb-divider); }
 .board-menu .menu-faces { display: inline-flex; align-items: center; }
-.board-menu .menu-face { width: 28px; height: 28px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-acc-blue-3);
+.board-menu .menu-item:has(.menu-sub) { align-items: flex-start; }
+.board-menu .menu-face { width: 28px; height: 28px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
   color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); box-shadow: 0 0 0 1px var(--pb-pop-bg); }
-.board-menu .menu-face + .menu-face, .board-menu .menu-face-more { margin-inline-start: -6px; }
-.board-menu .menu-face-more { min-width: 28px; height: 28px; padding: 0 4px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center;
-  background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-500); }
+.board-menu .menu-face + .menu-face { margin-inline-start: -2px; }
+.board-menu .menu-face-more { margin-inline-start: 4px; font-size: var(--pb-fs-12); font-weight: var(--pb-fw-500); color: var(--pb-list-fg-subtle); }
 
 /* Trello's controls in every panel: 32 px buttons, 36 px fields, 16 px checks and radios, 12 px field labels. */
 .board-menu .panel-body label { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-card-fg); }
@@ -100,7 +100,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .about-board .about-made { margin: 0 0 12px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
 .about-board .people { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .about-board .people li { display: flex; align-items: center; gap: 12px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
-.about-board .about-face { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-acc-blue-3);
+.about-board .about-face { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
   color: var(--pb-acc-on-bold); font-size: var(--pb-fs-14); font-weight: var(--pb-fw-600); }
 .about-board textarea { min-height: 108px; }
 .about-board button { margin-block-start: 8px; }
@@ -151,7 +151,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .activity { margin: 0; padding: 0; gap: 0; }
 .board-menu .activity li { padding: 8px 0; display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 8px; border-block-end: 1px solid var(--pb-divider); }
 .board-menu .activity li.empty { display: block; }
-.board-menu .activity-face { width: 32px; height: 32px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-acc-blue-3);
+.board-menu .activity-face { width: 32px; height: 32px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
   color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); }
 .board-menu .activity-words { min-width: 0; display: grid; gap: 2px; }
 .board-menu .activity p { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
@@ -217,6 +217,17 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .board-features .feature [role="switch"] { min-width: 64px; border-radius: var(--pb-r-6); }
 .board-menu .board-features .feature [role="switch"][aria-checked="true"] { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
 
+/* Background: its own tiles for the photos and the colours, then a custom image. */
+.board-background .bg-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 0 8px; }
+.board-background .bg-tile { display: grid; gap: 6px; justify-items: center; height: auto; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle);
+  font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-500); }
+.board-background .bg-tile .pic { display: block; width: 100%; height: 96px; border-radius: var(--pb-r-8); }
+.board-background .bg-tile .pic.photo { background: linear-gradient(135deg, var(--pb-acc-sky-1), var(--pb-acc-sky-3)); }
+.board-background .bg-tile .pic.colours { display: grid; align-content: center; gap: 8px; padding: 0 16px; background: linear-gradient(135deg, var(--pb-acc-purple-2), var(--pb-acc-red-2)); }
+.board-background .bg-tile .pic.colours span { height: 20px; border-radius: var(--pb-r-4); background: var(--pb-acc-blue-2); }
+.board-background .bg-tile .pic.colours span + span { background: var(--pb-acc-red-2); }
+.board-background .bg-tile:hover .pic { filter: brightness(.92); }
+.board-background .picker #upload-background { height: 96px; }
 /* Background: its swatches keep their own square, not the panel's button. */
 .board-menu .panel-body .colours { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 8px; }
 .board-menu .panel-body .colours .swatch { width: auto; height: 32px; padding: 0; border-radius: var(--pb-r-4); background-color: var(--label, transparent); }

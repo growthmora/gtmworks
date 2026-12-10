@@ -2,7 +2,7 @@ import { api, boardPage, canChange, canvas, drawerBoard, el, failedWith, say, t 
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList } from './list-menu.js';
-import { colourBlindSwitch, initials, openCard, personOf } from './card.js';
+import { colourBlindSwitch, faceColour, initials, openCard, personOf } from './card.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { askButton, changeVisibility, people, readPeople, refusal, showShare, tools } from './sharing.js';
@@ -68,7 +68,8 @@ export const closed = boardPage.dataset.closed === 'true';
 const makesBoards = !visiting && companyRoleOf() !== 'viewer';
 /**
  * The menu's panels of other areas (#1382, #1383): background, print and export, templates, collections and the calendar link each add one, as
- * { name, title, width (its popover's, when not 354), item() (its menu button, or null), draw(body), open() (read what it shows) }, and a drawing of
+ * { name, title, width (its popover's, when not 354), titleOf() (a nested state's title), back (the panel or step Back
+ *   goes to), item() (its menu button, or null), draw(body), open() (read what it shows) }, and a drawing of
  * their own beside the board's head (`heads`).
  */
 export const morePanels = [], heads = [];
@@ -136,7 +137,7 @@ async function toggleStar() {
   starSave = starSave.then(() => api('PUT', `boards/${boardId}/star`, { starred }))
     .catch(error => {
       // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
-      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
+      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); if (held.menuOpen) drawBoardMenu(); }
       say(failedWith(error));
     });
   await starSave;
@@ -222,6 +223,13 @@ function openBoardMenu(panelName) {
 }
 export function closeBoardMenu() { held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus(); }
 export const showPanel = name => { openBoardMenu(name); };
+/** Back one step: a nested state of the open panel where it has one, or the menu. */
+function goBack() {
+  if (held.menuPanel === 'labels' && labelEditing) { labelsList(); return; }
+  const entry = morePanels.find(one => one.name === held.menuPanel);
+  if (entry?.back) { if (typeof entry.back === 'function') entry.back(); else showPanel(entry.back); return; }
+  showPanel('menu');
+}
 
 export function drawBoardMenu() {
   if (!held.menuOpen || !held.board) return;
@@ -232,12 +240,12 @@ export function drawBoardMenu() {
   const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'changeVisibilityTitle', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoardQ', delete: 'deleteBoard' };
   if (held.menuPanel === 'labels' && labelEditing) titles.labels = labelEditing.id ? 'editLabelTitle' : 'createLabelTitle';
   const more = morePanels.find(one => one.name === held.menuPanel);
-  if (more) titles[more.name] = more.title;
+  if (more) titles[more.name] = more.titleOf ? more.titleOf() : more.title;
   // Trello's board menu is 354 wide; its Print and export panel is 304 (#2354).
   drawer.style.width = `${(held.menuPanel === 'menu' ? null : more?.width) ?? 354}px`;
   const head = el('div', { class: 'panel-head' },
     held.menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', 'aria-label': t('back'), title: t('back'),
-      onclick: () => { if (held.menuPanel === 'labels' && labelEditing) labelsList(); else showPanel('menu'); } }, svgIcon('back', 'head-icon')) : el('span', { class: 'head-slot', 'aria-hidden': 'true' }),
+      onclick: goBack }, svgIcon('back', 'head-icon')) : el('span', { class: 'head-slot', 'aria-hidden': 'true' }),
     el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[held.menuPanel]).replace(/…$/, '') }),
     el('button', { type: 'button', class: 'close', 'aria-label': t('close'), title: t('close'), onclick: closeBoardMenu }, svgIcon('close', 'head-icon')));
   const body = el('div', { class: 'panel-body' });
@@ -251,8 +259,8 @@ export function drawBoardMenu() {
 // custom fields and board features; automation, labels and a template; activity and archived items; watch, copy,
 // email-to-board and close. A panel another area adds (`morePanels`) is dressed as a row here, so each keeps its own
 // behaviour and only the look is the menu's. Power-Ups and Stickers are not drawn: no code stands behind them yet.
-const panelIcons = { export: 'print', background: 'swatch', fields: 'field', features: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
-const menuPanels = Object.keys(panelIcons);
+const panelIcons = { export: 'print', fields: 'field', features: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
+const menuPanels = ['background', ...Object.keys(panelIcons)];
 function drawMenuItems(body) {
   body.classList.add('menu-list');
   const starred = Boolean(held.board.you?.starred), watching = Boolean(held.board.you?.watching);
@@ -278,12 +286,12 @@ function drawMenuItems(body) {
     const shown = members.length > 5 ? members.slice(0, 5) : members;
     const more = members.length - shown.length;
     const strip = el('span', { class: 'menu-faces', 'aria-hidden': 'true' });
-    for (const person of shown) strip.append(el('span', { class: 'menu-face', title: person.name, text: initials(person.name) }));
+    for (const person of shown) strip.append(el('span', { class: 'menu-face', title: person.name, style: `--face: ${faceColour(person)}`, text: initials(person.name) }));
     if (more > 0) strip.append(el('span', { class: 'menu-face-more', text: `+${more}` }));
     return strip;
   };
   const share = !visiting && !drawerBoard ? menuRow('menu-share', svgIcon('share'), t('share'), { end: faces(), onclick: () => { closeBoardMenu(); showShare(); } }) : null;
-  const star = menuRow('menu-star', svgIcon('star'), t(starred ? 'menuUnstar' : 'menuStar'), { attrs: { 'aria-pressed': String(starred) }, onclick: () => toggleStar() });
+  const star = menuRow('menu-star', svgIcon('star'), t(starred ? 'menuUnstar' : 'menuStar'), { attrs: { role: 'switch', 'aria-checked': String(starred) }, onclick: () => toggleStar() });
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
@@ -350,7 +358,7 @@ function drawAbout(body) {
   const when = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium' }).format(new Date(held.board.madeAt));
   body.append(el('p', { class: 'about-made', text: t('madeBy', held.board.madeBy?.name ?? '…', when) }),
     el('h3', { text: t('boardAdmins') }),
-    admins ? el('ul', { class: 'people about-admins' }, admins.map(one => el('li', {}, el('span', { class: 'about-face', 'aria-hidden': 'true', text: initials(one.name) }), el('bdi', { text: one.name })))) : el('p', { class: 'empty', text: '…' }),
+    admins ? el('ul', { class: 'people about-admins' }, admins.map(one => el('li', {}, el('span', { class: 'about-face', 'aria-hidden': 'true', style: `--face: ${faceColour(one)}`, text: initials(one.name) }), el('bdi', { text: one.name })))) : el('p', { class: 'empty', text: '…' }),
     el('h3', { text: t('description') }));
   if (!canChange) { body.append(el('p', { class: 'description', dir: 'auto', text: held.board.description || t('noDescription') })); return; }
   const text = el('textarea', { id: 'board-description', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('boardDescriptionPlaceholder') });
@@ -565,7 +573,7 @@ export function start() {
       event.preventDefault();
       if (confirmDelete) { confirmDelete = null; drawBoardMenu(); }
       else if (held.menuPanel === 'labels' && labelEditing) labelsList();
-      else if (held.menuPanel !== 'menu') { showPanel('menu'); }
+      else if (held.menuPanel !== 'menu') goBack();
       else closeBoardMenu();
     }
   });

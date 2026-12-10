@@ -16,7 +16,7 @@ import { drawQuick } from './quick-editor.js';
 import { drawCardFields } from './custom-fields.js';
 import { drawCardLocation, locationAction } from './map.js';
 import { held } from './state.js';
-import { day, labelText, when } from './activity-words.js';
+import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 
@@ -37,6 +37,9 @@ export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 export const personOf = id => held.board.people.find(person => person.id === id) ?? { id, name: '?' };
 export const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
+// A person's face colour, one of the label accents, the same for the same person (never an Agent's own colour).
+const faceColours = ['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'black'];
+export const faceColour = person => `var(--pb-acc-${faceColours[[...String(person?.id ?? person?.name ?? '')].reduce((sum, char) => sum + char.codePointAt(0), 0) % faceColours.length]}-3)`;
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });

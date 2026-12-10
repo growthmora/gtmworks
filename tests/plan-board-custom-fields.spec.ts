@@ -281,7 +281,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.getByText(fill(t.featureTurnedOn,t.featureCustomFields))).toBeVisible();
    await inner.locator('#board-menu-back').click();
    await inner.locator('#menu-fields').click();
-   const fields=inner.getByRole('dialog',{name:t.customFields});
+   const fields=inner.locator('#board-menu');
    await expect(fields.getByText(t.noFields)).toBeVisible();
    // Made: a text, a number, a checkbox and a dropdown with two options.
    const makeField=async(name:string,kind:string)=>{
@@ -298,7 +298,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await theirs.locator('#menu-fields').click();
    await theirs.locator('#new-field').click();
    await theirs.locator('#new-field-name').fill('Budget');
-   await theirs.getByRole('dialog',{name:t.customFields}).getByRole('radio',{name:t.fieldNumber}).check();
+   await theirs.locator('#board-menu').getByRole('radio',{name:t.fieldNumber}).check();
    await theirs.locator('#make-field').click();
    await expect(theirs.locator('#field-name')).toHaveValue('Budget');
    await theirs.locator('#board-menu').getByRole('button',{name:t.close}).click();
