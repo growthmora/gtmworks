@@ -6607,6 +6607,41 @@ end $_$;
 ALTER FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) OWNER TO postgres;
 
 --
+-- Name: log_board_orchestration(uuid, text, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); named text; kept uuid;
+begin
+ if me is null or not public.is_company_owner(c) then raise exception 'boardOrchestrationNotAllowed' using errcode='42501'; end if;
+ if change is null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
+ if act is distinct from 'orchestration_changed' then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
+ if setting is null or setting not in ('orchestrator_profile','default_assignee','auto_decompose','auto_promote_children')
+  then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
+ if setting in ('auto_decompose','auto_promote_children') then
+  if agent is not null or value is null or value not in ('on','off') then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
+ else
+  if value is null or value not in ('agent','none') then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
+  if value='agent' then
+   select a.id, a.name into kept, named from public.hermes_agents a where a.id=agent and a.company_id=c;
+   if kept is null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023'; end if;
+  elsif agent is not null then raise exception 'boardOrchestrationLineUnknown' using errcode='22023';
+  end if;
+ end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,me,public.log_actor_kind(c,me),(select name from public.people where id=me),'company',
+   case when setting in ('orchestrator_profile','default_assignee') then kept else null end,
+   act,jsonb_strip_nulls(jsonb_build_object('setting',setting,'value',value,'agent_name',named,'change',change,'private','owners')),
+   'board_orchestration',nextval('public.board_orchestration_log_ids'),now())
+  on conflict do nothing;
+end $$;
+
+ALTER FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) OWNER TO postgres;
+
+--
 -- Name: log_business_line(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12832,6 +12867,19 @@ CREATE TABLE public.agent_setting_owed (
 ALTER TABLE public.agent_setting_owed OWNER TO postgres;
 
 --
+-- Name: board_orchestration_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.board_orchestration_log_ids
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.board_orchestration_log_ids OWNER TO postgres;
+
+--
 -- Name: channel_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -13337,7 +13385,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text, 'board_orchestration'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text])))
 );
 
@@ -15605,6 +15653,12 @@ CREATE INDEX company_links_company ON public.company_links USING btree (company_
 --
 
 CREATE INDEX company_log_agent_act ON public.company_log USING btree (company_id, ((details ->> 'act'::text))) WHERE ((source = 'hermes_agent_audit'::text) AND (details ? 'act'::text));
+
+--
+-- Name: company_log_board_orchestration_change; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_log_board_orchestration_change ON public.company_log USING btree (((details ->> 'change'::text))) WHERE (source = 'board_orchestration'::text);
 
 --
 -- Name: company_log_by_card; Type: INDEX; Schema: public; Owner: postgres
@@ -20669,6 +20723,13 @@ GRANT ALL ON FUNCTION public.log_agent_morning(c uuid, agent uuid, old_value tex
 
 REVOKE ALL ON FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) TO authenticated;
+
+--
+-- Name: FUNCTION log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_board_orchestration(c uuid, act text, agent uuid, setting text, value text, change uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_business_line(c uuid, slug text, name text); Type: ACL; Schema: public; Owner: postgres

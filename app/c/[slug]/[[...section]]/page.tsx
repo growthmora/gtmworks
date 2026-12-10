@@ -48,7 +48,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // draws and reads itself. New task (/work/new) is the board with its New task open (#836); a Viewer gets the board alone.
  // An old Task's own address (/work/board/<number>) leads to the board.
  if(oldCard) redirect(`/c/${slug}/work/kanban`);
- if(section==='work/new'||section==='work/kanban') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} me={user.id} creating={section==='work/new'}/></main></Page>;
+ if(section==='work/new'||section==='work/kanban') return <Page title={title}><main className="content"><Board key={company.id} company={company.id} slug={slug} writer={canCreate} reviewer={manage} admin={canOwner} me={user.id} creating={section==='work/new'}/></main></Page>;
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  const skillAgents=section==='skills'?await companySkillAgents(company.id):null;
  const message=pageAlert(asked.message,t);
