@@ -305,7 +305,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     'scEscapeTitle','scSaveTextTitle','scOpenCardTitle','scFilterTitle','scLabelTitle','scLabelNamesTitle','scLabelNumberTitle',
     'scMembersTitle','scNewCardTitle','scMoveBesideTitle','scMyCardsTitle','scWatchTitle','scAssignSelfTitle','scTitleTitle',
     'scVoteTitle','scClearFiltersTitle','scShortcutsTitle','scMentionTitle','scUndoTitle','scScrollTitle'];
-   for(const key of required) await expect(list.getByRole('heading',{name:t[key]})).toBeVisible();
+   for(const key of required) await expect(list.getByRole('heading',{name:t[key],exact:true})).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-${language}.png`)});
    await page.keyboard.press('Escape');
    await expect(list).toBeHidden();

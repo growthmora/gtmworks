@@ -96,7 +96,7 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    }
    await expect(dialog.getByRole('checkbox',{name:t.shortcutsEnabled})).toBeChecked();
    // The label-by-number help the old list named is still there (#2362).
-   await expect(dialog.getByRole('heading',{name:t.scLabelNumberTitle})).toBeVisible();
+   await expect(dialog.getByRole('heading',{name:t.scLabelNumberTitle,exact:true})).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`account-shortcuts-${language}-${theme}.png`)});
    await page.keyboard.press('Escape');
    await expect(dialog).toBeHidden();
