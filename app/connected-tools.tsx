@@ -116,7 +116,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
 
  // A row has a state line, drawn under its description inside the text column, and at most one button at its end (#2482):
  // a long state line beside the description left it a column a few letters wide.
- const end=(tool:AgentToolItem):{line:ReactNode,button:ReactNode}=>{
+ const stateParts=(tool:AgentToolItem):{line:ReactNode,button:ReactNode}=>{
   const state=stateOf(tool);
   const line=(text:string,wait=false,icon?:ReactNode)=><span className={wait?'panel-row__meta panel-row__meta--wait':'panel-row__meta'}>{icon}{text}</span>;
   if(state==='connecting') return {line:line(t('connectConnecting')),button:null};
@@ -138,7 +138,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
  const [before,after]=t('agentNoTools','{0}').split('{0}');
  const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty">{t('agentToolsUnreadable')}</p></div>
   :!tools.length?<div className="panel-card"><p className="panel-empty">{before}<bdi>{name}</bdi>{after}</p></div>
-  :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=end(tool); return <li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
+  :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=stateParts(tool); return <li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
     <span className="panel-row__t"><bdi>{tool.name}</bdi></span>
     <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span>{line}</span>{button}</li>; })}</ul>;
  return <section className="dp-sec dp-tools"><h3 className="dp-label"><span>{t('agentTools')}</span>
