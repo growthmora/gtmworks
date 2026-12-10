@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { engineServing } from './engine-records.mjs';
+import { inReadScope, companyEngine } from '../lib/engine/handle.mjs';
+import { prefetchReads } from '../lib/engine/read-batch.mjs';
+import { manage } from '../lib/engine/wire.mjs';
+
+// #2478: one call to gtmworks's plugin answers many of the Engine's own read routes, so a Settings part reads every
+// Agent's profile at once. Over the plugin's own Python (the module that decides which paths it answers and how they are
+// asked, with a stand-in for the dashboard's application); and over the Hermes wire fake through the driver.
+const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
+const hex=c=>c.repeat(32);
+const script=String.raw`
+import asyncio, importlib.util, json, pathlib, sys
+
+spec = importlib.util.spec_from_file_location('profile_reads', pathlib.Path(sys.argv[1]) / 'profile_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+profile = 'ag-' + 'a' * 32
+out = {}
+good = [
+    '/api/profiles', '/api/config/defaults', '/api/providers/oauth', '/api/credentials/pool', '/api/credentials/pool?profile=default',
+    f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
+    f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
+    f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
+]
+out['good'] = reads.check(good) == good
+bad = [
+    '/api/env?profile=x;rm', '/api/env?profile=', '/api/env?profile=A', '/api/plugins/gtmworks/owner-sessions', '/api/env/reveal?profile=x',
+    '/api/config/defaults?profile=x', '/api/profiles?x=1', '//api/env', 'api/env', '/api/env?profile=x&include_defaults=false',
+    '/api/mcp/servers?profile=x', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
+]
+out['bad'] = []
+for path in bad:
+    try:
+        reads.check([path])
+        out['bad'].append(['accepted', str(path)])
+    except ValueError:
+        pass
+for shape in ([], 'x', [good[0]] * 0, ['/api/profiles'] * (reads.MAX + 1)):
+    try:
+        reads.check(shape)
+        out['bad'].append(['accepted', 'shape'])
+    except ValueError:
+        pass
+out['dedupe'] = reads.check(['/api/profiles', '/api/config/defaults', '/api/profiles'])
+
+open_now = {'n': 0, 'most': 0}
+async def call(path):
+    open_now['n'] += 1
+    open_now['most'] = max(open_now['most'], open_now['n'])
+    await asyncio.sleep(0.01)
+    open_now['n'] -= 1
+    if 'fails' in path:
+        raise RuntimeError('boom')
+    if 'slow' in path:
+        await asyncio.sleep(5)
+    return (404, {'detail': 'x'}) if 'missing' in path else (200, {'path': path})
+
+paths = [f'/api/env?profile=ag-{i:032x}' for i in range(30)]
+answers = asyncio.run(reads.read(paths, call))
+out['order'] = [one['path'] for one in answers] == paths
+out['limit'] = open_now['most']
+out['limit_allowed'] = reads.LIMIT
+mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=missing', '/api/env?profile=fine']
+answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
+out['mixed'] = [(one['status'], one['body']) for one in answers]
+print(json.dumps(out))
+`;
+
+test('the plugin answers only the Engine\'s read routes it lists, each once and in order, a few at a time, and one that fails fails alone',()=>{
+ const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ const out=JSON.parse(ran.stdout);
+ assert.equal(out.good,true,'every read route of the list is accepted');
+ assert.deepEqual(out.bad,[],'anything else is refused: another query, another route, a route that writes or reveals, a path of the plugin\'s own');
+ assert.deepEqual(out.dedupe,['/api/profiles','/api/config/defaults'],'a path named twice is asked once');
+ assert.equal(out.order,true,'the answers are in the order asked');
+ assert.ok(out.limit>1&&out.limit<=out.limit_allowed,`at most ${out.limit_allowed} at once (${out.limit})`);
+ assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
+});
+
+const company='10000000-0000-0000-0000-000000002478';
+const main=`co-${company.replaceAll('-','')}`, agent=`ag-${hex('c')}`, other=`ag-${hex('d')}`;
+const seed=fake=>{ for(const profile of [main,agent,other]) fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{agent:{reasoning_effort:'high'}},credentials:{}}); };
+const connectionOf=(fake,profile='default')=>({address:fake.address,managementAddress:fake.managementAddress,profile,key:'test-only-key'});
+const configOf=profile=>`/api/config?profile=${profile}`;
+
+test('the driver keeps the answers for the read it is in, and a read after a write, or outside a read, is the Engine\'s own',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); fake.settings.bundledPlugin=true;
+  const connection=connectionOf(fake);
+  const paths=[configOf(main),configOf(agent),`${configOf(agent)}&include_defaults=false`,'/api/profiles'];
+  assert.equal(await prefetchReads(connection,paths),false,'outside a read, nothing is asked or kept');
+  assert.deepEqual(fake.settings.batches,[]);
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,paths),true);
+   assert.equal(fake.settings.batches.length,1,'one call for every path');
+   const calls=fake.settings.managed.length;
+   const asked=await manage(connectionOf(fake,agent),configOf(agent));
+   assert.equal(asked.response.ok,true);
+   assert.equal(asked.result.agent.reasoning_effort,'high','the profile\'s own settings');
+   asked.result.agent.reasoning_effort='low';
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).result.agent.reasoning_effort,'high','each read gets its own copy');
+   assert.equal(fake.settings.managed.length,calls,'answered from the one call, none made');
+   assert.equal(await prefetchReads(connection,paths),true);
+   assert.equal(fake.settings.batches.length,1,'what is kept is not asked again');
+   // A write drops what was kept: the read after it reaches the Engine, which has the change.
+   await manage(connectionOf(fake,agent),configOf(agent),{method:'PUT',body:{config:{agent:{reasoning_effort:'low'}}}});
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).result.agent.reasoning_effort,'low','a read after a write is a fresh one');
+  });
+  // A scope is one read's: the next one starts with nothing kept.
+  const calls=fake.settings.managed.length;
+  assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).response.ok,true);
+  assert.equal(fake.settings.managed.length,calls+1);
+ } finally { await fake.close(); }
+});
+
+test('a profile whose route fails has its own status, and an Engine without the route, a wrong key or a failure leaves the read as it was',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const connection=connectionOf(fake);
+  const paths=[configOf(main),configOf(agent)];
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,paths),false,'an Engine whose plugin does not serve the route');
+   const calls=fake.settings.managed.length;
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).response.ok,true,'the read goes on, call by call');
+   assert.equal(fake.settings.managed.length,calls+1);
+  });
+  fake.settings.bundledPlugin=true;
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads({...connection,key:'wrong-key'},paths),false,'a refused key');
+   assert.equal(await prefetchReads({...connection,managementAddress:undefined,address:'http://127.0.0.1:9'},paths),false,'an Engine nothing answers for');
+  });
+  fake.settings.managedFail=(method,path)=>path.includes(`profile=${agent}`)?500:null;
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,paths),true);
+   assert.equal((await manage(connectionOf(fake,main),configOf(main))).response.ok,true);
+   const failed=await manage(connectionOf(fake,agent),configOf(agent));
+   assert.deepEqual([failed.response.ok,failed.response.status],[false,500],'the profile that failed says so, the others are answered');
+  });
+  fake.settings.managedFail=null;
+  const target=await companyEngine(company);
+  assert.equal(typeof target.prefetch,'function','the Company\'s Engine offers it');
+  const refused=await fetch(`${fake.managementAddress}/api/plugins/gtmworks/reads?profile=default`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer test-only-key'},body:JSON.stringify({paths:['/api/plugins/gtmworks/owner-sessions']})});
+  assert.equal(refused.status,422,'a path the route does not answer');
+ } finally { await fake.close(); }
+});

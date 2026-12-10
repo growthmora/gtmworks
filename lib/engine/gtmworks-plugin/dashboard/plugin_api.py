@@ -12,7 +12,9 @@ sandbox through the profile's ssh workspace (#1263, library.py), which the Engin
 profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); an
 Agent's profile given a new name to show, its id kept (#1569, names.py), which the Engine's management listener cannot
 write for a named profile; and a refresh of the stored system prompt of every Agent profile's open sessions, so a Company
-knowledge edit reaches them on their next turn (#1923, prompts.py). Only the hub check
+knowledge edit reaches them on their next turn (#1923, prompts.py); and many of the Engine's own read routes answered in
+one call, so a Settings part reads every Agent's profile with one request instead of one per profile and route (#2478,
+profile_reads.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -43,6 +45,7 @@ library = _beside("library")
 plan = _beside("plan")
 prompts = _beside("prompts")
 names = _beside("names")
+profile_reads = _beside("profile_reads")
 
 router = APIRouter()
 
@@ -281,6 +284,34 @@ async def prompt_refresh(request: Request):
         raise HTTPException(status_code=422, detail=str(error)) from None
     except prompts.Unrecorded as error:
         raise HTTPException(status_code=500, detail={"code": "unrecorded", "profiles": error.args[0]}) from None
+
+
+class Reads(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=profile_reads.MAX)
+
+
+# The Engine's own read routes of the list in profile_reads.py, answered in one call (#2478): each path is asked of the
+# dashboard's own application in process, with the headers this request came with (so the Engine's own key check and
+# profile scope are the ones every request meets), and answered as {path, status, body}. A path that is not on the list
+# is refused for the whole call, 422, before any is asked.
+@router.post("/reads")
+async def reads(request: Request, body: Reads):
+    try:
+        asked = profile_reads.check(body.paths)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    import httpx
+    kept = {name: value for name, value in request.headers.items()
+            if name.lower() not in ("content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
+    transport = httpx.ASGITransport(app=request.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False) as client:
+        async def call(path: str):
+            answer = await client.get(path)
+            try:
+                return answer.status_code, answer.json()
+            except ValueError:
+                return answer.status_code, None
+        return {"ok": True, "answers": await profile_reads.read(asked, call)}
 
 
 class Restart(BaseModel):
