@@ -119,15 +119,19 @@ release.set()
 pids = root / 'script-pids'
 
 async def slow_upload(profile, folder, name, size, chunks, timeout=120, **kwargs):
-    script = f'sleep 30 & printf "%s %s" "$$" "$!" > {shlex.quote(str(pids))}; wait'
+    script = f'sleep 30 & printf "%s %s" "$$" "$!" > {shlex.quote(str(pids))}.part && mv {shlex.quote(str(pids))}.part {shlex.quote(str(pids))}; wait'
     await module.generated.library._run(['sh', '-c'], script, timeout=timeout)
 
 def alive(pid):
     shown = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
     return bool(shown) and not shown.startswith('Z')
 
+async def folders_there(*args, **kwargs):
+    return None
+
 settings['plugins']['hook_callback_timeout'] = 0.3
 module.generated.library._dial = sandbox
+module.generated.library.make = folders_there  # the cases above made the folders; only the script is on the clock
 module.generated.library.upload = slow_upload
 said['script_before'] = made('image', stopped_image)
 said['script'] = hooked('image_generate', said['script_before'])
@@ -153,10 +157,9 @@ before(()=>{
  ran={folder,work,said:JSON.parse(python.stdout)};
 });
 after(()=>{ if (ran) rmSync(ran.folder,{recursive:true,force:true}); });
-const scenario=()=>ran;
 
 test('an image the Agent generated is copied into its work folder and named there as agent_visible_image', () => {
- const {work,said}=scenario();
+ const {work,said}=ran;
  const result=JSON.parse(said.image);
  const copied=`${work}/${profile}/generated/images/openai_codex_20261209_133807.png`;
  assert.equal(result.agent_visible_image,copied,'the sandbox path Hermes defines, now a file of the work folder');
@@ -177,7 +180,7 @@ test('an image the Agent generated is copied into its work folder and named ther
 });
 
 test('a video the Agent generated is copied too, and an image outside its generated folder or a failed call is not', () => {
- const {work,said}=scenario();
+ const {work,said}=ran;
  const video=JSON.parse(said.video);
  const copied=`${work}/${profile}/generated/videos/openrouter_20261209_133807.mp4`;
  assert.equal(video.video,said.video_engine,'the Engine path is kept');
@@ -192,7 +195,7 @@ test('a video the Agent generated is copied too, and an image outside its genera
 });
 
 test('a copy that fails leaves the tool result as Hermes returned it, with one line saying the file is not in the work folder', () => {
- const {work,said}=scenario();
+ const {work,said}=ran;
  assert.equal(said.stopped,said.stopped_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','Hermes\'s answer is kept whole, plus the one line');
  assert.equal(existsSync(`${work}/${profile}/generated/images/openai_codex_20261209_133900.png`),false,'nothing was written');
  // A workspace dial that stalls on its thread inside Hermes's hook deadline comes back as the same line, not an abandoned callback.
