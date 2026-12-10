@@ -229,7 +229,7 @@ test('a tab the Engine stops answering for keeps what it last read, and the rest
   await expect(sheet.locator('.cw-status')).toContainText('Running');
   await expect(sheet.getByRole('complementary',{name:'Task details'})).toContainText('Assignee:Ads');
   await expect(panel.getByRole('alert')).toHaveText('The task couldn’t be read from the Engine. Trying again.');
-  await expect(sheet.getByRole('tab')).toHaveCount(3);
+  await expect(sheet.getByRole('tab')).toHaveCount(4);
  } finally { fake.settings.managedFail=null; }
 });
 
