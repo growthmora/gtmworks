@@ -89,22 +89,28 @@ function pendingOf(asking:LiveAsking) {
 
 /** Wait for the Turn the Conversation has open, as the browser's live read follows it, until it answers one of: the reply,
  * the question or Permission request it waits on, or still working when `seconds` pass. One deadline bounds the whole call:
- * the Turn's recovery, the follow and the reads of the reply. */
-async function wait(caller:Caller,found:Owned,seconds:number) {
- const {db}=caller;
+ * the check that the Conversation is the person's, the Turn's recovery, the follow and the reads of the reply. */
+async function wait(caller:Caller,conversation:string,seconds:number) {
+ const {db,person}=caller;
  const stop=new AbortController();
  const timer=setTimeout(()=>stop.abort(),seconds*1000); timer.unref?.();
  const late=Symbol('late');
+ let found!:Owned; let known=false;
  // Work that may outlast the deadline: its answer, or `late` once the deadline passes first.
  const within=<T,>(work:Promise<T>):Promise<T|typeof late>=>stop.signal.aborted?Promise.resolve(late):Promise.race([work,new Promise<typeof late>(resolve=>stop.signal.addEventListener('abort',()=>resolve(late),{once:true}))]);
  let steps=0; let now:string|null=null; let said='';
  // The Agent is working: what the call knows of the Turn when its time is up.
  const working=()=>{
-  const open=openTurn(found.id);
+  const open=known?openTurn(found.id):undefined;
   return {state:'working' as const,...(open?{run:open}:{}),stepsDone:steps,...(now?{now}:{}),...(said?{said:said.length>partialLimit?`…${said.slice(-partialLimit)}`:said}:{}),
    next:'The Agent is still working. Call wait_for_reply again to go on waiting, steer_turn to correct it, or stop_turn to stop it.'};
  };
  try {
+  // Nothing is told of a Conversation before it is known to be the person's, so a check that outlasts the deadline answers none.
+  const owned=await within(ownConversation(db,person,conversation));
+  if(owned===late) return {error:'The Conversation could not be checked in time. Try again.'};
+  if(!owned) return {error:conversationNotFound};
+  found=owned; known=true;
   const prepared=await within(Promise.all([openRun(db,found),db.rpc('permission_choices',{c:found.company_id})]));
   if(prepared===late) return working();
   const run=prepared[0]; const may=prepared[1].data as PermissionChoice[]|null;
@@ -218,9 +224,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
    seconds:z.number().int().min(1).max(longestWait).optional().describe(`How long to wait, at most ${longestWait} seconds; ${defaultWait} when absent.`),
   },
  },async({conversation,seconds})=>{
-  const found=await ownConversation(db,person,conversation);
-  if(!found) return failure(conversationNotFound);
-  const done=await wait(caller,found,Math.min(seconds??defaultWait,longestWait));
+  const done=await wait(caller,conversation,Math.min(seconds??defaultWait,longestWait));
   return 'state' in done?text(done):failure(done.error);
  });
  server.registerTool('steer_turn',{
