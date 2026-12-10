@@ -26,6 +26,7 @@ good = [
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
     f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
+    f'/api/skills?profile={profile}', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
 ]
 out['good'] = reads.check(good) == good
 bad = [

@@ -37,6 +37,9 @@ ALLOWED = re.compile(
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
     rf"|mcp/catalog(?:\?{_PROFILE})?"
+    rf"|skills(?:\?{_PROFILE})?"
+    rf"|learning/graph(?:\?{_PROFILE})?"
+    rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
     r")$"
 )

@@ -9,6 +9,8 @@ import { readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
 import { readCompanyApps } from '../lib/company-apps.mjs';
+import { readCompanyLearning } from '../lib/company-learning.mjs';
+import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 
 // #2478: a Settings part of a Company of 20 Agents is one call to the Engine, whatever the number of Agents. Each part is
 // read twice over the Hermes wire fake: call by call as before (the ground truth), and inside a read scope, where the part
@@ -59,6 +61,8 @@ const parts={
  models:db=>readCompanyModels(db,{company,owner:true}),
  speech:db=>readCompanySpeech(db,{company}),
  apps:db=>readCompanyApps(db,{company,test:false}),
+ learning:db=>readCompanyLearning(db,{company}),
+ routines:db=>readCompanyRoutines(db,{company}),
 };
 // The management calls the Engine took apart from the batch's own, and the batches.
 const engineCalls=fake=>fake.settings.managed.filter(call=>!(call.method==='POST'&&call.path?.startsWith('/api/plugins/gtmworks/reads')));
