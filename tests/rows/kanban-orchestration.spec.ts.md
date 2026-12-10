@@ -1,4 +1,9 @@
-| `kanban-orchestration.spec.ts` | The board’s orchestration settings for an Administrator (spec #2118, #2163): the dialog opened from the board’s tools shows the Engine’s orchestrator Agent, default Agent, the two switches and the Agents’ descriptions the orchestrator reads, every Agent choice by name and face and never a profile; each change is saved as it is made, a description is written by hand and by the Engine's own describer, and every change is in the Activity log under the Administrator's name and hidden from a Manager; a Manager, a Contributor and a Viewer are offered no settings and the server refuses every write, and a person who is no Member finds no route; the screen reads right to left in Arabic. | 25 s | company-orchestration.test.mjs (the routes and the Engine’s answers), route-permissions.test.mjs (the routes’ Role) | new (#2163) |
+file: `kanban-orchestration.spec.ts`
+promise: The board’s orchestration settings for an Administrator (spec #2118, #2163): the dialog opened from the board’s tools shows the Engine’s orchestrator Agent, default Agent, the two switches and the Agents’ descriptions the orchestrator reads, every Agent choice by name and face and never a profile; each change is saved as it is made, a description is written by hand and by the Engine's own describer, and every change is in the Activity log under the Administrator's name and hidden from a Manager; a Manager, a Contributor and a Viewer are offered no settings and the server refuses every write, and a person who is no Member finds no route; the screen reads right to left in Arabic.
+runtime: 25 s
+also guarded by: company-orchestration.test.mjs (the routes and the Engine’s answers)
+also guarded by, route-permissions.test.mjs (the routes’ Role)
+decision: new (#2163)
 
 ## Cases
 

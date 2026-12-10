@@ -1,4 +1,9 @@
-| `password.spec.ts` | Sign-in answers wrong and unknown alike; authenticator, Invite link and settings password changes all work. A forgotten password is a password link (password-link.spec.ts, #954). | 21.4 s | password.test.mjs (the rule only) | keep (#218, case by case above) |
+file: `password.spec.ts`
+promise: Sign-in answers wrong and unknown alike; authenticator, Invite link and settings password changes all work.
+promise: A forgotten password is a password link (password-link.spec.ts, #954).
+runtime: 21.4 s
+also guarded by: password.test.mjs (the rule only)
+decision: keep (#218, case by case above)
 
 ## Cases
 

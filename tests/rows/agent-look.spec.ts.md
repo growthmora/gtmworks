@@ -1,4 +1,10 @@
-| `agent-look.spec.ts` | On the running app the Owner changes an Agent's look from the Look row in Settings: the sidebar's face changes at once behind the window, the row says Custom, a reload keeps it and the Activity log names the colour changed; a Manager sees the new look on their next read with no pencil and no Change; the Owner resets it from the pencil on the details' face and the keyboard goes back there. (#698) | — | components/agent-look.test.tsx (the window itself); supabase/tests/agent_looks.sql (who may change a look) | new (#698) |
+file: `agent-look.spec.ts`
+promise: On the running app the Owner changes an Agent's look from the Look row in Settings: the sidebar's face changes at once behind the window, the row says Custom, a reload keeps it and the Activity log names the colour changed; a Manager sees the new look on their next read with no pencil and no Change; the Owner resets it from the pencil on the details' face and the keyboard goes back there.
+promise: (#698)
+runtime: —
+also guarded by: components/agent-look.test.tsx (the window itself)
+also guarded by; supabase/tests/agent_looks.sql (who may change a look)
+decision: new (#698)
 
 ## Cases
 

@@ -1,4 +1,11 @@
-| `conversation-delete.spec.ts` | Deleting and exporting a person's own Conversation as a person does it (#1261): from the chat's head, Export downloads the Engine's own export of the session (the person's message, the tool call, the tool's answer and the reply), named by the title, and leaves no Activity log row; Delete asks first that it cannot be undone, Cancel deletes nothing, a Run still open in it and an Engine that does not answer delete nothing anywhere and say so, and once deleted the Engine holds no session, gtmworks no row and nothing waits on it in Waiting on you, the chat leaves for All conversations and no list shows it, and the Activity log names who deleted it and its title. From All conversations a row's menu exports and deletes it; another person's Conversation is not found for export and is never deleted. | — | supabase/tests/conversation_delete.sql (whose may be deleted, what the old record keeps, what goes with it, the log row); hermes-session-delete.test.mjs (the Engine's delete and export) | new |
+file: `conversation-delete.spec.ts`
+promise: Deleting and exporting a person's own Conversation as a person does it (#1261): from the chat's head, Export downloads the Engine's own export of the session (the person's message, the tool call, the tool's answer and the reply)
+promise, named by the title, and leaves no Activity log row; Delete asks first that it cannot be undone, Cancel deletes nothing, a Run still open in it and an Engine that does not answer delete nothing anywhere and say so, and once deleted the Engine holds no session, gtmworks no row and nothing waits on it in Waiting on you, the chat leaves for All conversations and no list shows it, and the Activity log names who deleted it and its title.
+promise: From All conversations a row's menu exports and deletes it; another person's Conversation is not found for export and is never deleted.
+runtime: —
+also guarded by: supabase/tests/conversation_delete.sql (whose may be deleted, what the old record keeps, what goes with it, the log row)
+also guarded by; hermes-session-delete.test.mjs (the Engine's delete and export)
+decision: new
 
 ## Cases
 

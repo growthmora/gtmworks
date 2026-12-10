@@ -1,4 +1,10 @@
-| `agent-face.spec.ts` | A row of the Activity log keeps its writer's name and first letter after the writer's membership is removed, as an old role agent's is (spec #695); read on the log since the old board, where its comments were drawn, is switched off (#846). | — | components/agent-face.test.tsx (a Member's letter and the assignee menu) | keep 1 of its 2 cases; 1 moved (#218, case by case above) |
+file: `agent-face.spec.ts`
+promise: A row of the Activity log keeps its writer's name and first letter after the writer's membership is removed, as an old role agent's is (spec #695)
+promise; read on the log since the old board, where its comments were drawn, is switched off (#846).
+runtime: —
+also guarded by: components/agent-face.test.tsx (a Member's letter and the assignee menu)
+decision: keep 1 of its 2 cases
+decision; 1 moved (#218, case by case above)
 
 ## Cases
 

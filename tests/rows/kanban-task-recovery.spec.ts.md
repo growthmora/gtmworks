@@ -1,4 +1,11 @@
-| `kanban-task-recovery.spec.ts` | The rest of Hermes's drawer over the fake Engine (spec #2118, #2159): Specify and Decompose are offered on a Task in Triage only and call the Engine with the person's name as author (a retitled Task, children made, a model that declines left in Triage with its reason); a Task's warning flags offer Reclaim and Reassign (an Agent the person sees, picked first) and each is the Engine's own act and one line in the Activity log under the person; a running Run is ended from the Runs tab after one confirmation; the notification toggles are the platforms the Engine has connected, each subscribing or unsubscribing the Task on the Engine; a Viewer is offered none of them and the server refuses each; the new controls read right to left in Egyptian Arabic. | 60 s | company-card-recovery.test.mjs (the acts and each Role on the server), kanban-task-window.spec.ts (the window's fields and moves), activity-log.test.mjs (the log's words) | new (#2159) |
+file: `kanban-task-recovery.spec.ts`
+promise: The rest of Hermes's drawer over the fake Engine (spec #2118, #2159): Specify and Decompose are offered on a Task in Triage only and call the Engine with the person's name as author (a retitled Task, children made, a model that declines left in Triage with its reason)
+promise; a Task's warning flags offer Reclaim and Reassign (an Agent the person sees, picked first) and each is the Engine's own act and one line in the Activity log under the person; a running Run is ended from the Runs tab after one confirmation; the notification toggles are the platforms the Engine has connected, each subscribing or unsubscribing the Task on the Engine; a Viewer is offered none of them and the server refuses each; the new controls read right to left in Egyptian Arabic.
+runtime: 60 s
+also guarded by: company-card-recovery.test.mjs (the acts and each Role on the server)
+also guarded by, kanban-task-window.spec.ts (the window's fields and moves)
+also guarded by, activity-log.test.mjs (the log's words)
+decision: new (#2159)
 
 ## Cases
 

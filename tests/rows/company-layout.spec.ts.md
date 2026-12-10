@@ -1,4 +1,10 @@
-| `company-layout.spec.ts` | The Company's layout draws the Shell once (#789): moving between a Company's pages draws no sidebar and its marks follow the page; a press paints the page's loading frame inside the Shell before its data arrives (#771); the sidebar's poll carries the recent chats and the count of what waits, which a page move no longer draws. | 20 s | components/frame.test.tsx (a press draws the loading frame after 100ms in the page's place; it does not fade), components/shell-place.test.tsx (which page the Shell marks) | new (#771, #789) |
+file: `company-layout.spec.ts`
+promise: The Company's layout draws the Shell once (#789): moving between a Company's pages draws no sidebar and its marks follow the page; a press paints the page's loading frame inside the Shell before its data arrives (#771)
+promise; the sidebar's poll carries the recent chats and the count of what waits, which a page move no longer draws.
+runtime: 20 s
+also guarded by: components/frame.test.tsx (a press draws the loading frame after 100ms in the page's place; it does not fade)
+also guarded by, components/shell-place.test.tsx (which page the Shell marks)
+decision: new (#771, #789)
 
 ## Cases
 
