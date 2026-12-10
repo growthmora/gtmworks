@@ -49,20 +49,30 @@ async function openRun(db:PersonDb,found:Owned):Promise<string|undefined> {
  return openTurn(found.id);
 }
 
-/** The Agent's newest reply once its Turn is over: the words and the files after the person's last message, read from the
- * Engine's session as the browser's page reads them. Null when the Conversation cannot be read now. */
-async function latestReply(db:PersonDb,found:Owned):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,ended:boolean}|null> {
+/** The Agent's reply once its Turn is over: the words and the files after the person's message, read from the Engine's session
+ * as the browser's page reads them. With `of` (the Turn that ended: its Run and the row of the message it took), the reply of
+ * that Turn alone, found by the person's message it answered; `unbound` when that message is not in the page, so no reply can
+ * be told to be that Turn's. Without it, the newest reply. Null when the Conversation cannot be read now. */
+async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true}|null> {
  const read=await conversationMessagesPage(db,found.company_id,found,{offset:0,limit:20}).catch(()=>null);
  if(!read) return null;
- if(read.state==='none') return {reply:null,ended:false};
+ const none={reply:null,stopped:false,cut:false};
+ if(read.state==='none') return none;
  if(read.state!=='found') return null;
  const said=read.messages.filter(message=>message.author==='agent'||message.author==='person');
- const last=said.at(-1);
- if(!last||last.author!=='agent') return {reply:null,ended:false};
- const turn=said.filter(message=>message.author==='agent'&&message.turn===last.turn);
+ let key:string|undefined;
+ if(of) {
+  const asked=said.find(message=>message.author==='person'&&(message.run===of.run||of.row!==undefined&&message.row===of.row));
+  if(!asked?.turn) return {...none,unbound:true};
+  key=asked.turn;
+ }
+ const turns=key===undefined?said:said.filter(message=>message.turn===key);
+ const last=turns.at(-1);
+ if(!last||last.author!=='agent') return none;
+ const turn=turns.filter(message=>message.author==='agent'&&message.turn===last.turn);
  const body=[...turn].reverse().find(message=>message.body.trim())?.body??'';
  const files=turn.flatMap(message=>filesOf(found.id,message.files));
- return {reply:{body,files},ended:!!last.stopped||!!last.cut};
+ return {reply:{body,files},stopped:!!last.stopped,cut:!!last.cut};
 }
 
 // The request a Turn waits on its person for, as the assistant answers it: a question's parts with their choices in the
@@ -109,15 +119,21 @@ async function wait(caller:Caller,found:Owned,seconds:number) {
    if('steps' in line) { steps=line.steps.length; now=line.now?(line.now.label||line.now.tool):null; continue; }
    if(!('end' in line)) continue;
    if(line.end==='none'||line.end==='ended') {
-    const read=await within(latestReply(db,found));
+    // The reply of the Turn that ended alone; the newest reply only when no Turn was followed.
+    const row='row' in line?line.row:undefined;
+    const read=await within(latestReply(db,found,line.end==='ended'&&'run' in line&&line.run?{run:line.run,...(row!==undefined?{row}:{})}:undefined));
     if(read===late) return working();
     if(!read) return {error:'The Conversation could not be read. Try again.'};
-    const outcome='outcome' in line&&line.outcome?line.outcome:'done';
-    // A Turn that did not finish and left no stopped or cut reply of its own has none: the newest reply is an earlier Turn's.
-    const own=outcome==='done'||read.ended;
-    if(line.end==='ended') return {state:'ended' as const,run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...('cause' in line&&line.cause?{cause:line.cause}:{}),
-     ...(outcome==='done'?{}:{next:'The Turn did not finish. Call send_message to ask again.'})};
-    return read.reply?{state:'ended' as const,outcome:read.ended?'stopped':'done',reply:read.reply}:{state:'idle' as const,next:'No Turn is running and the Agent has not answered. Call send_message to give it work.'};
+    if(line.end==='ended') {
+     const outcome='outcome' in line&&line.outcome?line.outcome:'done';
+     // A Turn that did not finish and left no stopped or cut reply of its own has none.
+     const own=outcome==='done'||read.stopped||read.cut;
+     const retry='retry' in line&&line.retry?line.retry:null;
+     return {state:'ended' as const,run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:{}),
+      ...('cause' in line&&line.cause?{cause:line.cause}:{}),...(retry?{retry}:{}),
+      ...(retry?{next:'The Agent has its own retry scheduled: call wait_for_reply to follow it. Do not send the message again.'}:outcome==='done'?{}:{next:'The Turn did not finish. Call send_message to ask again.'})};
+    }
+    return read.reply?{state:'ended' as const,outcome:read.stopped?'stopped':read.cut?'interrupted':'done',reply:read.reply}:{state:'idle' as const,next:'No Turn is running and the Agent has not answered. Call send_message to give it work.'};
    }
    // The Engine could not be followed: told, not waited on. A stream closed with no end is held to the limit, so a client told to
    // call again does not loop.
@@ -130,8 +146,8 @@ async function wait(caller:Caller,found:Owned,seconds:number) {
   if(!openTurn(found.id)&&run) {
    const end=turnEvents(found.id,0).findLast(event=>event.kind==='end'&&event.turn===run);
    const outcome=end?.kind==='end'?end.outcome:'done';
-   const read=await within(latestReply(db,found));
-   if(read&&read!==late&&read.reply&&(outcome==='done'||read.ended)) return {state:'ended' as const,run,outcome,reply:read.reply};
+   const read=await within(latestReply(db,found,{run,...(end?.kind==='end'&&end.row!==undefined?{row:end.row}:{})}));
+   if(read&&read!==late&&read.reply&&(outcome==='done'||read.stopped||read.cut)) return {state:'ended' as const,run,outcome,reply:read.reply};
    if(end&&outcome!=='done') return {state:'ended' as const,run,outcome,next:'The Turn did not finish. Call send_message to ask again.'};
   }
   return working();
@@ -291,6 +307,8 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice});
   if('error' in done) return steerRefusal(done,'permission');
   if(done.state==='closed') return text({decided:null,note:'The request was closed with the Turn: nothing was allowed.'});
+  // Settled before this call with what the holder no longer keeps: not told as a denial, which it may not have been.
+  if(done.unknown) return text({decided:null,first:false,note:'The request was settled before this call, and what it was settled with is no longer known: it may have been allowed. Call wait_for_reply to see where the Turn is.'});
   // Only the choice that went to the Engine is the person's act; a request already settled tells what it settled with.
   const logged=done.first?await logAct(caller,own.found,'conversation_permission',choice):{};
   return text({decided:done.choice,first:done.first,...logged,next:'Call wait_for_reply to follow the Turn.'});
@@ -307,7 +325,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   return {error:'The file could not be read now. Try again in a moment.'};
  };
  server.registerTool('get_file',{
-  description:'Get a file the Agent sent in one of this person\'s Conversations, by the key read_messages or wait_for_reply named. It comes back as content the client can read: an image as an image, anything else as an embedded resource.',
+  description:'Get a file of one of this person\'s Conversations, by the key read_messages or wait_for_reply named: one the Agent sent, or one this person attached or the Agent\'s tools changed there, as the browser reads them. It comes back as content the client can read: an image as an image, anything else as an embedded resource.',
   inputSchema:{
    conversation:z.string().min(1).describe('The Conversation id start_conversation or list_conversations answered.'),
    file:z.string().min(1).describe('The file\'s key, from the files of a message.'),
@@ -321,7 +339,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   return {content:[note,{type:'resource' as const,resource:{uri:read.uri,mimeType:read.type,blob:data}}]};
  });
  server.registerResource('conversation-file',new ResourceTemplate('gtmworks://conversation/{conversation}/file/{file}',{list:undefined}),{
-  description:'A file the Agent sent in one of this person\'s Conversations, read with the assistant\'s own token.',
+  description:'A file of one of this person\'s Conversations (one the Agent sent, or one this person attached), read with the assistant\'s own token.',
  },async(uri,variables)=>{
   const read=await fetchFile(String(variables.conversation),String(variables.file));
   if(!('body' in read)) throw new Error(read.error);

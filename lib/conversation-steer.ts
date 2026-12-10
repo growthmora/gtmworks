@@ -52,7 +52,9 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
 }
 
-export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean}|{state:'closed',first:false};
+// `unknown`: the request was settled before this call and the holder no longer keeps with what; `choice` is then the Engine's
+// limit's own word (not allowed), not a settlement it was seen to make.
+export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean,unknown?:true}|{state:'closed',first:false};
 
 // The Agent's hold for one Always allow: the time it lasts until, or the refusal. Another holder is a revoke, or another
 // Always allow of the Agent being delivered; the person tries again in a moment.
@@ -152,8 +154,8 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
   // A request closed by a stop or a failure has no known outcome: closed, not refused. Past the Engine's limit it is not
   // allowed, as today.
   if(settled?.kind==='settled'&&'closed' in settled.settled) return {state:'closed',first:false};
-  const choice=settled?.kind==='settled'&&'choice' in settled.settled?settled.settled.choice:'deny';
-  return {state:'decided',choice,at,first:false};
+  if(settled?.kind==='settled'&&'choice' in settled.settled) return {state:'decided',choice:settled.settled.choice,at,first:false};
+  return {state:'decided',choice:'deny',at,first:false,unknown:true};
  };
  const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission});
  if(!asked) return lapsed();
