@@ -62,7 +62,7 @@ body:has(#hm-main) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + v
 .btile .star:hover { background: var(--pb-tile-star-hover); }
 .btile .photo-credit { margin: 4px 0 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); }
 .btile-create-item { list-style: none; }
-.btile-create { height: 108px; width: 100%; border: 0; border-radius: 8px; background: var(--pb-hover); box-shadow: var(--pb-shadow-raised); color: var(--pb-page-text-subtle); padding: 8px; display: grid; place-content: center; text-align: center; gap: 4px; font: inherit; font-weight: var(--pb-fw-400); cursor: pointer; }
+.btile-create { height: 108px; width: 100%; border: 0; border-radius: 8px; background: var(--pb-tile-create-bg); box-shadow: var(--pb-shadow-raised); color: var(--pb-page-text-subtle); padding: 8px; display: grid; place-content: center; text-align: center; gap: 4px; font: inherit; font-weight: var(--pb-fw-400); cursor: pointer; }
 .btile-create:hover { background: var(--pb-pressed); }
 #create-board-button { scroll-margin-block-end: 96px; }
 
