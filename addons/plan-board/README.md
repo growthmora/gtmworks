@@ -66,7 +66,7 @@ new area named by the rule adds no row.
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |
 | Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../../pages.mjs` |
-| The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
+| The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js`; the star and the Switch boards popover are `board-switcher.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`), shared with a card's cover | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js`, `photo-library.js` |
