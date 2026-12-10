@@ -514,7 +514,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   // Settings: their own, not the Admin's, who turned colour-blind mode on for themself; saved for them and kept on a reload.
   expect((await call(admin.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
   await page.goto(`${frame}/settings`);
-  await expect(inside.getByRole('heading',{name:en.settingsTab})).toBeVisible();
+  await expect(inside.getByRole('heading',{name:en.settingsTab,exact:true})).toBeVisible();
   const box=inside.getByRole('checkbox',{name:en.colourBlind});
   await expect(box).not.toBeChecked();
   await box.check();
