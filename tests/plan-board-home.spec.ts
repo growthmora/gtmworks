@@ -40,7 +40,7 @@ const view=async(request:APIRequestContext,path:string)=>expect((await request.g
 /** The names of Home's recently viewed boards, in order, from its page. */
 async function recentOf(request:APIRequestContext) {
  const html=await (await request.get(`${addon}/`)).text();
- const row=/<section class="home-row recent"[^]*?<\/section>/.exec(html)?.[0]??'';
+ const row=/<section[^>]*class="[^"]*home-row recent[^"]*"[^]*?<\/section>/.exec(html)?.[0]??'';
  return [...row.matchAll(/<bdi>([^<]*)<\/bdi>/g)].map(found=>found[1]);
 }
 type Mine={filters:Record<string,unknown>,boards:Array<{id:string,name:string}>,cards:Array<{id:string,name:string,due:string|null,complete:boolean,board:{id:string,name:string},list:{id:string,name:string},labels:Array<{name:string,colour:string}>}>};
@@ -76,9 +76,9 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
   expect(await recentOf(other.request)).toEqual(['Beta plan']);
   // A tile on a library photo carries the photo's credit, outside the link that opens the board, as the board does (#1382).
   query(`update plan_board.boards set background_photo='{"id":"sea2","by":"Karim Saad","image":"https://photos.test/i/sea2.png","thumb":"https://photos.test/t/sea2.png","link":"https://photos.test/photos/sea2?utm_source=gtmworks&utm_medium=referral","byLink":"https://photos.test/@karim?utm_source=gtmworks&utm_medium=referral"}' where id='${beta}'`);
-  const tile=/<section class="home-row recent"[^]*?<\/section>/.exec(await (await other.request.get(`${addon}/`)).text())?.[0]??'';
+  const tile=/<section[^>]*class="[^"]*home-row recent[^"]*"[^]*?<\/section>/.exec(await (await other.request.get(`${addon}/`)).text())?.[0]??'';
   expect(tile).toContain('data-ground="image" style="--board-image:url(&#34;https://photos.test/t/sea2.png&#34;)"');
-  expect(tile).toMatch(/<\/a><p class="photo-credit">Photo by <bdi><a href="https:\/\/photos\.test\/@karim\?utm_source=gtmworks&#38;utm_medium=referral" target="_blank" rel="noopener noreferrer">Karim Saad<\/a><\/bdi> on <a href="https:\/\/photos\.test\/\?utm_source=gtmworks&#38;utm_medium=referral"[^>]*>Unsplash<\/a><\/p>/);
+  expect(tile).toMatch(/<\/a><\/div><p class="photo-credit">Photo by <bdi><a href="https:\/\/photos\.test\/@karim\?utm_source=gtmworks&#38;utm_medium=referral" target="_blank" rel="noopener noreferrer">Karim Saad<\/a><\/bdi> on <a href="https:\/\/photos\.test\/\?utm_source=gtmworks&#38;utm_medium=referral"[^>]*>Unsplash<\/a><\/p>/);
   expect(await recentOf(other.request)).toEqual(['Beta plan']);
 
   // Their cards: every open card they are a member of, the soonest due first and the undated last.

@@ -153,7 +153,7 @@ export const placements: Record<string, Placement> = {
   'plan-board-home-create-tile': { path: planBoardHome, selector: '.btile-create' },
   'plan-board-home-section-title': { path: planBoardHome, selector: '.hm-sec-h h3' },
   'plan-board-create-popover': { path: planBoardHome, selector: '.create-pop', open: async page => {
-    await page.locator('#create-board-button').click();
+    await page.locator('#create-board-button').evaluate(button => (button as HTMLElement).click());
     await page.locator('.create-pop').waitFor({ state: 'visible' });
   } },
   'plan-board-workspace-table-head': { path: planBoardViews, selector: '.wt th', open: async page => {

@@ -55,8 +55,9 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   // The Company's Plan board opens, and a board made there is kept in the Add-on's own schema.
   await page.goto('/c/aleem/plan');
   const inside=page.frameLocator('iframe');
-  await inside.getByLabel('Board name').fill('Launch week');
-  await inside.getByRole('button',{name:'Make a board'}).click();
+  await inside.locator('#create-board-button').click();
+  await inside.getByLabel('Board title').fill('Launch week');
+  await inside.getByRole('button',{name:'Create',exact:true}).click();
   await expect(inside.getByRole('heading',{name:'Launch week'})).toBeVisible();
   await expect(page).toHaveURL(/\/c\/aleem\/plan\/b\/[0-9a-f-]{36}$/);
   expect(query(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');

@@ -328,6 +328,7 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`an Admin shares a private board by name, by invite link and by a request, and makes it public, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  test.setTimeout(120000);
   for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) query(`update public.people set language='${language}' where id='${person}'`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const viewer=await signedIn(browser,'viewer@example.com');

@@ -287,9 +287,9 @@ function boardTile(t,board) {
  const image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
  const look=ground&&'colour' in ground?` data-ground="${escape(ground.colour)}"`
   :image?` data-ground="image" style="${escape(`--board-image:url("${image.replace(/["\\]/g,'\\$&')}")`)}"`:'';
- return `<div class="btile"><a class="btile-link" href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}">`
-  +`<span class="bg"${look}></span><span class="nm"><bdi>${escape(board.name)}</bdi></span></a>`
-  +`<button type="button" class="star" data-star-board="${escape(board.id)}" aria-pressed="${board.starred}" aria-label="${escape(t(board.starred?'unstarBoardNamed':'starBoardNamed',board.name))}">${board.starred?'★':'☆'}</button></div>`
+ return `<div class="btile"><button type="button" class="star" data-star-board="${escape(board.id)}" aria-pressed="${board.starred}" aria-label="${escape(t(board.starred?'unstarBoardNamed':'starBoardNamed',board.name))}">${board.starred?'★':'☆'}</button>`
+  +`<a class="btile-link" href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}">`
+  +`<span class="bg"${look}></span><span class="nm"><bdi>${escape(board.name)}</bdi></span></a></div>`
   +(ground&&'photo' in ground?photoCredit(t,ground.photo):'');
 }
 /**
@@ -337,6 +337,7 @@ export function mePage(at,which,settings) {
  * mode when the person turned it on. @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
 export function companyViewsPage(at,settings) {
+ const t=wordsOf(at.language);
  // Trello's workspace Table and Calendar (#2360): full width, under its own head with the filter and the way back, drawn by
  // page/company-views.js from the API (store/company-views.mjs).
  return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
