@@ -243,6 +243,50 @@ colors:
   pb-scroll-track-dark: '#00000040'
   pb-list-scroll-thumb: '#8C8F97'
   pb-list-scroll-thumb-dark: '#63666B'
+  # The open card (#2355): the right pane, the divider between its columns, the list chip over the cover, the round tools,
+  # the warning banner, mentions, lozenges, the item and editor fills, and the blanket over the dimmed board.
+  pb-card-pane: '#F0F1F2'
+  pb-card-pane-dark: '#303134'
+  pb-card-divider: '#D0D2D1'
+  pb-card-divider-dark: '#46474A'
+  pb-card-chip-bg: '#DDDEE1'
+  pb-card-chip-bg-dark: '#4B4D51'
+  pb-card-chip-hover: '#CBCDD1'
+  pb-card-chip-hover-dark: '#5A5C61'
+  pb-card-tool-bg: '#FFFFFF'
+  pb-card-tool-bg-dark: '#242528'
+  pb-card-tool-hover: '#F0F1F2'
+  pb-card-tool-hover-dark: '#2B2C2F'
+  pb-card-tool-fg: '#292A2E'
+  pb-card-tool-fg-dark: '#CECFD2'
+  pb-card-cover-navy: '#041D51'
+  pb-card-on-cover: '#FFFFFF'
+  pb-card-btn-ring: '#0B120E24'
+  pb-card-btn-ring-dark: '#E3E4F21F'
+  pb-card-progress: '#292A2E'
+  pb-card-progress-dark: '#CECFD2'
+  pb-card-progress-done: '#5B7F24'
+  pb-card-progress-done-dark: '#94C748'
+  pb-card-warn-bg: '#FFF7D6'
+  pb-card-warn-bg-dark: '#533F04'
+  pb-card-warn-fg: '#533F04'
+  pb-card-warn-fg-dark: '#F5E989'
+  pb-card-warn-stripe: '#F8E6A0'
+  pb-card-warn-stripe-dark: '#5F4A08'
+  pb-card-mention-bg: '#0515240F'
+  pb-card-mention-bg-dark: '#CECED912'
+  pb-card-mention-fg: '#505258'
+  pb-card-mention-fg-dark: '#A9ABAF'
+  pb-card-mention-me-bg: '#1868DB'
+  pb-card-mention-me-bg-dark: '#669DF1'
+  pb-card-mention-me-fg: '#FFFFFF'
+  pb-card-mention-me-fg-dark: '#1F1F21'
+  pb-card-highlight: '#E9F2FE'
+  pb-card-highlight-dark: '#1C2B42'
+  pb-card-item-hover: '#0515240F'
+  pb-card-item-hover-dark: '#CECED912'
+  pb-card-blanket: 'rgb(0 30 48 / 0.96)'
+  pb-card-blanket-dark: 'rgb(0 21 33 / 0.96)'
   # A label's ten hues, subtle, plain and bold, and the ink on each (Trello's measured accents).
   pb-acc-green-1: '#BAF3DB'
   pb-acc-green-1-dark: '#164B35'
@@ -479,6 +523,26 @@ typography:
     fontSize: 14px
     fontWeight: 500
     lineHeight: 20px
+  pb-card-title:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 28px
+    fontWeight: 653
+    lineHeight: 32px
+  pb-card-title-narrow:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 20px
+    fontWeight: 653
+    lineHeight: 24px
+  pb-card-section-title:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 653
+    lineHeight: 24px
+  pb-card-side-title:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 653
+    lineHeight: 20px
 rounded:
   sm: 4.8px
   md: 6.4px
@@ -525,6 +589,13 @@ spacing:
   pb-list-w: 272px
   pb-card-w: 246px
   pb-panel-h: 44px
+  pb-card-dialog-w: 1080px
+  pb-card-main-w: 620px
+  pb-card-side-w: 459px
+  pb-card-cover-h: 160px
+  pb-card-cover-narrow-h: 116px
+  pb-card-top: 48px
+  pb-card-bottom: 80px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
@@ -680,6 +751,29 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The open card (#2355): its dialog, each section of it and the box a comment is written in, measured from
+  # design-reference-plan-board/b/card.html and MEASURE.md section 10-card-back.
+  plan-board-card-dialog:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+    typography: '{typography.pb-body}'
+  plan-board-card-section:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 0px
+    typography: '{typography.pb-body}'
+  plan-board-card-composer:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-btn-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 6px 12px
+    height: 36px
+    shadow: '{shadows.pb-shadow-raised}'
+    typography: '{typography.pb-body}'
 ---
 
 # Design System: gtmworks Look

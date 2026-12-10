@@ -492,6 +492,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const open=inner.getByRole('dialog',{name:'Brief'});
    await expect(open).toBeVisible();
    const menu=open.getByRole('group',{name:t.actions});
+   await open.getByRole('button',{name:t.actions,exact:true}).click();
    await expect(menu.getByRole('button')).toHaveText([t.moveAction,t.copyAction,t.mirrorAction,t.makeTemplate,t.mergeAction,t.shareAction,t.archiveCard]);
 
    // Voting: the board has it on; the vote shows on the card and its front.
@@ -501,6 +502,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.votes`)).toHaveText('▲ 1');
 
    // Made a template: the badge on the card and its front; a card made from it is no template.
+   await open.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.makeTemplate}).click();
    await expect(menu.getByRole('button',{name:t.makeTemplate})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.template`)).toHaveText(t.templateBadge);
@@ -517,6 +519,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // Copied to the other board with its six parts offered, all checked and counted, and no Dates (#1788); its member
    // left off, at the top of Wall.
+   await open.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.copyAction}).click();
    const copying=open.getByRole('dialog',{name:t.copyCard});
    await expect(copying.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Brief');
@@ -555,6 +558,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // Mirrored on the other board: there, the reviewer sees the card, live; the manager, who cannot see this private
    // board, sees only that it is a card they cannot see.
+   await open.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.mirrorAction}).click();
    const mirroring=open.getByRole('dialog',{name:t.mirrorCard});
    await mirroring.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
@@ -594,6 +598,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const renamed=inner.getByRole('dialog',{name:'Brief v2'});
 
    // Share: its link, a QR code of it, its number, its JSON and its print.
+   await renamed.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.shareAction}).click();
    const sharing=renamed.getByRole('dialog',{name:t.shareCard});
    const link=new URL(`${frame}/c/${cards.Brief}`,page.url()).href;
@@ -618,6 +623,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.emulateMedia({media:'screen'});
 
    // Duplicate merged into it: Duplicate goes to the archive, its member comes here.
+   await renamed.getByRole('button',{name:t.actions,exact:true}).click();
    await menu.getByRole('button',{name:t.mergeAction}).click();
    const merging=renamed.getByRole('dialog',{name:t.mergeCards});
    await merging.getByRole('searchbox',{name:t.searchCards}).fill('dup');
@@ -628,6 +634,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Leaving moved to the other board, second of its three places.
    await page.goto(`${frame}/c/${cards.Leaving}`);
    const leaving=inner.getByRole('dialog',{name:'Leaving'});
+   await leaving.getByRole('button',{name:t.actions,exact:true}).click();
    await leaving.getByRole('group',{name:t.actions}).getByRole('button',{name:t.moveAction}).click();
    const moving=leaving.getByRole('dialog',{name:t.moveCard});
    await moving.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
@@ -643,17 +650,20 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Archived: it stays open saying so; sent back to the board; archived again and deleted, with a confirmation.
    await inner.locator(`#canvas [data-card="${cards.Brief}"]`).click();
    const card=inner.getByRole('dialog',{name:'Brief v2'});
+   await card.getByRole('button',{name:t.actions,exact:true}).click();
    await card.getByRole('group',{name:t.actions}).getByRole('button',{name:t.archiveCard}).click();
    await expect(card.getByText(t.cardArchived)).toBeVisible();
    // Archived, nothing of it changes but its being sent back or deleted; it is still shared.
    await expect(card.getByRole('textbox',{name:t.cardTitle})).toHaveCount(0);
    await expect(card.getByRole('group',{name:t.addToCard})).toHaveCount(0);
+   await card.getByRole('button',{name:t.actions,exact:true}).click();
    await expect(card.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.shareAction]);
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Week 1 brief']);
    await page.screenshot({path:test.info().outputPath(`plan-board-card-archived-${language}.png`)});
    await card.getByRole('button',{name:t.sendToBoard}).click();
    await expect(card.getByText(t.cardArchived)).toHaveCount(0);
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief v2','Week 1 brief']);
+   await card.getByRole('button',{name:t.actions,exact:true}).click();
    await card.getByRole('group',{name:t.actions}).getByRole('button',{name:t.archiveCard}).click();
    await card.getByRole('button',{name:t.delete,exact:true}).click();
    const confirm=card.getByRole('dialog',{name:t.deleteCardTitle});

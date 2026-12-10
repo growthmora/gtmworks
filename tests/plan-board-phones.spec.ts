@@ -250,7 +250,8 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`card-${language}.png`)});
    // Its popovers fit the phone too.
    for(const popover of [t.dates,t.labels]) {
-    await open.locator('.card-actions').getByRole('button',{name:popover,exact:true}).tap();
+    await open.getByRole('button',{name:t.cardAdd,exact:true}).tap();
+    await open.getByRole('button',{name:popover,exact:true}).tap();
     await expect(inner.locator('.popover')).toBeVisible();
     await fitsThePhone(inner);
     const box=(await inner.locator('.popover').boundingBox())!;

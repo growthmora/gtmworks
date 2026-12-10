@@ -138,6 +138,51 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
 });
 
 
+test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its comments pane 459 wide (#2355)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card.html, MEASURE.md 10-card-back): the dialog 1080 wide, at
+ // x 180 and y 48 on a 1440 × 741 page, the left column 620 and the comments pane 459. Measured on the Add-on's own page.
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello card'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  await page.goto(`${addon}/c/${card.id}`);
+  const open=page.locator('.card-window.card-back');
+  await expect(open).toBeVisible();
+  const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
+  const dialog=await box('.card-window.card-back'), main=await box('.card-main'), side=await box('.card-side');
+  expect(Math.abs(dialog.x-180),'the card is at x 180').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.y-48),'the card is at y 48').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.width-1080),'the card is 1080 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.height-(741-128)),'the card is 613 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(main.width-620),'its main column is 620 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(side.width-459),'its comments pane is 459 wide').toBeLessThanOrEqual(2);
+  expect(side.x).toBeGreaterThan(main.x);
+  // The Comments toggle puts the pane away and the card narrows to 768 (#2355); pressed again, the pane is back.
+  await page.locator('[data-focus="nav-comments"]').click();
+  await expect(page.locator('.card-side')).toHaveCount(0);
+  expect(Math.abs((await box('.card-window.card-back')).width-768),'without its pane the card is 768 wide').toBeLessThanOrEqual(2);
+  await page.locator('[data-focus="nav-comments"]').click();
+  await expect(page.locator('.card-side')).toBeVisible();
+  // The compact band follows the title once the main column scrolls past it (#2355).
+  await page.locator('.card-main').evaluate(main => { main.scrollTop = 520; });
+  await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
+  // In Arabic the dialog is centred on the same page and the comments pane stands on the other side.
+  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  const mirrored=await box('.card-window.card-back'), mirroredMain=await box('.card-main'), mirroredSide=await box('.card-side');
+  expect(Math.abs(mirrored.x-180),'the card is at x 180 in Arabic too').toBeLessThanOrEqual(2);
+  expect(Math.abs(mirrored.width-1080),'the card is 1080 wide in Arabic too').toBeLessThanOrEqual(2);
+  expect(mirroredSide.x).toBeLessThan(mirroredMain.x);
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+
 test('through the gate, Plan cards dropped again and again into one gap stay where they were dropped, their list spread out again',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
@@ -903,6 +948,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await open.focus();
    // Space joins the card; the Members popover adds another and the face removes them.
    await page.keyboard.press(' ');
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
    await open.getByRole('button',{name:t.addMembers}).click();
    await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
@@ -936,6 +982,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(chips).toHaveCount(2);
    expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
    // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await open.getByRole('button',{name:t.dates,exact:true}).click();
    const dates=open.getByRole('dialog',{name:t.dates});
    await dates.getByRole('checkbox',{name:t.startDate,exact:true}).check();

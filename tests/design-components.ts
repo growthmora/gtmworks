@@ -108,6 +108,8 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+// The open card (#2355), on the seed's first Plan card, at its own address.
+const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
@@ -144,6 +146,10 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The open card (#2355): its dialog, one of its sections and the box a comment is written in, at the card's own address.
+  'plan-board-card-dialog': { path: planCard, selector: '.card-window.card-back' },
+  'plan-board-card-section': { path: planCard, selector: '.card-window .card-description.card-section' },
+  'plan-board-card-composer': { path: planCard, selector: '.card-window .comment-write' },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

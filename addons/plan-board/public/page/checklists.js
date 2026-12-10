@@ -5,6 +5,7 @@ import { warnPast } from './lists.js';
 import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, when } from './card.js';
 import { held } from './state.js';
 import { fingerDrag } from './touch-drag.js';
+import { icon } from '../card-icons.mjs';
 
 // The open card's checklists and their items (#1374, #1701).
 // Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
@@ -97,14 +98,14 @@ function drawChecklist(card, checklist) {
       onclick: () => { if (hides) hidden.delete(checklist.id); else hidden.add(checklist.id); keepHidden(); drawCard(); } }) : null,
     canChange ? el('button', { type: 'button', 'data-focus': `delete-${checklist.id}`, 'data-anchor': `delete-checklist:${checklist.id}`, 'aria-haspopup': 'dialog',
       'aria-label': t('deleteChecklistNamed', checklist.name), text: t('deleteChecklist'), onclick: () => openPopover('delete-checklist', checklist.id) }) : null);
-  const head = el('div', { class: 'checklist-head' }, el('span', { class: 'checklist-mark', 'aria-hidden': 'true', text: '☑' }), title, tools);
+  const head = el('div', { class: 'checklist-head card-section-head' }, el('span', { class: 'checklist-mark', 'aria-hidden': 'true' }, icon('checkSq', 20)), title, tools);
   const bar = el('div', { class: `progress${total && done === total ? ' all-done' : ''}` },
     el('span', { class: 'percent', text: t('percent', String(percent)) }),
     el('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(percent), 'aria-label': t('checklistProgress', checklist.name) },
       el('span', { style: `inline-size: ${percent}%` })));
   const items = el('ol', { class: 'items', 'aria-labelledby': titleId }, shownItems.map(item => drawItem(card, checklist, item)));
   if (hides && done === total && total) items.append(el('li', { class: 'all-checked', text: t('everyItemChecked') }));
-  const section = el('section', { class: 'checklist', 'data-checklist': checklist.id, 'aria-labelledby': titleId }, head, bar, items, canChange ? drawItemComposer(card, checklist) : null);
+  const section = el('section', { class: 'checklist card-section', 'data-checklist': checklist.id, 'aria-labelledby': titleId }, head, bar, items, canChange ? drawItemComposer(card, checklist) : null);
   if (canChange) {
     // The checklist is dragged by its head, and dropped on another to stand before or after it.
     head.draggable = !held.renamingChecklist;
@@ -172,8 +173,8 @@ function drawItem(card, checklist, item) {
     onchange: event => { item.checked = event.target.checked; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }); } });
   const due = item.due || changes ? (changes
     ? el('button', { type: 'button', class: `item-due${item.due ? ' set' : ''}${overdue ? ' overdue' : ''}`, 'data-focus': `due-${item.id}`, 'data-anchor': `item-due:${item.id}`, 'aria-haspopup': 'dialog',
-      'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), text: item.due ? day(item.due) : '◷', onclick: () => openPopover('item-due', item.id) })
-    : el('span', { class: `item-due set${overdue ? ' overdue' : ''}`, title: when(item.due), text: day(item.due) })) : null;
+      'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), onclick: () => openPopover('item-due', item.id) }, icon('clock', 14), el('span', { text: item.due ? day(item.due) : '' }))
+    : el('span', { class: `item-due set${overdue ? ' overdue' : ''}`, title: when(item.due) }, icon('clock', 14), el('span', { text: day(item.due) }))) : null;
   const member = person || changes ? (changes
     ? el('button', { type: 'button', class: `face small${person ? '' : ' add'}`, 'data-focus': `member-${item.id}`, 'data-anchor': `item-member:${item.id}`, 'aria-haspopup': 'dialog',
       'aria-label': person ? t('itemMemberIs', item.name, person.name) : t('itemMember', item.name), title: person?.name, text: person ? initials(person.name) : '+', onclick: () => openPopover('item-member', item.id) })
@@ -181,7 +182,7 @@ function drawItem(card, checklist, item) {
   const actions = changes ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
     'aria-label': t('itemActions', item.name), text: '⋯', onclick: () => openPopover('item-actions', item.id) }) : null;
   const row = el('li', { class: `item${item.checked ? ' checked' : ''}`, 'data-item': item.id },
-    changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
+    changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem') }, icon('grip', 14)) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
   if (changes && !item.id.startsWith('pending-')) {
     row.draggable = held.editingItem?.id !== item.id;
     row.addEventListener('dragstart', event => { if (event.target !== row) return; draggedItem = item.id; draggedChecklist = null; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.name); });

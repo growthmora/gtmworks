@@ -26,9 +26,9 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
  body { padding: 0; background: none; }
  body:not(.printing-board) > :not(main), body:not(.printing-board) .board > :not(.card-backdrop) { display: none !important; }
  .card-backdrop { position: static; padding: 0; background: none; overflow: visible; }
- .card-window { width: 100%; box-shadow: none; }
+ .card-window { width: 100%; height: auto; box-shadow: none; }
  /* What the card says stays, its list and its members drawn as text; what changes it goes. */
- .card-window .card-close, .card-window .face.add, .card-window .chip.add, .card-window .popover, .card-window .card-actions, .card-window .card-menu,
- .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
+ .card-window .card-tools, .card-window .card-nav, .card-window .card-side, .card-window .card-actrow, .card-window .face.add, .card-window .chip.add,
+ .card-window .popover, .card-window .card-actions, .card-window .card-menu, .card-window .card-menu-panel, .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
  .card-window button { border: none; background: none; padding: 0; color: inherit; }
 }
