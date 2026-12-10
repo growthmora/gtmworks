@@ -710,3 +710,18 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActRoutineTeamChatOn', 'Reels Ideas')),
   ['sent the results of a routine of Reels Ideas to the team chat', 'خلّى نتايج روتين لـReels Ideas توصل لشات الفريق']);
 });
+
+test('a Task taken back, handed over or a Run ended from the Task window says so, in both languages (#2159)', () => {
+ const task = { subject: 'company', agent_id: lead, details: { title: 'December ads', task: 'abc', change: '7a000000-0000-0000-0000-000000002159' } };
+ const reclaimed = describeEntry({ ...task, action: 'task_reclaimed' });
+ assert.deepEqual([reclaimed.act, reclaimed.obj], [['logActTaskReclaimed'], 'December ads']);
+ const given = describeEntry({ ...task, action: 'task_reassigned', details: { ...task.details, agent_name: 'SEO' } });
+ assert.deepEqual(given.act, ['logActTaskReassigned', { text: 'SEO' }]);
+ const unassigned = describeEntry({ ...task, action: 'task_reassigned' });
+ assert.deepEqual(unassigned.act, ['logActTaskUnassigned']);
+ const ended = describeEntry({ ...task, action: 'run_terminated' });
+ assert.deepEqual([ended.act, ended.obj], [['logActRunTerminated'], 'December ads']);
+ assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActTaskReclaimed'), i18n(language).t('logActTaskReassigned', 'SEO'), i18n(language).t('logActRunTerminated')]),
+  [['took the task back from its Agent', 'gave the task to SEO', 'ended a running run of the task'], [i18n('ar').t('logActTaskReclaimed'), i18n('ar').t('logActTaskReassigned', 'SEO'), i18n('ar').t('logActRunTerminated')]]);
+ assert.ok(i18n('ar').t('logActTaskReclaimed') !== 'logActTaskReclaimed' && /[؀-ۿ]/.test(i18n('ar').t('logActRunTerminated')));
+});
