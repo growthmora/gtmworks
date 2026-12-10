@@ -55,3 +55,9 @@ test('the longest head a Member and an assistant can make is still one the reade
  const head = teamChatHead('A'.repeat(300), 'B'.repeat(300));
  assert.match(head, new RegExp(`^Message from [^:\\n]{1,${teamChatHeadLimit}}: $`));
 });
+
+test('an assistant whose name cleans to nothing still marks the head, and a browser send stays unmarked', () => {
+ for (const name of [':', '🤖', '\n', ''])
+  assert.deepEqual(teamChatHeadOf(teamChatHead('Omar', name).slice('Message from '.length, -2)), { person: 'Omar', assistant: 'Assistant' }, JSON.stringify(name));
+ assert.equal(teamChatHeadOf(teamChatHead('Omar').slice('Message from '.length, -2)).assistant, null);
+});

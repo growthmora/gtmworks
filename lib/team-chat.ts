@@ -229,7 +229,8 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
 
 /** The writer's row for the Run just started, written once the Engine answers its delivery id. A Run queued behind another
  * turn has it only when its turn starts, so this waits for it, and stops when the Run ends or the wait does: a message
- * whose row is not written shows as a Member's, with no name.
+ * whose row is not written shows as a Member's, with no name. Rejects with the database's own error when it refused the
+ * write until the wait ended.
  * @param {Database} db @param {{runs:{read:(run:string)=>Promise<{state:string,delivery?:string}>}}} engine
  * @param {{company:string,agent:string,run:string,waitMs?:number}} held */
 export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:string)=>Promise<{state:string,delivery?:string}>}},{company,agent,run,waitMs=4*60*1000}:{company:string,agent:string,run:string,waitMs?:number}) {
@@ -249,7 +250,9 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
   if(delivery) {
    const {error}=await db.rpc('write_team_chat_writer',{c:company,agent,delivery});
    if(!error) return;
-   if(Date.now()>end) return;
+   // A write the database kept refusing is told to the caller, which says it in one server line; a Run that simply ended
+   // without a delivery is no failure and returns above.
+   if(Date.now()>end) throw new Error(`write_team_chat_writer: ${error.message||'refused'}`);
   }
   await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
  }
