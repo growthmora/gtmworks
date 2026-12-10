@@ -263,10 +263,11 @@ for(const language of ['en','ar'] as const) {
    const page=inside(author.page);
    await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const open=page.getByRole('dialog',{name:'Launch post'});
-   await expect(open.getByRole('heading',{name:t.activity})).toBeVisible();
+   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
 
    // @ offers the board's people and Nour, with her face; she is picked like a person.
    fake.settings.planHold=true;
+   await open.getByRole('button',{name:t.writeComment}).click();
    const box=open.getByRole('textbox',{name:t.writeComment});
    await box.click();
    await author.page.keyboard.type(language==='ar'?'شوف ده يا @No':'Have a look @No');
@@ -310,6 +311,7 @@ for(const language of ['en','ar'] as const) {
 
    // A Run that fails says so plainly, and opens the Run too.
    const again=inside(author.page).getByRole('dialog',{name:'Launch post'});
+   await again.getByRole('button',{name:t.writeComment}).click();
    const box2=again.getByRole('textbox',{name:t.writeComment});
    await box2.click();
    await author.page.keyboard.type('please fail @Nou');

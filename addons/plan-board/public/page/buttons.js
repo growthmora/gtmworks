@@ -127,7 +127,7 @@ export function drawCardButtons(card, live) {
   const these = live && !closed ? held.buttons.filter(button => button.trigger.on === 'card') : [];
   const adds = live && mayChange();
   if (!these.length && !adds) return null;
-  return el('section', { class: 'card-buttons', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('automation') }),
+  return el('section', { class: 'card-buttons card-section', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('automation') }),
     el('div', { class: 'row' }, these.map(button => buttonOf(button, () => press(button, card))),
       adds && el('button', { type: 'button', class: 'add-button', id: 'card-button-add', text: t('buttonAdd'), onclick: addButton })), pressedSaid(card.id));
 }

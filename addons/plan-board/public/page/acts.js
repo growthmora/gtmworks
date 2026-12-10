@@ -148,7 +148,7 @@ export function drawCardActs(card, live) {
   const asked = mine.acts.filter(act => act.card === card.id);
   live = live && actsOffered;
   if (!live && !asked.length) return null;
-  return el('section', { class: 'card-acts', 'aria-labelledby': 'card-acts' },
+  return el('section', { class: 'card-acts card-section', 'aria-labelledby': 'card-acts' },
     el('h3', { id: 'card-acts', text: t('actsHeading') }),
     live && el('div', { class: 'row' }, el('button', { type: 'button', 'data-focus': 'act-summary', text: t('actSummary'), disabled: stillWorking(card, 'summary'),
       onclick: () => ask(`cards/${card.id}/acts`, { act: 'summary' }) })),

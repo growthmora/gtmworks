@@ -108,6 +108,8 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+// The open card (#2355), on the seed's first Plan card, at its own address.
+const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
 /** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
 async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
 // The account pages (#2362) are the Add-on's own, signed in as the same Member.
@@ -148,6 +150,10 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The open card (#2355): its dialog, one of its sections and the box a comment is written in, at the card's own address.
+  'plan-board-card-dialog': { path: planCard, selector: '.card-window.card-back' },
+  'plan-board-card-section': { path: planCard, selector: '.card-window .card-description.card-section' },
+  'plan-board-card-composer': { path: planCard, selector: '.card-window .comment-write' },
   // The board menu (#2354): its popover, its 48 px header and a 36 px row, opened from the board's ⋯.
   'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
   'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },
