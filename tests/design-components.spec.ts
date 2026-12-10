@@ -12,15 +12,14 @@ const omar = '20000000-0000-0000-0000-000000000001';
 const languages: Language[] = ['en', 'ar'];
 const themes: Theme[] = ['light', 'dark'];
 
-// The board is the Company's Engine's own Kanban board (spec #831): its tile is drawn from a Card on the fake Engine. The
-// work list reads the same board (#845), and the Card is given to a Member there, whose first letter is the avatar.
+// The board is the Company's Engine's own Kanban board (spec #831): its tile is drawn from a Task on the fake Engine.
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 test.beforeAll(async ({}, testInfo) => {
   // The row below is prepared here, so the seed is put back first (tests/fresh-seed.ts).
   freshSeed(testInfo);
   fake = await laneHermes();
   const card = fake.settings.kanban.task({ title: 'Weekly report for the team', status: 'ready' });
-  asAdmin(`insert into public.kanban_cards(company_id,task_id,assignee) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
+  asAdmin(`insert into public.kanban_cards(company_id,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','${card.id}','20000000-0000-0000-0000-000000000002')`);
   // The Plan board's Trello look (#2351): its own screen and the cards its components are read from.
   asAdmin(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values('70000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','Content pipeline','20000000-0000-0000-0000-000000000001',2);
    insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values('71000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','Ideas',2^47,'20000000-0000-0000-0000-000000000001');

@@ -36,12 +36,12 @@ const person=by=>{ if(!by.person||by.role==='visitor') throw notFound(); return 
 /** The person's dated cards, dated items and focus blocks in the stretch. @param {Connection} db @param {Asker} by @param {{from:Date,to:Date}} stretch */
 async function plannerOf(db,by,{from,to}) {
  const values=[by.company,person(by),from,to];
- const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,b.id as board,b.name as "boardName",b.drawer_of is not null as drawer
+ const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,b.id as board,b.name as "boardName",l.name as "listName",b.drawer_of is not null as drawer
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.due_at>=$3 and c.due_at<$4
   and (b.drawer_of=$2 or exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)) and ${reads('c.board_id')}
   order by c.due_at,c.name,c.id`,values);
- const items=await db.query(`select i.id,i.name,i.due_at as due,i.checked,c.id as card,c.name as "cardName",b.id as board,b.name as "boardName",b.drawer_of is not null as drawer
+ const items=await db.query(`select i.id,i.name,i.due_at as due,i.checked,c.id as card,c.name as "cardName",b.id as board,b.name as "boardName",l.name as "listName",b.drawer_of is not null as drawer
   from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
   join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where i.company_id=$1 and (i.person_id=$2 or (i.person_id is null and b.drawer_of=$2)) and c.archived_at is null and l.archived_at is null and b.closed_at is null and i.due_at>=$3 and i.due_at<$4 and ${reads('c.board_id')}

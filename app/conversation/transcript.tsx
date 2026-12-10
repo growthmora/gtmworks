@@ -202,6 +202,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const newestWord=(drawnPage?.messages??[]).findLast(message=>message.author==='person')?.body;
   return run.sends.filter(send=>!mine.has(send.turn)&&(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
+   ...(send.via?{via:send.via}:{}),
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
  },[record.messages,drawnPage,run.sends,run.view,run.begun]);
