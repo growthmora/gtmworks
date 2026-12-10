@@ -432,6 +432,8 @@ test('the archive shows, chooses and confirms only the current search\'s results
 
 /** The board's menu opened at one of its panels. */
 async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string) {
+ // Power-Ups is a dialog of its own over the board (#2361): it is closed before the board's menu is opened.
+ if(await inner.locator('#power-ups-backdrop').isVisible()) await inner.locator('#power-ups-close').click();
  if(!await inner.locator('#board-menu').isVisible()) await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
  else if(await inner.locator('#board-menu-back').isVisible()) await inner.locator('#board-menu-back').click();
  await inner.locator(`#menu-${item}`).click();
@@ -521,7 +523,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
    await openPanel(inner,t,'features');
    await inner.locator('#feature-cardAging').click();
-   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-checked','true');
+   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
    await openPanel(inner,t,'settings');
    await expect(inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade})).toBeChecked();
    // Its style chosen in Settings: wear, then fade again, each an entry.

@@ -184,3 +184,24 @@ test('the details log and the Latest activity feed link a learned Skill to its p
   await screen.unmount();
  }
 });
+
+// #2139 (ADR 0051): an act made through an Outside assistant says so on its row, «من Claude», beside the time; a row made
+// in the browser says nothing of the kind.
+test('a row an Outside assistant made says it came from that assistant, in English and Arabic, and a browser row does not', async () => {
+ const lead = '30000000-0000-0000-0000-000000002139';
+ const omar = '20000000-0000-0000-0000-000000002139';
+ const people = { members: [{ person_id: omar, removed_at: null, people: { name: 'Omar' } }], agents: [{ id: lead, name: 'Lead', connection_id: 'c', is_default: true }] };
+ const sent = (id: number, via: string | null) => ({ id, created_at: '2026-12-09T09:00:00Z', actor_kind: 'person', actor_id: omar, actor_name: 'Omar', subject: 'agent',
+  agent_id: lead, action: 'conversation_message', details: { agent_name: 'Lead', private: true, teller: omar }, body: null, source: 'outside_assistant', source_id: id, via });
+ const lines = async (language: 'en' | 'ar') => {
+  const screen = await render(<LanguageProvider language={language}>{[sent(1, 'Claude'), sent(2, null)].map(row => <div className="lg-row" key={row.id}>
+   <LogEntry row={row as never} people={people} me="" t={i18n(language).t} language={language} slug="rs-learning" role="owner"/></div>)}</LanguageProvider>);
+  await expect.element(screen.getByText('Omar').first()).toBeVisible();
+  const marks = [...document.querySelectorAll('.lg-row')].map(row => row.querySelector('.lg-via')?.textContent ?? null);
+  expect([...document.querySelectorAll('.lg-via')].map(mark => mark.getAttribute('data-via'))).toEqual(['Claude']);
+  await screen.unmount();
+  return marks;
+ };
+ expect(await lines('en')).toEqual(['from Claude', null]);
+ expect(await lines('ar')).toEqual(['من Claude', null]);
+});

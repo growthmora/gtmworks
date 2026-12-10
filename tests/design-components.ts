@@ -108,6 +108,9 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+// The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
+// the board the components above are measured on.
+const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
@@ -141,6 +144,45 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
+  // and icon.
+  'plan-board-automation-panel': { path: planBoard, selector: '#automation-panel .au-panel', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-panel').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-side': { path: planBoard, selector: '#automation-panel .au-side', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-side').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-rule': { path: planBoard, selector: '#automation-panel .rule', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .rule').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-card': { path: planBoard, selector: '#power-ups-directory .pu-card', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory .pu-card').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-icon': { path: planBoard, selector: '#power-ups-directory [data-power-up="calendarSync"] .pu-ico', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory [data-power-up="calendarSync"] .pu-ico').waitFor({ state: 'visible' });
+  } },
+  // The view switcher and the panel a view is drawn in (#2358): Trello's 304 px popover, its white panel and 49 px bar.
+  'plan-board-view-switcher': { path: planBoardViews, selector: '.views-menu', open: async page => {
+    await page.locator('#views-button').click();
+    await page.locator('.views-menu .views-item').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-view-panel': { path: planBoardViews, selector: '.view-panel', open: async page => {
+    await page.locator('#views-button').click();
+    await page.locator('.views-menu .views-item[data-view="table"]').click();
+    await page.locator('.view-panel').waitFor({ state: 'visible' });
+  } },
+  'plan-board-view-bar': { path: planBoardViews, selector: '.view-bar', open: async page => {
+    await page.locator('#views-button').click();
+    await page.locator('.views-menu .views-item[data-view="calendar"]').click();
+    await page.locator('.view-bar').waitFor({ state: 'visible' });
+  } },
   // The list menu (#2352): Trello's 304 px popover and its 32 px rows, opened from a list's "⋯".
   'plan-board-popover': { path: planBoard, selector: '.list-menu', open: async page => {
     await page.locator('.list-menu-button').first().click();

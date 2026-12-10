@@ -1,0 +1,6 @@
+{
+ "issue": 2139,
+ "date": "2026-12-10",
+ "en": { "title": "Read the Activity log from Claude, and see which rows came from it", "body": "Claude can now read your Company’s Activity log with the same filters and pages as the screen, and the log shows “from Claude” on every act it made for you." },
+ "ar": { "title": "اقرا سجل النشاط من Claude، وشوف أنهي صفوف جت منه", "body": "Claude بقى يقدر يقرا سجل نشاط شركتك بنفس الفلاتر والصفحات اللي في الشاشة، والسجل بيكتب «من Claude» على كل حاجة عملها بدالك." }
+}

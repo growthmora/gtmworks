@@ -151,6 +151,8 @@ class CardLine(BaseModel):
     # A line's slug, or null for Whole Company.
     line: Optional[str] = Field(default=..., max_length=lines.SLUG_MAX)
     person: str = Field(min_length=1, max_length=lines.PERSON_MAX)
+    # The board the Card is on (#2162), the default when none.
+    board: Optional[str] = Field(default=None, max_length=64)
 
 
 # A Card's line set and one counted comment left, in one write on the Engine's board (#1156). The Engine's own Kanban
@@ -158,7 +160,7 @@ class CardLine(BaseModel):
 @router.post("/card-lines")
 def card_line(body: CardLine):
     try:
-        return {"ok": True, **lines.change(body.card, body.line, body.person)}
+        return {"ok": True, **lines.change(body.card, body.line, body.person, board=body.board)}
     except lines.Unknown:
         raise HTTPException(status_code=404, detail=f"Card {body.card} not found")
     except lines.Archived:
