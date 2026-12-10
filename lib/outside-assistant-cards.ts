@@ -155,7 +155,8 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
   if (found.refusal) return found.refusal;
   const changed = await changeCompanyCard(db, { company: gated.place.id, person, card, change: { column } });
   if (changed.state !== 'changed') return refusalOf(changed.state, 'why' in changed ? changed.why : undefined);
-  await logged(gated.place.id, card, 'moved', found.agent);
+  // A Task already in that column was not moved, so there is no act to record.
+  if (!('same' in changed)) await logged(gated.place.id, card, 'moved', found.agent);
   return text({ card, column });
  });
 
@@ -177,19 +178,22 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
   // Each field is its own change on the Engine, made from what the Card read as now, so another person's edit of a field
   // not sent here is never written over.
   const changes = [
-   ...(title === undefined ? [] : [{ title, was: found.task.title }]),
-   ...(description === undefined ? [] : [{ description, was: found.task.body }]),
+   ...(title === undefined || title.trim() === found.task.title ? [] : [{ title, was: found.task.title }]),
+   ...(description === undefined || description === found.task.body ? [] : [{ description, was: found.task.body }]),
    ...(line === undefined ? [] : [{ line }]),
   ];
+  // Only a field that really differed is an act: one already holding the value sent changes nothing and logs nothing.
+  let didChange = false;
   for (const change of changes) {
    const changed = await changeCompanyCard(db, { company: gated.place.id, person, card, change });
    if (changed.state !== 'changed') {
     // A field that went through before the refusal is still an act, and is logged.
-    if (change !== changes[0]) await logged(gated.place.id, card, 'changed', found.agent);
+    if (didChange) await logged(gated.place.id, card, 'changed', found.agent);
     return refusalOf(changed.state, 'why' in changed ? changed.why : undefined);
    }
+   if (!('same' in changed)) didChange = true;
   }
-  await logged(gated.place.id, card, 'changed', found.agent);
+  if (didChange) await logged(gated.place.id, card, 'changed', found.agent);
   return text({ card, changed: Object.entries({ title, description, line }).filter(([, value]) => value !== undefined).map(([field]) => field) });
  });
 

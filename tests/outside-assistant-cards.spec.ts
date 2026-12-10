@@ -131,6 +131,9 @@ test('a Card is changed, commented on under the Member\'s name, stopped, let go 
   expect(taskOf(made)?.status).toBe('todo');
   expect(await refused(client, 'move_card', { company: 'rs-learning', card: made, column: 'running' })).toContain('does not take that move');
   expect(await refused(client, 'move_card', { company: 'rs-learning', card: made, column: 'nowhere' })).toContain('not valid');
+  // A move to the column it is in, and a change to what it already says, are answered but are no act, so no row.
+  expect(await call(client, 'move_card', { company: 'rs-learning', card: made, column: 'todo' })).toEqual({ card: made, column: 'todo' });
+  expect(await call(client, 'change_card', { company: 'rs-learning', card: made, title: 'Launch post, shorter', description: 'Two headlines.' })).toEqual({ card: made, changed: ['title', 'description'] });
  });
  const acted = rows().slice(1);
  expect(acted.map(row => row.action)).toEqual(['kanban_card_changed', 'kanban_card_commented', 'kanban_card_stopped', 'kanban_card_continued', 'kanban_card_moved']);
