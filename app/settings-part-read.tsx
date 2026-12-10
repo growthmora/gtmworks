@@ -42,7 +42,7 @@ function share(url:string,round:string) {
 }
 
 const settingsPartsPath='/api/settings-parts?';
-export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`/api/settings-parts?${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
+export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`${settingsPartsPath}${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
 
 // `asked` is when the overlay was last drawn on the server: a save that draws it again (router.refresh) reads the part
 // again. `good` says whether an answer is a good read: the shape a part comes back in when the Engine did not answer is

@@ -29,6 +29,12 @@ test('a read that was not good, or whose Engine is unknown, is not kept', () => 
   assert.equal(keptRead(key), null);
 });
 
+test('a read whose Engine answered its own failure shape, or a refusal, is not kept', () => {
+  const key = keptKey(base);
+  for (const state of ['failed', 'unreachable']) assert.equal(keepRead(key, { data: { state, agents: null }, readAt: 10, engine, profiles: 1, good: true }), false, state);
+  assert.equal(keepRead(key, { data: { state: 'found' }, readAt: 10, engine, profiles: 1, good: true }), true);
+});
+
 test('a write to the Engine drops what is kept for it, and a read that began before the write ended is not kept after it', () => {
   const key = keptKey(base); const other = keptKey({ ...base, company: 'b'.repeat(8) });
   keepRead(key, { data: 1, readAt: 10, engine, profiles: 1, good: true });
@@ -53,7 +59,7 @@ test('a read never drops what it reads: GETs, the apps\' tests, reveals, and the
 test('a measured read counts the profiles it opened and is not good when an Engine call did not answer', async () => {
   const good = await measuredRead(async () => { profileRead('ag-1'); profileRead('ag-2'); profileRead('ag-1'); engineCalled({ address: engine }, { listener: 'management', path: '/api/config', status: 200 }); return 'ok'; });
   assert.deepEqual(good, { value: 'ok', profiles: 2, good: true });
-  for (const status of [0, 502]) {
+  for (const status of [0, 502, 403, 429]) {
     const bad = await measuredRead(async () => { await Promise.resolve(); engineCalled({ address: engine }, { listener: 'management', path: '/api/config', status }); return 'x'; });
     assert.equal(bad.good, false, `status ${status}`);
   }
