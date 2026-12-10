@@ -11,7 +11,8 @@ import { i18n } from '../lib/i18n.mjs';
 // #2477 (ADR 0030 point 4): a Settings part read before shows at once from the web process's last good read, whatever
 // its age, and is read again behind it; every part read writes its settings_part_read line. Models, opened a second
 // time after a reload with an Engine whose every call takes three seconds, shows what it read before one second after
-// the page drew, with no "Reading…", and then the new read.
+// the page drew, with no "Reading…", and then the new read. The page itself is drawn with what was kept (the server reads
+// it beside the page's other reads), so it holds no request of the browser's own to wait for.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -57,6 +58,9 @@ test('Models opened a second time after a reload shows what it read before, then
  const more=[...models,'claude-haiku-4-6'];
  fake.settings.subscriptionModels.anthropic=more; fake.settings.providerModels.anthropic=more;
  fake.settings.managedDelay=()=>3000;
+ // The page is drawn with what the web process kept: no request of the browser's own asks for it.
+ const asked:string[]=[];
+ page.on('request',request=>{ if(request.url().includes('kept=1')) asked.push(request.url()); });
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
  // Within a second of the page drawing the part shows what it read the first time (the Engine's own read is still three
@@ -66,6 +70,7 @@ test('Models opened a second time after a reload shows what it read before, then
  // Every Engine call takes three seconds here, and a loaded runner can push one past its five-second deadline: the part
  // is then read again after a pause (3, 10, 30 s) while it keeps showing the last good read.
  await expect(choices).toHaveCount(before+1,{timeout:100000});
+ expect(asked,'the kept read came with the page, not from a second fetch').toEqual([]);
  // Every read wrote its line: the kept ones (a few milliseconds) and the Engine's (the three seconds it waited).
  const lines=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_part_read"')&&entry.includes(company))
   .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {part:string,ms:number,profiles:number,source:string});

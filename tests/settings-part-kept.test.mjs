@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { dropEngine, engineCalled, forgetKept, keepRead, keptKey, keptRead, measuredRead, profileRead } from '../lib/settings-part-kept.mjs';
+import { dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '../lib/diagnostics.mjs';
 
 // The web process's last good read of a Settings part (#2477, ADR 0030 point 4): kept per Company, reader and the Agents
@@ -12,8 +12,8 @@ const engine = 'http://engine-a:8642';
 
 test('a good read is kept for the reader, the Role and the Agents they see, and for nobody else', () => {
   const key = keptKey(base);
-  assert.equal(keepRead(key, { data: { models: [1] }, readAt: 10, engine, profiles: 19, good: true }), true);
-  assert.deepEqual(keptRead(key), { data: { models: [1] }, readAt: 10, engine, profiles: 19 });
+  assert.equal(keepRead(key, { data: { models: [1] }, readAt: 10, engine, profiles: 19, good: true, company, person: 'person-a', section: 'models' }), true);
+  assert.deepEqual(keptRead(key), { data: { models: [1] }, readAt: 10, engine, profiles: 19, company, person: 'person-a', section: 'models' });
   assert.equal(keptRead(keptKey({ ...base, person: 'person-b' })), null, 'another reader');
   assert.equal(keptRead(keptKey({ ...base, role: 'member' })), null, 'another Role');
   assert.equal(keptRead(keptKey({ ...base, engine: 'http://engine-c:8642' })), null, 'another Engine of the Company');
@@ -78,4 +78,30 @@ test('the settings_part_read line names the part, its time, the profiles read an
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'a b', ms: 3, source: 'kept' })).part, null);
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'kept' })).source, 'kept');
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'other' })).source, 'engine');
+});
+
+// The page draws with what was kept (#2477): the server asks for a reader's reads of one section, by what each is of.
+test('a page is given the reads kept for its reader and its section, by what each is of, and for nobody else', () => {
+  const view = { company, engine, person: 'person-a', role: 'owner', seen: base.seen };
+  const keep = (part, section, extra = {}, who = {}) => keepRead(keptKey({ ...base, ...who, part, ...extra }), { data: { part }, readAt: 7, engine, profiles: 3, good: true, company, person: who.person ?? 'person-a', section });
+  keep('models', 'models'); keep('keys', 'models'); keep('about', 'agents', { agent: 'a1' }); keep('abouts', 'agents');
+  keep('models', 'models', {}, { person: 'person-b' }); keep('usage', 'usage', { days: 30 });
+  assert.equal(keptHeld({ company, person: 'person-a', section: 'models' }), true);
+  assert.equal(keptHeld({ company, person: 'person-a', section: 'routines' }), false, 'nothing kept for a section: nothing more is read');
+  assert.equal(keptHeld({ company, person: 'person-c', section: 'models' }), false);
+  assert.deepEqual(Object.keys(keptOfSection({ ...view, section: 'models' })).sort(), [partOf({ part: 'keys' }), partOf({ part: 'models' })].sort());
+  assert.deepEqual(keptOfSection({ ...view, section: 'models' })[partOf({ part: 'models' })], { data: { part: 'models' }, readAt: 7, profiles: 3 });
+  assert.deepEqual(Object.keys(keptOfSection({ ...view, section: 'agents' })).sort(), [partOf({ part: 'about', agent: 'a1' }), partOf({ part: 'abouts' })].sort());
+  assert.deepEqual(keptOfSection({ ...view, role: 'viewer', section: 'models' }), {}, 'another Role is given nothing');
+  assert.deepEqual(keptOfSection({ ...view, seen: [{ agent: 'a2', profile: 'ag-2' }], section: 'models' }), {}, 'nor a reader whose view of the Agents changed');
+  assert.deepEqual(keptOfSection({ ...view, engine: 'http://engine-b:8642', section: 'models' }), {}, 'nor an Engine the Company no longer has');
+  dropEngine(engine);
+  assert.deepEqual(keptOfSection({ ...view, section: 'models' }), {}, 'a save to the Engine drops them');
+  assert.equal(keptHeld({ company, person: 'person-a', section: 'models' }), false);
+});
+
+test('the store is one thing for every bundle of the process, held on globalThis', async () => {
+  keepRead(keptKey(base), { data: 1, readAt: 10, engine, profiles: 1, good: true });
+  const again = await import('../lib/settings-part-kept.mjs?another-copy');
+  assert.notEqual(again.keptRead(keptKey(base)), null, 'a second copy of the module sees what the first kept');
 });

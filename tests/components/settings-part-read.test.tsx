@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
+import { DrawnParts, PartsReader, partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { LanguageProvider } from '@/lib/i18n-client';
 
 // #898: a part's kept read belongs to the signed-in reader who asked for it. Another person who signs in in the same tab
@@ -118,7 +118,7 @@ test('a part this browser already shows is not asked of the web process',async()
  first[0]('browser read');
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('browser read');
  const asked:string[]=[];
- vi.stubGlobal('fetch',(asking:string)=>{ asked.push(asking); return new Promise<Response>(()=>{}); });
+ vi.stubGlobal('fetch',(asking:string,init?:RequestInit)=>{ asked.push(asking); return new Promise<Response>((_,reject)=>init?.signal?.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')))); });
  await screen.rerender(draw('person-a',url,'again'));
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('browser read');
  await expect.poll(()=>asked.length).toBe(1);
@@ -144,4 +144,27 @@ test('a partial read never replaces the last good read the part shows, and with 
  bare[0]('only read',true);
  await expect.element(other.getByTestId('shown')).toHaveTextContent('only read');
  await expect.element(other.getByTestId('state')).toHaveTextContent('read');
+});
+
+// The page itself draws a part with what the web process kept (#2477): it is in the first bytes, so the browser asks for no
+// kept read after it, only for the new one, and the part says it is being read again.
+test('a part the page drew with a kept read shows it at once, asks no one for it, and the new read replaces it',async()=>{
+ const company='0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
+ const url=partUrl(company,'about',{agent:'a-1'});
+ const asked:string[]=[];
+ const waiting:((who:string)=>void)[]=[];
+ vi.stubGlobal('fetch',(asking:string)=>{ asked.push(asking); return new Promise<Response>(resolve=>waiting.push(who=>resolve(new Response(JSON.stringify({data:{who},readAt:Date.now()}),{status:200})))); });
+ const drawn={company,reads:{['about|a-1||7']:{data:{who:'drawn with the page'},readAt:5},['about|other||7']:{data:{who:'another Agent'},readAt:5}}};
+ const screen=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={drawn}><Part url={url}/></DrawnParts></LanguageProvider>);
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('drawn with the page');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('reading');
+ await expect.poll(()=>asked.length).toBe(1);
+ expect(asked[0]).not.toContain('kept=1');
+ waiting[0]('new read');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('new read');
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('read');
+ // Another Company's page, and a read the part would not call good, are never drawn with.
+ await screen.unmount();
+ const other=await render(<LanguageProvider language="en"><PartsReader person="person-a"/><DrawnParts kept={{company:'another',reads:{['about|a-2||7']:{data:{who:'another Company'},readAt:5}}}}><Part url={partUrl(company,'about',{agent:'a-2'})}/></DrawnParts></LanguageProvider>);
+ await expect.element(other.getByTestId('shown')).toHaveTextContent('nothing');
 });

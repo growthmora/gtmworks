@@ -113,7 +113,7 @@ export async function GET(request:NextRequest) {
   }
   const readAt=Date.now();
   const read=await measuredRead(()=>part.read({db,company,role,person:user.id,agent,skill,days}));
-  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:read.good});
+  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:read.good,company,person:user.id,section:part.section});
   written('engine',read.profiles);
   return reply({data:read.value,readAt,...(read.good?{}:{partial:true})});
  } catch { return reply({error:'settingFailed'},502); }

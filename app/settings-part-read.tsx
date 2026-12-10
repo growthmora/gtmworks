@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 
 // One part of Settings that the Engine backs (ADR 0030, #791, #898), read by the browser after its section is drawn
 // (GET /api/settings-parts): the section never waits for it, and no part waits for another. Every part of the page waits
@@ -26,16 +26,33 @@ export function PartsReader({person}:{person:string}) {
  if(readerOf!==person) { readerOf=person; kept.clear(); }
  return null;
 }
+// What the page was drawn with (#2477): the last good read of each of its section's parts, which the web process kept and the
+// server read before the page's first bytes left. It is given down the tree, never held in a variable, so a read drawn for
+// one person is never in reach of another's page. `reads` is by what each is of: its part, Agent, Skill and days.
+export type Drawn={company:string,reads:{[of:string]:{data:unknown,readAt:number}}};
+const DrawnWith=createContext<Drawn|null>(null);
+export function DrawnParts({kept:drawn,children}:{kept:Drawn,children:ReactNode}) {
+ return <DrawnWith.Provider value={drawn}>{children}</DrawnWith.Provider>;
+}
+const drawnRead=(drawn:Drawn|null,url:string)=>{
+ if(!drawn||!url.startsWith(settingsPartsPath)) return undefined;
+ const asked=new URLSearchParams(url.slice(settingsPartsPath.length));
+ if(asked.get('company')!==drawn.company) return undefined;
+ return drawn.reads[[asked.get('part'),asked.get('agent')??'',asked.get('skill')??'',asked.get('period')==='30'?30:7].join('|')];
+};
 const keyOf=(url:string)=>`${readerOf}|${url}`;
 const keptOf=(url:string)=>{ const entry=kept.get(keyOf(url)); return entry&&Date.now()-entry.at<keptFor?entry:undefined; };
+// A read asked again behind a read the part already shows waits for no one: one at a time, so a page of parts drawn with
+// what was kept does not hand its Engine listener all of them at once.
+const refreshReads=partQueue(1);
 const againAfter=[3000,10000,30000];
 const inflight=new Map<string,{answer:Promise<Answer|null>,users:number,stop:AbortController}>();
-function share(url:string,round:string) {
+function share(url:string,round:string,behind:boolean) {
  const key=`${keyOf(url)}#${round}`;
  let entry=inflight.get(key);
  if(!entry) {
   const stop=new AbortController();
-  const answer=settingsReads(()=>fetch(url,{cache:'no-store',signal:stop.signal}).then(response=>response.ok?response.json() as Promise<Answer>:null),stop.signal)
+  const answer=(behind?refreshReads:settingsReads)(()=>fetch(url,{cache:'no-store',signal:stop.signal}).then(response=>response.ok?response.json() as Promise<Answer>:null),stop.signal)
    .catch(()=>null).finally(()=>{ if(inflight.get(key)===made) inflight.delete(key); });
   const made={answer,users:0,stop}; entry=made; inflight.set(key,made);
  }
@@ -49,17 +66,21 @@ export const partUrl=(company:string,part:string,with_:Record<string,string|unde
 // `asked` is when the overlay was last drawn on the server: a save that draws it again (router.refresh) reads the part
 // again. `good` says whether an answer is a good read: the shape a part comes back in when the Engine did not answer is
 // a failed read, never one to keep.
-const first=<T,>(url:string):PartRead<T>=>{ const entry=keptOf(url); return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };
+const first=<T,>(url:string,drawn?:{data:unknown,readAt:number}):PartRead<T>=>{ const entry=keptOf(url)??drawn; return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };
 export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolean):PartRead<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
  const id=`${readerOf}|${url}`;
- const [held,setHeld]=useState<{id:string,read:PartRead<T>}>(()=>({id,read:first<T>(url)}));
- const read=held.id===id?held.read:first<T>(url);
+ // The page drew this part with the last good read the web process kept of it, when it kept one: shown at once, in the
+ // first bytes, still saying it is being read again.
+ const given=drawnRead(useContext(DrawnWith),url);
+ const drawn=given&&good(given.data as T)?given:undefined;
+ const [held,setHeld]=useState<{id:string,read:PartRead<T>}>(()=>({id,read:first<T>(url,drawn)}));
+ const read=held.id===id?held.read:first<T>(url,drawn);
  // What the part shows now, for an answer that lands later to weigh itself against.
  const latest=useRef(read);
  useEffect(()=>{ latest.current=read; });
- const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url)):next}));
+ const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url,drawn)):next}));
  useEffect(()=>{
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
   const reader=readerOf;
@@ -72,7 +93,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
    timer=setTimeout(()=>ask(`${asked}:${tries}`),againAfter[Math.min(tries++,againAfter.length-1)]);
   };
   const ask=(round:string)=>{
-   const shared=share(url,round); leave=shared.leave;
+   const shared=share(url,round,latest.current.kept); leave=shared.leave;
    void shared.answer.then(body=>{
     if(stopped) return;
     // Kept under the reader who asked: a read that lands after another person signed in is never theirs.

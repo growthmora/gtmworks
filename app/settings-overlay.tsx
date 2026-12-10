@@ -28,7 +28,8 @@ import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, 
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
-import { PartsReader } from './settings-part-read';
+import { DrawnParts, PartsReader } from './settings-part-read';
+import { keptForPage } from '@/lib/settings-kept-section.mjs';
 import { MadeLine, OpenedMark } from './agent-made';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
@@ -77,7 +78,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -123,6 +124,8 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   // The Members' Outside assistants (#2140, ADR 0051): read by an Administrator alone through a function that checks
   // that Role again. A failed read draws the panel as unread, never as "none".
   section==='members'&&owner?companyOutsideAssistants(db,company.id):null,
+  // What the web process kept of this section's parts for this reader (#2477): drawn with the page, never fetched after it.
+  keptForPage(db,{company:company.id,person:userId,role,section}),
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]);
@@ -169,7 +172,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
- return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/>{page}</OverlayChrome>;
+ return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{page}</DrawnParts></OverlayChrome>;
 }
 
 // A part of the reference whose feature is not built yet: drawn in its place, empty, and saying "Soon".

@@ -38,8 +38,10 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   that opens none) and `source`: `engine` (the part was read from the Engine) or `kept` (the web process's last good
   read of it answered at once, with no Engine call; `profiles` is what that read opened). The web process keeps each
   part's last good read in memory per Company, reader, Role and the Agents the reader sees, until a write to the
-  Company's Engine drops it; the browser asks for it first and reads the Engine again behind it, so one visit to a part
-  read before writes a `kept` line and an `engine` line. Never a body or a key. The target on the production install is
+  Company's Engine drops it; the page draws a section's parts with it, read on the server before the page's first bytes
+  leave (its `ms` is the time that took), and the browser reads the Engine again behind it, so one visit to a part
+  read before writes a `kept` line and an `engine` line. A part drawn where the page has none to give asks the route for
+  it first (`GET /api/settings-parts?…&kept=1`), which writes the same `kept` line. Never a body or a key. The target on the production install is
   `ms` under 500 at p95 for `engine` and under 50 for `kept`.
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
