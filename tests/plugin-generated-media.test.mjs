@@ -62,7 +62,9 @@ settings['plugins']['hook_callback_timeout'] = 0
 said['deadline_zero'] = module.generated._deadline()
 settings['plugins']['hook_callback_timeout'] = 0.05
 said['deadline_tiny'] = module.generated._deadline()
-settings['plugins']['hook_callback_timeout'] = 10
+# The copies below that must succeed get a long hook deadline, so a starved runner cannot cut them (#2472); the 10 above is
+# only what the deadline arithmetic is read at.
+settings['plugins']['hook_callback_timeout'] = 120
 real_dial = module.generated.library._dial
 
 async def sandbox(target, timeout=None):
@@ -114,34 +116,89 @@ said['slow'] = hooked('image_generate', said['slow_before'])
 said['slow_still_held'] = not stall_ended.is_set()
 release.set()
 
-# The script writes the pids of its shell and of its child, then waits on the child. Its deadline is long enough for the
-# script to start on a busy runner and short enough to keep the file fast (0.3 s is Hermes's setting; the copy gets half).
-pids = root / 'script-pids'
-
-async def slow_upload(profile, folder, name, size, chunks, timeout=120, **kwargs):
-    script = f'sleep 30 & printf "%s %s" "$$" "$!" > {shlex.quote(str(pids))}.part && mv {shlex.quote(str(pids))}.part {shlex.quote(str(pids))}; wait'
-    await module.generated.library._run(['sh', '-c'], script, timeout=timeout)
+# A script's shell and its child, as pids it writes whole (renamed into place) when it has started, then waits on the child.
+def hold_script(pids):
+    return f'sleep 30 & printf "%s %s" "$$" "$!" > {shlex.quote(str(pids))}.part && mv {shlex.quote(str(pids))}.part {shlex.quote(str(pids))}; wait'
 
 def alive(pid):
     shown = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
     return bool(shown) and not shown.startswith('Z')
 
+def members_of(pids):
+    return pids.read_text().split() if pids.exists() else []
+
+def leftover(members):
+    # SIGKILL is delivered at once but the processes leave the table a moment later, so wait for it a little.
+    settle = time.monotonic() + 10
+    while any(alive(int(pid)) for pid in members) and time.monotonic() < settle:
+        time.sleep(0.01)
+    return [pid for pid in members if alive(int(pid))]
+
+# The hook's deadline cuts a slow sandbox script and the result gets the failure line. The deadline is 25 ms, so whether the
+# script had started by then depends on the runner: nothing here counts on it, and what did start must be gone.
+hook_pids = root / 'hook-script-pids'
+
+async def slow_upload(profile, folder, name, size, chunks, timeout=120, **kwargs):
+    await module.generated.library._run(['sh', '-c'], hold_script(hook_pids), timeout=timeout)
+
 async def folders_there(*args, **kwargs):
     return None
 
-settings['plugins']['hook_callback_timeout'] = 0.3
 module.generated.library._dial = sandbox
-module.generated.library.make = folders_there  # the cases above made the folders; only the script is on the clock
+module.generated.library.make = folders_there
 module.generated.library.upload = slow_upload
 said['script_before'] = made('image', stopped_image)
 said['script'] = hooked('image_generate', said['script_before'])
-members = pids.read_text().split() if pids.exists() else []
-said['script_started'] = len(members) == 2
-# SIGKILL is delivered at once but the processes leave the table a moment later, so wait for it a little.
-settle = time.monotonic() + 10
-while any(alive(int(pid)) for pid in members) and time.monotonic() < settle:
-    time.sleep(0.01)
-said['script_alive'] = [pid for pid in members if alive(int(pid))]
+said['script_hook_alive'] = leftover(members_of(hook_pids))
+
+# The kill itself, with no clock in it: the script runs until it has written its pids, however long a busy runner takes,
+# and is then stopped the way the deadline stops it (library._run kills the script's whole session on any exit).
+tree_pids = root / 'tree-pids'
+
+async def stop_a_running_script():
+    running = asyncio.ensure_future(module.generated.library._run(['sh', '-c'], hold_script(tree_pids), timeout=120))
+    until = time.monotonic() + 120
+    while len(members_of(tree_pids)) != 2 and time.monotonic() < until:
+        await asyncio.sleep(0.01)
+    said['script_started'] = len(members_of(tree_pids)) == 2
+    running.cancel()
+    try:
+        await running
+    except asyncio.CancelledError:
+        pass
+
+asyncio.run(stop_a_running_script())
+said['script_alive'] = leftover(members_of(tree_pids))
+
+# The same, when the deadline lands while the process is being started: the spy cuts the call just after the process is
+# forked and before asyncio has answered the start, the moment a busy runner can take the deadline to (#2472). The start
+# must finish and the script's session be stopped, or its children run on after the caller was told the copy failed.
+start_pids = root / 'start-pids'
+real_spawn = asyncio.create_subprocess_exec
+started = []
+cut = {}
+
+async def spy(*args, **kwargs):
+    asyncio.get_running_loop().call_soon(cut['running'].cancel)
+    process = await real_spawn(*args, **kwargs)
+    started.append(process)
+    return process
+
+async def cut_while_starting():
+    asyncio.create_subprocess_exec = spy
+    try:
+        cut['running'] = asyncio.ensure_future(module.generated.library._run(['sh', '-c'], hold_script(start_pids), timeout=120))
+        try:
+            await cut['running']
+        except asyncio.CancelledError:
+            pass
+    finally:
+        asyncio.create_subprocess_exec = real_spawn
+
+asyncio.run(cut_while_starting())
+said['start_cut_started'] = len(started)
+said['start_cut_returncode_set'] = bool(started) and started[0].returncode is not None
+said['start_cut_alive'] = leftover(members_of(start_pids))
 print(json.dumps(said))
 `;
 const profile=`ag-${'a'.repeat(32)}`;
@@ -202,8 +259,12 @@ test('a copy that fails leaves the tool result as Hermes returned it, with one l
  assert.equal(said.slow,said.slow_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','the deadline keeps the failure line');
  assert.equal(said.slow_still_held,true,'the stalled dial was cut by the hook deadline: the hook came back while the dial was still held');
  assert.equal(said.script,said.script_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','a slow sandbox script is cut through filled');
- assert.equal(said.script_started,true,'the script started inside its deadline, so the cut below is of a running script');
- assert.deepEqual(said.script_alive,[],'the script\'s whole tree (its shell and its child) is killed when the hook deadline cuts it');
+ assert.deepEqual(said.script_hook_alive,[],'whatever of the script had started when the hook deadline cut it is gone');
+ assert.equal(said.script_started,true,'the script ran to the point of writing its pids before it was stopped');
+ assert.equal(said.start_cut_started,1,'a call cut while its process was being started still gets the process back, to stop it');
+ assert.equal(said.start_cut_returncode_set,true,'and the process is stopped before the call ends');
+ assert.deepEqual(said.start_cut_alive,[],'and nothing of its tree runs on');
+ assert.deepEqual(said.script_alive,[],'a running script\'s whole tree (its shell and its child) is killed when library._run is stopped');
 });
 
 test('the install still copies nothing between the Engine and the sandbox but the file the Agent generated', () => {
