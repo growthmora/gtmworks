@@ -275,7 +275,7 @@ function drawMenuItems(body) {
   // The people the Share row ends with, as Trello draws them: up to five faces, then how many more.
   const faces = () => {
     const members = (held.board?.members ?? []).map(personOf);
-    const shown = members.length > 5 ? members.slice(0, 4) : members;
+    const shown = members.length > 5 ? members.slice(0, 5) : members;
     const more = members.length - shown.length;
     const strip = el('span', { class: 'menu-faces', 'aria-hidden': 'true' });
     for (const person of shown) strip.append(el('span', { class: 'menu-face', title: person.name, text: initials(person.name) }));
