@@ -54,6 +54,23 @@ test('a person reads the board they chose, and every Kanban call carries its slu
  } finally { await fake.close(); }
 });
 
+test('a board made under a slug the Engine already holds is refused and writes no Activity row, an archived board\'s slug included', async () => {
+ const fake=await engineServing(company);
+ const logged=[]; const db=reader(logged);
+ try {
+  fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'});
+  fake.settings.kanban.makeBoard({slug:'old-plan',name:'Old plan'});
+  fake.settings.kanban.removeBoard('old-plan');
+  assert.ok(fake.settings.kanban.archivedBoards.has('old-plan'),'archived on the Engine, so GET /boards leaves it out');
+  for(const slug of ['default','launch','old-plan']) assert.deepEqual(await makeCompanyBoard(db,{company,slug,name:'Another name'}),{state:'taken'},slug);
+  assert.deepEqual(logged,[],'no board_made row for a board nobody made');
+  assert.ok(!fake.settings.managementRequests.some(request=>request.method==='POST'&&String(request.path).startsWith('/api/plugins/kanban/boards')),'the Engine is not asked to make it');
+  assert.equal((await readCompanyBoards(db,{company})).boards.find(board=>board.slug==='launch')?.name,'Launch','the name already held stays');
+  assert.equal((await makeCompanyBoard(db,{company,slug:'second',name:'Second'})).state,'made');
+  assert.equal(logged.length,1);
+ } finally { await fake.close(); }
+});
+
 test('make, rename, export, import and delete each reach the Engine on the board they name and write the Activity log', async () => {
  const fake=await engineServing(company);
  const logged=[]; const db=reader(logged);

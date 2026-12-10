@@ -67,6 +67,12 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  await expect(boards(page).getByRole('button',{name:'Delete “Default”'})).toHaveCount(0);
  await expect(boards(page).getByRole('button',{name:'Delete “Launch”'})).toBeVisible();
  await boards(page).getByRole('button',{name:'New board'}).click();
+ // An address the Engine already holds is refused and logged as nothing: the Engine would answer the board it has as if
+ // it were new, and the Activity log checked below holds no row for it.
+ await boards(page).getByLabel('Board name').fill('Launch again');
+ await boards(page).getByLabel('Board address').fill('launch');
+ await boards(page).getByRole('button',{name:'Make board'}).click();
+ await expect(boards(page).getByText('That address is already taken by a board. Choose another.')).toBeVisible();
  await boards(page).getByLabel('Board name').fill('Product launch');
  await boards(page).getByLabel('Board address').fill('product-launch');
  await boards(page).getByRole('button',{name:'Make board'}).click();

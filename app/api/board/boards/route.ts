@@ -8,7 +8,7 @@ import { reading, reply, writing } from '../guard';
 // server refuses every other Role here, before anything reaches the Engine, and the database checks it again on the
 // Activity log row. No answer names the Engine, its address, its key or a profile.
 const file='app/api/board/boards/route.ts';
-const failures:Record<string,[string,number]>={invalid:['boardInvalid',400],missing:['boardNotFound',404],refused:['boardUnreachable',503],
+const failures:Record<string,[string,number]>={invalid:['boardInvalid',400],taken:['boardSlugTaken',409],missing:['boardNotFound',404],refused:['boardUnreachable',503],
  noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardFailed',500]};
 
 export async function GET(request:NextRequest) {

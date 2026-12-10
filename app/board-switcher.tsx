@@ -59,7 +59,7 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
    {method,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const result=await answer?.json().catch(()=>null) as {board?:Board,error?:string}|null;
   setBusy(false);
-  if(!answer?.ok) { setSaid(t('boardActFailed')); return null; }
+  if(!answer?.ok) { setSaid(t(result?.error==='boardSlugTaken'?'boardSlugTaken':'boardActFailed')); return null; }
   return result;
  }
  async function make(event:FormEvent) {

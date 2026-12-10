@@ -2613,6 +2613,7 @@
   "boardName": "Board name",
   "boardAddress": "Board address",
   "boardAddressHint": "Lowercase letters, numbers, hyphens and underscores, with no spaces.",
+  "boardSlugTaken": "That address is already taken by a board. Choose another.",
   "boardMake": "Make board",
   "boardRename": "Rename board",
   "boardRenameAsk": "Rename “{0}”",
