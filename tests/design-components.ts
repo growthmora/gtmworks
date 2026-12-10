@@ -108,6 +108,8 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+const planBoardHome = '/c/rs-learning/plan/addon/';
+const planBoardViews = '/c/rs-learning/plan/addon/views';
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
@@ -144,6 +146,24 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The boards home and the workspace Table and Calendar (#2360): the left navigation's item, a board's tile, Create new
+  // board's tile and the popover it opens, a section's title, the table's head and a calendar card.
+  'plan-board-home-nav-item': { path: planBoardHome, selector: '.hm-nav a:not([aria-current])' },
+  'plan-board-home-tile': { path: planBoardHome, selector: '.btile' },
+  'plan-board-home-create-tile': { path: planBoardHome, selector: '.btile-create' },
+  'plan-board-home-section-title': { path: planBoardHome, selector: '.hm-sec-h h3' },
+  'plan-board-create-popover': { path: planBoardHome, selector: '.create-pop', open: async page => {
+    await page.locator('#create-board-button').click();
+    await page.locator('.create-pop').waitFor({ state: 'visible' });
+  } },
+  'plan-board-workspace-table-head': { path: planBoardViews, selector: '.wt th', open: async page => {
+    if (await page.locator('#view-table').getAttribute('aria-pressed') !== 'true') await page.locator('#view-table').click();
+    await page.locator('.wt').first().waitFor();
+  } },
+  'plan-board-workspace-calendar-card': { path: planBoardViews, selector: '.cal .cal-card', open: async page => {
+    if (await page.locator('#view-calendar').getAttribute('aria-pressed') !== 'true') await page.locator('#view-calendar').click();
+    await page.locator('.cal .cal-card').first().waitFor();
+  } },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

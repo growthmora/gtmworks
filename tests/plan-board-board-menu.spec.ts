@@ -623,7 +623,7 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#delete-board').click();
    await expect(inner.getByText(t.deleteBoardSaid)).toBeVisible();
    await inner.locator('#delete-board-button').click();
-   await expect(inner.getByRole('heading',{name:t.planBoards})).toBeVisible();
+   await expect(inner.getByRole('link',{name:t.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('link',{name:fill(t.openBoard,`${name} renamed`)})).toHaveCount(0);
    expect(laneRows(`select count(*)::int as n from plan_board.boards where id='${board}'`)).toEqual([{n:0}]);
   } finally {

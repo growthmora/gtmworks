@@ -401,7 +401,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   const inside=page.frameLocator('iframe');
   await expect(inside.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-  await expect(inside.getByRole('heading',{name:words.planBoards})).toBeVisible();
+  await expect(inside.getByRole('heading',{name:words.planBoards})).toBeAttached();
   // Their board and no other; no form to make one; nothing of gtmworks around it: no Shell, no Agent, no Conversation.
   await expect(inside.locator('.boards li')).toHaveCount(1);
   await expect(inside.getByRole('link',{name:fill(words.openBoard,boardName)})).toBeVisible();
@@ -524,14 +524,17 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await expect(inside.getByRole('checkbox',{name:en.colourBlind})).toBeChecked();
   await page.screenshot({path:test.info().outputPath('plan-board-guest-settings.png')});
 
-  // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload.
+  // Each page of theirs opens at its own address in the frame, and opens again on a reload.
   await page.goto(frame);
-  for(const [tab,path,heading] of [['myCards','/cards','myCards'],['myActivity','/activity','myActivity'],['companyViews','/views','companyViews'],['settingsTab','/settings','settingsTab'],['homeTab','','planBoards']] as const) {
-   await inside.locator('nav.me-nav').getByRole('link',{name:en[tab],exact:true}).click();
+  await expect(inside.locator('nav[aria-label]').first().getByRole('link',{name:en.navBoards,exact:true})).toHaveAttribute('aria-current','page');
+  for(const [path,heading] of [['/cards','myCards'],['/activity','myActivity'],['/views','viewTable'],['/settings','settingsTab'],['','planBoards']] as const) {
+   await page.goto(`${frame}${path}`);
    await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
-   await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
+   if(path==='') await expect(inside.getByRole('link',{name:en.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
+   else await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
    expect((await page.reload())?.status(),path).toBe(200);
-   await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
+   if(path==='') await expect(inside.getByRole('link',{name:en.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
+   else await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
   }
  } finally {
   const id=guestStanding('pages.guest@example.com')?.id;

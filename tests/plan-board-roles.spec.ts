@@ -337,9 +337,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const board=inside(admin.page);
    await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // Made private from its form.
-   await board.getByLabel(t.boardName).fill(`Share ${language}`);
+   await board.locator('#create-board-button').click();
+   await board.getByLabel(t.boardTitle).fill(`Share ${language}`);
    await board.getByLabel(t.visibility).selectOption('private');
-   await board.getByRole('button',{name:t.makeBoard}).click();
+   await board.getByRole('button',{name:t.create,exact:true}).click();
    await expect(board.getByRole('heading',{level:1,name:`Share ${language}`})).toBeVisible();
    await expect(board.getByText(fill(t.yourRole,t.roleAdmin))).toBeVisible();
    await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)})).toBeVisible();

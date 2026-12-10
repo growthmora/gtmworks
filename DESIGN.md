@@ -326,6 +326,33 @@ colors:
   pb-acc-black-t-dark: '#F5F5F5'
   pb-acc-on-bold: '#FFFFFF'
   pb-acc-on-bold-dark: '#1F1F21'
+  # The boards home and the workspace pages (#2360), from design-reference-plan-board/d.css and MEASURE.md 19-boards-home.
+  pb-page-bg: '#FFFFFF'
+  pb-page-bg-dark: '#1F1F21'
+  pb-page-text: '#292A2E'
+  pb-page-text-dark: '#CECFD2'
+  pb-page-text-subtle: '#505258'
+  pb-page-text-subtle-dark: '#A9ABAF'
+  pb-page-text-subtlest: '#6B6E76'
+  pb-page-text-subtlest-dark: '#96999E'
+  pb-page-icon-subtle: '#505258'
+  pb-page-icon-subtle-dark: '#A9ABAF'
+  pb-page-link: '#1868DB'
+  pb-page-link-dark: '#669DF1'
+  pb-page-hover: '#F0F1F2'
+  pb-page-hover-dark: '#242528'
+  pb-page-sunken: '#F8F8F8'
+  pb-page-sunken-dark: '#18191A'
+  pb-input-hover: '#F8F8F8'
+  pb-input-hover-dark: '#2B2C2F'
+  pb-border-selected: '#1868DB'
+  pb-border-selected-dark: '#669DF1'
+  pb-text-danger: '#AE2E24'
+  pb-text-danger-dark: '#FD9891'
+  pb-tile-star-fg: '#FFFFFF'
+  pb-tile-star-hover: '#00000029'
+  pb-tile-tag-bg: '#FFFFFFE6'
+  pb-tile-tag-fg: '#292A2E'
 typography:
   body:
     fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
@@ -479,6 +506,26 @@ typography:
     fontSize: 14px
     fontWeight: 500
     lineHeight: 20px
+  pb-home-heading:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 20px
+    fontWeight: 653
+    lineHeight: 24px
+  pb-tile-heading:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 653
+    lineHeight: 20px
+  pb-table-head:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 12px
+    fontWeight: 653
+    lineHeight: 16px
+  pb-calendar-card:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 16px
 rounded:
   sm: 4.8px
   md: 6.4px
@@ -680,6 +727,48 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The boards home and the workspace Table and Calendar (#2360), from design-reference-plan-board/d.css and MEASURE.md.
+  plan-board-home-nav-item:
+    backgroundColor: transparent
+    textColor: '{colors.pb-page-text}'
+    padding: 0px 12px
+    height: 36px
+    rounded: '{rounded.pb-r-8}'
+    typography: '{typography.pb-button}'
+  plan-board-home-tile:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-page-text}'
+    rounded: '{rounded.pb-r-8}'
+    height: 108px
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-home-create-tile:
+    backgroundColor: '{colors.pb-hover}'
+    textColor: '{colors.pb-page-text-subtle}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 8px
+    height: 108px
+    shadow: '{shadows.pb-shadow-raised}'
+    typography: '{typography.pb-body}'
+  plan-board-home-section-title:
+    backgroundColor: transparent
+    textColor: '{colors.pb-page-text}'
+    typography: '{typography.pb-tile-heading}'
+  plan-board-create-popover:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-page-text}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-workspace-table-head:
+    backgroundColor: transparent
+    textColor: '{colors.pb-page-text-subtle}'
+    padding: 8px
+    typography: '{typography.pb-table-head}'
+  plan-board-workspace-calendar-card:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-page-text}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 4px 8px
+    typography: '{typography.pb-calendar-card}'
 ---
 
 # Design System: gtmworks Look

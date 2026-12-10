@@ -595,8 +595,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   try {
    await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // Making a board.
-   await board.getByLabel(t.boardName).fill(`${t.planBoards} ${language}`);
-   await board.getByRole('button',{name:t.makeBoard}).click();
+   await board.locator('#create-board-button').click();
+   await board.getByLabel(t.boardTitle).fill(`${t.planBoards} ${language}`);
+   await board.getByRole('button',{name:t.create,exact:true}).click();
    await expect(board.getByRole('heading',{level:1,name:`${t.planBoards} ${language}`})).toBeVisible();
    await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
    const boardId=page.url().split('/b/')[1];
@@ -1582,7 +1583,8 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
   await page.goto(frame);
   // Among the Company's boards (it is in their recently viewed too, #1395).
   await expect(inner.locator('ul.boards').getByRole('link',{name:fill(en.openBoard,'Looked at')})).toBeVisible();
-  await expect(inner.getByRole('button',{name:en.makeBoard})).toHaveCount(0);
+  await expect(inner.locator('#create-board-button')).toHaveCount(0);
+  await expect(inner.locator('#create-board')).toHaveCount(0);
  } finally { await context.close(); }
 });
 

@@ -11,5 +11,7 @@
   "companyViewsTable": "The cards of the boards you picked",
   "companyViewsCardOn": "{0}, on {1}",
   "companyViewsSaved": "Showing {0} cards.",
-  "companyViewsMore": "Showing the first {0} cards by due date. Pick fewer boards to see the rest."
+  "companyViewsMore": "Showing the first {0} cards by due date. Pick fewer boards to see the rest.",
+  "filter": "Filter",
+  "companyViewsCount": "{0} cards"
 }
