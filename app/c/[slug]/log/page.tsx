@@ -24,7 +24,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  const {user,company,role}=reader;
  if(!company) notFound();
  const who=parseWho(query.who); const before=parseBefore(query.before);
- const {entries,count:n,total,older,next:after}=await readLogPage(db,company.id,who,before);
+ const {entries,count:n,total,older,next:olderCursor}=await readLogPage(db,company.id,who,before);
  const people=await logPeople(db,company.id);
  const live=people.members.filter(member=>!member.removed_at);
  const peopleOptions=live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}));
@@ -42,7 +42,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
      {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
       <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>
       {before&&<Link className="btn btn--secondary btn--sm" href={pageLink(null)}>{t('logNewest')}</Link>}
-      {older&&<Link className="btn btn--secondary btn--sm lg-older" rel="next" href={pageLink(after)}>{t('logOlder')}</Link>}
+      {older&&<Link className="btn btn--secondary btn--sm lg-older" rel="next" href={pageLink(olderCursor)}>{t('logOlder')}</Link>}
      </nav>}
      <p className="lg-forever"><PageIcon name="lock"/><span>{t('logForever')}</span></p>
     </div>

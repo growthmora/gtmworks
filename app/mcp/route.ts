@@ -158,11 +158,14 @@ async function handle(request: NextRequest) {
   const place = await companyOf(signer.db, company);
   if (!place) return failure(companyNotFound);
   if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
-  if (before !== undefined && !parseBefore(before)) return failure('That cursor is not one this tool answered. Read the newest page again.');
+  const cursor = parseBefore(before);
+  if (before !== undefined && !cursor) return failure('That cursor is not one this tool answered. Read the newest page again.');
   const { t, language } = i18n();
-  const read = await readLogPage(signer.db, place.id, parseWho(who), parseBefore(before)).catch(() => null);
-  if (!read || read.error) return failure('The Activity log could not be read. Try again.');
-  const people = await logPeople(signer.db, place.id);
+  const [read, people] = await Promise.all([
+   readLogPage(signer.db, place.id, parseWho(who), cursor).catch(() => null),
+   logPeople(signer.db, place.id).catch(() => null),
+  ]);
+  if (!read || read.error || !people) return failure('The Activity log could not be read. Try again.');
   const entries = read.entries.map(row => {
    const line = entryLine(row, people, t, language);
    const by = whoOf(row, people, t);

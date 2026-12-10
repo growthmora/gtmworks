@@ -73,13 +73,14 @@ export async function readLogPage(db: Db, company: string, who: Filter, before: 
   db.from('company_log').select('id', { count: 'exact', head: true }).eq('company_id', company),
  ]);
  const entries = (data || []) as unknown as LogRow[];
+ const older = (left ?? 0) > entries.length && entries.length > 0;
  return {
   error,
   entries,
   // Every matching row is counted, whatever page is open; `left` counts this page and the rows older than it.
   count: (before ? count : left) ?? entries.length,
   total,
-  older: (left ?? 0) > entries.length && entries.length > 0,
-  next: (left ?? 0) > entries.length && entries.length > 0 ? logCursor(entries[entries.length - 1]) : null,
+  older,
+  next: older ? logCursor(entries[entries.length - 1]) : null,
  };
 }
