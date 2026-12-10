@@ -227,7 +227,7 @@ for(const language of ['en','ar'] as const) {
    await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
    await expect(inner.locator('.hm-ws summary')).toContainText('RS Learning');
    const recent=inner.getByRole('region',{name:t.recentlyViewed});
-   await expect(recent.locator('.btile').filter({has:recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})}).locator('.bg')).toHaveAttribute('data-ground','ocean');
+   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
    await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events ${language}`)})).toBeVisible();
    await expect(inner.getByRole('region',{name:t.companyBoards}).getByRole('heading',{name:'RS Learning'})).toBeVisible();
    await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})).toBeVisible();

@@ -141,7 +141,9 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   // Installed once the page says so: leaving before then can leave the Plan board off (#1887).
   await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.2.0 · On for this company');
   await page.goto('/c/aleem/plan');
-  await expect(page.frameLocator('iframe').getByText('No Plan boards yet.')).toBeVisible();
+  // An empty workspace shows Trello's Create new board tile and no board tile (the plain "No Plan boards yet." is for a person who cannot make one).
+  await expect(page.frameLocator('iframe').locator('#create-board-button')).toBeVisible();
+  await expect(page.frameLocator('iframe').locator('ul.boards .btile-link')).toHaveCount(0);
   expect(query(`select count(*) from plan_board.boards where company_id='${rsLearning}'`)).toBe('1');
  } finally { await context.close(); }
 });
