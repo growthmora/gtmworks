@@ -3,7 +3,7 @@
 // colour. The buttons' own set stays in button-icons.mjs.
 
 /** Each icon's strokes, by its name. */
-export const iconPaths = Object.freeze({
+const iconPaths = Object.freeze({
   bolt: '<path d="M9 2 4 9h3.5L7 14l5-7H8.5z"/>',
   rule: '<path d="M3 4.5h6M3 8h4M3 11.5h6"/><path d="m11 6 2.5 2-2.5 2"/>',
   calendar: '<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>',
