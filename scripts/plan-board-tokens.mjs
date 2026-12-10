@@ -70,9 +70,11 @@ export function planBoardTokens() {
   ['page-hover',colour('pb-page-hover')],['page-sunken',colour('pb-page-sunken')],['input-hover',colour('pb-input-hover')],
   ['border-selected',colour('pb-border-selected')],
   ['tile-create-bg',colour('pb-hover')],['tile-star-fg',colour('pb-tile-star-fg')],['tile-star-hover',colour('pb-tile-star-hover')],['tile-tag-bg',colour('pb-tile-tag-bg')],['tile-tag-fg',colour('pb-tile-tag-fg')],
-  ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],
+  ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],['text-subtlest',colour('pb-text-subtlest')],
   ['addlist-bg',colour('pb-addlist-bg')],['addlist-hover',colour('pb-addlist-hover')],['addlist-fg',colour('pb-addlist-fg')],
   ['card-bg',colour('pb-card-bg')],['card-fg',colour('pb-card-fg')],['card-hover-ring',colour('pb-card-hover-ring')],['placeholder-bg',colour('pb-placeholder-bg')],
+  // The popovers and the Share dialog (#2353).
+  ['pop-bg',colour('pb-pop-bg')],['pop-title',colour('pb-pop-title')],['link',colour('pb-link')],['blanket',colour('pb-blanket')],['sunken-bg',colour('pb-sunken-bg')],
   ['pressed',colour('pb-pressed')],['btn-fg',colour('pb-btn-fg')],['selected-bg',colour('pb-selected-bg')],['selected-fg',colour('pb-selected-fg')],
   ['surface-overlay',colour('pb-surface-overlay')],['surface-sunken',colour('pb-surface-sunken')],['text-danger',colour('pb-text-danger')],
   ['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
@@ -88,11 +90,12 @@ export function planBoardTokens() {
   ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],['fs-20',fontSize('pb-home-heading')],
   ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],
   ['lh-16',lineHeight('pb-label')],['lh-20',lineHeight('pb-body')],['lh-24',lineHeight('pb-logo')],['lh-32',lineHeight('pb-board-name')],
-  ['r-4',radius('pb-r-4')],['r-6',radius('pb-r-6')],['r-8',radius('pb-r-8')],['r-12',radius('pb-r-12')],['r-full',radius('pb-r-full')],
+  ['r-3',radius('pb-r-3')],['r-4',radius('pb-r-4')],['r-6',radius('pb-r-6')],['r-8',radius('pb-r-8')],['r-12',radius('pb-r-12')],['r-full',radius('pb-r-full')],
   ['topbar-h',space('pb-topbar-h')],['boardbar-h',space('pb-boardbar-h')],['list-w',space('pb-list-w')],['card-w',space('pb-card-w')],['panel-h',space('pb-panel-h')],
   ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
   ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
+  ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),

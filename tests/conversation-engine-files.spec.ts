@@ -17,6 +17,8 @@ const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 // A one-pixel PNG.
+// A 0.2 s, 16 px VP8 clip a browser decodes, so its player stays a player.
+const webm=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHiEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHM7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiEBpAAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYjqaFtBhaskW5yBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBELqBEJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYjqaFtBhaskW2fIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMjAwMDAwMDAwAB9DtnWo54EAo6OBAACAEAIAnQEqEAAQAABHCIWFiIWEiAICAAwNYAD+/6tQgBxTu2uRu4+zgQC3iveBAfGCAZ/wgQM=','base64');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // Every place a person's image or an Agent's file was ever kept: the old record's file rows and the private bucket.
@@ -47,12 +49,12 @@ test.afterAll(async()=>{ await fake?.close(); });
 const turnImages=()=>fake.settings.chat.turnImages.at(-1) as string[]|undefined;
 const bytesOf=(path:string)=>Buffer.from(fake.settings.fileBytes.get(path)!.body as Uint8Array);
 
-const openConversation=async(page:Page,messages:object[]=[])=>{
+const openConversation=async(page:Page,messages:object[]=[],box='Message')=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.getByLabel(box,{exact:true})).toBeVisible({timeout:20000});
  return {conversation,session};
 };
 const named=[{role:'user',content:'Make the plan',timestamp:1},
@@ -171,7 +173,9 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply.locator('.bubble--agent')).toHaveText('Here is the plan and its cover.',{timeout:20000});
  await expect(reply).not.toContainText('MEDIA:');
- await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf','cover.png']);
+ await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
+ // An image the Agent made is drawn in the reply itself, whole, with its name under it (#2481), not a chip.
+ await expect(reply.locator('.reply-media__name bdi')).toHaveText(['cover.png']);
  // A tag that names anything but the Agent's own folder is told by its name, and never read.
  await expect(reply.locator('[data-outcome=file-missed]')).toContainText('secrets.txt');
  expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-/);
@@ -183,7 +187,7 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  expect(download.headers()['content-disposition']).toMatch(/^attachment;/);
  expect(download.headers()['content-type']).toBe('application/octet-stream');
  expect(await download.text()).toBe('%PDF the plan');
- const cover=reply.locator('.file-thumb img');
+ const cover=reply.locator('.reply-media__image');
  await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
  // An address the reply does not hold is the missing page.
  expect((await page.request.get(href.replace(/-0$/,'-7'))).status()).toBe(404);
@@ -229,28 +233,89 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
  const videos=`/opt/data/profiles/${profile}/cache/generated/videos`;
  fake.settings.files.set(generated,[{name:'banner.png',size:png.length}]);
  fake.settings.fileBytes.set(`${generated}/banner.png`,{body:new Uint8Array(png),type:'image/png'});
- fake.settings.files.set(videos,[{name:'clip.mp4',size:9}]);
- fake.settings.fileBytes.set(`${videos}/clip.mp4`,{body:'the video',type:'video/mp4'});
+ fake.settings.files.set(videos,[{name:'clip.webm',size:webm.length}]);
+ fake.settings.fileBytes.set(`${videos}/clip.webm`,{body:new Uint8Array(webm),type:'video/webm'});
  fake.settings.sandboxDown=true;
  try {
   const {conversation}=await openConversation(page,[{role:'user',content:'Make the banner',timestamp:1},
-   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.mp4\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
+   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.webm\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
   const reply=page.locator('.msg[data-author=agent]');
-  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['banner.png','clip.mp4','report.pdf'],{timeout:20000});
+  await expect(reply.locator('.reply-media__image')).toHaveCount(1,{timeout:20000});
+  await expect(reply.getByText('banner.png',{exact:true})).toBeVisible();
+  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
   await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
-  const banner=reply.locator('a.file-thumb');
+  const banner=reply.locator('.reply-media__item--image');
   await expect(banner).toHaveCount(1);
   await expect.poll(()=>banner.locator('img').evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
-  const href=(await banner.getAttribute('href'))!;
+  const href=(await banner.locator('img').getAttribute('src'))!;
   expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
   const opened=await page.request.get(href);
   expect(opened.status()).toBe(200);
   expect(Buffer.from(await opened.body())).toEqual(png);
-  const video=await page.request.get((await reply.locator('a.file-chip',{hasText:'clip.mp4'}).getAttribute('href'))!);
-  expect(video.status()).toBe(200);
-  expect(await video.text()).toBe('the video');
+  // A video the Engine generated is a player that decodes and stays, read from the Engine whatever the sandbox does (#2481):
+  // its own address answers inline as the video it is, and a Range of it is cut as asked.
+  const player=reply.locator('video');
+  await expect(player).toHaveAttribute('controls','');
+  await expect(player).toHaveAttribute('preload','metadata');
+  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['banner.png','clip.webm']);
+  await expect.poll(()=>player.evaluate(element=>(element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+  const src=(await player.getAttribute('src'))!;
+  expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+  const video=await page.request.get(src);
+  expect([video.status(),video.headers()['content-type'],video.headers()['accept-ranges']]).toEqual([200,'video/webm','bytes']);
+  expect(Buffer.from(await video.body())).toEqual(webm);
+  const part=await page.request.get(src,{headers:{Range:'bytes=0-9'}});
+  expect([part.status(),part.headers()['content-range']]).toEqual([206,`bytes 0-9/${webm.length}`]);
+  expect(Buffer.from(await part.body())).toEqual(webm.subarray(0,10));
  } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
 });
+
+// #2481: the Agent works in the Company's shared folder (`/work/cs-<company>/marketing/`), so what it makes there is its
+// reply's file. The thread draws the image itself, in English and in Arabic, and no path is in the words.
+const space=`cs-${company.replaceAll('-','')}`;
+for(const [language,words,label,box] of [['en','Here are the slides.','Preview ai-standards-1.png','Message'],['ar','دي الشرايح.','اعرض ai-standards-1.png','الرسالة']] as const)
+ test(`an image an Agent made in the Company's shared folder shows in the reply itself, with no path in its words (${language})`,async({page})=>{
+  test.setTimeout(120000);
+  const folder=`/opt/data/work/${space}/marketing/designs/trial`;
+  fake.settings.files.set(`/opt/data/work/${space}`,[{name:'marketing',isFolder:true}]);
+  fake.settings.files.set(`/opt/data/work/${space}/marketing`,[{name:'designs',isFolder:true}]);
+  fake.settings.files.set(`/opt/data/work/${space}/marketing/designs`,[{name:'trial',isFolder:true}]);
+  for(const name of ['ai-standards-1.png','ai-standards-2.png']) fake.settings.fileBytes.set(`${folder}/${name}`,{body:new Uint8Array(png),type:'image/png'});
+  // A real sound (0.1 s of silence), which a browser decodes, so its player stays a player.
+  const wav=Buffer.alloc(44+1600); wav.write('RIFF',0); wav.writeUInt32LE(36+1600,4); wav.write('WAVEfmt ',8); wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22);
+  wav.writeUInt32LE(8000,24); wav.writeUInt32LE(16000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(1600,40);
+  fake.settings.files.set(folder,[{name:'ai-standards-1.png',size:png.length},{name:'ai-standards-2.png',size:png.length},{name:'jingle.wav',size:wav.length}]);
+  fake.settings.fileBytes.set(`${folder}/jingle.wav`,{body:new Uint8Array(wav),type:'audio/wav'});
+  query(`update public.people set language='${language}' where id='${omar}'`);
+  try {
+   const shared=`/work/${space}/marketing/designs/trial`;
+   const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
+    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\`\n\`${shared}/jingle.wav\``,finish_reason:'stop',timestamp:2}],box);
+   const reply=page.locator('.msg[data-author=agent]');
+   await expect(reply.locator('.reply-media__image')).toHaveCount(2,{timeout:20000});
+   for(const image of await reply.locator('.reply-media__image').all()) await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+   await expect(reply.locator('.reply-media__name bdi')).toHaveText(['ai-standards-1.png','ai-standards-2.png','jingle.wav']);
+   // The sound is a player that plays from the thread's own address, served inline as audio and cut by a Range.
+   const player=reply.locator('audio');
+   await expect(player).toHaveAttribute('controls','');
+   await expect.poll(()=>player.evaluate(element=>(element as HTMLAudioElement).readyState)).toBeGreaterThan(0);
+   const sound=await page.request.get((await player.getAttribute('src'))!,{headers:{Range:'bytes=0-99'}});
+   expect([sound.status(),sound.headers()['content-type'],sound.headers()['content-range']]).toEqual([206,'audio/wav','bytes 0-99/1644']);
+   await expect(reply.locator('.bubble--agent')).toHaveText(words,{useInnerText:true});
+   expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|cs-1000/);
+   expect(await page.locator('.turns').innerText()).not.toMatch(/\/work\/|\/opt\/data/);
+   // Pressing it opens it large; the file is read through the Conversation's own route, from the shared folder.
+   const src=(await reply.locator('.reply-media__image').first().getAttribute('src'))!;
+   expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+   const read=await page.request.get(src);
+   expect([read.status(),read.headers()['content-type']]).toEqual([200,'image/png']);
+   expect(Buffer.from(await read.body())).toEqual(png);
+   await reply.getByRole('button',{name:label}).first().click();
+   await expect(page.locator('dialog[open] img.pv-img')).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(page.locator('dialog[open]')).toHaveCount(0);
+  } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ });
 
 test('only the Conversation\'s own person downloads its files',async({page,browser})=>{
  test.setTimeout(120000);

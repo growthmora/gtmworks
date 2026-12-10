@@ -24,6 +24,7 @@
   "boardFilterTitle": "Filter cards (F)",
   "filterApplied": "This board currently has filters applied.",
   "filterClearAll": "Clear all",
+  "filterCardsMatch": "{0} cards match filters",
   "filterNothing": "Nothing found",
   "filterNothingSaid": "Couldn’t find any card, member, due date, or label match.",
   "filterTryAnother": "Try another search.",
