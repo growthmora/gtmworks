@@ -1,5 +1,6 @@
 import { api, boardPage, drawerBoard, el, say, t } from './shared.js';
 import { boardId, refresh } from './board.js';
+import { initials } from './card.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
@@ -23,6 +24,14 @@ export let people = null, shareOpen = false, visibilityOpen = false, found = [],
 let guestOffer = null, guestLink = null;
 // An email inside a sentence keeps its own direction (left to right in an Arabic sentence).
 const isolated = text => `\u2068${text}\u2069`;
+/** Trello's link mark beside "Share this board with a link": our own 16 px chain. */
+const linkIcon = () => {
+  const drawn = document.createElement('span');
+  drawn.className = 'share-link-icon';
+  drawn.setAttribute('aria-hidden', 'true');
+  drawn.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" focusable="false"><path d="M8.2 11.8a3.5 3.5 0 0 0 5 0l2-2a3.5 3.5 0 1 0-5-5l-1 1M11.8 8.2a3.5 3.5 0 0 0-5 0l-2 2a3.5 3.5 0 1 0 5 5l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  return drawn;
+};
 let asking = 0;
 
 const visibilityButton = el('button', { type: 'button', class: 'visibility-button', id: 'visibility-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'visibility-menu',
@@ -56,7 +65,9 @@ export async function changeVisibility(one) {
 
 const shareButton = el('button', { type: 'button', class: 'share-button primary', id: 'share-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'share', text: t('share'),
   onclick: () => { if (shareOpen) closeShare(); else openShare(); } });
-const share = el('div', { class: 'share', id: 'share', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'share-title', hidden: true });
+const share = el('div', { class: 'share', id: 'share', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'share-title', hidden: true });
+// Trello's dialog sits on a blanket over the board; a press on it closes the dialog.
+const blanket = el('div', { class: 'share-blanket', hidden: true }, share);
 const head = boardPage.querySelector('.board-head');
 export const askButton = el('button', { type: 'button', class: 'ask-button', id: 'ask-button', text: t('askToJoin'), onclick: () => askToJoin() });
 
@@ -71,8 +82,8 @@ async function askToJoin() {
   try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
   catch (error) { askButton.disabled = false; say(refusal(error)); }
 }
-function openShare() { shareOpen = true; head.classList.add('share-open'); shareButton.setAttribute('aria-expanded', 'true'); share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
-function closeShare() { shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
+function openShare() { shareOpen = true; head.classList.add('share-open'); shareButton.setAttribute('aria-expanded', 'true'); blanket.hidden = false; share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
+function closeShare() { shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); blanket.hidden = true; share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
 /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company, never Admin for a Guest. */
 const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
   const offered = companyRole === 'viewer' ? ['observer'] : companyRole === 'guest' ? roles.filter(one => one !== 'admin') : roles;
@@ -169,12 +180,13 @@ function drawShare() {
     const linkRole = rolePicker({ id: 'link-role', 'aria-label': t('inviteLinkSaid') }, link?.role ?? 'member', undefined, ['member', 'observer']);
     linkRole.addEventListener('change', () => { if (link) shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }); });
     const address = link ? new URL(`${location.pathname.replace(/\/b\/[^/]+$/, '')}/join/${link.token}`, location.origin).href.replace('/plan/addon/', '/plan/') : '';
-    parts.push(el('section', { class: 'link', 'aria-labelledby': 'link-title' }, el('h3', { id: 'link-title', text: t('inviteLink') }),
-      el('div', { class: 'row' }, el('label', { for: 'link-role', text: t('inviteLinkSaid') }), linkRole),
-      link ? el('div', { class: 'row' }, el('input', { type: 'text', id: 'link-address', readonly: true, dir: 'ltr', value: address, 'aria-label': t('inviteLink') }),
-        el('button', { type: 'button', id: 'copy-link', text: t('copyLink'), onclick: async () => { const copied = await navigator.clipboard.writeText(address).then(() => true, () => false); if (copied) shareSaid = t('linkCopied'); drawShare(); if (!copied) document.getElementById('link-address')?.select(); } }),
-        el('button', { type: 'button', id: 'delete-link', text: t('deleteLink'), onclick: () => shareWrite('DELETE', `boards/${boardId}/link`) }))
-        : el('button', { type: 'button', id: 'make-link', text: t('makeLink'), onclick: () => shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }) })));
+    parts.push(el('section', { class: 'link', 'aria-labelledby': 'link-title' }, linkIcon(),
+      el('div', { class: 'link-body' }, el('h3', { id: 'link-title', text: t('inviteLink') }),
+        el('div', { class: 'row' }, el('label', { for: 'link-role', text: t('inviteLinkSaid') }), linkRole),
+        link ? el('div', { class: 'row' }, el('input', { type: 'text', id: 'link-address', readonly: true, dir: 'ltr', value: address, 'aria-label': t('inviteLink') }),
+          el('button', { type: 'button', class: 'link-action', id: 'copy-link', text: t('copyLink'), onclick: async () => { const copied = await navigator.clipboard.writeText(address).then(() => true, () => false); if (copied) shareSaid = t('linkCopied'); drawShare(); if (!copied) document.getElementById('link-address')?.select(); } }),
+          el('button', { type: 'button', class: 'link-action', id: 'delete-link', text: t('deleteLink'), onclick: () => shareWrite('DELETE', `boards/${boardId}/link`) }))
+          : el('button', { type: 'button', class: 'link-action', id: 'make-link', text: t('makeLink'), onclick: () => shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }) }))));
   }
   if (shareSaid) parts.push(el('p', { class: 'share-said', role: 'status', text: shareSaid }));
   // Members, and for an Admin the requests to join, in two tabs.
@@ -196,7 +208,7 @@ function drawShare() {
     panel.append(el('ul', { class: 'people' }, people.members.map(one => {
       const mine = one.id === people.you.id;
       const name = el('bdi', { class: 'who', text: one.name });
-      const row = el('li', { 'data-member': one.id }, el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name,
+      const row = el('li', { 'data-member': one.id }, el('span', { class: 'face', 'aria-hidden': 'true', text: initials(one.name) }), el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name,
         one.companyRole === 'owner' ? el('span', { class: 'note', text: ` · ${t('companyAdmin')}` }) : one.companyRole === 'guest' ? el('span', { class: 'note', text: ` · ${t('guest')}` }) : null));
       if (isAdmin) {
         const picker = rolePicker({ 'aria-label': t('roleOf', one.name) }, one.role, one.companyRole);
@@ -233,7 +245,8 @@ export function start() {
   if (!visiting && !drawerBoard) {
     tools.append(isAdmin ? visibilityButton : visibilityText, visibilityMenu, shareButton);
     if (!me.member) tools.append(askButton);
-    boardPage.append(share);
+    boardPage.append(blanket);
+    blanket.addEventListener('pointerdown', event => { if (event.target === blanket) closeShare(); });
   }
   drawVisibility();
   // A press outside the visibility menu closes it; Escape closes the menu or the Share dialog.

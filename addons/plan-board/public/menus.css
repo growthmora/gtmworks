@@ -1,0 +1,36 @@
+/* The top bar's Create, information and account menus (#2353), drawn as Trello's: a 304 px popover (360 for the
+   information), a 48 px title bar with its back arrow and close, and Trello's 32 px menu rows. Values are tokens.css's. */
+.menu-pop { position: fixed; z-index: 300; width: var(--pb-pop-w); max-width: calc(100vw - 8px); max-height: calc(100dvh - 16px); display: flex; flex-direction: column;
+  border-radius: var(--pb-r-8); background: var(--pb-pop-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); overflow: hidden; }
+.menu-pop[data-kind="info"] { width: var(--pb-info-w); }
+.menu-pop[hidden] { display: none; }
+.menu-head { height: var(--pb-pop-h); padding: 8px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; flex: none; }
+.menu-head h2 { grid-column: 2; margin: 0; text-align: center; font: 600 var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-close, .menu-back { width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); display: inline-grid; place-items: center;
+  background: none; color: var(--pb-text-subtlest); font-size: 22px; line-height: 1; cursor: pointer; }
+.menu-close { grid-column: 3; }
+.menu-close:hover, .menu-back:hover { background: var(--pb-hover); }
+.menu-chevron-back { width: 8px; height: 8px; border-block-start: 2px solid currentColor; border-inline-start: 2px solid currentColor; transform: rotate(-45deg); }
+[dir="rtl"] .menu-chevron-back { transform: rotate(45deg) scaleX(-1); }
+.menu-body { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: var(--pb-list-scroll-thumb) transparent; }
+.menu-item { width: 100%; min-height: 32px; padding: 6px 12px; border: 0; display: flex; align-items: center; gap: 12px; background: none; color: var(--pb-list-fg);
+  font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; text-decoration: none; cursor: pointer; }
+.menu-item:hover { background: var(--pb-hover); }
+.menu-icon { flex: none; display: inline-grid; place-items: center; color: var(--pb-list-fg-subtle); }
+.menu-stack { display: grid; gap: 0; min-width: 0; }
+.menu-sub { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
+.menu-item .menu-end { margin-inline-start: auto; display: inline-flex; align-items: center; color: var(--pb-list-fg-subtle); }
+.menu-section { margin: 0; padding: 8px 12px 4px; font: 653 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.menu-person { display: flex; align-items: center; gap: 8px; padding: 4px 12px 8px; }
+.menu-avatar { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); flex: none; }
+.menu-avatar .menu-icon { color: inherit; }
+.menu-sep { height: 1px; margin: 8px 12px; border: 0; background: var(--pb-divider); }
+.menu-choices { display: grid; }
+.menu-choice { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 12px; font-size: var(--pb-fs-14); color: var(--pb-list-fg); cursor: pointer; }
+.menu-choice:hover { background: var(--pb-hover); }
+.menu-choice .menu-icon { color: var(--pb-list-fg-subtle); }
+.menu-choice input[type="radio"] { appearance: none; width: 16px; height: 16px; margin: 0; flex: none; border: 2px solid var(--pb-input-border); border-radius: 50%;
+  background: var(--pb-input-bg); display: inline-grid; place-items: center; cursor: pointer; }
+.menu-choice input[type="radio"]:checked { border-color: var(--pb-primary-bg); }
+.menu-choice input[type="radio"]:checked::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pb-primary-bg); }

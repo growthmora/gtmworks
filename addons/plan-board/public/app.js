@@ -11,8 +11,6 @@ import { saveSettings, shortcutsOn, showShortcuts } from './page/shared.js';
 const shortcuts = document.getElementById('shortcuts');
 const toggle = open => { shortcuts.hidden = !open; if (open) document.getElementById('shortcuts-close').focus(); };
 document.getElementById('shortcuts-close').addEventListener('click', () => toggle(false));
-// The app bar's information opens the shortcuts list (#2351), the help gtmworks already has.
-document.getElementById('tb-info')?.addEventListener('click', () => toggle(shortcuts.hidden));
 // The shortcuts page's "Shortcuts enabled" box (#1841): it reads the person's setting, and a press saves it for them
 // alone, on every board. It is applied once saved, so a refusal leaves the page on the setting the person still has.
 const enabled = document.getElementById('shortcuts-enabled');
