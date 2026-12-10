@@ -462,6 +462,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const drawer=inner.locator('#drawer-panel');
    await expect(drawer.getByRole('heading',{name:t.drawerTitle})).toBeVisible();
    await expect(drawer.getByText(t.drawerSaid)).toBeVisible();
+   await drawer.getByRole('button',{name:t.addCard,exact:true}).click();
    const composer=drawer.getByLabel(t.drawerAdd);
    await composer.fill(reel);
    await composer.press('Enter');
@@ -474,13 +475,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Both side by side, the board still there.
    await expect(inner.locator('#board-panel')).toBeVisible();
    await expect(inner.locator('#canvas .card',{hasText:'First on the board'})).toBeVisible();
-   // Filtered by a word of a card's name.
+   // Filtered by a word of a card's name, from the filter popover.
+   await drawer.getByRole('button',{name:t.filterTitle,exact:true}).click();
    await drawer.getByLabel(t.drawerFilter).fill('reel');
    await expect(drawer.locator('.drawer-card-name')).toHaveText([reel]);
    await expect(drawer.getByText(fill(t.drawerShown,'1','2'))).toBeVisible();
    await drawer.getByLabel(t.drawerFilter).fill('podcast');
    await expect(drawer.getByText(t.drawerNoMatch)).toBeVisible();
    await drawer.getByLabel(t.drawerFilter).fill('');
+   await drawer.getByLabel(t.drawerFilter).press('Escape');
+   await expect(drawer.getByLabel(t.drawerFilter)).toBeHidden();
 
    // Moved from the Drawer to the board's list, at its top: on the board at once, and out of the Drawer.
    await drawer.getByRole('button',{name:fill(t.drawerMoveNamed,reel)}).click();
@@ -502,12 +506,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await call(request,'POST',`cards/${moved.id}/members`,{person:reviewer});
    await bar.getByRole('button',{name:t.planner}).click();
    const planner=inner.locator('#planner-panel');
-   await expect(planner.getByRole('heading',{name:t.plannerTitle})).toBeVisible();
+   await expect(planner).toHaveAccessibleName(t.plannerTitle);
+   await expect(planner.locator('.planner-day h3')).toContainText(t.plannerToday);
    await expect(planner.getByText(t.plannerNothingDue)).toBeVisible();
    for(let day=0;day<ahead;day++) await planner.getByRole('button',{name:t.plannerNext}).click();
    await expect(planner.locator('.planner-due li')).toHaveCount(1);
-   await expect(planner.locator('.planner-due a')).toHaveText(reel);
-   await expect(planner.locator('.planner-where')).toHaveText(fill(t.plannerOnBoard,`Split ${language}`));
+   await expect(planner.locator('.planner-due .planner-name')).toHaveText(reel);
+   await expect(planner.locator('.planner-where')).toHaveText(fill(t.plannerInList,`Split ${language}`,'Ideas'));
    await expect(planner.getByText(t.plannerNoFocus)).toBeVisible();
    await planner.getByRole('button',{name:t.plannerPlanDay}).click();
    await expect(inner.locator('#status')).toHaveText(fill(t.plannerPlanned,'1'));
@@ -528,17 +533,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // Resized with the keyboard and by dragging the edge after it; in Arabic the panel widens to the left.
    const edge=edgeOf(inner,'drawer');
-   await expect(edge).toHaveAttribute('aria-valuenow','320');
+   await expect(edge).toHaveAttribute('aria-valuenow','274');
    await edge.focus();
    await edge.press(language==='ar'?'ArrowLeft':'ArrowRight');
-   await expect(edge).toHaveAttribute('aria-valuenow','336');
+   await expect(edge).toHaveAttribute('aria-valuenow','290');
    const box=(await edge.boundingBox())!;
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
    await page.mouse.down();
    await page.mouse.move(box.x+box.width/2+(language==='ar'?-64:64),box.y+box.height/2,{steps:4});
    await page.mouse.up();
-   await expect(edge).toHaveAttribute('aria-valuenow','400');
-   await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(400);
+   await expect(edge).toHaveAttribute('aria-valuenow','354');
+   await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(354);
    // The board closed, the last panel open staying open.
    await bar.getByRole('button',{name:t.splitBoard,exact:true}).click();
    await expect(inner.locator('#board-panel')).toBeHidden();
@@ -552,14 +557,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // Kept: on the Company's boards and on reload, the Drawer and the Planner open as they were left, as wide.
    await expect.poll(()=>laneRows(`select layout from plan_board.person_settings where person_id='${reviewer}'`)[0]?.layout)
-    .toEqual({open:['drawer','planner'],widths:{drawer:400,planner:360}});
+    .toEqual({open:['drawer','planner'],widths:{drawer:354,planner:402}});
    await page.goto(frame);
    const home=inside(page);
    await expect(home.getByRole('navigation',{name:t.split}).getByRole('button')).toHaveText([t.drawer,t.planner,t.splitBoards]);
    await expect(home.locator('#drawer-panel')).toBeVisible();
    await expect(home.locator('#planner-panel')).toBeVisible();
    await expect(home.locator('#board-panel')).toBeHidden();
-   await expect.poll(async()=>(await home.locator('#drawer-panel').boundingBox())?.width).toBe(400);
+   await expect.poll(async()=>(await home.locator('#drawer-panel').boundingBox())?.width).toBe(354);
    await expect(home.locator('#drawer-panel .drawer-card-name')).toHaveText([carousel]);
    // The Drawer's card opens at its own address, as a full Plan card, in the Drawer's own words.
    await home.locator('#drawer-panel .drawer-card-name').click();
@@ -568,6 +573,101 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally { await context.close(); }
  });
 }
+
+// The approved split screen (design-reference-plan-board/c/inbox-planner.html, #2359): the Drawer as Trello's Inbox at 274
+// wide on its blue wash, the Planner at 402, the board between 16 px margins with all three rounded 12, the bottom bar 8
+// above the page, and Switch boards 400 wide. Measured at 1440 wide by 741 high, in English and Arabic, light and dark.
+test('the Inbox, the Planner and Switch boards are drawn at Trello\'s sizes in every state, in English and Arabic, light and dark (#2359)',async({browser})=>{
+ test.setTimeout(240000);
+ const states=async(page:Page,open:string[],widths={drawer:274,planner:402})=>{
+  query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','${JSON.stringify({open,widths})}')
+   on conflict (company_id,person_id) do update set layout=excluded.layout`);
+  await page.reload();
+ };
+ const box=async(page:Page,selector:string)=>(await page.locator(selector).first().boundingBox())!;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),`${what}: ${got} against ${want}`).toBeLessThanOrEqual(2);
+ const style=async(page:Page,selector:string,property:string)=>page.locator(selector).first().evaluate((element,property)=>(getComputedStyle(element) as unknown as Record<string,string>)[property],property);
+ for(const [language,t] of [['en',en],['ar',ar]] as const) {
+  query(`update public.people set language='${language}',theme='device' where id='${reviewer}'`);
+  query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+  const request=page.request;
+  try {
+   // A board of its own with a card due today, and an Inbox card, so both panels have something to draw.
+   const board=(await call(request,'POST','boards',{name:`Split sizes ${language}`})).body.id as string;
+   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'A card due today'})).body.id as string;
+   const due=new Date(); due.setHours(11,0,0,0);
+   await call(request,'PATCH',`cards/${card}`,{dates:{start:null,due:due.toISOString(),repeat:null,reminder:null}});
+   await call(request,'POST',`cards/${card}/members`,{person:reviewer});
+   const drawer=(await call(request,'GET','me/drawer')).body as {list:string};
+   for(const one of ((await call(request,'GET','me/drawer')).body as {cards:{id:string}[]}).cards) await call(request,'PATCH',`cards/${one.id}`,{archived:true});
+   await call(request,'POST',`lists/${drawer.list}/cards`,{name:'An Inbox card',at:'top'});
+   await page.goto(`${addon}/b/${board}`);
+   for(const theme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme:theme});
+    await states(page,['drawer','planner','board']);
+    await expect(page.locator('.split')).toHaveCount(1);
+    const split=await box(page,'.split'), drawerBox=await box(page,'#drawer-panel'), plannerBox=await box(page,'#planner-panel'), boardBox=await box(page,'#board-panel');
+    near(split.y,48,'the split starts under the 48 px top bar'); near(split.height,693,'the split fills the page under the bar');
+    const mirrored=language==='ar';
+    near(drawerBox.x,mirrored?1150:16,'the Inbox is 16 from the page\'s start'); near(drawerBox.y,52,'the Inbox is 4 under the top bar');
+    near(drawerBox.width,274,'the Inbox is 274 wide'); near(plannerBox.x,mirrored?736:302,'the Planner follows the Inbox and its edge');
+    near(plannerBox.width,402,'the Planner is 402 wide'); near(boardBox.x,mirrored?16:716,'the board follows the Planner and its edge');
+    near(boardBox.width,708,'the board takes the room left'); near(drawerBox.height,673,'the panels fill the split');
+    expect(await style(page,'#drawer-panel','borderRadius')).toBe('12px');
+    expect(await style(page,'#planner-panel','borderRadius')).toBe('12px');
+    near((await box(page,'#drawer-panel .pane-head')).height,56,'the Inbox head is 56 high');
+    near((await box(page,'#planner-panel .pane-head')).height,56,'the Planner head is 56 high');
+    near((await box(page,'.drawer-add > button')).height,36,'Add a card is 36 high');
+    near((await box(page,'.drawer-card')).width,258,'an Inbox card fills the panel between its 8 px sides');
+    near((await box(page,'.planner-card')).height,54,'a Planner card is 54 high');
+    near((await box(page,'.split-bar')).height,44,'the bar is 44 high');
+    near((await box(page,'.split-toggle[aria-pressed="true"]')).height,32,'a bar button is 32 high');
+    // The Inbox's wash is Trello's light blue in the light theme and its deep blue in the dark one.
+    expect(await style(page,'#drawer-panel','backgroundColor')).toBe(theme==='light'?'rgb(238, 244, 254)':'rgb(28, 43, 66)');
+    expect(await style(page,'#drawer-panel','backgroundImage')).toContain('linear-gradient');
+   }
+   await page.emulateMedia({colorScheme:'light'});
+   // The Planner beside the board alone, and the Inbox beside it alone, take the full height at their own widths.
+   await states(page,['planner','board']);
+   near((await box(page,'#planner-panel')).x,language==='ar'?1022:16,'the Planner stands at the page\'s start'); near((await box(page,'#board-panel')).x,language==='ar'?16:430,'the board follows it');
+   await states(page,['drawer','board']);
+   near((await box(page,'#drawer-panel')).x,language==='ar'?1150:16,'the Inbox stands at the page\'s start'); near((await box(page,'#drawer-panel')).width,274,'the Inbox keeps its width');
+   // In Arabic the whole split is mirrored: the Inbox stands on the page's right.
+   if(language==='ar') {
+    const gutter=await page.evaluate(()=>document.documentElement.clientWidth-document.getElementById('drawer-panel')!.getBoundingClientRect().right);
+    near(gutter,16,'the Inbox mirrors to the page\'s right');
+   }
+   // Each alone takes the whole width.
+   await states(page,['drawer']);
+   near((await box(page,'#drawer-panel')).width,1408,'the Inbox alone fills the page'); near((await box(page,'#drawer-panel')).x,16,'the Inbox alone keeps its 16 px margin');
+   await states(page,['planner']);
+   near((await box(page,'#planner-panel')).width,1408,'the Planner alone fills the page');
+   // The board alone is Trello's full-bleed board: no frame, and Switch boards opens over the bar at 400 wide.
+   await states(page,['board']);
+   await expect(page.locator('.split')).toHaveClass(/is-solo/);
+   near((await box(page,'#board-panel')).width,1440,'the board alone fills the page');
+   await page.getByRole('button',{name:t.switchBoards}).click();
+   const panel=page.locator('#switcher');
+   await expect(panel).toBeVisible();
+   near((await box(page,'#switcher')).width,400,'Switch boards is 400 wide');
+   near((await box(page,'#switcher .switch-head')).height,48,'its head is 48 high');
+   near((await box(page,'#switcher .switch-search input')).height,36,'its search is 36 high');
+   near((await box(page,'#switcher .switch-row')).height,48,'a board row is 48 high');
+   const thumb=await box(page,'#switcher .switch-thumb'); near(thumb.width,40,'a board tile is 40 wide'); near(thumb.height,32,'a board tile is 32 high');
+   await page.keyboard.press('Escape');
+   await expect(panel).toBeHidden();
+   // The Planner by the hour: Trello's day, 48 px to the hour, the day's card in its slot.
+   await states(page,['planner','board']);
+   await page.getByRole('button',{name:t.plannerView}).click();
+   await page.getByRole('menuitemradio',{name:t.plannerDay}).click();
+   await expect(page.locator('.planner-hour')).toHaveCount(16);
+   near((await box(page,'.planner-hour')).height,48,'an hour is 48 high');
+   await expect(page.locator('.planner-hour .planner-card')).toHaveText(/A card due today/);
+  } finally { await context.close(); }
+ }
+});
 
 test('on a narrow window the Drawer and the Planner give way and the board keeps its room, their widths kept as left (#1394, #1801)',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);

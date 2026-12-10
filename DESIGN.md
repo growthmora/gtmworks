@@ -243,6 +243,12 @@ colors:
   pb-scroll-track-dark: '#00000040'
   pb-list-scroll-thumb: '#8C8F97'
   pb-list-scroll-thumb-dark: '#63666B'
+  # The Inbox panel's blue wash (#2359), top and bottom (design-reference-plan-board/c/inbox-planner.html,
+  # shared/views.css's --vw-inbox-a and --vw-inbox-b).
+  pb-inbox-a: '#EEF4FE'
+  pb-inbox-a-dark: '#1C2B42'
+  pb-inbox-b: '#D8E6FC'
+  pb-inbox-b-dark: '#16243A'
   # A label's ten hues, subtle, plain and bold, and the ink on each (Trello's measured accents).
   pb-acc-green-1: '#BAF3DB'
   pb-acc-green-1-dark: '#164B35'
@@ -524,7 +530,18 @@ spacing:
   pb-boardbar-h: 56px
   pb-list-w: 272px
   pb-card-w: 246px
-  pb-panel-h: 44px
+  pb-panel-h: 56px
+  # The Inbox and Planner panels (#2359), and the Switch boards popover, at Trello's measured widths.
+  pb-inbox-w: 274px
+  pb-planner-w: 402px
+  pb-switch-w: 400px
+  pb-inbox-add-h: 36px
+  # The Switch boards popover's rows, head, search and tile (#2359), and the Planner's hour.
+  pb-switch-row-h: 48px
+  pb-switch-input-h: 36px
+  pb-switch-thumb-w: 40px
+  pb-switch-thumb-h: 32px
+  pb-planner-hour-h: 48px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)

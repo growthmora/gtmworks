@@ -20,5 +20,14 @@
   "plannerFor": "For",
   "plannerOwnTitle": "A title of its own",
   "plannerFocusTitle": "Title",
-  "plannerRemoveFocus": "Remove the focus time {0}"
+  "plannerRemoveFocus": "Remove the focus time {0}",
+  "plannerView": "Planner view",
+  "plannerList": "List",
+  "plannerDay": "Day",
+  "plannerOneDue": "1 card due",
+  "plannerCardsDue": "{0} cards due",
+  "plannerInList": "{0}: {1}",
+  "plannerPickDay": "Jump to a day",
+  "plannerPickDaySaid": "Pick the day to show.",
+  "plannerTomorrow": "Tomorrow"
 }

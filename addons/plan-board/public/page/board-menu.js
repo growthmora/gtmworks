@@ -10,6 +10,7 @@ import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
+import { icon } from './plan-icons.js';
 
 /** When this area starts: once every panel of the board menu is in it, the menu is first drawn (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu' };
@@ -76,7 +77,11 @@ const starButton = el('button', { type: 'button', class: 'star-button', id: 'sta
 const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher',
   'aria-label': t('boardsSwitcher'), title: t('boardsSwitcher'), text: '▦',
   onclick: () => toggleSwitcher() });
-const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'menu', 'aria-label': t('boardsSwitcher'), hidden: true });
+// Trello's Switch boards (#2359): its search, its starred boards and the rest, each with its background, its name and its
+// own star, and the ways to all the boards and to a new one.
+const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'dialog', 'aria-label': t('switchBoards'), hidden: true });
+/** The boards the switcher draws, and the word typed in it. */
+let switcherBoards = [], switcherQuery = '';
 // The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
 // save is answered lists it last, unstarred (#2056, #2177).
 let starSave = Promise.resolve();
@@ -95,17 +100,85 @@ async function toggleStar() {
 }
 async function toggleSwitcher() {
   const open = switcher.hidden;
-  switcher.hidden = !open;
-  switcherButton.setAttribute('aria-expanded', String(open));
-  if (!open) return;
+  if (!open) { closeSwitcher(); return; }
+  const fromBar = switcherButton.dataset.openFrom === 'bar';
+  switcher.hidden = false;
+  switcherButton.setAttribute('aria-expanded', 'true');
   switcher.replaceChildren(el('p', { class: 'empty', text: '…' }));
+  positionSwitcher(fromBar);
   try {
     await starSave;
-    const boards = await api('GET', 'boards');
-    switcher.replaceChildren(...boards.map(one => el('a', { role: 'menuitem', href: `b/${one.id}`, class: one.starred ? 'starred' : undefined, 'aria-current': one.id === boardId ? 'page' : undefined,
-      'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) }, el('bdi', { text: one.name }), one.starred ? el('span', { class: 'star-mark', 'aria-hidden': 'true', text: '★' }) : null)));
-    switcher.querySelector('a')?.focus();
-  } catch { switcher.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); }
+    switcherBoards = await api('GET', 'boards');
+    drawSwitcher();
+    positionSwitcher(fromBar);
+    switcher.querySelector('.switch-search input')?.focus();
+  } catch { switcher.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); positionSwitcher(fromBar); }
+}
+/** Closes the switcher, its button saying so. */
+function closeSwitcher() {
+  switcher.hidden = true;
+  switcherButton.setAttribute('aria-expanded', 'false');
+}
+/**
+ * The switcher's body: its search, its starred boards, then the rest, each a row with its background, its name and its
+ * visibility (or that it is the board open), and its star. The word typed keeps the list to the boards it names.
+ */
+function drawSwitcher() {
+  const asked = switcherQuery.trim().toLocaleLowerCase();
+  const found = switcherBoards.filter(one => !asked || one.name.toLocaleLowerCase().includes(asked));
+  const starred = found.filter(one => one.starred), rest = found.filter(one => !one.starred);
+  const row = one => el('div', { class: 'switch-row' },
+    el('a', { href: `b/${one.id}`, class: 'switch-board', 'aria-current': one.id === boardId ? 'page' : undefined,
+      'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) },
+    thumbOf(one), el('span', { class: 'switch-stack' },
+      el('span', { class: 'switch-name', dir: 'auto', text: one.name }),
+      el('span', { class: `switch-sub${one.id === boardId ? ' current' : ''}`, text: one.id === boardId ? t('switchCurrent') : visibilityWord(one.visibility) }))),
+    el('button', { type: 'button', class: `switch-star${one.starred ? ' on' : ''}`, 'data-board': one.id, 'aria-pressed': String(one.starred),
+      'aria-label': t(one.starred ? 'unstarBoard' : 'starBoard'), title: t(one.starred ? 'unstarBoard' : 'starBoard'),
+      onclick: () => toggleSwitcherStar(one) }, icon(one.starred ? 'starFill' : 'star')));
+  const section = (title, boards) => [el('div', { class: 'sec-h', text: title }), ...boards.map(row)];
+  const body = [];
+  if (!found.length) body.push(el('p', { class: 'empty', text: t('noMatches') }));
+  if (starred.length) body.push(...section(t('starredBoards'), starred));
+  if (rest.length) body.push(...section(t('boardsSwitcher'), rest));
+  switcher.replaceChildren(
+    el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: closeSwitcher }, icon('close'))),
+    el('div', { class: 'switch-search' }, el('label', { class: 'visually-hidden', for: 'switch-q', text: t('switchSearch') }),
+      el('input', { id: 'switch-q', type: 'search', dir: 'auto', autocomplete: 'off', placeholder: t('switchSearch'), value: switcherQuery,
+        oninput: event => { switcherQuery = event.target.value; drawSwitcher(); switcher.querySelector('.switch-search input')?.focus(); } })),
+    el('div', { class: 'switch-body' }, body),
+    el('div', { class: 'switch-foot' },
+      el('a', { href: './', class: 'switch-link' }, icon('boards'), t('allBoards')),
+      el('a', { href: './', class: 'switch-link' }, icon('plus'), t('makeBoard'))));
+}
+/** A board's background as a small tile: its colour, its image, its photo, or the board's own blue. */
+function thumbOf(board) {
+  const ground = board.background ?? null;
+  const image = ground && 'image' in ground ? `api/files/${ground.image}` : ground && 'photo' in ground ? ground.photo.thumb : null;
+  const look = ground && 'colour' in ground ? { 'data-ground': ground.colour }
+    : image ? { 'data-ground': 'image', style: `--board-image: url("${image.replace(/["\\]/g, '\\$&')}")` } : { 'data-ground': 'blue' };
+  return el('span', { class: 'switch-thumb', 'aria-hidden': 'true', ...look });
+}
+/** A star in the switcher, kept for the person: the row says so at once, then the boards are read again in their order. */
+async function toggleSwitcherStar(board) {
+  const starred = !board.starred;
+  board.starred = starred;
+  drawSwitcher();
+  try { await api('PUT', `boards/${board.id}/star`, { starred }); }
+  catch (error) { board.starred = !starred; drawSwitcher(); say(failedWith(error)); return; }
+  try { switcherBoards = await api('GET', 'boards'); } catch { /* the boards shown stay */ }
+  drawSwitcher();
+  switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
+}
+/** The switcher above the bar that opened it, or under the board's head. */
+function positionSwitcher(fromBar) {
+  const anchor = fromBar ? document.querySelector('.split-switch') : switcherButton;
+  if (!anchor) return;
+  const at = anchor.getBoundingClientRect();
+  switcher.style.insetBlockStart = switcher.style.insetBlockEnd = '';
+  switcher.style.left = `${Math.max(8, Math.min(window.innerWidth - switcher.offsetWidth - 8, rtl ? at.right - switcher.offsetWidth : at.left))}px`;
+  if (fromBar) switcher.style.insetBlockEnd = `${Math.max(8, window.innerHeight - at.top + 8)}px`;
+  else switcher.style.insetBlockStart = `${at.bottom + 4}px`;
 }
 
 // A board whose Company editing is on is joined unasked by a Member of the Company who reads it.
@@ -450,17 +523,19 @@ export function start() {
     title.after(starButton);
     tools.prepend(facepile);
     tools.append(switcherButton, menuButton);
-    boardPage.append(switcher, drawer);
+    boardPage.append(drawer);
+    // The switcher is the page's own popover, not the board's: it must open also when the board's panel is closed (#2359).
+    document.body.append(switcher);
   }
   boardPage.querySelector('.board-head').after(closedBanner);
 
   // A press outside the drawer or the switcher closes it; Escape too, the drawer's panel first going back to its menu.
   document.addEventListener('pointerdown', event => {
-    if (!switcher.hidden && !event.target.closest('.switcher, .switcher-button')) { switcher.hidden = true; switcherButton.setAttribute('aria-expanded', 'false'); }
+    if (!switcher.hidden && !event.target.closest('.switcher, .switcher-button, .split-switch')) closeSwitcher();
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (!switcher.hidden) { event.preventDefault(); switcher.hidden = true; switcherButton.setAttribute('aria-expanded', 'false'); switcherButton.focus(); }
+    if (!switcher.hidden) { event.preventDefault(); closeSwitcher(); switcherButton.focus(); }
     else if (held.menuOpen && drawer.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') {
       event.preventDefault();
       if (confirmDelete) { confirmDelete = null; drawBoardMenu(); }
