@@ -196,13 +196,17 @@ export function registerCardTools(server: McpServer, { db, person, assistant }: 
  /** An act on one Task that the browser's module decides alone: the Role, the Task this person may reach, the module's own
   * answer, and on success the one log row. `done` is the module's state that means it went through. */
  async function onCard(slug: string, card: string, gated: Gate, doing: string, act: Act, done: string,
-  run: (company: string) => Promise<{ state: string }>) {
+  run: (company: string) => Promise<{ state: string; commented?: true }>) {
   const allowed = await gate(slug, gated, doing);
   if (allowed.refusal) return allowed.refusal;
   const found = await reached(allowed.place.id, card);
   if (found.refusal) return found.refusal;
   const answer = await run(allowed.place.id);
-  if (answer.state !== done) return refusalOf(answer.state);
+  if (answer.state !== done) {
+   // A send-back whose reason was saved but whose move was refused: the comment stands, so its row says whose it is.
+   if (answer.commented) await logged(allowed.place.id, card, 'commented', found.agent);
+   return refusalOf(answer.state);
+  }
   await logged(allowed.place.id, card, act, found.agent);
   return text({ card });
  }
