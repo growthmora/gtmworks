@@ -157,7 +157,7 @@ test('a send answered after the box was left and written again leaves the newer 
  let answer: (response: Response) => void = () => {};
  vi.stubGlobal('fetch', async (url: string) => {
   if (url.startsWith('/api/board/card?')) return Response.json({ card });
-  if (url === '/api/board/card/comments') return await new Promise<Response>(resolve => { answer = resolve; });
+  if (url.startsWith('/api/board/card/comments')) return await new Promise<Response>(resolve => { answer = resolve; });
   return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(windowOf(card, 'p1'));

@@ -37,6 +37,8 @@ test.beforeAll(async ({}, testInfo) => {
    insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,checked,created_by) values
     ('75000000-0000-4000-8000-000000002351','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','74000000-0000-4000-8000-000000002351','Draft',2^47,true,'20000000-0000-0000-0000-000000000001'),
     ('75000000-0000-4000-8000-000000002352','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','74000000-0000-4000-8000-000000002351','Send',2^47+16384,false,'20000000-0000-0000-0000-000000000001');
+   insert into plan_board.rules(id,company_id,board_id,name,trigger,actions,list_id,maker) values
+    ('76000000-0000-4000-8000-000000002361','10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','When a card is added to Ideas','{"kind":"card","event":"added","list":"71000000-0000-4000-8000-000000002351","by":"anyone"}','[{"do":"label","label":"73000000-0000-4000-8000-000000002351"}]','71000000-0000-4000-8000-000000002351','20000000-0000-0000-0000-000000000001');
    -- The boards home (#2360): a starred board, for its Starred boards section, and a due date, for the workspace calendar.
    insert into plan_board.board_stars(company_id,board_id,person_id) values('10000000-0000-0000-0000-000000000001','70000000-0000-4000-8000-000000002351','20000000-0000-0000-0000-000000000001');
    update plan_board.cards set due_at=now()+interval '2 days' where id='72000000-0000-4000-8000-000000002352';`);
