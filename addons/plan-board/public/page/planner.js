@@ -108,6 +108,7 @@ function draw() {
   const keep = scroll.scrollTop;
   const body = view === 'list' ? listOf(things) : hoursOf(things);
   scroll.replaceChildren(body);
+  if (view === 'day') placeNow(scroll);
   scroll.scrollTop = keep;
 }
 
@@ -125,23 +126,34 @@ function listOf(things) {
 
 /** Trello's Day shape: the day's heading, then its hours with each thing and block at its own. */
 function hoursOf(things) {
-  const blocks = held.blocks.map(block => ({ ...block, hour: new Date(block.start).getHours() }));
+  // A block that runs past midnight belongs at the selected day's beginning, not at the hour it started on the day
+  // before; its original start and end stay for the time it shows.
+  const blocks = held.blocks.map(block => ({ ...block, hour: new Date(Math.max(Date.parse(block.start), day.getTime())).getHours() }));
   const rows = [];
   for (let hour = 7; hour <= 22; hour++) {
     const label = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(at(`${String(hour).padStart(2, '0')}:00`));
     const here = things.filter(thing => clamp(new Date(thing.due).getHours()) === hour);
     const focus = blocks.filter(block => clamp(block.hour) === hour);
-    rows.push(el('div', { class: 'planner-hour' }, el('span', { text: label }),
+    rows.push(el('div', { class: 'planner-hour', 'data-hour': String(hour) }, el('span', { text: label }),
       el('div', { class: 'slot' }, ...focus.map(plannerBlock), ...here.map(plannerCard))));
   }
   const nowHour = new Date().getHours() + new Date().getMinutes() / 60;
-  // The Planner's hour is 48 px (DESIGN.md's pb-planner-hour-h, tokens.css): today's time is that many down from 7.
-  const now = isToday() && nowHour >= 7 && nowHour <= 23 ? el('span', { class: 'planner-now', style: `top: ${((nowHour - 7) * 48).toFixed(1)}px`, 'aria-hidden': 'true' }) : null;
+  const now = isToday() && nowHour >= 7 && nowHour <= 23 ? el('span', { class: 'planner-now', 'aria-hidden': 'true' }) : null;
   return el('section', { class: 'planner-day' }, heading(),
     el('div', { class: 'planner-hours' }, rows, now), actions(things));
 }
 /** An hour outside Trello's 7 to 22 grid is shown at its nearest edge, so nothing due is left out of the day. */
 const clamp = hour => Math.min(22, Math.max(7, hour));
+
+/** Today's time is a line across its hour, after the hours above it are drawn, whose heights the day's entries may grow. */
+function placeNow(scroll) {
+  const line = scroll.querySelector('.planner-now');
+  if (!line) return;
+  const row = scroll.querySelector(`.planner-hour[data-hour="${clamp(new Date().getHours())}"]`);
+  if (!(row instanceof HTMLElement)) return;
+  const minutes = new Date().getMinutes() / 60;
+  line.style.top = `${row.offsetTop + minutes * row.offsetHeight}px`;
+}
 
 /** How many of the day's things are due, in Trello's words. */
 const countOf = count => count === 1 ? t('plannerOneDue') : t('plannerCardsDue', String(count));
@@ -247,6 +259,13 @@ export function startPlanner(into) {
     const outOfView = !viewMenu.hidden && !viewMenu.contains(event.target) && !viewButton.contains(event.target);
     if (outOfPicker || outOfView) closeMenus();
   });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && (!picker.hidden || !viewMenu.hidden)) { event.stopPropagation(); closeMenus(); (picker.hidden ? viewButton : monthButton)?.focus(); } });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const wasPicker = !picker.hidden, wasView = !viewMenu.hidden;
+    if (!wasPicker && !wasView) return;
+    event.stopPropagation();
+    closeMenus();
+    (wasPicker ? monthButton : viewButton)?.focus();
+  });
   drawHeader();
 }

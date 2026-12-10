@@ -28,7 +28,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Trello's split frame (#2359): the board's screens around the panels, the board only full-bleed. */
 body.split-screen.split-on:has(#board) { background: var(--pb-surface); }
 body.split-on > .split { padding: 4px 16px 16px; background: var(--pb-surface); min-height: 0; }
-body.split-on > .split > .split-main { border-radius: var(--pb-r-12); overflow: hidden; }
+body.split-on > .split > .split-main { border-radius: var(--pb-r-12); overflow: hidden; background: var(--pb-board-bg); }
+/* The board's own ground stays inside its region (#2359): an image or a colour a person set is painted there, while the
+   panels sit on the page's surface. */
+body.split-on[data-ground="colour"] > .split > .split-main { background: var(--ground); }
+body.split-on[data-ground="image"] > .split > .split-main { background: var(--pb-column) var(--board-image) center / cover no-repeat; }
 body.split-on > .split > .split-main > #board { border-radius: var(--pb-r-12); }
 body.split-on .split-bar { inset-block-end: 8px; }
 
@@ -159,7 +163,7 @@ body.split-on .split-bar { inset-block-end: 8px; }
 .planner-titled { display: grid; gap: 4px; }
 .planner-titled[hidden] { display: none; }
 .planner-hours { position: relative; }
-.planner-hour { height: var(--pb-planner-hour-h); border-top: 1px solid var(--pb-divider); display: grid; grid-template-columns: 56px minmax(0, 1fr); }
+.planner-hour { min-height: var(--pb-planner-hour-h); border-top: 1px solid var(--pb-divider); display: grid; grid-template-columns: 56px minmax(0, 1fr); }
 .planner-hour > span { width: max-content; padding-inline-end: 8px; background: var(--pb-surface); transform: translateY(-8px); font: 400 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
 .planner-hour .slot { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
 .planner-hour .planner-card, .planner-hour .planner-block { padding: 4px 8px; }

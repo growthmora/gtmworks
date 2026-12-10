@@ -511,7 +511,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(planner.getByText(t.plannerNothingDue)).toBeVisible();
    for(let day=0;day<ahead;day++) await planner.getByRole('button',{name:t.plannerNext}).click();
    await expect(planner.locator('.planner-due li')).toHaveCount(1);
-   await expect(planner.locator('.planner-due .planner-name')).toHaveText(reel);
+   await expect(planner.locator('.planner-due a')).toHaveCount(1);
+   await expect(planner.locator('.planner-due a .planner-name')).toHaveText(reel);
    await expect(planner.locator('.planner-where')).toHaveText(fill(t.plannerInList,`Split ${language}`,'Ideas'));
    await expect(planner.getByText(t.plannerNoFocus)).toBeVisible();
    await planner.getByRole('button',{name:t.plannerPlanDay}).click();
@@ -592,11 +593,13 @@ test('the Inbox, the Planner and Switch boards are drawn at Trello\'s sizes in e
   query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
   const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
   const request=page.request;
+  let dueCard: string | undefined;
   try {
    // A board of its own with a card due today, and an Inbox card, so both panels have something to draw.
    const board=(await call(request,'POST','boards',{name:`Split sizes ${language}`})).body.id as string;
    const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
    const card=(await call(request,'POST',`lists/${list}/cards`,{name:'A card due today'})).body.id as string;
+   dueCard=card;
    const due=new Date(); due.setHours(11,0,0,0);
    await call(request,'PATCH',`cards/${card}`,{dates:{start:null,due:due.toISOString(),repeat:null,reminder:null}});
    await call(request,'POST',`cards/${card}/members`,{person:reviewer});
@@ -665,7 +668,12 @@ test('the Inbox, the Planner and Switch boards are drawn at Trello\'s sizes in e
    await expect(page.locator('.planner-hour')).toHaveCount(16);
    near((await box(page,'.planner-hour')).height,48,'an hour is 48 high');
    await expect(page.locator('.planner-hour .planner-card')).toHaveText(/A card due today/);
-  } finally { await context.close(); }
+  } finally {
+   // Each language's due-today card goes: otherwise the next language's Planner draws both and the day's assertions hide
+   // or count the wrong card (CodeRabbit, #2359).
+   if(dueCard) await call(request,'PATCH',`cards/${dueCard}`,{archived:true}).catch(()=>{});
+   await context.close();
+  }
  }
 });
 

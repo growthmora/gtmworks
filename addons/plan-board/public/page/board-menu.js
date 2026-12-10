@@ -80,8 +80,8 @@ const switcherButton = el('button', { type: 'button', class: 'switcher-button', 
 // Trello's Switch boards (#2359): its search, its starred boards and the rest, each with its background, its name and its
 // own star, and the ways to all the boards and to a new one.
 const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'dialog', 'aria-label': t('switchBoards'), hidden: true });
-/** The boards the switcher draws, and the word typed in it. */
-let switcherBoards = [], switcherQuery = '';
+/** The boards the switcher draws, the word typed in it, and the control that opened it. */
+let switcherBoards = [], switcherQuery = '', switcherOpener = null;
 // The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
 // save is answered lists it last, unstarred (#2056, #2177).
 let starSave = Promise.resolve();
@@ -102,6 +102,7 @@ async function toggleSwitcher() {
   const open = switcher.hidden;
   if (!open) { closeSwitcher(); return; }
   const fromBar = switcherButton.dataset.openFrom === 'bar';
+  switcherOpener = fromBar ? document.querySelector('.split-switch') : switcherButton;
   switcher.hidden = false;
   switcherButton.setAttribute('aria-expanded', 'true');
   switcher.replaceChildren(el('p', { class: 'empty', text: '…' }));
@@ -114,10 +115,11 @@ async function toggleSwitcher() {
     switcher.querySelector('.switch-search input')?.focus();
   } catch { switcher.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); positionSwitcher(fromBar); }
 }
-/** Closes the switcher, its button saying so. */
-function closeSwitcher() {
+/** Closes the switcher, its button saying so; Escape puts the keyboard back on the control that opened it. */
+function closeSwitcher({ focus = false } = {}) {
   switcher.hidden = true;
   switcherButton.setAttribute('aria-expanded', 'false');
+  if (focus) (switcherOpener?.isConnected ? switcherOpener : switcherButton).focus();
 }
 /**
  * The switcher's body: its search, its starred boards, then the rest, each a row with its background, its name and its
@@ -142,7 +144,7 @@ function drawSwitcher() {
   if (starred.length) body.push(...section(t('starredBoards'), starred));
   if (rest.length) body.push(...section(t('boardsSwitcher'), rest));
   switcher.replaceChildren(
-    el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: closeSwitcher }, icon('close'))),
+    el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: () => closeSwitcher({ focus: true }) }, icon('close'))),
     el('div', { class: 'switch-search' }, el('label', { class: 'visually-hidden', for: 'switch-q', text: t('switchSearch') }),
       el('input', { id: 'switch-q', type: 'search', dir: 'auto', autocomplete: 'off', placeholder: t('switchSearch'), value: switcherQuery,
         oninput: event => { switcherQuery = event.target.value; drawSwitcher(); switcher.querySelector('.switch-search input')?.focus(); } })),
@@ -159,24 +161,41 @@ function thumbOf(board) {
     : image ? { 'data-ground': 'image', style: `--board-image: url("${image.replace(/["\\]/g, '\\$&')}")` } : { 'data-ground': 'blue' };
   return el('span', { class: 'switch-thumb', 'aria-hidden': 'true', ...look });
 }
-/** A star in the switcher, kept for the person: the row says so at once, then the boards are read again in their order. */
+/** A star in the switcher, kept for the person: the row and the board's head say so at once, then the save runs in the
+ * order the stars were pressed, and the boards are read again in their order. */
 async function toggleSwitcherStar(board) {
-  const starred = !board.starred;
+  const was = board.starred, starred = !was;
+  const current = board.id === boardId && held.board ? board : null;
+  const before = current ? held.board.you.starred : null;
   board.starred = starred;
+  if (current) { held.board.you.starred = starred; drawHead(); }
   drawSwitcher();
-  try { await api('PUT', `boards/${board.id}/star`, { starred }); }
-  catch (error) { board.starred = !starred; drawSwitcher(); say(failedWith(error)); return; }
+  const save = starSave.then(() => api('PUT', `boards/${board.id}/star`, { starred }));
+  starSave = save.catch(() => {});
+  try { await save; }
+  catch (error) {
+    // A later press of the same star is a newer choice and stays; this one puts both copies back when it is still last.
+    if (board.starred === starred) {
+      board.starred = was;
+      if (current) { held.board.you.starred = before; drawHead(); }
+      drawSwitcher();
+    }
+    say(failedWith(error));
+    return;
+  }
   try { switcherBoards = await api('GET', 'boards'); } catch { /* the boards shown stay */ }
   drawSwitcher();
   switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
 }
-/** The switcher above the bar that opened it, or under the board's head. */
+/** The switcher above the bar that opened it, or under the board's head, with room for its own height there. */
 function positionSwitcher(fromBar) {
   const anchor = fromBar ? document.querySelector('.split-switch') : switcherButton;
   if (!anchor) return;
   const at = anchor.getBoundingClientRect();
   switcher.style.insetBlockStart = switcher.style.insetBlockEnd = '';
   switcher.style.left = `${Math.max(8, Math.min(window.innerWidth - switcher.offsetWidth - 8, rtl ? at.right - switcher.offsetWidth : at.left))}px`;
+  const room = fromBar ? at.top - 16 : window.innerHeight - at.bottom - 12;
+  switcher.style.maxHeight = `${Math.max(120, room)}px`;
   if (fromBar) switcher.style.insetBlockEnd = `${Math.max(8, window.innerHeight - at.top + 8)}px`;
   else switcher.style.insetBlockStart = `${at.bottom + 4}px`;
 }
@@ -535,7 +554,7 @@ export function start() {
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (!switcher.hidden) { event.preventDefault(); closeSwitcher(); switcherButton.focus(); }
+    if (!switcher.hidden) { event.preventDefault(); closeSwitcher({ focus: true }); }
     else if (held.menuOpen && drawer.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') {
       event.preventDefault();
       if (confirmDelete) { confirmDelete = null; drawBoardMenu(); }

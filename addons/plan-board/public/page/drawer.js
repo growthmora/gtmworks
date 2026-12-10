@@ -18,6 +18,8 @@ let moving = null;
 const filter = { keyword: '', due: new Set() };
 /** Whether the composer is open, whether the filter popover is, and its button. */
 let composing = false, filtering = false, filterButton = null, filterBox = null;
+/** What the composer holds: kept while it is closed or its textarea is drawn again, and put back after a failed add. */
+let draft = '';
 /** The read a change of the Drawer asked for, and whether one waits for a move form to close. */
 let changed = null, afterMove = false;
 /** The boards a card may be moved to, read when a move form opens. */
@@ -163,7 +165,8 @@ function moveForm(card) {
       afterMove = false;
       say(t('drawerMoved', nameOf(card), boards.find(board => board.id === boardSelect.value)?.name ?? ''));
       await readDrawer();
-      panel.querySelector('.drawer-add textarea')?.focus();
+      // The composer's textarea if it is open, or the button that opens it: focus always has a place to land.
+      (panel.querySelector('.drawer-add textarea') ?? panel.querySelector('.drawer-add button'))?.focus();
     } catch (error) { note.textContent = failedWith(error); submit.disabled = false; }
   } },
   el('label', { for: boardSelect.id, text: t('drawerMoveBoard') }), boardSelect,
@@ -181,16 +184,26 @@ function drawComposer() {
     return;
   }
   const input = el('textarea', { id: 'drawer-new', dir: 'auto', maxlength: '16384', required: true, 'aria-label': t('drawerAdd') });
+  input.value = draft;
+  input.addEventListener('input', () => { draft = input.value; });
   const ok = async () => {
     const name = input.value.trim();
     if (!name) { input.focus(); return; }
     if (!held) await reading;
     if (!held) return;
     input.value = '';
+    draft = '';
     try { await api('POST', `lists/${held.list}/cards`, { name, at: 'top' }); await readDrawer(); }
-    // A card that could not be added is put back to try again, unless the next one is being typed.
-    catch (error) { if (!input.value) input.value = name; say(failedWith(error)); }
-    input.focus();
+    // A card that could not be added is put back to try again in whatever composer is open now, unless the next one is
+    // being typed; a composer closed and opened again shows it too (its textarea was drawn from the draft).
+    catch (error) {
+      draft = name;
+      const current = panel.querySelector('.drawer-add textarea');
+      if (current && !current.value) current.value = name;
+      if (current) draft = current.value;
+      say(failedWith(error));
+    }
+    (panel.querySelector('.drawer-add textarea') ?? input).focus();
   };
   const form = el('form', { class: 'composer', onsubmit: event => { event.preventDefault(); ok(); } },
     input, el('div', { class: 'composer-actions' }, el('button', { type: 'submit', class: 'primary', text: t('drawerAddButton') }),
@@ -203,7 +216,12 @@ function drawComposer() {
   input.focus();
 }
 function openComposer() { composing = true; drawComposer(); }
-function closeComposer() { composing = false; drawComposer(); panel.querySelector('.drawer-add button')?.focus(); }
+function closeComposer() {
+  draft = panel.querySelector('.drawer-add textarea')?.value ?? draft;
+  composing = false;
+  drawComposer();
+  panel.querySelector('.drawer-add button')?.focus();
+}
 
 /** The filter popover: a word of a name or a label, and whether a card has a due date. */
 function drawFilter() {
@@ -213,9 +231,9 @@ function drawFilter() {
 }
 function startFilter() {
   const keyword = el('input', { id: 'drawer-keyword', type: 'search', dir: 'auto', autocomplete: 'off', value: filter.keyword });
-  keyword.addEventListener('input', () => { filter.keyword = keyword.value; draw(); });
+  keyword.addEventListener('input', () => { filter.keyword = keyword.value; if (held) draw(); });
   const check = (value, label) => {
-    const box = el('input', { type: 'checkbox', checked: filter.due.has(value), onchange: () => { if (box.checked) filter.due.add(value); else filter.due.delete(value); draw(); } });
+    const box = el('input', { type: 'checkbox', checked: filter.due.has(value), onchange: () => { if (box.checked) filter.due.add(value); else filter.due.delete(value); if (held) draw(); } });
     return el('label', { class: 'check' }, box, el('span', { text: label }));
   };
   filterBox.append(
