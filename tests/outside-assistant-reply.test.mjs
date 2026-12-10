@@ -40,3 +40,15 @@ test('stopped and cut are kept apart', () => {
  assert.equal(cut.cut,true);
  assert.equal(cut.stopped,false);
 });
+
+test('a Turn that was steered is answered by the reply under its steer, not the empty steered message before it', () => {
+ // The page draws the work before a steer as an empty steered message of the Turn, and the reply under the steer's own page-turn.
+ const page=[asked('1',{run:'a',row:3}),replied('1',{body:'',steered:true}),asked('2',{row:5,steer:true}),replied('2',{body:'the answer',files:[{key:'f'}]}),asked('3',{run:'c',row:9}),replied('3')];
+ const read=replyOfTurn(page,{run:'a',row:3});
+ assert.deepEqual(read.turn.map(message=>message.body),['the answer']);
+ // The next message of the person's, no steer, ends the Turn's page-turns.
+ assert.deepEqual(replyOfTurn(page,{run:'c'}).turn.map(message=>message.turn),['3']);
+ // A steered Turn stopped before it replied has no reply of its own beyond the steer's.
+ const stopped=replyOfTurn([asked('1',{run:'a'}),replied('1',{body:'',steered:true}),asked('2',{steer:true}),replied('2',{stopped:true})],{run:'a'});
+ assert.equal(stopped.stopped,true);
+});
