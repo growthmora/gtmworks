@@ -318,8 +318,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Trello's quick editor side popover (#2352): 304 px wide, its start edge on the button's and its top 8 px below.
    const labelsDialog=quick.getByRole('dialog',{name:t.labels});
    await expect(labelsDialog).toHaveAttribute('data-placed','true');
-   const popoverBox=(await labelsDialog.boundingBox())!;
-   const anchorBox=(await labelsButton.boundingBox())!;
+   const popoverBox=await labelsDialog.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+   const anchorBox=await labelsButton.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
    const view=await inner.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
    expect(Math.abs(popoverBox.width-304)).toBeLessThanOrEqual(2);
    if(language==='ar') expect(Math.abs(popoverBox.x+popoverBox.width-(anchorBox.x+anchorBox.width))).toBeLessThanOrEqual(2);

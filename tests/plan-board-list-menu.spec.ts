@@ -251,8 +251,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // to stay inside the window), in either language.
    const trigger=board.getByRole('button',{name:fill(t.listActions,'Doing'),exact:true});
    await trigger.click();
-   const menuBox=(await board.getByRole('menu',{name:fill(t.listActions,'Doing'),exact:true}).boundingBox())!;
-   const triggerBox=(await trigger.boundingBox())!;
+   const menuBox=await board.getByRole('menu',{name:fill(t.listActions,'Doing'),exact:true}).evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+   const triggerBox=await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
    const view=await board.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
    const wantedLeft=Math.min(Math.max(4,language==='ar'?triggerBox.x+triggerBox.width-menuBox.width:triggerBox.x),view.width-menuBox.width-4);
    expect(Math.abs(menuBox.width-304)).toBeLessThanOrEqual(2);
