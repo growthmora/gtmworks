@@ -20,8 +20,7 @@ async function navLabels(page:import('@playwright/test').Page) {
 }
 
 // Every button under the shell either is a part that moves (its row in tests/motion-table.mjs, whose own motion
-// tests/components/motion.test.tsx checks) or swaps at once; none takes app/globals.css's 160ms fade (#128, #271). The
-// board's own view tabs are the one exception.
+// tests/components/motion.test.tsx checks) or swaps at once; none takes app/globals.css's 160ms fade (#128, #271).
 // A time as milliseconds: `0.15s` and `150ms` both read 150.
 const milliseconds=(time:string)=>Math.round(parseFloat(time)*(time.trim().endsWith('ms')?1:1000));
 // Every time the product's stylesheets write outside app/globals.css (the motion tokens in app/tokens.css included).
@@ -32,7 +31,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
  const parts=[...new Set(motionTable.map(row=>row.built.replace(/::(?:before|after)$/,'')))];
  const sweep=async(where:string)=>{
   await idle(page);
-  const buttons=await page.locator('.gw').first().evaluate((_,parts)=>[...document.querySelectorAll('.gw :is(button, .button)')].filter(button=>!button.matches('.work-toolbar .tabs .button')).map(button=>({
+  const buttons=await page.locator('.gw').first().evaluate((_,parts)=>[...document.querySelectorAll('.gw :is(button, .button)')].map(button=>({
    button:`${button.tagName.toLowerCase()}.${String(button.className).trim().replaceAll(/\s+/g,'.')}[${button.getAttribute('aria-label')??button.textContent?.trim().slice(0,24)}]`,
    listed:parts.some(part=>button.matches(part)),
    transitionDuration:getComputedStyle(button).transitionDuration,
@@ -173,10 +172,10 @@ test('Home has three parts in order and every figure shows its number or why it 
  await expect(page.locator('.stats strong').first()).toHaveText(String(count));
 });
 
-// Spec #695: Settings › Members (#1351) gives nobody an agent role; a Member's rename follows in the work list, and an old role key
-// in the members' change log reads as the plain text it was stored with. The work list reads the Company's Engine's
-// board (#845): its Card, on the fake Engine, is given to the Member in gtmworks's row beside it.
-test('Settings › Members offers no agent role, the work list follows a rename, and an old role key reads as stored',async({page})=>{
+// Spec #695: Settings › Members (#1351) gives nobody an agent role; a Member's rename follows on their Task, and an old
+// role key in the members' change log reads as the plain text it was stored with. The Task window reads the Company's
+// Engine's board (#2155): its Task, on the fake Engine, names the Member who made it in gtmworks's row beside it.
+test('Settings › Members offers no agent role, the Task window follows a rename, and an old role key reads as stored',async({page})=>{
  const fake=await laneHermes();
  const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'ready'}).id;
  const person=randomUUID();
@@ -186,29 +185,26 @@ test('Settings › Members offers no agent role, the work list follows a rename,
  const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
  const [writer]=JSON.parse(query("select m.company_id,m.person_id from public.members m join public.companies c on c.id=m.company_id join public.people p on p.id=m.person_id where c.slug='rs-learning' and p.name='وكيل المحتوى'"));
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/list');
+  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
   query(`do $$ begin
    insert into auth.users(id) values (${quote(person)});
    insert into public.people(id,name) values (${quote(person)},${quote(initialName)});
    insert into public.members(company_id,person_id,role) values (${quote(writer.company_id)},${quote(person)},'contributor');
    insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action,before_data,after_data) values (${quote(writer.company_id)},'20000000-0000-0000-0000-000000000001','Omar',${quote(person)},${quote(initialName)},'UPDATE','{"role":"contributor","agent_role":null}','{"role":"contributor","agent_role":"writer"}');
-   insert into public.kanban_cards(company_id,task_id,assignee) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
+   insert into public.kanban_cards(company_id,task_id,made_by) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
    end $$;`);
   await page.goto('/c/rs-learning/settings?section=members');
   const settings=page.getByRole('dialog',{name:'Settings'});
   await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
   await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
   await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);
-  await page.goto('/c/rs-learning/work/list');
-  const assigned=page.locator('.table tbody tr').filter({has:page.getByRole('link',{name:'Weekly report for the team',exact:true})});
-  // The Assignee's name, beside its first letter as a person's.
-  const assignee=assigned.locator('td').nth(2);
-  const assigneeName=assignee.locator('bdi');
-  await expect(assignee.locator('.avatar')).toHaveText(Array.from(initialName)[0]);
-  await expect(assigneeName).toHaveText(initialName);
+  // The Task window names who made it: a Task is given to an Agent only (#2155), so a person's name there is the maker's.
+  await page.goto(`/c/rs-learning/work/kanban?card=${card}`);
+  const madeBy=page.getByRole('dialog').getByRole('complementary',{name:'Task details'}).locator('.cwp--made bdi');
+  await expect(madeBy).toHaveText(initialName);
   expect(query(`update public.people set name=${quote(renamed)} where id=${quote(person)} returning name;`)).toContain(renamed);
   await page.reload();
-  await expect(assigneeName).toHaveText(renamed);
+  await expect(madeBy).toHaveText(renamed);
   await page.goto('/c/rs-learning/settings?section=members');
   await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
   await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();

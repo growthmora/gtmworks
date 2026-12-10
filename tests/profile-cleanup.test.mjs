@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
-import { engineProfiles } from '../lib/engine-profiles.mjs';
+import { engineAgentNames, engineProfiles } from '../lib/engine-profiles.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { noBusinessLines } from '../lib/shared-skills.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
@@ -17,9 +17,17 @@ const moneyRule='Publish or spend, on your screen or with any tool, only when a 
 const section=`<!-- gtmworks:rules -->\n## Publishing and spending\n${moneyRule}\n<!-- /gtmworks:rules -->`;
 const person='You write launch posts for the install check.\nKeep every line short.';
 const profile=()=>({soul:'',provider:'auto',model:'',key:'test-only-key',config:{},credentials:{}});
-const database=(agents,companies,at=company)=>({rpc:async name=>name==='engine_tools_due'
- ?{data:[...agents.map(profile=>({company_id:at,profile})),...companies.map(profile=>({company_id:at,profile}))],error:null}
- :{data:null,error:{message:`unexpected ${name}`}}});
+const database=(agents,companies,at=company,names={})=>({
+ rpc:async name=>{
+  if(name==='engine_tools_due') {
+   const rows=[];
+   for(const profile of [...agents,...companies]) rows.push({company_id:at,profile});
+   return {data:rows,error:null};
+  }
+  if(name==='engine_agent_names') return {data:agents.flatMap(profile=>names[profile]?[{company_id:at,profile,name:names[profile]}]:[]),error:null};
+  return {data:null,error:{message:`unexpected ${name}`}};
+ }
+});
 const soulOf=(fake,name)=>fake.settings.profiles.get(name).soul;
 const pluginFiles=(fake,name)=>{
  const folder=`/opt/data/profiles/${name}/plugins/gtmworks`;
@@ -33,6 +41,17 @@ test('the profile listing is the worker\'s granted RPC, never a select on the re
  const calls=[]; const db={rpc:async name=>{ calls.push(name); return {data:[{company_id:company,profile:main}],error:null}; }};
  assert.deepEqual(await engineProfiles(db),[{company,profile:main}]);
  assert.deepEqual(calls,['engine_tools_due']);
+});
+
+test('the names gtmworks keeps for Agents are read by their own granted RPC, a profile with no name left out', async () => {
+ const calls=[]; const db={rpc:async name=>{ calls.push(name); return {data:[
+  {company_id:company,profile:agent,name:'Writer'},
+  {company_id:company,profile:main,name:'Lead'},
+  {company_id:company,profile:`ag-${'b'.repeat(32)}`,name:'  '},
+  {company_id:company,profile:`ag-${'c'.repeat(32)}`}],error:null}; }};
+ const names=await engineAgentNames(db);
+ assert.deepEqual(calls,['engine_agent_names']);
+ assert.deepEqual([...names],[[agent,'Writer'],[main,'Lead']]);
 });
 
 test('the section gtmworks kept is taken out of every Agent\'s instructions, the rest of the text byte for byte', async () => {
@@ -100,6 +119,26 @@ test('a profile the Engine no longer holds is left for the next start, written n
   // No profile in the fake: every read is the Engine's 404, and nothing throws or is written.
   assert.deepEqual(await cleanUpProfiles(database([agent],[main])),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:2,pending:0});
   assert.equal(writes(fake,'PUT','/api/profiles/'),0);
+ } finally { await fake.close(); }
+});
+
+// #2391: a profile gtmworks made before it wrote an Engine name to show is an Agent Lead's team tools say does not exist.
+// The install's own pass over Agents gives it the name gtmworks keeps, once, and never changes a name a person gave.
+test('an Agent\'s profile that shows no Engine name gets the name its row keeps, once', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.bundledPlugin=true;
+  fake.settings.profiles.set(main,profile());
+  fake.settings.profiles.set(agent,{...profile(),display_name:null});
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.equal(fake.settings.profiles.get(agent).display_name,'Writer','the name gtmworks keeps is on the profile');
+  assert.deepEqual(fake.settings.agentRenames,[{profile:agent,name:'Writer'}],'written once, through the plugin route the rename uses');
+  // A person's own name is never written over, and the next start writes nothing.
+  fake.settings.profiles.get(agent).display_name='Copywriter';
+  fake.settings.agentRenames.length=0;
+  assert.deepEqual(await cleanUpProfiles(database([agent],[main],company,{[agent]:'Writer'})),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
+  assert.deepEqual(fake.settings.agentRenames,[],'the name a person gave is left as it is');
+  assert.equal(fake.settings.profiles.get(agent).display_name,'Copywriter');
  } finally { await fake.close(); }
 });
 
@@ -187,7 +226,7 @@ test('a shared space made before the new head gets it once, its parts and lines 
   for(const skill of ['company-knowledge','business-lines']) fake.settings.skillLocks.add(`${space}:${skill}`);
   for(const name of [main,agent]) fake.settings.profiles.set(name,{...profile(),config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
   const calls=[];
-  const db={rpc:async name=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main},{company_id:company,profile:agent}],error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
+  const db={rpc:async name=>{ calls.push(name); return name==='engine_tools_due'?{data:[{company_id:company,profile:main},{company_id:company,profile:agent}],error:null}:name==='engine_agent_names'?{data:[],error:null}:{data:null,error:{message:`unexpected ${name}`}}; }};
   assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
   const kept=fake.settings.skills.get(space).get('company-knowledge');
   assert.equal(kept,knowledgeSkill({voice:'Warm, never pushy.'}),'the new head, the part byte for byte');
@@ -199,7 +238,7 @@ test('a shared space made before the new head gets it once, its parts and lines 
   assert.deepEqual(await cleanUpProfiles(db),{sections:0,copies:0,lines:0,released:0,given:0,locked:0,missing:0,pending:0});
   assert.equal(skillWrites(),2,'a second start writes nothing');
   assert.equal(fake.settings.skills.get(space).get('company-knowledge'),kept);
-  assert.deepEqual(calls.filter(name=>name!=='engine_tools_due'),[],'no edit is logged as a person\'s');
+  assert.deepEqual(calls.filter(name=>!['engine_tools_due','engine_agent_names'].includes(name)),[],'no edit is logged as a person\'s');
  } finally { await fake.close(); }
 });
 
