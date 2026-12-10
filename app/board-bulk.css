@@ -1,0 +1,31 @@
+/* The bulk bar and the boxes that choose Tasks (spec #2118, #2160; the Engine's own page: BulkActionBar, the Task's and the
+   column's checkbox, .hermes-kanban-card--selected). A box on each Task's face and one in each column's head choose; the bar
+   above the columns acts on the chosen. Tokens only (DESIGN.md). */
+.gw .board-view .bbar { margin: 0 var(--s8) var(--s4); padding: var(--s2) var(--s4); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); box-shadow: var(--b-shadow-card); font-size: var(--gw-fs-sm); }
+.gw .board-view .bbar__row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
+.gw .board-view .bbar__n b { font-weight: var(--gw-fw-semibold); }
+.gw .board-view .bbar .btn .gw-icon { width: 14px; height: 14px; }
+.gw .board-view .bbar__group { display: inline-flex; align-items: center; gap: var(--s1); }
+.gw .board-view .bbar__num { width: 5.5rem; height: 32px; padding-block: 0; }
+.gw .board-view .bbar__select { height: 32px; padding-block: 0; max-width: 11rem; }
+.gw .board-view .bbar__check { display: inline-flex; align-items: center; gap: var(--s1); color: var(--gw-text-2); white-space: nowrap; }
+.gw .board-view .bbar__complete { display: grid; gap: var(--s2); margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--gw-border-1); }
+.gw .board-view .bbar__hint { margin: 0; color: var(--gw-text-3); }
+.gw .board-view .bbar__send { display: flex; justify-content: flex-end; gap: var(--s2); }
+.gw .board-view .bulk-left { display: grid; gap: var(--s1); margin: 0 var(--s8) var(--s4); }
+.gw .board-view .bulk-left .work-error { margin: 0; }
+/* A Task's box, at the start of its first line, and a column's, first in its head. */
+/* The box sits above the title link's card-wide hit area (app/board.css: .kcard__title::after). */
+.gw .board-view .kcard .kt-pick { position: relative; z-index: 1; }
+.gw .board-view .kcard .kt-pick, .gw .board-view .col__sel { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--gw-primary); cursor: pointer; }
+.gw .board-view .kcard:has(.kt-pick:checked) { box-shadow: var(--gw-ring-strong); background: var(--gw-bg-active); }
+.gw .board-view .kcard:has(.kt-pick:focus-visible) { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .board-view .kcard--multi { display: flex; align-items: center; justify-content: center; min-width: 8rem; padding: var(--s3) var(--s4); font-weight: var(--gw-fw-semibold); }
+@media (max-width: 1023px) { .gw .board-view :is(.bbar, .bulk-left) { margin-inline: var(--s5); } }
+@media (max-width: 767px) {
+  .gw .board-view :is(.bbar, .bulk-left) { margin-inline: var(--s4); }
+  .gw .board-view .bbar .btn { min-height: 44px; }
+  .gw .board-view .bbar__num, .gw .board-view .bbar__select { height: 44px; }
+  /* A phone's box is a 44px target, the card's own padding holds it. */
+  .gw .board-view .kcard .kt-pick, .gw .board-view .col__sel { width: 44px; height: 44px; }
+}
