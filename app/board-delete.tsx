@@ -56,9 +56,9 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
  /** Opens the confirmation for the Tasks; nothing is asked of the server until it is confirmed. */
  const ask=(ids:string[],done?:(deleted:string[])=>void,known?:{id:string,title:string})=>{
   if(!ids.length||busy.current) return;
-  // The Tasks the confirmation names are those as the board last drew them, with the Agent each is given to. A Task window opened
-  // before the board was read names its own Task: the title it has loaded, so the confirmation is never one with no name.
-  const stops:ArchiveStop[]=ids.slice(0,named).map(id=>{ const card=seen.current.get(id); return {about:id,kind:'run',title:card?.title||(known?.id===id?known.title:''),agent:card?.agent?.name??null,agent_id:card?.agent?.id??null}; });
+  // The Tasks the confirmation names are those as the board last drew them, with the Agent each is given to. A Task window names its own
+  // Task: the title it has loaded is the one it shows, newer than the board's when they differ, and it is there before the board is read.
+  const stops:ArchiveStop[]=ids.slice(0,named).map(id=>{ const card=seen.current.get(id); return {about:id,kind:'run',title:known?.id===id?known.title:card?.title??'',agent:card?.agent?.name??null,agent_id:card?.agent?.id??null}; });
   setLeft([]); setAsking({ids,board:boardChoice(company),stops,done});
  };
  async function run({ids,board,done}:{ids:string[],board:string,done?:(deleted:string[])=>void}) {

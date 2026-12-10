@@ -4,10 +4,13 @@ promise, Cancel asks nothing of the Engine;
 promise, confirming is the Engine's delete, the Activity log keeps the person's name and the Task's title, gtmworks's row beside the Task goes with it, and a Task gone meanwhile is left and named;
 promise, a Contributor and a Viewer have no Trash and no Delete and the server refuses a delete from them with the Engine asked nothing;
 promise, in Egyptian Arabic it reads right to left in the Egyptian words and on a phone the bar fits.
+promise, the Task window's More menu is walked with the arrow keys to its Delete (#2528).
 runtime: 60 s
 also guarded by: company-board-delete.test.mjs (each delete, through the handle on the wire fake)
 also guarded by: route-permissions.test.mjs (the route's Role)
 decision: new (#2161)
+decision, extended (#2528)
+
 
 ## Cases
 

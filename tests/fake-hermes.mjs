@@ -487,7 +487,7 @@ function kanbanState(slug='default') {
     return {name,tasks:listed};
    });
    return {columns,tenants:[...new Set(tasks.flatMap(task=>task.tenant?[task.tenant]:[]))].sort(),assignees:[...new Set(tasks.flatMap(task=>task.assignee?[task.assignee]:[]))].sort(),
-    latest_event_id:events.length,now};
+    latest_event_id:next.event,now};
   },
  };
 }
@@ -3593,7 +3593,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    settings.kanbanSockets.push(url.pathname+url.search); settings.kanbanStreams++;
    const board=settings.kanban.on(url.searchParams.get('board')||'default')??settings.kanban;
    const since=url.searchParams.get('since');
-   let cursor=since!==null&&/^\d+$/.test(since)?Number(since):board.events.length;
+   let cursor=since!==null&&/^\d+$/.test(since)?Number(since):board.next.event;
    const tail=setInterval(()=>{
     if(settings.kanbanStreamDown) { ws.terminate(); return; }
     const rows=board.events.filter(row=>row.id>cursor).slice(0,200);

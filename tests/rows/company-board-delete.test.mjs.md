@@ -9,3 +9,4 @@ promise, each log row names the Agent the Task was given to, and an Engine answe
 runtime: 4 s
 also guarded by: kanban-delete.spec.ts
 decision: new (#2161)
+decision, extended (#2528)

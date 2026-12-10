@@ -1,8 +1,11 @@
 -- #2528: a Task deleted for good (#2161) is logged under the Agent it was given to. The log row of every other Task act names its Agent
 -- (log_board_task), and company_log_read hides a row naming an Agent from a Member who may not see that Agent; the delete's row named
 -- none, so a Viewer shown no Ads Agent still read the title of a Task deleted from it. The function takes the Agent (or null) and
--- refuses one that is not the Company's, as log_board_task does. It replaces the function of #2161 and is called by the same code.
-drop function public.log_task_deleted(uuid,text,text,text,uuid);
+-- refuses one that is not the Company's, as log_board_task does.
+--
+-- The first step of a staged change (ADR 0023): it only adds. The release an update replaces still calls the five-argument
+-- log_task_deleted of #2161 while it serves, so that function stays beside this overload until the cutover
+-- (20270629025281_task_deleted_log_agent_cutover.sql) takes it away once this release's app answers.
 
 -- One line of a Task delete for Company `c`, by the calling Administrator or Manager alone: a Contributor and a Viewer are refused
 -- by the database as the route refuses them before the Engine is asked. `board` is the Engine's board slug the Task was on, `task`
