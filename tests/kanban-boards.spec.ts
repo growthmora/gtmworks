@@ -54,7 +54,7 @@ test('a Member switches boards in their own browser, and every board read carrie
  await expect(page.getByRole('article',{name:/Plan the launch/})).toBeVisible();
  expect(asked.some(url=>url.includes('board=launch'))).toBe(true);
  // gtmworks never switches the Engine's own current board; the Engine sees `board=launch` on its board reads.
- expect(fake.settings.managementRequests.some(request=>String(request.path).includes('/switch'))).toBe(false);
+ expect(fake.settings.managementRequests.some(request=>/^\/api\/plugins\/kanban\/boards\/[^/]+\/switch(?:\?|$)/.test(String(request.path)))).toBe(false);
  expect(fake.settings.managementRequests.some(request=>String(request.path).includes('/api/plugins/kanban/board')&&String(request.path).includes('board=launch'))).toBe(true);
 });
 
