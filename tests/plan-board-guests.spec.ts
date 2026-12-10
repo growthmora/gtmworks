@@ -537,7 +537,9 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
    expect((await page.reload())?.status(),path).toBe(200);
    await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
   };
-  await tabs('home','companyViews','/views','companyViews');
+  await tabs('home','companyViews','/views','viewTable');
+  // The workspace's Table and Calendar (#2360) are drawn on their own page, whose way back is Home's.
+  await page.goto(frame);
   await tabs('home','myCards','/cards','myCards');
   await tabs('personal','myActivity','/activity','myActivity');
   await tabs('personal','settingsTab','/settings','settingsTab');
