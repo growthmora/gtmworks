@@ -1,0 +1,88 @@
+/* Power-Ups (#2361): the board's plug popover and the directory, from design-reference-plan-board/d/power-ups.html.
+   Values are DESIGN.md's `pb-` tokens, written into tokens.css; logical properties keep the page mirrored in Arabic. */
+.pu-pop-backdrop { position: fixed; inset: 0; z-index: 10; }
+.pu-popover { position: fixed; z-index: 11; width: 304px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto;
+  padding: 12px; border-radius: var(--pb-r-8); background: var(--pb-surface-overlay); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+.pu-pop { text-align: center; padding: 4px 4px 0; }
+.pu-pop .art { width: 160px; height: 152px; margin: 0 auto 12px; display: block; --pu-ring: var(--pb-divider); }
+.pu-pop p { margin: 0 0 16px; font-size: 14px; line-height: 20px; }
+.pu-pop-foot { border-block-start: 1px solid var(--pb-divider); padding: 12px 0 0; margin-top: 12px; }
+.pu-enabled { display: grid; }
+.pu-en { display: flex; align-items: center; gap: 12px; padding: 6px 4px; }
+.pu-en .fill { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pu-settings { display: grid; gap: 12px; text-align: start; }
+.pu-radios { display: grid; gap: 8px; }
+.pu-radios .check span { font-size: 13px; line-height: 18px; }
+
+.pu-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 40px 24px;
+  overflow-y: auto; background: color-mix(in srgb, var(--pb-list-fg) 40%, transparent); }
+.pu-dir { width: min(1180px, calc(100vw - 48px)); height: calc(100vh - 80px); max-height: none; padding: 0; overflow: hidden; display: grid; grid-template-columns: 248px minmax(0, 1fr);
+  border-radius: var(--pb-r-8); background: var(--pb-surface-overlay); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+.pu-nav { background: var(--pb-surface-sunken); padding: 24px 12px; overflow-y: auto; min-height: 0; }
+.pu-nav h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px 16px; font-size: 20px; line-height: 24px; font-weight: 600; }
+.pu-nav h3 { margin: 0; padding: 16px 12px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--pb-list-fg-subtle); }
+.pu-nav button { width: 100%; min-height: 32px; padding: 6px 12px; border: 0; border-radius: 4px; display: flex; align-items: center; gap: 8px; background: none; color: var(--pb-list-fg); text-align: start; cursor: pointer; }
+.pu-nav button:hover { background: var(--pb-hover); }
+.pu-nav button[aria-current="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
+.pu-nav .count-pill { margin-inline-start: auto; }
+.pu-body { overflow-y: auto; padding: 24px 32px 48px; position: relative; min-width: 0; }
+.pu-top { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.pu-search { position: relative; flex: 1; max-width: 480px; }
+.pu-search .auto-icon { position: absolute; top: 10px; inset-inline-start: 10px; color: var(--pb-list-fg-subtle); pointer-events: none; }
+.pu-search .input { width: 100%; height: 36px; padding-inline-start: 34px; border-radius: 6px; }
+.pu-top .grow { flex: 1; }
+.pu-body h2 { margin: 0 0 4px; font-size: 20px; line-height: 24px; font-weight: 600; }
+.pu-body .lede { margin: 0 0 20px; color: var(--pb-list-fg-subtle); }
+.pu-body .lede-gap { height: 16px; }
+.pu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.pu-card { border: 1px solid var(--pb-divider); border-radius: var(--pb-r-8); padding: 16px; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; background: var(--pb-surface-overlay); }
+.pu-card:hover { box-shadow: var(--pb-shadow-raised); }
+.pu-card .hd { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pu-name-btn { min-width: 0; padding: 0; border: 0; background: none; text-align: start; color: inherit; display: grid; gap: 2px; cursor: pointer; }
+.pu-name-btn:hover strong { text-decoration: underline; }
+.pu-name-btn strong { font-size: 16px; line-height: 20px; font-weight: 600; }
+.pu-name-btn span { font-size: 12px; line-height: 16px; color: var(--pb-list-fg-subtle); }
+.pu-card > p { margin: 0; color: var(--pb-list-fg-subtle); font-size: 14px; line-height: 20px; }
+.pu-card .ft { display: flex; align-items: center; gap: 8px; }
+.pu-card .ft .grow { flex: 1; }
+.pu-card .stat { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--pb-list-fg-subtle); }
+.pu-ico { width: 40px; height: 40px; border-radius: var(--pb-r-8); display: grid; place-items: center; flex: none; background: var(--pu-bg, var(--pb-acc-blue-3)); color: var(--pb-acc-on-bold); font-weight: 653; font-size: 16px; }
+.pu-ico.s24 { width: 24px; height: 24px; border-radius: 4px; font-size: 11px; }
+.pu-ico.s64 { width: 64px; height: 64px; border-radius: var(--pb-r-12); font-size: 24px; }
+.pu-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 16px; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle); font-weight: 500; cursor: pointer; }
+.pu-back:hover { color: var(--pb-list-fg); }
+.pu-detail-h { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+.pu-detail-h .field { flex: 1; min-width: 200px; display: grid; gap: 2px; }
+.pu-detail-h strong { font-size: 24px; line-height: 28px; font-weight: 653; }
+.pu-detail-h span { color: var(--pb-list-fg-subtle); }
+.pu-detail p { max-width: 70ch; margin: 0 0 12px; }
+.pu-detail ul { list-style: disc; padding-inline-start: 20px; display: grid; gap: 4px; margin: 0 0 16px; max-width: 70ch; }
+
+/* the directory's and the popover's controls: Trello's buttons and fields */
+.pu-dir .btn, .pu-popover .btn { height: 32px; padding: 0 12px; border: 0; border-radius: 3px; background: var(--pb-btn-bg); color: var(--pb-btn-fg);
+  font: 500 14px/20px var(--pb-font); display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.pu-dir .btn:hover, .pu-popover .btn:hover { background: var(--pb-btn-hover); }
+.pu-dir .btn-primary, .pu-popover .btn-primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.pu-dir .btn-primary:hover, .pu-popover .btn-primary:hover { background: var(--pb-primary-hover); }
+.pu-dir .btn[disabled], .pu-popover .btn[disabled] { opacity: .6; cursor: not-allowed; }
+.btn-block { width: 100%; }
+.pu-dir .ibtn, .pu-popover .ibtn { width: 32px; height: 32px; padding: 8px; border: 0; border-radius: 6px; background: none; color: var(--pb-list-fg-subtle); display: inline-grid; place-items: center; cursor: pointer; }
+.pu-dir .ibtn:hover, .pu-popover .ibtn:hover { background: var(--pb-hover); color: var(--pb-list-fg); }
+.pu-dir .input, .pu-popover .input { height: 36px; padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: 6px; background: var(--pb-input-bg); color: var(--pb-list-fg); font: 400 14px/20px var(--pb-font); }
+.pu-popover .sec-h { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--pb-list-fg-subtle); padding: 4px; }
+.pu-popover .sep { height: 1px; background: var(--pb-divider); margin: 4px 0; }
+.pu-popover .mi { width: 100%; height: 32px; padding: 0 12px; border: 0; border-radius: 4px; display: flex; align-items: center; gap: 8px; background: none; color: var(--pb-list-fg); cursor: pointer; }
+.pu-popover .mi:hover { background: var(--pb-hover); }
+.pu-popover .mi.danger { color: var(--pb-text-danger); }
+.pu-popover .check { display: inline-flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--pb-list-fg); }
+.pu-popover input[type="radio"], .pu-popover input[type="checkbox"] { width: auto; height: auto; margin: 2px 0 0; }
+.pu-popover .pop-note { color: var(--pb-list-fg-subtle); font-size: 13px; line-height: 18px; }
+.pu-dir .count-pill, .pu-popover .count-pill { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--pb-r-full); background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); font-size: 12px; line-height: 20px; text-align: center; }
+
+@media (max-width: 640px) { #power-ups-button { display: none; } }
+@media (max-width: 749px) {
+  .pu-backdrop { padding: 40px 8px 8px; }
+  .pu-dir { width: calc(100vw - 16px); height: calc(100vh - 48px); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .pu-nav { max-height: 180px; }
+  .pu-body { padding: 16px; }
+}

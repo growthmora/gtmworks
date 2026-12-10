@@ -1,11 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(43);
 -- #2135 (ADR 0051): a message an Outside assistant sent in a private Conversation is one row of the Company's Activity
 -- log with the person, the Agent, the action and the assistant's name in `via`, never the message's words. The assistant is
 -- the registered OAuth client the request's token was issued to, with the person's live consent, never a caller's text. A
 -- Viewer, a Conversation of another person's and an Agent not picked for the sender are refused; only signed-in people
--- reach it.
+-- reach it. The acts on a running Turn (#2136) are the same rule with their act named: a steer, a stop, an answer to a
+-- question and a choice on a Permission request each write one row, the choice alone beside the names, and an act outside
+-- those five or a choice on another act writes nothing.
 insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
  ('a1384000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-0000000000c1','Lead','General',true,'co-10000000000000000000000000000001'),
  ('a1384000-0000-4000-8000-000000000003','10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-0000000000c3','Hidden','Kept from the Contributor.',false,'ag-outside-hidden');
@@ -64,5 +66,60 @@ select is((select array_agg(via order by id) from public.company_log where sourc
 select ok(has_function_privilege('authenticated','public.log_outside_assistant_message(uuid,uuid)','execute'),'a signed-in person reaches the log');
 select ok(not has_function_privilege('anon','public.log_outside_assistant_message(uuid,uuid)','execute'),'a signed-out caller does not');
 select ok(not has_function_privilege('service_role','public.log_outside_assistant_message(uuid,uuid)','execute'),'nor the service role');
+-- #2137: a message an Outside assistant wrote in an Agent's Team chat is one row too, under the person's name with the
+-- assistant in `via` and the Agent whose chat it went to, never the words. The Team chat is shared with everyone who may
+-- see the Agent, so the row is not private. A Viewer and an Agent not picked for the sender are refused, and only the
+-- registered assistant with live consent writes it.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000001","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select lives_ok($$select public.log_outside_assistant_team_chat_message('10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000001')$$,'a Member''s Team chat message through their registered assistant is recorded');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000004","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select throws_ok($$select public.log_outside_assistant_team_chat_message('10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000001')$$,'42501','conversationNotAllowed','a Viewer writing in a Team chat is refused');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select throws_ok($$select public.log_outside_assistant_team_chat_message('10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000003')$$,'P0002','teamChatNotFound','an Agent not picked for the sender is refused');
+select lives_ok($$select public.log_outside_assistant_team_chat_message('10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000001')$$,'another Member records their own Team chat message');
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003"}',true);
+select throws_ok($$select public.log_outside_assistant_team_chat_message('10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000001')$$,'42501','outsideAssistantRequired','a browser session without an OAuth client writes nothing');
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","client_id":"c2135000-0000-4000-8000-000000000002"}',true);
+select throws_ok($$select public.log_outside_assistant_team_chat_message('10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000001')$$,'42501','outsideAssistantRequired','an assistant with no live consent writes nothing');
+reset role;
+select results_eq($$select actor_id,actor_kind,subject,agent_id,action,source,via from public.company_log where action='team_chat_message' order by id$$,
+ $$values ('20000000-0000-0000-0000-000000000001'::uuid,'person','agent','a1384000-0000-4000-8000-000000000001'::uuid,'team_chat_message','outside_assistant','Claude'),
+  ('20000000-0000-0000-0000-000000000003'::uuid,'person','agent','a1384000-0000-4000-8000-000000000001'::uuid,'team_chat_message','outside_assistant','Claude')$$,
+ 'each row names the person, the Agent whose chat it was, the action and the registered assistant');
+select is((select details from public.company_log where action='team_chat_message' order by id limit 1),jsonb_build_object('agent_name','Lead'),
+ 'its details name the Agent only, and none is private: the chat is shared');
+select ok((select bool_and(body is null) from public.company_log where action='team_chat_message'),'never the message''s words');
+select ok(has_function_privilege('authenticated','public.log_outside_assistant_team_chat_message(uuid,uuid)','execute')
+ and not has_function_privilege('anon','public.log_outside_assistant_team_chat_message(uuid,uuid)','execute')
+ and not has_function_privilege('service_role','public.log_outside_assistant_team_chat_message(uuid,uuid)','execute'),'only a signed-in person reaches it');
+select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.log_outside_assistant_team_chat_message(uuid,uuid)'::regprocedure),'it runs as its owner with an empty search path');
+select ok(position('assistant text' in pg_get_function_arguments('public.log_outside_assistant_team_chat_message(uuid,uuid)'::regprocedure))=0,'it takes no caller''s assistant name');
+-- #2136: the acts on a running Turn go through the same rule, with the act named.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000001","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select lives_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_steer',null)$$,'a steer is recorded');
+select lives_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_stop',null)$$,'a stop is recorded');
+select lives_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_answer',null)$$,'an answer to a question is recorded');
+select lives_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_permission','always')$$,'a choice on a Permission request is recorded with the choice');
+select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','card_changed',null)$$,'22023','outsideAssistantActUnknown','an act outside the five writes nothing');
+select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_steer','once')$$,'22023','outsideAssistantActUnknown','a choice belongs to a Permission request alone');
+select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_permission','maybe')$$,'22023','outsideAssistantActUnknown','a choice is one of the four');
+select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000002','conversation_steer',null)$$,'P0002','conversationNotFound','another person''s Conversation is not theirs');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000004","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_stop',null)$$,'42501','conversationNotAllowed','a Viewer acting is refused');
+reset role;
+select results_eq($$select action,via,details->>'choice',body is null,actor_id from public.company_log where source='outside_assistant' and action not in ('conversation_message','team_chat_message') order by id$$,
+ $$values ('conversation_steer','Claude',null,true,'20000000-0000-0000-0000-000000000001'::uuid),('conversation_stop','Claude',null,true,'20000000-0000-0000-0000-000000000001'::uuid),
+  ('conversation_answer','Claude',null,true,'20000000-0000-0000-0000-000000000001'::uuid),('conversation_permission','Claude','always',true,'20000000-0000-0000-0000-000000000001'::uuid)$$,
+ 'each act is one row naming the person and the registered assistant, a Permission choice beside them and no words');
+select ok(has_function_privilege('authenticated','public.log_outside_assistant_act(uuid,uuid,text,text)','execute'),'a signed-in person reaches the act log');
+select ok(not has_function_privilege('anon','public.log_outside_assistant_act(uuid,uuid,text,text)','execute'),'a signed-out caller does not');
+select ok(not has_function_privilege('service_role','public.log_outside_assistant_act(uuid,uuid,text,text)','execute'),'nor the service role');
 select * from finish();
 rollback;

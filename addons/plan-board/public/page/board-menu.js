@@ -220,10 +220,10 @@ export function drawBoardMenu() {
 }
 
 // The menu's items in Trello's order (#2354): Share; about, visibility, print and export, star; settings, background,
-// custom fields and board features; automation, labels and a template; activity and archived items; watch, copy,
+// custom fields; automation, power-ups, labels and a template; activity and archived items; watch, copy,
 // email-to-board and close. A panel another area adds (`morePanels`) is dressed as a row here, so each keeps its own
 // behaviour and only the look is the menu's. Power-Ups and Stickers are not drawn: no code stands behind them yet.
-const panelIcons = { export: 'print', fields: 'field', features: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
+const panelIcons = { export: 'print', fields: 'field', powerUps: 'grid', automation: 'bolt', fromTemplate: 'template', email: 'mail', calendar: 'calendar', collections: 'rows' };
 const menuPanels = ['background', ...Object.keys(panelIcons)];
 function drawMenuItems(body) {
   body.classList.add('menu-list');
@@ -263,8 +263,8 @@ function drawMenuItems(body) {
       !drawerBoard ? menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibilityIs', visibilityWord(held.visibility)), { onclick: () => showPanel('visibility') }) : null,
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
-      ...items('background'), ...items('fields'), ...items('features')],
-    [...items('automation'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { onclick: () => showPanel('labels') }),
+      ...items('background'), ...items('fields')],
+    [...items('automation'), ...items('powerUps'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { onclick: () => showPanel('labels') }),
       ...items('fromTemplate'), ...items('calendar'), ...items('collections'), ...unlisted],
     [menuRow('menu-activity', svgIcon('clock'), t('activityTitle'), { onclick: () => showPanel('activity') }),
       menuRow('menu-archived', svgIcon('archive'), t('archivedItems'), { onclick: () => showPanel('archived') })],

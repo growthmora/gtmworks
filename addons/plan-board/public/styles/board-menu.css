@@ -237,11 +237,6 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .board-template .primary { width: 100%; }
 
 /* Board features: each feature with what it does and its switch, a row each. */
-.board-menu .board-features .feature { padding: 8px 0; border: 0; border-block-end: 1px solid var(--pb-divider); border-radius: 0; gap: 12px; }
-.board-menu .board-features .feature p { margin: 2px 0 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
-.board-menu .board-features .feature strong { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-500); }
-.board-menu .board-features .feature [role="switch"] { min-width: 64px; border-radius: var(--pb-r-6); }
-.board-menu .board-features .feature [role="switch"][aria-checked="true"] { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
 
 /* Background: its own tiles for the photos and the colours, then a custom image. */
 .board-background .bg-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 0 8px; }

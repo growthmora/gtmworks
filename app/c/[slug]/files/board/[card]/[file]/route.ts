@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase';
 import { attachmentHeaders } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readCardFile } from '@/lib/company-card-files.mjs';
+import { boardSlugOf } from '@/lib/board-slug.mjs';
 
 // One file of a Card on the Engine's board (spec #831, #843), by its key on the Card: a person's, read from the
 // Company's Engine, or one an Agent named by a MEDIA line, read from its own work folder in the work sandbox
@@ -22,7 +23,10 @@ export async function GET(_request:Request,{params}:{params:Promise<{slug:string
  const allowed=await routePermission(db,'app/c/[slug]/files/board/[card]/[file]/route.ts','GET',company.data.id,user.id);
  if(allowed==='failed') return notNow();
  if(allowed!=='allowed') return notFound();
- const read=await readCardFile(db,{company:company.data.id,card,me:user.id,file});
+ const named=new URL(_request.url).searchParams.get('board');
+ const board=named===null||named===''?'default':boardSlugOf(named);
+ if(!board) return notFound();
+ const read=await readCardFile(db,{company:company.data.id,card,me:user.id,file,board});
  if(read.state==='found') return new Response(read.body.buffer as ArrayBuffer,{headers:attachmentHeaders({name:read.name,content_type:read.type})});
  if(read.state==='tooLarge') return new Response('Too large',{status:413});
  return read.state==='missing'?notFound():notNow();

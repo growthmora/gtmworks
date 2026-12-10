@@ -114,6 +114,9 @@
   --pb-input-bg: light-dark(#FFFFFF, #242528);
   --pb-input-border: light-dark(#8C8F97, #7E8188);
   --pb-divider: light-dark(#0B120E24, #E3E4F21F);
+  --pb-surface-overlay: light-dark(#FFFFFF, #2B2C2F);
+  --pb-surface-sunken: light-dark(#F8F8F8, #18191A);
+  --pb-text-danger: light-dark(#AE2E24, #FD9891);
   --pb-due-soon-bg: #FBC828;
   --pb-due-soon-fg: light-dark(#292A2E, #1F1F21);
   --pb-due-over-bg: light-dark(#C9372C, #F87168);

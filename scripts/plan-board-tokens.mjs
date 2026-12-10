@@ -75,6 +75,7 @@ export function planBoardTokens() {
   // Trello's `pb-focus` is its blue; gtmworks's teal is already `--pb-focus`, so the board menu's fields take it apart.
   ['field-focus',colour('pb-focus')],
   ['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
+  ['surface-overlay',colour('pb-surface-overlay')],['surface-sunken',colour('pb-surface-sunken')],['text-danger',colour('pb-text-danger')],
   ['due-soon-bg',colour('pb-due-soon-bg')],['due-soon-fg',colour('pb-due-soon-fg')],['due-over-bg',colour('pb-due-over-bg')],['due-over-fg',colour('pb-due-over-fg')],
   ['due-done-bg',colour('pb-due-done-bg')],['due-done-fg',colour('pb-due-done-fg')],['check-done-bg',colour('pb-check-done-bg')],['check-done-fg',colour('pb-check-done-fg')],
   ['nav-bg',colour('pb-nav-bg')],['nav-active-bg',colour('pb-nav-active-bg')],['nav-active-fg',colour('pb-nav-active-fg')],

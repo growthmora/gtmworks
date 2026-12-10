@@ -12,7 +12,7 @@ export async function POST(request:NextRequest) {
   const who=await writing(request,({db,company,person})=>routePermission(db,'app/api/board/card/run/route.ts','POST',company,person)); if('answer' in who) return who.answer;
   const {action,card}=who.sent;
   if(action!=='stop'&&action!=='continue') return reply({error:'cardInvalid'},400);
-  const done=action==='stop'?await stopCard(who.db,{company:who.company,person:who.person,card}):await continueCard(who.db,{company:who.company,person:who.person,card});
+  const done=action==='stop'?await stopCard(who.db,{company:who.company,person:who.person,card,board:who.board}):await continueCard(who.db,{company:who.company,person:who.person,card,board:who.board});
   if(done.state==='stopped'||done.state==='continued') return await withBoard(who,{[done.state]:card});
   const [error,status]=refusals[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
