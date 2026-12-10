@@ -13,6 +13,8 @@ export const gateHeaders=Object.freeze({
  key:'x-gtmworks-gate',
  person:'x-gtmworks-person',
  company:'x-gtmworks-company',
+ // The Company's name, base64url of its UTF-8, so a workspace it names reads as the person knows it (#2360).
+ companyName:'x-gtmworks-company-name',
  role:'x-gtmworks-role',
  language:'x-gtmworks-language',
  theme:'x-gtmworks-theme',
@@ -242,6 +244,20 @@ export function mapLayerOf(value) {
  return {tiles:layer.tiles,attribution,link,maxZoom};
 }
 /**
+ * The Company's name as the gate names it (#2360): base64url of its UTF-8, at most 200 characters; '' when the gate named
+ * none or something that is not one.
+ * @param {string} value
+ */
+export function companyNameOf(value) {
+ if(!value||value.length>1200) return '';
+ let name;
+ try { name=Buffer.from(value,'base64url').toString('utf8'); } catch { return ''; }
+ // A name that did not survive the round trip is not one.
+ if(Buffer.from(name,'utf8').toString('base64url')!==value) return '';
+ const said=name.replace(/\s+/g,' ').trim();
+ return [...said].length<=200?said:'';
+}
+/**
  * The install's map layers, from the gate's header (JSON in base64url): a street layer always when the header is there,
  * and a satellite one where the install has it; null when the gate named none. @param {string} value
  * @returns {{street:NonNullable<ReturnType<typeof mapLayerOf>>,satellite:ReturnType<typeof mapLayerOf>,search:boolean}|null}
@@ -405,7 +421,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -420,7 +436,7 @@ export function cameThroughGate(headers,key) {
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
  if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
+ return {person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
   photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

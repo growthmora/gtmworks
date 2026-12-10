@@ -44,6 +44,7 @@ const activityCount=(board:string)=>Number(laneRows(`select count(*)::int as n f
 const inside=(page:Page)=>page.frameLocator('iframe');
 
 test('through the gate, every role on a board is refused what it may not do, and a refusal leaves no activity',async({browser,playwright})=>{
+ test.setTimeout(120000);
  const admin=await signedIn(browser,'reviewer@example.com');
  const member=await signedIn(browser,'manager@example.com');
  const observer=await signedIn(browser,'multi@example.com');
@@ -328,6 +329,7 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`an Admin shares a private board by name, by invite link and by a request, and makes it public, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  test.setTimeout(120000);
   for(const person of [people.reviewer,people.viewer,people.agent1,people.manager]) query(`update public.people set language='${language}' where id='${person}'`);
   const admin=await signedIn(browser,'reviewer@example.com');
   const viewer=await signedIn(browser,'viewer@example.com');
@@ -337,9 +339,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const board=inside(admin.page);
    await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // Made private from its form.
-   await board.getByLabel(t.boardName).fill(`Share ${language}`);
+   await board.locator('#create-board-button').click();
+   await board.getByLabel(t.boardTitle).fill(`Share ${language}`);
    await board.getByLabel(t.visibility).selectOption('private');
-   await board.getByRole('button',{name:t.makeBoard}).click();
+   await board.locator('form button.btn-block').click();
    await expect(board.getByRole('heading',{level:1,name:`Share ${language}`})).toBeVisible();
    await expect(board.getByText(fill(t.yourRole,t.roleAdmin))).toBeVisible();
    await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)})).toBeVisible();

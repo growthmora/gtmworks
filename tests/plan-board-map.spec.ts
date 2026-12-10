@@ -264,17 +264,24 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const dated=(await call(request,'POST',`lists/${list}/cards`,{name:'Dated reel',due:new Date().toISOString()})).body.id as string;
    await page.goto(`${frame}/views`);
    const views=page.frameLocator('iframe');
-   await expect(views.getByRole('heading',{name:t.companyViews,level:1})).toBeVisible();
+   await expect(views.getByRole('heading',{name:t.viewTable,level:1})).toBeVisible();
+   // No billing entry appears (#2360).
+   expect(await views.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
+   // Trello's filter popover holds the boards the table and calendar show (#2360).
+   await views.getByRole('button',{name:t.filter}).click();
+   await expect(views.getByRole('dialog',{name:t.filter})).toBeVisible();
    await views.getByRole('button',{name:t.companyViewsNone}).click();
    await expect(views.locator('#company-empty')).toHaveText(t.companyViewsPick);
    await views.getByRole('checkbox',{name:`Map ${language}`}).check();
+   await views.locator('#company-views-filter-close').click();
+   await expect(views.getByRole('dialog',{name:t.filter})).toBeHidden();
    const table=views.getByRole('table',{name:t.companyViewsTable});
    await expect(table.locator('tbody tr')).toHaveCount(3);
-   await expect(table.locator('thead th')).toHaveText([t.columnCard,t.columnBoard,t.list,t.labels,t.members,t.dueDate].map(word=>new RegExp(`^${word}`)));
+   await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.members,t.dueDate].map(word=>new RegExp(`^${word}`)));
    // Sorted by the card's name.
    await table.getByRole('button',{name:fill(t.sortByColumn,t.columnCard)}).click();
    await expect(table.locator('tbody th')).toHaveText(['Dated reel','Museum shoot','Square interview']);
-   await expect(table.locator(`tr[data-card="${dated}"] td`).first()).toHaveText(`Map ${language}`);
+   await expect(table.locator(`tr[data-card="${dated}"] td`).nth(1)).toHaveText(`Map ${language}`);
    // The calendar, kept for the person.
    await views.getByRole('button',{name:t.viewCalendar}).click();
    await expect(views.getByRole('link',{name:fill(t.companyViewsCardOn,'Dated reel',`Map ${language}`)})).toBeVisible();

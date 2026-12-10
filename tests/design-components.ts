@@ -108,6 +108,9 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+const planBoardHome = '/c/rs-learning/plan/addon/';
+// The workspace's Table and Calendar (#2360): its own page, not a board's.
+const planBoardWorkspace = '/c/rs-learning/plan/addon/views';
 // The open card (#2355), on the seed's first Plan card, at its own address.
 const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
 /** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
@@ -150,6 +153,24 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The boards home and the workspace Table and Calendar (#2360): the left navigation's item, a board's tile, Create new
+  // board's tile and the popover it opens, a section's title, the table's head and a calendar card.
+  'plan-board-home-nav-item': { path: planBoardHome, selector: '.hm-nav a:not([aria-current])' },
+  'plan-board-home-tile': { path: planBoardHome, selector: '.btile' },
+  'plan-board-home-create-tile': { path: planBoardHome, selector: '.btile-create' },
+  'plan-board-home-section-title': { path: planBoardHome, selector: '.hm-sec-h h3' },
+  'plan-board-create-popover': { path: planBoardHome, selector: '.create-pop', open: async page => {
+    await page.locator('#create-board-button').evaluate(button => (button as HTMLElement).click());
+    await page.locator('.create-pop').waitFor({ state: 'visible' });
+  } },
+  'plan-board-workspace-table-head': { path: planBoardWorkspace, selector: '.wt th', open: async page => {
+    if (await page.locator('#view-table').getAttribute('aria-pressed') !== 'true') await page.locator('#view-table').click();
+    await page.locator('.wt').first().waitFor();
+  } },
+  'plan-board-workspace-calendar-card': { path: planBoardWorkspace, selector: '.cal .cal-card', open: async page => {
+    if (await page.locator('#view-calendar').getAttribute('aria-pressed') !== 'true') await page.locator('#view-calendar').click();
+    await page.locator('.cal .cal-card').first().waitFor();
+  } },
   // The open card (#2355): its dialog, one of its sections and the box a comment is written in, at the card's own address.
   'plan-board-card-dialog': { path: planCard, selector: '.card-window.card-back' },
   'plan-board-card-section': { path: planCard, selector: '.card-window .card-description.card-section' },

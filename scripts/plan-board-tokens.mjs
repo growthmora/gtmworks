@@ -64,6 +64,12 @@ export function planBoardTokens() {
   ['boardbar-bg',colour('pb-boardbar-bg')],['boardbar-fg',colour('pb-boardbar-fg')],['boardbar-hover',colour('pb-boardbar-hover')],
   ['boardbar-active-bg',colour('pb-boardbar-active-bg')],['boardbar-active-fg',colour('pb-boardbar-active-fg')],
   ['share-bg',colour('pb-share-bg')],['share-hover',colour('pb-share-hover')],['share-fg',colour('pb-share-fg')],['star-on',colour('pb-star-on')],
+  // The boards home and the workspace pages (#2360), from the same set.
+  ['page-bg',colour('pb-page-bg')],['page-text',colour('pb-page-text')],['page-text-subtle',colour('pb-page-text-subtle')],
+  ['page-text-subtlest',colour('pb-page-text-subtlest')],['page-icon-subtle',colour('pb-page-icon-subtle')],['page-link',colour('pb-page-link')],
+  ['page-hover',colour('pb-page-hover')],['page-sunken',colour('pb-page-sunken')],['input-hover',colour('pb-input-hover')],
+  ['border-selected',colour('pb-border-selected')],
+  ['tile-create-bg',colour('pb-hover')],['tile-star-fg',colour('pb-tile-star-fg')],['tile-star-hover',colour('pb-tile-star-hover')],['tile-tag-bg',colour('pb-tile-tag-bg')],['tile-tag-fg',colour('pb-tile-tag-fg')],
   ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],['text-subtlest',colour('pb-text-subtlest')],
   ['addlist-bg',colour('pb-addlist-bg')],['addlist-hover',colour('pb-addlist-hover')],['addlist-fg',colour('pb-addlist-fg')],
   ['card-bg',colour('pb-card-bg')],['card-fg',colour('pb-card-fg')],['card-hover-ring',colour('pb-card-hover-ring')],['placeholder-bg',colour('pb-placeholder-bg')],

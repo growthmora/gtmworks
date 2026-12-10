@@ -1,0 +1,6 @@
+{
+ "issue": 2360,
+ "date": "2026-12-10",
+ "en": { "title": "The Plan board's boards home and workspace pages have their new look", "body": "The boards home has its left navigation, the boards you starred and viewed lately, and the boards of your Company with their backgrounds; Create new board opens beside its tile with its background, title and visibility; and the workspace's Table and Calendar are drawn full width with their filter." },
+ "ar": { "title": "صفحة البوردات وصفحات المساحة في بورد الخطة بقت بشكلها الجديد", "body": "صفحة البوردات فيها القائمة الجانبية، والبوردات اللي علّمتها بالنجمة واللي فتحتها قريبًا، وبوردات شركتك بخلفياتها؛ و«اعمل بورد جديد» بتفتح جنب مربعها ومعاها الخلفية والاسم ومين يشوفه؛ وجدول المساحة والتقويم بقوا بعرض الصفحة ومعاهم الفلتر." }
+}

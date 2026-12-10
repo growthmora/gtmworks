@@ -256,7 +256,8 @@ export function drawCard() {
     }
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
-      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || box).focus();
+      // With an attachment open in the viewer, a redraw keeps the focus in the viewer, not on the card behind it.
+      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
       if (typing && document.activeElement.matches('textarea, input[type="text"]')) document.activeElement.setSelectionRange(...typing);
     }
     const searchInput = box.querySelector('.popover input[type="search"]');

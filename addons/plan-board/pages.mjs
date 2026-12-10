@@ -61,6 +61,19 @@ const topbarIcons={
  person:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3.25" fill="currentColor"/><path d="M3.8 17c.5-3.1 2.9-5 6.2-5s5.7 1.9 6.2 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
  mark:'<svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="M5 13.5h3.25v-3.5h3.5V6.5H15" fill="none" stroke="var(--pb-topbar-bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
+/** The boards home's own line icons (#2360), 16 px as the reference draws them; our own drawings, never Trello's. */
+const homeIcons={
+ board:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 4v12M12.5 4v12" stroke="currentColor" stroke-width="1.5"/></svg>',
+ template:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.75 8h14.5M8 8v8.25" stroke="currentColor" stroke-width="1.5"/></svg>',
+ card:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.75" y="4.75" width="14.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 8h8M6 11h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ star:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m10 3.2 2.05 4.15 4.58.67-3.31 3.23.78 4.56L10 13.66l-4.1 2.15.78-4.56-3.31-3.23 4.58-.67z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+ clock:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.8V10l2.8 1.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ people:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="7" r="2.75" fill="currentColor"/><path d="M2.8 16c.4-2.7 2.4-4.3 5.2-4.3s4.8 1.6 5.2 4.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="14.2" cy="7.6" r="2" fill="currentColor"/></svg>',
+ gear:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.8v1.7M10 15.5v1.7M2.8 10h1.7M15.5 10h1.7M4.9 4.9l1.2 1.2M13.9 13.9l1.2 1.2M15.1 4.9l-1.2 1.2M6.1 13.9l-1.2 1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ chevron:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5.5 8 4.5 4.5L14.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ plus:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+};
 const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<a class="tb-icon" href="./" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</a>`
  +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
@@ -149,34 +162,56 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null,short
  */
 export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,shortcuts=true,recent=[]}={}) {
  const t=wordsOf(at.language);
- const makes=makesBoards(at.role);
- const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${boardTile(t,board)}</li>`;
- // A Company Administrator sees and removes the Company's Guests (#1371).
- // and brings a board in from another product's export (#1398).
- const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a>`:'';
+ const makes=makesBoards(at.role), manages=writes(at.role);
+ const workspace=at.companyName||t('workspaceWord');
+ const initial=[...workspace][0]??'';
+ // The Company's own pages beside the Plan board, opened in gtmworks's place by the frame (#2360): its Members and Settings
+ // are gtmworks's, not a second copy drawn here.
+ const company=at.prefix.replace(/\/plan\/addon$/,'');
+ const membersHref=`${company}/settings?section=members`, settingsHref=`${company}/settings`;
+ const icon=(/** @type {keyof typeof homeIcons} */ name)=>homeIcons[name];
+ const navLink=(/** @type {string} */ href,/** @type {string} */ word,/** @type {boolean} */ current,/** @type {string} */ iconName,/** @type {boolean} */ external=false)=>
+  `<li><a href="${escape(href)}"${current?' aria-current="page"':''}${external?' target="_top"':''}>${icon(/** @type {any} */(iconName))}<span>${escape(t(word))}</span></a></li>`;
+ const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li class="btile-cell">${boardTile(t,board)}</li>`;
+ // A Company Administrator sees and removes the Company's Guests (#1371) and brings a board in (#1398).
+ const guests=at.role==='owner'?`<p class="hm-links"><a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a></p>`:'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);
- const list=listed.length?`<ul class="boards board-tiles">${listed.map(link).join('')}</ul>`
-  :`<p class="empty">${escape(t(collection?'noBoardsInCollection':at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
  // A board starts blank or from one of the gallery's templates, with its cards unless they are left out.
- const startFrom=templates.length?`<label for="board-template">${escape(t('startFrom'))}</label><select id="board-template" name="template"><option value="">${escape(t('blankBoard'))}</option>`
+ const startFrom=templates.length?`<details class="start-template"><summary class="btn">${escape(t('startTemplateButton'))}</summary>`
+  +`<label for="board-template">${escape(t('startFrom'))}</label><select id="board-template" name="template"><option value="">${escape(t('blankBoard'))}</option>`
   +templates.map(one=>`<option value="${escape(one.id)}">${escape(one.name)}</option>`).join('')+'</select>'
-  +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`:'';
- const make=makes?`<form class="make" method="post" action="boards"><label for="board-name">${escape(t('boardName'))}</label>`
-  +`<input id="board-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off">`
-  +`<label for="board-visibility">${escape(t('visibility'))}</label>${visibilityChoice('board-visibility')}${startFrom}`
-  +`<button type="submit">${escape(t('makeBoard'))}</button></form>`:'';
+  +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label></details>`:'';
+ // Create new board, in Trello's popover beside its tile (#2360). The form is the page's own, answered by the server.
+ const createTile=makes?`<button type="button" class="btile-create" id="create-board-button" aria-haspopup="dialog" aria-expanded="false" aria-controls="create-board">`
+  +`<span>${escape(t('createNewBoard'))}</span></button>`:'';
+ const gradients=Object.freeze(['dawn','ocean','meadow','dusk']);
+ const grounds=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate',...gradients]);
+ const groundWord=(/** @type {string} */ name)=>t(`${gradients.includes(name)?'gradient':'colour'}${name[0].toUpperCase()}${name.slice(1)}`);
+ const createPop=makes?`<div class="pop create-pop" id="create-board" role="dialog" aria-modal="false" aria-labelledby="create-board-title" hidden>`
+  +`<header class="pop-h"><h2 id="create-board-title">${escape(t('copyBoardButton'))}</h2><button type="button" class="ibtn" id="create-board-close" aria-label="${escape(t('close'))}">${icon('close')}</button></header>`
+  +`<form class="pop-body make" method="post" action="boards"><div class="field"><span class="field-label">${escape(t('backgroundLabel'))}</span>`
+  +`<div class="create-preview" id="create-preview" aria-hidden="true"></div><div class="bg-swatches" role="radiogroup" aria-label="${escape(t('backgroundLabel'))}">`
+  +grounds.map(name=>`<label class="ground" data-ground="${name}" title="${escape(groundWord(name))}"><input type="radio" name="background" value="${name}" aria-label="${escape(groundWord(name))}"><span></span></label>`).join('')+'</div></div>'
+  +`<div class="field"><label for="board-name">${escape(t('boardTitle'))}</label>`
+  +`<input id="board-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off"></div>`
+  +`<div class="field"><label for="board-workspace">${escape(t('workspaceLabel'))}</label><select id="board-workspace" disabled><option>${escape(workspace)}</option></select></div>`
+  +`<div class="field"><label for="board-visibility">${escape(t('visibility'))}</label>${visibilityChoice('board-visibility')}</div>`
+  +startFrom+`<button type="submit" class="btn-primary btn-block">${escape(t('create'))}</button></form></div>`:'';
+ const list=collection&&!listed.length?`<p class="empty">${escape(t('noBoardsInCollection'))}</p>`
+  :listed.length||makes?`<ul class="boards btiles">${listed.map(link).join('')}${!collection&&createTile?`<li class="btile-create-item">${createTile}</li>`:''}</ul>`
+  :`<p class="empty">${escape(t(at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
  const error=said?`<p class="error" role="alert">${escape(said)}</p>`:'';
- // The gallery: each template opened to see it, and made into a board here.
- const gallery=templates.length?`<section class="templates" id="templates" aria-labelledby="templates-title"><h2 id="templates-title">${escape(t('templates'))}</h2><ul class="template-tiles">`
-  +templates.map(one=>`<li data-template="${escape(one.id)}"><a href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><bdi>${escape(one.name)}</bdi></a>`
-   +`<span class="badge template">${escape(t('templateBadge'))}</span>`
+ // The templates' gallery (#1383): each opened to see it, and made into a board here.
+ const gallery=templates.length?`<section class="templates hm-sec" id="templates" aria-labelledby="templates-title"><div class="hm-sec-h">${icon('template')}<h2 id="templates-title">${escape(t('templates'))}</h2></div><ul class="template-tiles tpl-grid">`
+  +templates.map(one=>`<li class="tpl-tile" data-template="${escape(one.id)}"><a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><span class="tag">${escape(t('templateBadge'))}</span></a>`
+   +`<div class="bd"><a href="b/${escape(one.id)}"><strong><bdi>${escape(one.name)}</bdi></strong></a>`
    +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`
     +`<label for="from-${escape(one.id)}-name">${escape(t('boardName'))}</label><input id="from-${escape(one.id)}-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off" value="${escape(one.name)}">`
     +`<label for="from-${escape(one.id)}-visibility">${escape(t('visibility'))}</label>${visibilityChoice(`from-${escape(one.id)}-visibility`)}`
     +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`
-    +`<p class="note">${escape(t('fromTemplateSaid'))}</p><button type="submit">${escape(t('copyBoardButton'))}</button></form></details>`:'')+'</li>').join('')
+    +`<p class="note">${escape(t('fromTemplateSaid'))}</p><button type="submit">${escape(t('copyBoardButton'))}</button></form></details>`:'')+'</div></li>').join('')
   +'</ul></section>':'';
  // The boards page filtered by one collection, or showing them all.
  const filter=at.role!==guest&&collections.length?`<form class="collection-filter" method="get" action="./"><label for="collection-filter">${escape(t('collection'))}</label>`
@@ -196,15 +231,33 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +`<p class="note">${escape(t('collectionsSaid'))}</p></details>`;
  // Home's own rows (#1395): the boards viewed lately, the latest first, and the starred ones; shown only on the whole
  // list, not in one collection. A Guest's boards are of a Company they are not a member of, and said so.
- const tiles=(/** @type {string} */ name,/** @type {string} */ title,/** @type {Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>} */ shown)=>shown.length&&!collection
-  ?`<section class="home-row ${name}" aria-labelledby="${name}-title"><h2 id="${name}-title">${escape(t(title))}</h2><ul class="board-tiles">`
-   +shown.map(board=>`<li>${boardTile(t,board)}</li>`).join('')+'</ul></section>':'';
- const rows=tiles('recent','recentlyViewed',recent)+tiles('starred-boards','starredBoards',listed.filter(board=>board.starred));
- const listTitle=collection?'':`<h2 class="boards-title" id="company-boards-title">${escape(t(at.role===guest?'guestBoards':'companyBoards'))}</h2>`
-  +(at.role===guest?`<p class="note">${escape(t('guestBoardsSaid'))}</p>`:'');
- const closedBoards=closed.length?`<details class="closed-boards"><summary>${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards">${closed.map(link).join('')}</ul></details>`:'';
- return page(at,t('planBoards'),`${meNav(t,'home')}<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${error}${rows}${listTitle}${filter}${heading}${list}${gallery}${closedBoards}${managed}</main>`,writes(at.role),'',
-  {layout},shortcuts);
+ const tiles=(/** @type {string} */ name,/** @type {string} */ title,/** @type {string} */ iconName,/** @type {Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>} */ shown)=>shown.length&&!collection
+  ?`<section class="hm-sec home-row ${name}" aria-labelledby="${name}-title"><div class="hm-sec-h">${icon(/** @type {any} */(iconName))}<h3 id="${name}-title">${escape(t(title))}</h3></div><ul class="board-tiles btiles">`
+   +shown.map(board=>`<li class="btile-cell">${boardTile(t,board)}</li>`).join('')+'</ul></section>':'';
+ const rows=tiles('starred-boards','starredBoards','star',listed.filter(board=>board.starred))+tiles('recent','recentlyViewed','clock',recent);
+ const closedBoards=closed.length?`<details class="closed-boards"><summary class="btn">${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards btiles">${closed.map(link).join('')}</ul></details>`:'';
+ // The workspace's own block: its Boards, the views and gtmworks's Members and Settings, then its boards and Create new
+ // board. A Guest has no workspace of the Company's; their boards are said separately.
+ const workspaceRow=at.role===guest?'':`<h2 class="hm-caps">${escape(t('yourWorkspaces'))}</h2><section class="hm-ws-block" aria-label="${escape(t('companyBoards'))}">`
+  +`<div class="hm-wsrow"><span class="ws-logo" aria-hidden="true">${escape(initial)}</span><h3><bdi>${escape(workspace)}</bdi></h3><div class="acts">`
+  +`<a class="btn" href="./">${icon('board')}${escape(t('navBoards'))}</a><a class="btn" href="views">${icon('card')}${escape(t('views'))}</a>`
+  +`<a class="btn" href="${escape(membersHref)}" target="_top">${icon('people')}${escape(t('members'))}</a>${manages?`<a class="btn" href="${escape(settingsHref)}" target="_top">${icon('gear')}${escape(t('settingsTab'))}</a>`:''}</div></div>`
+  +`${filter}${heading}${list}${createPop}`
+  +(at.role===guest?`<p class="note">${escape(t('guestBoardsSaid'))}</p>`:'')+'</section>';
+ const guestBlock=at.role!==guest?'':`<h2 class="hm-caps">${escape(t('guestBoards'))}</h2><section class="hm-ws-block" aria-label="${escape(t('guestBoards'))}"><p class="note">${escape(t('guestBoardsSaid'))}</p>${filter}${heading}${list}</section>`;
+ // The left navigation Trello draws (#2360): Boards and Templates, the Company with its pages, and the person's own pages
+ // (Trello's account menu is not built yet; its tickets #2353 and #2362 add it, and these links stay until then).
+ const nav=`<aside class="hm-side"><nav class="hm-nav" aria-label="${escape(t('navBoards'))}"><ul>`
+  +navLink('./','navBoards',true,'board')+navLink('#templates','templates',false,'template')+'</ul></nav>'
+  +(at.role===guest?'':`<div class="hm-sep"></div><h2 class="hm-wsh">${escape(t('workspaces'))}</h2><details class="hm-ws"><summary>`
+   +`<span class="ws-logo" aria-hidden="true">${escape(initial)}</span><span class="od-truncate"><bdi>${escape(workspace)}</bdi></span>${icon('chevron')}</summary><ul>`
+   +navLink('./','navBoards',true,'board')+navLink('views','views',false,'card')
+   +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')+'</ul></details>')
+  +`<div class="hm-sep"></div><nav class="hm-nav" aria-label="${escape(t('yourPages'))}"><ul>`
+  +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+navLink('settings','settingsTab',false,'gear')+'</ul></nav></aside>';
+ return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main">${nav}<div class="hm-content">`
+  +`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`
+  +'</div></main>',writes(at.role),'home',{layout},shortcuts);
 }
 /**
  * A board's tile on Home (#1395): its name on its background (a colour, an uploaded image or a library photo's small
@@ -216,8 +269,10 @@ function boardTile(t,board) {
  const image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
  const look=ground&&'colour' in ground?` data-ground="${escape(ground.colour)}"`
   :image?` data-ground="image" style="${escape(`--board-image:url("${image.replace(/["\\]/g,'\\$&')}")`)}"`:'';
- return `<a href="b/${escape(board.id)}"${look} aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
-  +`${board.starred?'<span class="star-mark" aria-hidden="true">★</span>':''}</a>`+(ground&&'photo' in ground?photoCredit(t,ground.photo):'');
+ return `<div class="btile"><button type="button" class="star" data-star-board="${escape(board.id)}" aria-pressed="${board.starred}" aria-label="${escape(t(board.starred?'unstarBoardNamed':'starBoardNamed',board.name))}">${board.starred?'★':'☆'}</button>`
+  +`<a class="btile-link" href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}">`
+  +`<span class="bg"${look}></span><span class="nm"><bdi>${escape(board.name)}</bdi></span></a></div>`
+  +(ground&&'photo' in ground?photoCredit(t,ground.photo):'');
 }
 /**
  * A library photo's attribution beside its tile, as on its board (#1382): "Photo by <its photographer> on <the library>",
@@ -326,8 +381,9 @@ export function mePage(at,which,settings,{name=''}={}) {
  */
 export function companyViewsPage(at,settings) {
  const t=wordsOf(at.language);
- return page(at,t('companyViews'),`${meNav(t,'views')}<main class="home company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><header><h1>${escape(t('companyViews'))}</h1>`
-  +`<p class="note">${escape(t('companyViewsSaid'))}</p></header><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
+ // Trello's workspace Table and Calendar (#2360): full width, under its own head with the filter and the way back, drawn by
+ // page/company-views.js from the API (store/company-views.mjs).
+ return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
 }
 /**
  * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is

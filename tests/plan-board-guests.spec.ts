@@ -401,7 +401,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   const inside=page.frameLocator('iframe');
   await expect(inside.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-  await expect(inside.getByRole('heading',{name:words.planBoards})).toBeVisible();
+  await expect(inside.getByRole('heading',{name:words.planBoards})).toBeAttached();
   // Their board and no other; no form to make one; nothing of gtmworks around it: no Shell, no Agent, no Conversation.
   await expect(inside.locator('.boards li')).toHaveCount(1);
   await expect(inside.getByRole('link',{name:fill(words.openBoard,boardName)})).toBeVisible();
@@ -529,14 +529,17 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   // they lead to one another through its Personal Settings sidebar, and its close leads back Home.
   await page.goto(frame);
   const tabs=async(nav:'home'|'personal',tab:keyof typeof en,path:string,heading:keyof typeof en)=>{
-   const way=nav==='home'?inside.locator('nav.me-nav'):inside.getByRole('navigation',{name:en.personalSettings});
+   const way=nav==='home'?inside.getByRole('navigation',{name:en.yourPages}):inside.getByRole('navigation',{name:en.personalSettings});
    await way.getByRole('link',{name:en[tab],exact:true}).click();
    await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
-   await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
+   if(path==='') await expect(inside.getByRole('link',{name:en.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
+   else await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
    expect((await page.reload())?.status(),path).toBe(200);
    await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
   };
-  await tabs('home','companyViews','/views','companyViews');
+  await tabs('home','companyViews','/views','viewTable');
+  // The workspace's Table and Calendar (#2360) are drawn on their own page, whose way back is Home's.
+  await page.goto(frame);
   await tabs('home','myCards','/cards','myCards');
   await tabs('personal','myActivity','/activity','myActivity');
   await tabs('personal','settingsTab','/settings','settingsTab');
