@@ -64,9 +64,11 @@ export function planBoardTokens() {
   ['boardbar-bg',colour('pb-boardbar-bg')],['boardbar-fg',colour('pb-boardbar-fg')],['boardbar-hover',colour('pb-boardbar-hover')],
   ['boardbar-active-bg',colour('pb-boardbar-active-bg')],['boardbar-active-fg',colour('pb-boardbar-active-fg')],
   ['share-bg',colour('pb-share-bg')],['share-hover',colour('pb-share-hover')],['share-fg',colour('pb-share-fg')],['star-on',colour('pb-star-on')],
-  ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],
+  ['list-bg',colour('pb-list-bg')],['list-fg',colour('pb-list-fg')],['list-fg-subtle',colour('pb-list-fg-subtle')],['text-subtlest',colour('pb-text-subtlest')],
   ['addlist-bg',colour('pb-addlist-bg')],['addlist-hover',colour('pb-addlist-hover')],['addlist-fg',colour('pb-addlist-fg')],
   ['card-bg',colour('pb-card-bg')],['card-fg',colour('pb-card-fg')],['card-hover-ring',colour('pb-card-hover-ring')],['placeholder-bg',colour('pb-placeholder-bg')],
+  // The popovers and the Share dialog (#2353).
+  ['pop-bg',colour('pb-pop-bg')],['pop-title',colour('pb-pop-title')],['link',colour('pb-link')],['blanket',colour('pb-blanket')],['sunken-bg',colour('pb-sunken-bg')],
   ['pressed',colour('pb-pressed')],['btn-fg',colour('pb-btn-fg')],['selected-bg',colour('pb-selected-bg')],['selected-fg',colour('pb-selected-fg')],
   ['surface-overlay',colour('pb-surface-overlay')],['surface-sunken',colour('pb-surface-sunken')],['text-danger',colour('pb-text-danger')],
   ['danger-hover',colour('pb-danger-hover')],['danger-fg',colour('pb-danger-fg')],['input-bg',colour('pb-input-bg')],['input-border',colour('pb-input-border')],['divider',colour('pb-divider')],
@@ -101,6 +103,7 @@ export function planBoardTokens() {
   ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
   ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
+  ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),

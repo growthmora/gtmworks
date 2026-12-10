@@ -7,7 +7,7 @@ import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween, thou
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
-import { pictureType } from './file-preview.mjs';
+import { replyMediaKind } from './file-preview.mjs';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
 import { importedSources } from './foreign-log.mjs';
@@ -228,7 +228,8 @@ function namedFiles(message:SessionMessage,id:number,profile:string,images?:Read
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path); const at=ownReplyFile(path,profile);
   if(!at) { missed.push(name); return; }
-  files.push({id:n,name,...(pictureType(name)?{image:true as const}:{}),key:`f${id}-${n}`,...(at.root==='work'?{work:true as const}:{})});
+  const kind=replyMediaKind(name);
+  files.push({id:n,name,...(kind==='image'?{image:true as const}:kind==='video'||kind==='audio'?{media:kind}:{}),key:`f${id}-${n}`,...(at.root==='work'?{work:true as const}:{})});
  });
  return {files,missed,...(via?{via}:{})};
 }

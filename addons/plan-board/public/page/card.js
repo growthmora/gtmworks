@@ -39,7 +39,7 @@ export { day, when };
 const pad = number => String(number).padStart(2, '0');
 export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-export const personOf = id => held.board.people.find(person => person.id === id) ?? { id, name: '?' };
+export const personOf = id => (held.board?.people ?? []).find(person => person.id === id) ?? { id, name: '?' };
 export const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */

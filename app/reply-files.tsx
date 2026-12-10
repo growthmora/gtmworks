@@ -3,18 +3,21 @@
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { named } from '@/lib/bidi';
+import { ReplyMedia, isReplyMedia } from '@/app/reply-media';
 import type { MessageFile } from '@/lib/conversations';
 
 // The files an Agent handed over in its reply (#708, ADR 0028), under its bubble on the Agent's side: each the same chip
-// a person's message shows (design-reference: filesHTML), opened and downloaded by its own route, and an image drawn as
-// a thumbnail of itself. A file the reply named but could not hand over is one quiet line with its name, never a path.
+// a person's message shows (design-reference: filesHTML), opened and downloaded by its own route. An image, a video or a
+// sound an Agent made is drawn in the thread itself (app/reply-media.tsx, #2481), not as a chip; any other file is a chip. A file the reply named but could not hand over is one quiet line with its name, never a path.
 // A file read from the work sandbox while it is stopped (#880, `notNow`) is listed, cannot be opened, and says why.
 export function ReplyFiles({files=[],missed=[],href}:{files?:MessageFile[],missed?:string[],href:(file:MessageFile)=>string}) {
  const {t}=useI18n();
  if(!files.length&&!missed.length) return null;
  const off=files.filter(file=>file.state==='notNow');
+ const media=files.filter(isReplyMedia); const chips=files.filter(file=>!isReplyMedia(file));
  return <>
-  {!!files.length&&<div className="msg-files msg-files--reply">{files.map(file=>file.state==='notNow'
+  <ReplyMedia files={media} href={href}/>
+  {!!chips.length&&<div className="msg-files msg-files--reply">{chips.map(file=>file.state==='notNow'
    ?<span key={file.key??file.id} className="file-chip is-off" aria-disabled="true" data-file={file.key}><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>
    :file.image
    ?<a key={file.key??file.id} className="file-thumb" href={href(file)} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name)} data-file={file.key}>

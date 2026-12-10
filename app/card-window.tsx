@@ -15,6 +15,7 @@ import { opensHere } from '@/lib/opens-here';
 import { ownDirection } from '@/lib/bidi';
 import { DescriptionEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
 import { StatusActions } from './card-window-actions';
+import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
 import { boardQuery, useBoardChoice, type BoardColumn, type BoardLine } from './board-read';
@@ -46,7 +47,7 @@ import { counted } from '@/lib/i18n.mjs';
 type Read={card:CompanyCard|null,at:number,state:'reading'|'read'|'failed'|'missing',columns?:BoardColumn[],manual?:Record<string,string[]>};
 export type BoardCardSeen={id:string,title:string,column:string,symbol:CardSymbol|null,agent:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
-export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>};
+export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,logged?:boolean};
 type Choices={agents:{id:string,name:string}[]};
 type Tab='comments'|'activity'|'runs'|'log';
 
@@ -229,7 +230,10 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  const [leaving,setLeaving]=useState(false);
  // A write from the window (#838): the board takes the answer's read, and the Card is read again; Stop's refusal is said
  // under the Assignee row.
- const talked=(answer:BoardAnswer)=>{ onBoard(answer); read.reread(); };
+ // An act of the Engine's that the Activity log could not keep a line of (#2159) is said here, not in the control that did it:
+ // the control can leave the page with the act, as an ended Run's does.
+ const [unlogged,setUnlogged]=useState('');
+ const talked=(answer:BoardAnswer)=>{ if(answer.logged===false) setUnlogged(id); onBoard(answer); read.reread(); };
  const [runSaid,setRunSaid]=useState({id,text:''});
  // Another Card opened from this one (a Card it waits for) starts on its own Comments, with the keyboard on its title.
  const [shown,setShown]=useState<{id:string,tab:Tab}>({id,tab:'comments'}); const tab=shown.id===id?shown.tab:'comments';
@@ -277,6 +281,7 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
    control={<RunControl company={company} card={card} c={c} onDone={talked} onSaid={text=>setRunSaid({id,text})}/>}/>
    :row(agent?<AgentFace agent={agent.id} size={20}/>:<NoOne size={20}/>,c('cwAssignee'),<bdi className="od-truncate">{agent?.name||c('cwNoOne')}</bdi>)}
   {runSaid.id===id&&runSaid.text&&<p className="cw-said is-bad" role="alert">{runSaid.text}</p>}
+  {unlogged===id&&<p className="cw-said is-bad" role="alert">{c('cwRecoverNotLogged')}</p>}
   {card&&!card.fieldsRead&&row(<ShellIcon name="alert"/>,c('cwDetails'),<span className="cw-said">{c('cwFieldsUnread')}</span>)}
   {card?.fieldsRead&&<PriorityEdit key={`priority:${card.id}`} company={company} card={card.id} priority={card.priority} editable={editable} c={c} onSaved={saved}/>}
   {card?.fieldsRead&&<ModelEdit key={`model:${card.id}`} company={company} card={card.id} model={card.modelOverride} provider={card.providerOverride} editable={editable} c={c} onSaved={saved}/>}
@@ -325,7 +330,8 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
-   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}</div></li>)}</ol>:empty('cwNoRuns');
+   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}
+   {editable&&card&&run.state==='running'&&run.endedAt==null&&<EndRun key={`end:${run.id}`} company={company} card={card.id} run={run.id} c={c} onDone={talked}/>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
   :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} card={card.id} c={c}/>;
@@ -349,6 +355,8 @@ export function CardWindow({company,id,me,seen,writer,reviewer=false,board=[],li
      {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} person={reviewer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
      {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
+     {editable&&card&&<TaskWarnings key={`warnings:${card.id}`} company={company} card={card} c={c} onDone={talked}/>}
+     {editable&&card&&<TaskNotifications key={`notify:${card.id}`} company={company} card={card.id} c={c}/>}
      {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} person={me} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
      {card&&card.column==='done'&&(card.result||card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
