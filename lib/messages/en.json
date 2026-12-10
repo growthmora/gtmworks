@@ -583,6 +583,7 @@
   "logActAgentProvided": "set up the agent",
   "logActAgentChanged": "changed the agent",
   "logActConversationMessage": "sent a message to {0}",
+  "logVia": "from {0}",
   "logActLookChanged": "changed the {1} of {0}",
   "logActLookReset": "set the {1} of {0} back to automatic",
   "logLookShape": "shape",

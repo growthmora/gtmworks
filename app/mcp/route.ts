@@ -14,6 +14,8 @@ import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
+import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
+import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-read';
 
 // The Outside assistant's door (ADR 0051, #2134, #2135): a Streamable HTTP MCP server in the web server process. A client
 // reaches it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that
@@ -144,6 +146,33 @@ async function handle(request: NextRequest) {
   if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
   return failure('The agent engine could not be read. Try again.');
+ });
+ server.registerTool('read_activity_log', {
+  description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see. An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   who: z.string().optional().describe('The screen\'s filter: `p:<person id>` for one person\'s acts, `a:<agent id>` for one Agent\'s, `s` for gtmworks\'s own, or absent for everyone.'),
+   before: z.string().optional().describe('The `next` an earlier call answered, to read the 50 rows older than the ones it showed.'),
+  },
+ }, async ({ company, who, before }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
+  if (before !== undefined && !parseBefore(before)) return failure('That cursor is not one this tool answered. Read the newest page again.');
+  const { t, language } = i18n();
+  const read = await readLogPage(signer.db, place.id, parseWho(who), parseBefore(before)).catch(() => null);
+  if (!read || read.error) return failure('The Activity log could not be read. Try again.');
+  const people = await logPeople(signer.db, place.id);
+  const entries = read.entries.map(row => {
+   const line = entryLine(row, people, t, language);
+   const by = whoOf(row, people, t);
+   return {
+    id: row.id, at: row.created_at, who: { kind: by.kind, id: by.id, name: by.name }, via: row.via ?? null,
+    act: line.act, ...(line.obj ? { object: line.obj } : {}), ...(line.from != null ? { from: line.from } : {}), ...(line.to != null ? { to: line.to } : {}),
+    ...(line.note ? { note: line.note } : {}),
+   };
+  });
+  return text({ entries, count: read.count, hasMore: read.older, next: read.next });
  });
  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
  await server.connect(transport);
