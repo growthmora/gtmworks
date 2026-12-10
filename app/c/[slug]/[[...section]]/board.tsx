@@ -138,8 +138,8 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
       renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <div className="board-tools">
-   <BoardSwitcher company={company} manage={reviewer} onChanged={()=>rereadBoard(company)}/>
    <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter}/>}</span>
+   <BoardSwitcher company={company} manage={reviewer} onChanged={()=>rereadBoard(company)}/>
    {!selected&&<BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} select={writer?startSelecting:undefined}/>}
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
    {showArchived&&(searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t('boardSearchArchived')}</label>
