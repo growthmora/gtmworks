@@ -20,7 +20,7 @@ class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3
 let company = '';
 let companies = 0;
 const card = (more: Partial<BoardCard> & { id: string, title: string }): BoardCard =>
- ({ column: 'ready', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
+ ({ column: 'ready', symbol: null, agent: null, comments: 0, line: null, ...more });
 const cards = [
  card({ id: 't_stopped', title: 'Parked', symbol: { kind: 'stopped' } }),
  card({ id: 't_failed', title: 'Gave up', symbol: { kind: 'failed' } }),

@@ -91,8 +91,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .face-more { height: 32px; min-width: 30px; padding: 6px 4px; border: 0; border-radius: var(--pb-r-full); background: none; color: inherit; font-size: var(--pb-fs-12); font-weight: 500; }
 .face-more:hover { background: var(--pb-boardbar-hover); }
 .facepile[hidden] { display: none; }
-.board .switcher { position: absolute; z-index: 8; inset-block-start: calc(var(--pb-topbar-h) + var(--pb-boardbar-h)); inset-inline-start: 0; width: min(320px, 90vw); max-height: 60vh; overflow-y: auto; padding: 4px;
-  border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
 
 /* ───────── the canvas and its lists: 272 px wide, 12 px radius, 6 px apart ───────── */
 .board .canvas { flex: 1 1 auto; min-height: 0; padding: 10px 0 72px; overflow-x: auto; overflow-y: hidden; cursor: default; }
@@ -186,6 +184,66 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .card.separator-card { min-height: 24px; padding: 10px 8px; background: transparent; box-shadow: none; }
 .board .card.separator-card:hover { background: var(--pb-hover); box-shadow: none; }
 
+/* ───────── a list's menu: Trello's 304 px popover, its 32 px rows and its panels (#2352) ───────── */
+.board .list-menu { position: fixed; z-index: 30; width: 304px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0;
+  border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay); overflow: hidden; }
+.board .list-menu .pop-head { height: 48px; padding: 8px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; flex: none; }
+.board .list-menu .pop-head h2 { grid-column: 2; margin: 0; text-align: center; font: 600 var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .list-menu .pop-body { flex: 1 1 auto; min-height: 0; padding: 0 0 8px; overflow-y: auto; overflow-x: hidden; display: block; }
+.board .list-menu .back, .board .list-menu .close { grid-column: 1; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-6); display: grid; place-items: center;
+  background: none; color: var(--pb-list-fg-subtle); font-size: 20px; line-height: 1; }
+.board .list-menu .close { grid-column: 3; }
+.board .list-menu .back:hover, .board .list-menu .close:hover { background: var(--pb-hover); }
+.board .list-menu .mi { width: 100%; min-height: 32px; height: 32px; padding: 6px 12px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 0;
+  background: none; color: var(--pb-card-fg); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; }
+.board .list-menu .mi:hover { background: var(--pb-hover); }
+.board .list-menu .mi.check[aria-checked="true"]::after { content: "✓"; margin-inline-start: auto; }
+.board .list-menu .sep { width: auto; height: 1px; margin: 8px 12px; border: 0; background: var(--pb-divider); }
+.board .list-menu .section-head { width: 100%; min-height: 32px; padding: 8px 12px 4px; border: 0; display: flex; align-items: center; justify-content: space-between;
+  background: none; color: var(--pb-list-fg-subtle); font: 653 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); }
+.board .list-menu .section-head:hover { background: var(--pb-hover); }
+.board .list-menu .section-head .chev { transition: transform 150ms ease; }
+.board .list-menu .section-head[aria-expanded="false"] .chev { transform: rotate(180deg); }
+.board .list-menu .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 4px 12px 8px; }
+.board .list-menu .swatch { width: 100%; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-4);
+  background: color-mix(in oklch, var(--list-hue, var(--pb-btn-bg)) 16%, var(--pb-list-bg)); box-shadow: inset 0 0 0 1px var(--pb-divider); }
+.board .list-menu .swatch:hover { background: color-mix(in oklch, var(--list-hue, var(--pb-btn-hover)) 24%, var(--pb-list-bg)); opacity: 1; }
+.board .list-menu .swatch[aria-checked="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
+.board .list-menu .swatch[data-colour="none"] { background: linear-gradient(to bottom right, transparent 45%, var(--pb-list-fg-subtle) 45% 55%, transparent 55%), var(--pb-input-bg); }
+.board .list-menu .panel-body { display: grid; gap: 12px; padding: 4px 12px 8px; }
+.board .list-menu .panel-body label { font: 600 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.board .list-menu .panel-body p { margin: 0; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg-subtle); }
+.board .list-menu .panel-body input, .board .list-menu .panel-body select, .board .list-menu .panel-body textarea { width: 100%; min-height: 32px; padding: 6px 12px; border: 1px solid var(--pb-input-border);
+  border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-card-fg); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.board .list-menu .panel-body textarea { min-height: 60px; resize: none; }
+.board .list-menu .panel-body .row { display: flex; align-items: center; gap: 8px; }
+.board .list-menu .panel-body button { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn-bg); color: var(--pb-btn-fg);
+  font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.board .list-menu .panel-body button:hover { background: var(--pb-btn-hover); }
+.board .list-menu .panel-body button.primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.board .list-menu .panel-body button.primary:hover { background: var(--pb-primary-hover); }
+.board .list-menu .panel-body button.danger { width: 100%; background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
+.board .list-menu .panel-body button.danger:hover { background: var(--pb-danger-hover); }
+.board .list-menu .panel-body .choices { display: grid; gap: 0; }
+.board .list-menu .panel-body .choices .mi { gap: 0; }
+.board .list-menu .panel-body .hint-line { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+
+/* ───────── the card composer: Trello's card-shaped field and its Add card row (#2352) ───────── */
+.board .composer:not(.add-list) { display: flex; flex-direction: column; gap: 8px; width: var(--pb-card-w); padding: 0; margin: 0; }
+.board .list > .composer:not(.add-list) { margin: 4px 8px 0; }
+.board .composer:not(.add-list) textarea { display: block; width: 100%; min-height: 56px; padding: 8px 12px 12px; resize: none; overflow: hidden;
+  border: 0; border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised);
+  font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); outline: none; }
+.board .composer:not(.add-list) textarea:focus { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-focus); }
+.board .composer:not(.add-list) textarea::placeholder { color: var(--pb-text-subtlest); }
+.board .composer:not(.add-list) .row { display: flex; align-items: center; gap: 4px; margin: 0; }
+.board .composer:not(.add-list) .row button { height: 32px; border: 0; border-radius: var(--pb-r-6); }
+.board .composer:not(.add-list) .row .primary { padding: 6px 12px; background: var(--pb-primary-bg); color: var(--pb-primary-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.board .composer:not(.add-list) .row .primary:hover { background: var(--pb-primary-hover); }
+.board .composer:not(.add-list) .row .close { width: 32px; padding: 6px; background: none; color: var(--pb-list-fg-subtle); font-size: 20px; line-height: 1; }
+.board .composer:not(.add-list) .row .close:hover { background: var(--pb-hover); }
+
 /* a card or list carried by the pointer */
 .ghost { border-radius: var(--pb-r-8); box-shadow: var(--pb-shadow-overlay), 0 12px 24px #0000002E; transform-origin: 30% 30%; }
 .is-drag-src { opacity: .35; box-shadow: inset 0 0 0 1px var(--pb-border-1); }
@@ -199,6 +257,11 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .split-toggle[aria-pressed="true"] { background: var(--pb-nav-active-bg); color: var(--pb-nav-active-fg); }
 .split-toggle[aria-pressed="true"]::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 16px; height: 2px; margin-left: -8px; border-radius: 1px; background: currentColor; }
 .split-bar .vsep { width: 1px; height: 20px; background: var(--pb-divider); margin: 0 1px; }
+/* The panels beside the board make the top bar Trello's light one (#2359), as the approved split screen draws it. */
+body.split-on .top-bar { --pb-topbar-bg: var(--pb-surface); --pb-topbar-fg: var(--pb-list-fg-subtle);
+  --pb-topbar-hover: var(--pb-hover); --pb-topbar-pressed: var(--pb-pressed);
+  --pb-search-bg: var(--pb-input-bg); --pb-search-border: var(--pb-input-border); --pb-search-fg: var(--pb-text-3);
+  --pb-create-bg: var(--pb-brand-bg); --pb-create-hover: var(--pb-brand-hover); --pb-create-fg: var(--pb-brand-fg); --pb-logo-fg: var(--pb-text-1); }
 
 /* ───────── under 750 px: Trello's narrow board ───────── */
 @media (max-width: 749px) {
@@ -213,5 +276,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   .board-head .role { max-width: 18ch; }
   .panel-nav { inset-block-end: 12px; gap: 2px; padding: 4px; }
   .panel-nav .split-toggle { padding: 6px 10px; }
+  .panel-nav .split-toggle .lbl { display: none; }
   .board .list { max-width: 85vw; }
 }
