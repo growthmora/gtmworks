@@ -46,14 +46,25 @@ const filterWords=/** @type {const} */({mentions:'noteFilterMentions',comments:'
  * The search box at the top of every page of a person's (#1390): it offers the first cards and boards found as the person
  * types, and Enter opens the search page with all of them (page/search.js). @param {(name:string,...values:string[])=>string} t
  */
-const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" method="get" action="search"><label class="visually-hidden" for="search-q">${escape(t('search'))}</label>`
+const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" method="get" action="search"><svg class="search-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m12.4 12.4 3.6 3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><label class="visually-hidden" for="search-q">${escape(t('search'))}</label>`
  +`<input type="search" id="search-q" name="q" dir="auto" maxlength="500" autocomplete="off" placeholder="${escape(t('searchPlaceholder'))}" aria-controls="search-suggestions" aria-expanded="false">`
  +`<div class="search-suggestions" id="search-suggestions" hidden></div></form>`;
 /**
  * The Plan board's bell (#1377), at the top of every page of a person's: the count of their unread notifications, and its
- * panel, which page/bell.js fills. @param {(name:string,...values:string[])=>string} t
+ * panel, which page/bell.js fills. Beside it the app bar Trello draws (#2351): the apps, logo and search at its start, its
+ * Create button, and the notifications, information and account at its end. @param {(name:string,...values:string[])=>string} t
  */
-const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
+const topbarIcons={
+ apps:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/></svg>',
+ info:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2v.1" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>',
+ person:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3.25" fill="currentColor"/><path d="M3.8 17c.5-3.1 2.9-5 6.2-5s5.7 1.9 6.2 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ mark:'<svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="M5 13.5h3.25v-3.5h3.5V6.5H15" fill="none" stroke="var(--pb-topbar-bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
+ +`<a class="tb-icon" href="./" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</a>`
+ +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
+ +`<div class="tb-mid">${searchBoxOf(t)}<a class="tb-create" href="./" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></a></div>`
+ +`<div class="tb-end"><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
  +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
  +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
  +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" hidden>`
@@ -66,7 +77,9 @@ const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><
  // The person's email notifications (#1396), once the install sends email (page/email-notifications.js).
  +`<section class="bell-email" id="bell-email" aria-labelledby="bell-email-title" hidden></section>`
  +`<p class="empty" id="bell-empty" hidden></p><ul class="bell-groups" id="bell-groups" hidden></ul>`
- +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></section></div></div>`;
+ +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></section></div>`
+ +`<button type="button" class="tb-icon" id="tb-info" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
+ +`<a class="tb-icon tb-avatar" href="settings" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</a></div></div>`;
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
  * (#1701): app.js on every page, and before it the page's own (`script`). The Company's
@@ -82,7 +95,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null,short
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
- return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
+ return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${assetsPath}/${name}">`).join('')}<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
   +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
@@ -403,7 +416,7 @@ export function cardEmbedPage(at,card) {
   return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;
  }).join('')}</ul>`:'';
  const faces=members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
- return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
+ return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
   +`<link rel="stylesheet" href="${assetsPath}/tokens.css">${styleParts.map(area=>`<link rel="stylesheet" href="${assetsPath}/styles/${area}.css">`).join('')}<link rel="stylesheet" href="${assetsPath}/fronts.css"><link rel="stylesheet" href="${assetsPath}/card-embed.css">`
   +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
