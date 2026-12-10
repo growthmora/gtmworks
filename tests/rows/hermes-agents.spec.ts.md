@@ -1,4 +1,9 @@
-| `hermes-agents.spec.ts` | The Company's own Agent is its main one and is refused, an Owner removes another, and nothing is attached by hand (#342, #1096); concurrent removals serialize; every role sees only its own company's agents. | 42.4 s | engine-agents.test.mjs (the driver) | keep (#218, case by case above) |
+file: `hermes-agents.spec.ts`
+promise: The Company's own Agent is its main one and is refused, an Owner removes another, and nothing is attached by hand (#342, #1096)
+promise; concurrent removals serialize; every role sees only its own company's agents.
+runtime: 42.4 s
+also guarded by: engine-agents.test.mjs (the driver)
+decision: keep (#218, case by case above)
 
 ## Cases
 

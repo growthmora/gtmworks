@@ -1,4 +1,9 @@
-| `alone-team.spec.ts` | A Company worked alone shows no channels, Member permissions or per-member agents and keeps the Activity log; the first Person who joins with an Invite link makes it a team with every earlier Conversation, Card and log row unchanged. (#10, #953) | — | supabase/tests/alone_team.sql (the switch and its refusal in the database) | keep (#218, case by case above) |
+file: `alone-team.spec.ts`
+promise: A Company worked alone shows no channels, Member permissions or per-member agents and keeps the Activity log; the first Person who joins with an Invite link makes it a team with every earlier Conversation, Card and log row unchanged.
+promise: (#10, #953)
+runtime: —
+also guarded by: supabase/tests/alone_team.sql (the switch and its refusal in the database)
+decision: keep (#218, case by case above)
 
 ## Cases
 

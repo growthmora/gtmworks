@@ -1,4 +1,9 @@
-| `agent-file-preview.spec.ts` | A file's preview in the Agent's Library (#195): the Owner opens a file's row with the keyboard on Download, and the close button, Escape and a press on the backdrop each close it with the reference's leave and give the row the keyboard back; a PNG is drawn through its download route while an SVG's answer carries no content and it shows only its icon, a CSV is a table, an Excel workbook's first sheet is the same table (#1641) and a long file says how big the whole file is; Download saves the row's own file with the toast drawn inside the open dialog; a Contributor and a Viewer get no content from the preview route. | 8 s | file-preview.test.mjs (the contract, the guard and the route); components/agent-file-preview.test.tsx (the drawing) | new |
+file: `agent-file-preview.spec.ts`
+promise: A file's preview in the Agent's Library (#195): the Owner opens a file's row with the keyboard on Download, and the close button, Escape and a press on the backdrop each close it with the reference's leave and give the row the keyboard back; a PNG is drawn through its download route while an SVG's answer carries no content and it shows only its icon, a CSV is a table, an Excel workbook's first sheet is the same table (#1641) and a long file says how big the whole file is; Download saves the row's own file with the toast drawn inside the open dialog; a Contributor and a Viewer get no content from the preview route.
+runtime: 8 s
+also guarded by: file-preview.test.mjs (the contract, the guard and the route)
+also guarded by; components/agent-file-preview.test.tsx (the drawing)
+decision: new
 
 ## Cases
 | `agent-file-preview.spec.ts` "the Owner opens a file's preview with the keyboard on Download, and closes it with the button, Escape and a press on the backdrop" | stays | A journey across pages through the server and the Engine (#195): the Files tab's file row opens a modal dialog whose keyboard starts on Download, and only the whole app shows the close button, Escape and the backdrop running the reference's leave and handing the keyboard back to the row. |

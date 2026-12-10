@@ -1,1 +1,6 @@
-| `hermes-skill-content.test.mjs` | One of a profile's own Skills' text read from GET /api/skills/content for the Agent's own profile (#181): found with the text exactly as the Engine returns it, absent when the profile has none by that name, and a name that is not a Skill's or a profile that is not an Agent's or Company's refused before the Engine is asked; a refused key is refused and an Engine away is unreachable, never thrown. | 0.1 s | company-skill-page.test.mjs (the page's read); skill-page.spec.ts (the page) | new |
+file: `hermes-skill-content.test.mjs`
+promise: One of a profile's own Skills' text read from GET /api/skills/content for the Agent's own profile (#181): found with the text exactly as the Engine returns it, absent when the profile has none by that name, and a name that is not a Skill's or a profile that is not an Agent's or Company's refused before the Engine is asked; a refused key is refused and an Engine away is unreachable, never thrown.
+runtime: 0.1 s
+also guarded by: company-skill-page.test.mjs (the page's read)
+also guarded by; skill-page.spec.ts (the page)
+decision: new

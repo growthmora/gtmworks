@@ -1,4 +1,10 @@
-| `good-morning-routine.spec.ts` | Good morning is a Routine of the main Agent with "send the result to the team chat" on, and its machinery is gone (#1030, spec #1017): on the fake Engine, the job the release before made (its marker, a daily time, delivered locally) is switched to the main Agent's team chat by the first start after the update, which makes the chat and keeps the job's time, zone and state, and a second start changes nothing; its run lands in the team chat as that Routine's result with the Agent's answer under it, and no Conversation is made for any Member; a Manager pauses, resumes, re-times and deletes it from the Routines list, each logged, and the main Agent's page names no Good morning; a Company made after the update has no switch to do and no job. | 35 s | good-morning-switch.test.mjs, supabase/tests/good_morning_switches.sql, team-chat-routines.spec.ts | new (#1030) |
+file: `good-morning-routine.spec.ts`
+promise: Good morning is a Routine of the main Agent with "send the result to the team chat" on, and its machinery is gone (#1030, spec #1017): on the fake Engine, the job the release before made (its marker, a daily time, delivered locally) is switched to the main Agent's team chat by the first start after the update, which makes the chat and keeps the job's time, zone and state, and a second start changes nothing; its run lands in the team chat as that Routine's result with the Agent's answer under it, and no Conversation is made for any Member; a Manager pauses, resumes, re-times and deletes it from the Routines list, each logged, and the main Agent's page names no Good morning; a Company made after the update has no switch to do and no job.
+runtime: 35 s
+also guarded by: good-morning-switch.test.mjs
+also guarded by, supabase/tests/good_morning_switches.sql
+also guarded by, team-chat-routines.spec.ts
+decision: new (#1030)
 
 ## Cases
 | `good-morning-routine.spec.ts` "the first start after the update turns the job's team chat switch on and keeps its time; a second start changes nothing" | stays | The worker's own pass on the lane's database and the fake Engine: only both together show the Company recorded once and the job left as the update found it on the second start. |

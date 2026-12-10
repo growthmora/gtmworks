@@ -1,4 +1,11 @@
-| `rule-record-off.spec.ts` | The rule record and the approval of a lesson are gone (#929, spec #926): with two rules Ads was told, a Contributor's rule waiting as a learning suggestion with its item in "Waiting on you" and their log rows written straight into the database, Ads's page has no Rules list for the Owner, a Manager or a Contributor; Learning shows no rule, lesson, forget or restore and no waiting badge beside it; the suggestion, which waiting_list no longer returns (#1093), is neither in the "Waiting on you" column, nor in the sidebar's count, nor on Numbers; and the log rows already written about a rule and a lesson still read in words. | — | components/approval-queue.test.tsx (a learning suggestion left out), components/learning.test.tsx (nothing about rules or lessons, in both languages), removed-off.test.mjs (no product code names `agent_rules`) | new |
+file: `rule-record-off.spec.ts`
+promise: The rule record and the approval of a lesson are gone (#929, spec #926): with two rules Ads was told, a Contributor's rule waiting as a learning suggestion with its item in "Waiting on you" and their log rows written straight into the database, Ads's page has no Rules list for the Owner, a Manager or a Contributor; Learning shows no rule, lesson, forget or restore and no waiting badge beside it; the suggestion, which waiting_list no longer returns (#1093)
+promise, is neither in the "Waiting on you" column, nor in the sidebar's count, nor on Numbers; and the log rows already written about a rule and a lesson still read in words.
+runtime: —
+also guarded by: components/approval-queue.test.tsx (a learning suggestion left out)
+also guarded by, components/learning.test.tsx (nothing about rules or lessons, in both languages)
+also guarded by, removed-off.test.mjs (no product code names `agent_rules`)
+decision: new
 
 ## Cases
 

@@ -1,1 +1,6 @@
-| `install-owner-migration.mjs` | replays the #915 migration's statement that records the install owner of an install set up before it: the install's earliest account that is still an active Administrator, the one first-run made, is the install owner; an Administrator who came later is not, nor an earlier account that is no Administrator (tests/db.sh) | — | supabase/tests/install_owner.sql (first-run records it; who may read it) | helper, new |
+file: `install-owner-migration.mjs`
+promise: replays the #915 migration's statement that records the install owner of an install set up before it: the install's earliest account that is still an active Administrator, the one first-run made, is the install owner; an Administrator who came later is not, nor an earlier account that is no Administrator (tests/db.sh)
+runtime: —
+also guarded by: supabase/tests/install_owner.sql (first-run records it; who may read it)
+decision: helper
+decision, new

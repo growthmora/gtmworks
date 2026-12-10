@@ -1,4 +1,17 @@
-| `no-model.spec.ts` | On the app (#422): a Company with no provider key and no subscription shows the no-model notice above the empty chat's composer, with the link to Subscription and models for the Owner and "ask the Owner" for a Member; a reply the Engine fails for no_provider_configured ends its Turn on the Engine's socket with that cause (#1511, a Run until then, #883) and shows the same line in the chat with no retry, for both roles; once the Company holds a key the notice is gone. (#422) A reply the Engine fails for no credit, a refused key or sign-in, or a missing model is read as `no_credit`, `key_refused` or `model_missing` from its Turn's end (#1511) and shows its own line, with the Owner's link to the Agent's model and no retry. (#457) A channel's two cases left with Channels (#922); a Card note's Run left with the old board (#846). | — | company-has-model.test.mjs (the read), hermes-runs.test.mjs (the Engine's causes on a Run), conversation-turns-model-cause.test.mjs (on a Turn), components/conversation.test.tsx (the line per reason, role and language) | new (#422), extended (#457, #428, #530) |
+file: `no-model.spec.ts`
+promise: On the app (#422): a Company with no provider key and no subscription shows the no-model notice above the empty chat's composer, with the link to Subscription and models for the Owner and "ask the Owner" for a Member; a reply the Engine fails for no_provider_configured ends its Turn on the Engine's socket with that cause (#1511, a Run until then, #883) and shows the same line in the chat with no retry, for both roles; once the Company holds a key the notice is gone.
+promise: (#422)
+promise: A reply the Engine fails for no credit, a refused key or sign-in, or a missing model is read as `no_credit`, `key_refused` or `model_missing` from its Turn's end (#1511) and shows its own line, with the Owner's link to the Agent's model and no retry.
+promise: (#457)
+promise: A channel's two cases left with Channels (#922)
+promise; a Card note's Run left with the old board (#846).
+runtime: —
+also guarded by: company-has-model.test.mjs (the read)
+also guarded by, hermes-runs.test.mjs (the Engine's causes on a Run)
+also guarded by, conversation-turns-model-cause.test.mjs (on a Turn)
+also guarded by, components/conversation.test.tsx (the line per reason, role and language)
+decision: new (#422)
+decision, extended (#457, #428, #530)
 
 ## Cases
 

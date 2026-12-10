@@ -1,4 +1,11 @@
-| `company-knowledge.spec.ts` | A Manager fills an empty part of the Company knowledge and sees it with who edited it, leaves the editor with Escape, saves with Ctrl+S (the same text changes nothing) and clears the part back to its empty state; each change is logged and named in the Activity log; a Contributor reads it with no Edit button and the server refuses their save; an Engine that does not answer leaves the part unread with no editor and Settings open; Company knowledge is a main sidebar entry (#2062) that opens the section and is marked current there. Enter after a "•" line starts the next "• " line, and the saved page holds one list of one more item (#2069). (#27, #630) | — | company_knowledge.sql (who may read and edit each part, in the database); components/sidebar-nav.test.tsx (the entry at both widths, every Role and both languages) | keep (#218, case by case above) |
+file: `company-knowledge.spec.ts`
+promise: A Manager fills an empty part of the Company knowledge and sees it with who edited it, leaves the editor with Escape, saves with Ctrl+S (the same text changes nothing) and clears the part back to its empty state; each change is logged and named in the Activity log; a Contributor reads it with no Edit button and the server refuses their save; an Engine that does not answer leaves the part unread with no editor and Settings open; Company knowledge is a main sidebar entry (#2062) that opens the section and is marked current there.
+promise: Enter after a "•" line starts the next "• " line, and the saved page holds one list of one more item (#2069).
+promise: (#27, #630)
+runtime: —
+also guarded by: company_knowledge.sql (who may read and edit each part, in the database)
+also guarded by; components/sidebar-nav.test.tsx (the entry at both widths, every Role and both languages)
+decision: keep (#218, case by case above)
 
 ## Cases
 

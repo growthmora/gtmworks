@@ -1,4 +1,11 @@
-| `mentions.spec.ts` | A Contributor's "@" in a Conversation offers the Agents they see, each with its face, name and the line under it, and a hidden Agent stays absent; each letter narrows the list, a query that matches nothing closes it, and "/" opens nothing, since only an Administrator has Commands (#1202). (#154; the channel case left with Channels, #922) | — | composer-mentions.test.mjs (the token under the caret), components/message-box.test.tsx (the list, its keys and the "+" menu), components/card-sheet.test.tsx (the note field's list without Commands) | new |
+file: `mentions.spec.ts`
+promise: A Contributor's "@" in a Conversation offers the Agents they see, each with its face, name and the line under it, and a hidden Agent stays absent; each letter narrows the list, a query that matches nothing closes it, and "/" opens nothing, since only an Administrator has Commands (#1202).
+promise: (#154; the channel case left with Channels, #922)
+runtime: —
+also guarded by: composer-mentions.test.mjs (the token under the caret)
+also guarded by, components/message-box.test.tsx (the list, its keys and the "+" menu)
+also guarded by, components/card-sheet.test.tsx (the note field's list without Commands)
+decision: new
 
 ## Cases
 
