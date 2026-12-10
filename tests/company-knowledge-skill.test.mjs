@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { engineServing, withNoEngine } from './engine-records.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 // The Company knowledge (#344) is the shared Skill "company-knowledge" in the Company's shared space, beside
 // "team-lessons": saving a part writes it there, and the screen reads it back from there. The database only checks who
@@ -219,9 +220,8 @@ test('a refresh the Engine cannot record leaves the save standing, logged, and s
 });
 
 test('the words for a refresh that could not be recorded are in both catalogues', async () => {
- const {readFileSync}=await import('node:fs');
  for(const file of ['en','ar']) {
-  const words=JSON.parse(readFileSync(new URL(`../lib/messages/${file}.json`,import.meta.url),'utf8'));
+  const words=appMessages[file];
   for(const key of ['companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept']) assert.match(words[key],/\{0\}/,`${file} ${key}`);
  }
 });

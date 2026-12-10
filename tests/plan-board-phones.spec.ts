@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import gtmworksEn from '../lib/messages/en.json' with { type: 'json' };
-import gtmworksAr from '../lib/messages/ar.json' with { type: 'json' };
+import { messages as appMessages } from '../lib/i18n.mjs';
+const gtmworksEn = appMessages.en;
+const gtmworksAr = appMessages.ar;
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 /** The views switcher opened with a finger: Trello's Views button opens its popover, and a row is pressed. */

@@ -1,0 +1,21 @@
+{
+  "settingsLearning": "التعلّم",
+  "settingsLearningSub": "الوكلاء بيتعلّموا لوحدهم: بيحفظوا ملاحظات، وبيكتبوا ويحسّنوا مهاراتهم من الشغل. وكل حفظة بتتكتب في سجل النشاط.",
+  "settingsRO": "ده بيغيّره الأدمن بس. انت شايفه قراءة بس.",
+  "settingsLearnRecent": "اتعلّموا إيه مؤخراً",
+  "settingsLearnRules": "الوكيل بيغيّر إيه في نفسه",
+  "settingsLearnOnItsOwn": "يتعلّم لوحده",
+  "settingsLearnAsks": "يستأذن الأول",
+  "settingsLearnUnread": "مش قادرين نقرا الوكلاء اتعلّموا إيه دلوقتي.",
+  "settingsLearnKindSkill": "مهارة اتعلّمها",
+  "settingsLearnNone": "مفيش حاجة هنا دلوقتي. أول ما وكيل يتعلّم حاجة هتلاقيها هنا.",
+  "settingsLearnChangesAuto": "من غير إذن، وبيتكتب في السجل",
+  "settingsLearnNotes": "ملاحظات ذاكرته",
+  "settingsLearnSkills": "المهارات اللي اتعلّمها أو حسّنها",
+  "settingsLearnChangesOwner": "بموافقة الأدمن بس",
+  "settingsLearnModel": "الموديل",
+  "settingsLearnTools": "أدواته والتطبيقات المتوصلة",
+  "settingsLearnInstructions": "تعليماته الأساسية",
+  "settingsLearnOwnerHint": "الوكيل بيقترح التغيير في المحادثة بطاقة، وبيوصل للأدمنز في «مستنيك». مفيش حاجة بتتغيّر قبلها.",
+  "settingsLearnMixedName": "واحدة من كل نوع"
+}

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { withNoEngine } from './engine-records.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
-import { readFileSync } from 'node:fs';
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { readProfileModels, readModels } from '../lib/engine/models.mjs';
 import { engineSettings, readSettings, writeSetting, readCompanyModels } from '../lib/engine-settings.mjs';
@@ -11,6 +10,7 @@ import { changeAgentEffort } from '../lib/agent-effort.mjs';
 import { settingLog } from './setting-log.mjs';
 import { effortDefault, effortHintKey, effortLabelKey, effortLevels, knownEffort } from '../lib/engine-effort.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 // A profile's handle on the Company's Engine, as the settings reader and writer take it.
 const profileOf=async(/** @type {string} */ profile)=>/** @type {any} */(await companyEngine(company))?.on(profile);
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
@@ -26,8 +26,8 @@ const hex=id=>id.replaceAll('-','');
 const space=`cs-${hex(company)}`;
 const co=companyProfile(company);
 const own=id=>`ag-${hex(id)}`;
-const en=JSON.parse(readFileSync(new URL('../lib/messages/en.json',import.meta.url),'utf8'));
-const ar=JSON.parse(readFileSync(new URL('../lib/messages/ar.json',import.meta.url),'utf8'));
+const en=appMessages.en;
+const ar=appMessages.ar;
 
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:fake.settings.key});
 const profileOn=(fake,name,config={})=>fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config,credentials:{}});

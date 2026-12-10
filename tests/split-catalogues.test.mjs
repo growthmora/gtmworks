@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { messages } from '../lib/i18n.mjs';
 
 // Components with their own catalogue (kept out of the catalogue every route loads) translate through a local helper;
 // every key they ask for is in both of their catalogues, so a typo fails here, not at render.
@@ -54,7 +56,60 @@ test('every refusal a send can answer is in the catalogue every route loads', ()
  const keys = [...new Set(sources.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/'(conversation[A-Z][A-Za-z]+)'/g)].map(match => match[1])))];
  assert.ok(keys.includes('conversationAgentMissing'), keys.join(', '));
  for (const language of ['en', 'ar']) {
-  const catalogue = JSON.parse(readFileSync(`lib/messages/${language}.json`, 'utf8'));
-  for (const key of keys) assert.ok(Object.hasOwn(catalogue, key), `${key} in ${language}.json`);
+  const catalogue = messages[language];
+  for (const key of keys) assert.ok(Object.hasOwn(catalogue, key), `${key} in the ${language} catalogue`);
  }
+});
+
+// The words every route loads are a pair of files per area (#2523, lib/messages/areas.mjs).
+test('the area check fails a key two areas define, a key one language lacks, a pair the list lacks and a word `common` should not hold', async () => {
+ const { areaProblems } = await import('../scripts/check-i18n.mjs');
+ const dir = mkdtempSync(join(tmpdir(), 'areas-'));
+ const write = (name, language, words) => writeFileSync(join(dir, `${name}.${language}.json`), JSON.stringify(words));
+ const pair = (name, en, ar = en) => { write(name, 'en', en); write(name, 'ar', ar); return { en, ar }; };
+ try {
+  const listed = {
+   common: pair('common', { save: 'Save', fresh: 'Fresh' }),
+   board: pair('board', { boardTitle: 'Board', saveAgain: 'Again' }),
+   team: pair('team', { teamTitle: 'Team', boardTitle: 'Board again' }),
+   half: pair('half', { halfTitle: 'Half', halfMore: 'More' }, { halfTitle: 'نص' }),
+   gone: { en: {}, ar: {} },
+  };
+  pair('unlisted', { unlistedTitle: 'Unlisted' });
+  writeFileSync(join(dir, 'stray.json'), '{}');
+  const problems = areaProblems(dir, listed, ['save']).join('\n');
+  assert.match(problems, /boardTitle: defined in more than one area \(board, team\) in en/, problems);
+  assert.match(problems, /boardTitle: defined in more than one area \(board, team\) in ar/, problems);
+  assert.match(problems, /half: ar: missing or empty message halfMore/, problems);
+  assert.match(problems, /unlisted: its files have no line in lib\/messages\/areas\.mjs/, problems);
+  assert.match(problems, /gone: lib\/messages\/areas\.mjs lists an area with no files/, problems);
+  assert.match(problems, /common: fresh is not a word every screen says/, problems);
+  assert.doesNotMatch(problems, /common: save/, problems);
+  assert.match(problems, /stray\.json: an area's words are <area>\.en\.json and <area>\.ar\.json/, problems);
+  // An import of another area's file under a name is found, not trusted.
+  const swapped = areaProblems(dir, { board: { en: listed.team.en, ar: listed.board.ar } }, []).join('\n');
+  assert.match(swapped, /board: lib\/messages\/areas\.mjs loads another file than .*board\.en\.json as its en words/, swapped);
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('every area of the catalogue every route loads is a pair of files with a line in the list, and no key is in two', async () => {
+ const { areaProblems } = await import('../scripts/check-i18n.mjs');
+ assert.deepEqual(areaProblems('lib/messages/areas', (await import('../lib/messages/areas.mjs')).areas, JSON.parse(readFileSync('scripts/i18n-common-keys.json', 'utf8'))), []);
+});
+test('add-messages puts a key in its area, replaces one where it is, and starts an area with its lines in the list', () => {
+ // Run on a copy, so the real files stay as they are.
+ const root = mkdtempSync(join(tmpdir(), 'add-messages-'));
+ try {
+  cpSync('lib/messages/areas.mjs', join(root, 'lib/messages/areas.mjs'), { recursive: true });
+  cpSync('lib/messages/areas', join(root, 'lib/messages/areas'), { recursive: true });
+  writeFileSync(join(root, 'in.json'), JSON.stringify({ zzNewKey: { en: 'Hi {0}', ar: 'أهلاً {0}' }, save: { en: 'Keep', ar: 'احتفظ' } }));
+  execFileSync('node', [join(process.cwd(), 'scripts/add-messages.mjs'), 'zz-area', 'in.json'], { cwd: root });
+  const read = (name, language) => JSON.parse(readFileSync(join(root, `lib/messages/areas/${name}.${language}.json`), 'utf8'));
+  assert.deepEqual(read('zz-area', 'en'), { zzNewKey: 'Hi {0}' });
+  assert.deepEqual(read('zz-area', 'ar'), { zzNewKey: 'أهلاً {0}' });
+  assert.equal(read('common', 'en').save, 'Keep');
+  assert.equal(read('common', 'ar').save, 'احتفظ');
+  const list = readFileSync(join(root, 'lib/messages/areas.mjs'), 'utf8');
+  assert.match(list, /import zzAreaEn from '\.\/areas\/zz-area\.en\.json'/);
+  assert.match(list, /'zz-area': \{ en: zzAreaEn, ar: zzAreaAr \},\n\};\n$/);
+ } finally { rmSync(root, { recursive: true, force: true }); }
 });

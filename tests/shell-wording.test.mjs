@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
-const ar = JSON.parse(readFileSync('lib/messages/ar.json', 'utf8'));
-const en = JSON.parse(readFileSync('lib/messages/en.json', 'utf8'));
+const ar = appMessages.ar;
+const en = appMessages.en;
 
 // The empty states and notes of the new shell and the Agent Conversation speak the reference's Egyptian Arabic
 // (PRODUCT.md).

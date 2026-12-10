@@ -1,6 +1,5 @@
 import { test, expect, freshSeed, laneRows, type BrowserContext } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
@@ -8,6 +7,7 @@ import WebSocket from 'ws';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -26,7 +26,7 @@ const home='/c/rs-learning/home';
 const line=5000;
 const en=catalogues.en;
 const ar=catalogues.ar;
-const app={en:JSON.parse(readFileSync('lib/messages/en.json','utf8')) as Record<string,string>,ar:JSON.parse(readFileSync('lib/messages/ar.json','utf8')) as Record<string,string>};
+const app={en:appMessages.en,ar:appMessages.ar};
 /** An email as the page writes it inside a sentence: isolated, so it keeps its own direction. */
 const isolated=(text:string)=>`\u2068${text}\u2069`;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');

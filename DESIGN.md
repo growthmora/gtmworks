@@ -1000,7 +1000,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 
 - **Do** read a value from `components/paperclip/theme.css` or the copied component before inventing one; the pinned Paperclip commit is the source.
 - **Do** keep chrome grey and use a hue only for stage, role, label or error meaning.
-- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both catalogues.
+- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both languages, in its area's pair of files (`lib/messages/areas/<area>.en.json`, `<area>.ar.json`).
 - **Do** keep targets at 44px or more on mobile and text at WCAG AA contrast.
 - **Do** put a new Paperclip-less screen (conversation, agent face, agent page) on the same tokens and radius ladder, with design freedom inside them (`PRODUCT.md`).
 - **Do** record any new departure from Paperclip under "Deviations and their reasons" with its reason.
