@@ -89,3 +89,14 @@ test('any other file stays a chip, a file that cannot be read now stays the quie
   await screen.unmount();
  }
 });
+
+test('an image, a video or a sound the route will not give (too large, gone) is the quiet chip with its name, not a dead player', async () => {
+ const screen = await drawn([
+  { id: 0, name: 'big.mp4', media: 'video', key: 'f9-0' },
+  { id: 1, name: 'gone.png', image: true, key: 'f9-1' },
+  { id: 2, name: 'long.mp3', media: 'audio', key: 'f9-2' },
+ ], 'en', [], () => '/nothing-serves-this');
+ await expect.poll(() => screen.container.querySelectorAll('[data-outcome=media-unavailable]').length).toBe(3);
+ expect([...screen.container.querySelectorAll('.file-chip.is-off')].map(chip => chip.textContent)).toEqual(['big.mp4', 'gone.png', 'long.mp3']);
+ expect(screen.container.querySelectorAll('video, audio, img')).toHaveLength(0);
+});

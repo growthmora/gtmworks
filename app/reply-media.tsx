@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { PreviewDialog } from '@/app/preview-dialog';
 import type { MessageFile } from '@/lib/conversations';
@@ -10,7 +11,8 @@ import type { MessageFile } from '@/lib/conversations';
 // reply's width, up to 480 px, with its name under it, pressed to open it large in the preview dialog an attached image opens
 // in (#1327); a video as a player and a sound as a player, each with its name, both loading only their first part until
 // played, since the route answers a Range. Several sit in a row that wraps. Every other file is a chip (app/reply-files.tsx).
-// A file the work sandbox cannot give now is not drawn here: it is listed with its quiet line, as any file is.
+// A file the work sandbox cannot give now is not drawn here: it is listed with its quiet line, as any file is. One the route
+// will not give (over 25 MB, or gone since) fails to load in its element, and is then the quiet chip with its name alone.
 export const isReplyMedia=(file:MessageFile)=>file.state!=='notNow'&&!!file.key&&(!!file.image||!!file.media);
 
 export function ReplyMedia({files,href}:{files:MessageFile[],href:(file:MessageFile)=>string}) {
@@ -20,17 +22,18 @@ export function ReplyMedia({files,href}:{files:MessageFile[],href:(file:MessageF
 
 function ReplyMediaItem({file,src}:{file:MessageFile,src:string}) {
  const {t}=useI18n();
- const [shown,setShown]=useState(false);
+ const [shown,setShown]=useState(false); const [failed,setFailed]=useState(false);
  const opener=useRef<HTMLButtonElement>(null);
+ if(failed) return <span className="file-chip is-off" data-file={file.key} data-outcome="media-unavailable"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>;
  const name=<figcaption className="reply-media__name"><bdi dir="auto">{file.name}</bdi></figcaption>;
  if(file.media==='video') return <figure className="reply-media__item reply-media__item--video" data-file={file.key}>
-  <video className="reply-media__video" src={src} controls preload="metadata" aria-label={file.name}/>{name}</figure>;
+  <video className="reply-media__video" src={src} controls preload="metadata" aria-label={file.name} onError={()=>setFailed(true)}/>{name}</figure>;
  if(file.media==='audio') return <figure className="reply-media__item reply-media__item--audio" data-file={file.key}>
-  <audio className="reply-media__audio" src={src} controls preload="metadata" aria-label={file.name}/>{name}</figure>;
+  <audio className="reply-media__audio" src={src} controls preload="metadata" aria-label={file.name} onError={()=>setFailed(true)}/>{name}</figure>;
  return <figure className="reply-media__item reply-media__item--image" data-file={file.key}>
   <button ref={opener} type="button" className="reply-media__open" aria-label={t('attachPreview',file.name)} onClick={()=>setShown(true)}>
    {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
-   <img className="reply-media__image" src={src} alt="" loading="lazy"/>
+   <img className="reply-media__image" src={src} alt="" loading="lazy" onError={()=>setFailed(true)}/>
   </button>{name}
   {shown&&<PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} onClosed={()=>{ setShown(false); opener.current?.focus(); }}>
    {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
