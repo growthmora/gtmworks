@@ -47,7 +47,7 @@ test('a visitor\'s board page files read the Company once between them, while th
  assert.equal((await ask(`/b/${board}`)).status,200);
  assert.equal(visited,1);
  // Its modules, as a first load links them (#1887): one more lookup between all of them, not one each.
- const files=['app.js','app.css','markdown.mjs',...Array.from({length:16},(_,index)=>`area-${String.fromCharCode(97+index)}.js`)]
+ const files=['app.js','styles/base.css','markdown.mjs',...Array.from({length:16},(_,index)=>`area-${String.fromCharCode(97+index)}.js`)]
   .map(name=>`/assets/0123456789abcdef/${name}`);
  files.push('/assets/0123456789abcdef/page/board.js','/assets/0123456789abcdef/stickers/star.svg','/app.js');
  for(const file of files) assert.equal((await ask(file)).status,200,file);

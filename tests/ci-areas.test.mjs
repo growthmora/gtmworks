@@ -9,8 +9,11 @@ import { resolve } from 'node:path';
 const script = resolve('scripts/ci-areas.mjs');
 const run = (args, input = '') => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', input });
 const areas = (...paths) => Object.fromEntries(run(paths).trim().split('\n').map(line => line.split('=')));
-const none = { components: 'false', database: 'false', integration: 'false', install: 'false' };
-const all = { components: 'true', database: 'true', integration: 'true', install: 'true' };
+const none = { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false' };
+// A change that breaks everything runs the full check on a pull request too (#2364), but never the repeated specs stage:
+// it runs only when a browser spec changed (#2342, #2432).
+const all = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true' };
+const everySuite = { ...all, specs: 'true' };
 
 test('design, docs and Markdown run no suite', () => {
   assert.deepEqual(areas('design/conversation.html', 'docs/testing.md', 'docs/api/openapi.yaml', 'README.md', 'AGENTS.md'), none);
@@ -41,18 +44,18 @@ test('unit test and brand file changes run no long suite: static covers them on 
 // Screens alone: the component tests prove how they behave, and their look is held to the design system (#805), so
 // screens alone start no browser job. None of them runs the database or the install.
 const screens = {
-  'app/page.tsx': { components: 'true', database: 'false', integration: 'false', install: 'false' },
-  'app/globals.css': { components: 'true', database: 'false', integration: 'false', install: 'false' },
-  'components/shell/sidebar.tsx': { components: 'true', database: 'false', integration: 'false', install: 'false' },
-  'lib/messages/en.json': { components: 'true', database: 'false', integration: 'false', install: 'false' },
-  'tests/components/message-box.test.tsx': { components: 'true', database: 'false', integration: 'false', install: 'false' },
+  'app/page.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
+  'app/globals.css': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
+  'components/shell/sidebar.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
+  'lib/messages/en.json': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
+  'tests/components/message-box.test.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
 };
 for (const [path, expected] of Object.entries(screens)) {
   test(`${path} alone runs no journey, database or install`, () => assert.deepEqual(areas(path), expected));
 }
 
 test('screens together run the component tests only', () => {
-  assert.deepEqual(areas(...Object.keys(screens)), { components: 'true', database: 'false', integration: 'false', install: 'false' });
+  assert.deepEqual(areas(...Object.keys(screens)), { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' });
 });
 
 test('a screen together with a file of the journeys\' area runs the light browser check', () => {
@@ -68,7 +71,7 @@ for (const [path, components] of [
   ['app/api/health/route.ts', 'true'], ['app/sign-in/actions.ts', 'true'],
 ]) {
   test(`${path} runs the light browser check and neither the database nor the install`, () => {
-    assert.deepEqual(areas(path), { components, database: 'false', integration: 'light', install: 'false' });
+    assert.deepEqual(areas(path), { components, database: 'false', integration: 'light', specs: 'false', install: 'false' });
   });
 }
 
@@ -97,10 +100,33 @@ for (const path of ['worker/index.mjs', 'supabase/seed.sql', 'tests/frame.spec.t
 const mainAreas = (...paths) => Object.fromEntries(run(['--main', ...paths]).trim().split('\n').map(line => line.split('=')));
 for (const path of ['lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index.mjs', 'next.config.mjs', 'server.js']) {
   test(`${path} runs the light browser check and, on a pull request, no install area`, () => {
-    assert.deepEqual(areas(path), { components: /^lib\//.test(path) ? 'true' : 'false', database: 'false', integration: 'light', install: 'false' });
+    assert.deepEqual(areas(path), { components: /^lib\//.test(path) ? 'true' : 'false', database: 'false', integration: 'light', specs: 'false', install: 'false' });
   });
   test(`${path} meets every install area in the merge queue and on main`, () => assert.equal(mainAreas(path).install, 'true'));
 }
+
+// #2342, #2432: the repeated specs stage repeats a pull request's own spec files ten times, and nothing a changed helper
+// imports: the light `integration` job runs those once and the merge queue the whole suite.
+test('a browser spec a pull request adds or changes runs the repeated specs stage', () => {
+  for (const path of ['tests/frame.spec.ts', 'tests/plan-board/board.spec.ts']) assert.equal(areas('docs/testing.md', path).specs, 'true', path);
+});
+
+test('a test helper, a node test, a component test, an install test, a proxy spec or a document runs no repeated specs stage', () => {
+  for (const path of [
+    'tests/sign-in.ts', 'tests/fresh-seed.ts', 'tests/offline-browser.ts', 'tests/lane.mjs', 'tests/fake-hermes.mjs',
+    'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
+    'tests/engine-routes.mjs', 'tests/motion-table.mjs', 'tests/offline.mjs', 'tests/smtp-catcher.mjs', 'tests/ui-words.mjs',
+    'tests/unit.test.mjs', 'tests/ci-areas.test.mjs', 'tests/components/message-box.test.tsx',
+    'tests/db.sh', 'tests/install/rate-limit.install.ts', 'tests/proxy/production-shape.spec.ts', 'docs/testing.md',
+  ]) assert.equal(areas('docs/testing.md', path).specs, 'false', path);
+});
+
+test('the repeated specs stage never runs in the merge queue or on main', () => {
+  for (const path of ['tests/frame.spec.ts', 'tests/plan-board/board.spec.ts']) {
+    assert.equal(areas(path).specs, 'true', path);
+    assert.equal(mainAreas(path).specs, 'false', path);
+  }
+});
 
 test('a migration runs the database tests and the light browser check on a pull request, and the install areas in the merge queue and on main', () => {
   for (const path of ['supabase/migrations/20260101000000_x.sql', 'supabase/schema.sql', 'supabase/config.toml']) {
@@ -120,7 +146,7 @@ test('a pull request that changes the library and one of the install\'s own file
 // #2368: the code that starts an Agent's Turn runs the two install areas that start one on a real install, agents and
 // companies. A Turn it breaks otherwise meets them first in a group of the merge queue, where one entry held the whole
 // queue for hours (#2318, 2026-12-09); the other install areas still wait for the queue and main.
-const turnAreas = { components: 'true', database: 'false', integration: 'light', install: 'agents,companies' };
+const turnAreas = { components: 'true', database: 'false', integration: 'light', specs: 'false', install: 'agents,companies' };
 for (const path of [
   'lib/engine/turns/send.mjs', 'lib/engine/model-failure.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs',
 ]) {
@@ -130,7 +156,7 @@ for (const path of [
 // A catalogue file changes no install area: the Turn reads its own words from it, but #2368's level is the code that
 // starts the Turn, not every file it reads.
 test('a catalogue file alone runs no install area', () => {
-  assert.deepEqual(areas('lib/messages/en.json'), { components: 'true', database: 'false', integration: 'false', install: 'false' });
+  assert.deepEqual(areas('lib/messages/en.json'), { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' });
 });
 // The image and its build inputs are the install's own files: every area runs, and every suite (#2364).
 test('a Dockerfile change runs every install area and every suite', () => {
@@ -153,7 +179,7 @@ for (const path of [
 for (const path of [
   'tests/frame.spec.ts', 'tests/proxy/production-shape.spec.ts', 'tests/sign-in.ts',
   'tests/lane.mjs', 'tests/fake-hermes.mjs', 'tests/fake-hermes-socket.mjs', 'tests/fake-hermes-socket/turns.mjs',
-  'tests/offline.mjs', 'tests/offline-browser.ts',
+  'tests/offline.mjs', 'tests/offline-browser.ts', 'tests/engine-routes.mjs', 'tests/smtp-catcher.mjs', 'tests/ui-words.mjs',
   'playwright.config.ts', 'playwright.proxy.config.ts', 'scripts/web.sh', 'scripts/local-db.sh',
   'scripts/proxy-stack.sh', 'scripts/ci-image.sh', 'supabase/seed.sql',
   // The first-run and screen specs import its reset helpers; every browser lane is built from the migrations, the
@@ -199,7 +225,7 @@ test('the install browser check is not a browser suite file, and a browser spec 
 
 test('the install job\'s profile proof and its unit test run the install suite', () => {
   assert.deepEqual(areas('scripts/check-install-profiles.mjs'), all, 'a scripts/ path runs every suite (#2364)');
-  assert.deepEqual(areas('tests/check-install-profiles.test.mjs'), { components: 'false', database: 'false', integration: 'false', install: 'true' });
+  assert.deepEqual(areas('tests/check-install-profiles.test.mjs'), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'true' });
 });
 
 // The work sandbox image (#392, ADR 0020): its one build file and the files it adds, the module that reads its pin, and
@@ -232,20 +258,20 @@ test('on main every suite runs unless every file is a document', () => {
 });
 
 test('stdin accepts NUL-separated git paths without splitting spaces or newlines', () => {
-  assert.equal(run([], 'docs/a page.md\0docs/a\npage.md\0'), 'components=false\ndatabase=false\nintegration=false\ninstall=false\n');
-  assert.equal(run([], 'docs/a page.md\0tests/install/rate-limit.install.ts\0'), 'components=false\ndatabase=false\nintegration=false\ninstall=true\n');
-  assert.equal(run(['--main'], 'app/a page.tsx\0'), 'components=true\ndatabase=true\nintegration=true\ninstall=true\n');
+  assert.equal(run([], 'docs/a page.md\0docs/a\npage.md\0'), 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\n');
+  assert.equal(run([], 'docs/a page.md\0tests/install/rate-limit.install.ts\0'), 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=true\n');
+  assert.equal(run(['--main'], 'app/a page.tsx\0'), 'components=true\ndatabase=true\nintegration=true\nspecs=false\ninstall=true\n');
 });
 
 test('an empty, malformed or unreadable list runs every suite', t => {
   for (const paths of [[], [''], ['docs/../app/page.tsx'], ['/docs/guide.md'], ['docs//guide.md']]) {
-    assert.deepEqual(areas(...paths), all, JSON.stringify(paths));
+    assert.deepEqual(areas(...paths), everySuite, JSON.stringify(paths));
   }
-  assert.equal(run([], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=true\ninstall=true\n');
+  assert.equal(run([], 'docs/guide.md\0\0'), 'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true\n');
   const directory = openSync('.', 'r');
   t.after(() => closeSync(directory));
   const unreadable = spawnSync(process.execPath, [script], { encoding: 'utf8', stdio: [directory, 'pipe', 'pipe'] });
   assert.equal(unreadable.status, 0);
-  assert.equal(unreadable.stdout, 'components=true\ndatabase=true\nintegration=true\ninstall=true\n');
+  assert.equal(unreadable.stdout, 'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true\n');
 });
 
