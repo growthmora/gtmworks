@@ -7119,6 +7119,48 @@ end $$;
 ALTER FUNCTION public.log_memory_reset(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: log_outside_assistant_act(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare talk public.conversations; client uuid; named text;
+begin
+ if act is null or act not in ('conversation_message','conversation_steer','conversation_stop','conversation_answer','conversation_permission')
+  then raise exception 'outsideAssistantActUnknown' using errcode='22023'; end if;
+ if choice is not null and (act<>'conversation_permission' or choice not in ('once','session','always','deny'))
+  then raise exception 'outsideAssistantActUnknown' using errcode='22023'; end if;
+ if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
+ if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
+  then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
+ if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
+  into named
+  from auth.oauth_clients o
+  where o.id=client::uuid and o.deleted_at is null
+   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
+ if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
+   'agent',talk.agent_id,act,
+   jsonb_build_object('private',true,'teller',auth.uid(),'conversation',conversation,'agent_name',(select a.name from public.hermes_agents a where a.id=talk.agent_id))
+    ||case when choice is null then '{}'::jsonb else jsonb_build_object('choice',choice) end,
+   'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
+end $$;
+
+ALTER FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_outside_assistant_act(c uuid, conversation uuid, act text, choice text); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) IS 'An act an Outside assistant made in a private Conversation (a message, a steer, a stop, an answer to a question or to a Permission request): its person, Agent and registered assistant in the Activity log, a Permission request''s choice, never words (#2136).';
+
+--
 -- Name: log_outside_assistant_card(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7161,25 +7203,8 @@ CREATE FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare talk public.conversations; client uuid; named text;
 begin
- if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
- if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
-  then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
- if client is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
- select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
-  into named
-  from auth.oauth_clients o
-  where o.id=client::uuid and o.deleted_at is null
-   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
- if named is null or named='' then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
-  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),
-   'agent',talk.agent_id,'conversation_message',
-   jsonb_build_object('private',true,'teller',auth.uid(),'conversation',conversation,'agent_name',(select a.name from public.hermes_agents a where a.id=talk.agent_id)),
-   'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
+ perform public.log_outside_assistant_act(c,conversation,'conversation_message',null);
 end $$;
 
 ALTER FUNCTION public.log_outside_assistant_message(c uuid, conversation uuid) OWNER TO postgres;
@@ -21061,6 +21086,13 @@ GRANT ALL ON FUNCTION public.log_memory_forget(c uuid, agent uuid) TO authentica
 
 REVOKE ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_outside_assistant_act(c uuid, conversation uuid, act text, choice text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) TO authenticated;
 
 --
 -- Name: FUNCTION log_outside_assistant_card(c uuid, card text, act text, agent uuid); Type: ACL; Schema: public; Owner: postgres

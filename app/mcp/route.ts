@@ -1,25 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { personOf } from '@/lib/cookie-session.mjs';
 import { permitted, routePermission } from '@/lib/route-permissions.mjs';
 import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } from '@/lib/outside-assistant.mjs';
-import { supabaseConfig } from '@/lib/supabase-config';
 import { conversationMessagesPage } from '@/lib/conversation-messages';
 import { personConversations } from '@/lib/conversation-list';
 import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
-import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
-import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/outside-assistant-tool';
+import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
+import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
 import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-read';
 
-// The Outside assistant's door (ADR 0051, #2134, #2135): a Streamable HTTP MCP server in the web server process. A client
+// The Outside assistant's door (ADR 0051, #2134 to #2136): a Streamable HTTP MCP server in the web server process. A client
 // reaches it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that
 // person's own database client, so membership, Role and row-level security apply as they do in the browser. A revoked
 // grant has its session deleted by Supabase Auth, so the next call is refused with the OAuth error that makes a client
@@ -27,7 +25,6 @@ import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-rea
 // here, except the Activity log's row naming who wrote and through which assistant, never the words. The Card tools
 // are in lib/outside-assistant-cards.ts (#2138), registered here beside these.
 const file = 'app/mcp/route.ts';
-type Owned = { id: string; company_id: string; agent_id: string | null; agent_name: string; hermes_session_id: string | null; lead_opening: boolean; person_id: string; created_at: string };
 
 export const GET = handle;
 export const POST = handle;
@@ -143,12 +140,14 @@ async function handle(request: NextRequest) {
   if (!found) return failure(conversationNotFound);
   const read = await conversationMessagesPage(signer.db, found.company_id, found, { offset: offset ?? 0, limit: limit ?? 50 }).catch(() => null);
   if (!read) return failure('The Conversation could not be read. Try again.');
-  if (read.state === 'found') return text({ messages: read.messages, nextOffset: read.nextOffset, hasMore: read.hasMore });
+  if (read.state === 'found') return text({ messages: read.messages.map(withFileAddresses(conversation)), nextOffset: read.nextOffset, hasMore: read.hasMore });
   if (read.state === 'none') return text({ messages: [], nextOffset: 0, hasMore: false });
   if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
   return failure('The agent engine could not be read. Try again.');
  });
+ registerTurnTools(server, { db: signer.db, person: signer.person, token, clientId });
+ registerCardTools(server, { db: signer.db, person: signer.person, assistant: () => outsideAssistantName(token, clientId) });
  server.registerTool('read_activity_log', {
   description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see, each with the words the screen shows for it (an answered question reads as the question and the answer). An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
   inputSchema: {
@@ -179,44 +178,9 @@ async function handle(request: NextRequest) {
   });
   return text({ entries, count: read.count, hasMore: read.older, next: read.next });
  });
- registerCardTools(server, { db: signer.db, person: signer.person, assistant: () => outsideAssistantName(token, clientId) });
  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
  await server.connect(transport);
  return transport.handleRequest(request);
-}
-
-const conversationNotFound = 'That Conversation was not found, or is not this person\'s.';
-const agentNotPicked = 'That Agent was not found, or is not picked for this person.';
-const viewerReason = 'This person is a Viewer in that Company, so the Outside assistant cannot send messages there.';
-const assistantUnread = 'The assistant\'s own name could not be read. Sign in again to reconnect it.';
-const tooLong = 'A message can be up to 20,000 characters. Shorten it and send again.';
-
-/** Whether this person may send in the Company, read as the browser's composer reads it; a Viewer may not. */
-async function mayWrite(db: PersonDb, company: string): Promise<boolean> {
- const { data } = await db.rpc('conversation_can_write', { c: company });
- return data === true;
-}
-
-/** The Agent the id names, when this person may talk to it; null when it is hidden from them or gone. The table's own
- * row-level security shows only the Agents picked for them, so a hidden one is absent here. */
-async function pickedAgent(db: PersonDb, company: string, agent: string | null): Promise<string | null> {
- if (!agent || !isUuid(agent)) return null;
- const { data, error } = await db.from('hermes_agents').select('id').eq('id', agent).eq('company_id', company).maybeSingle();
- return error || !data ? null : data.id;
-}
-
-/** One of the person's own Conversations in any Company; another person's is not found, as it is in the browser. */
-async function ownConversation(db: PersonDb, person: string, conversation: string): Promise<Owned | null> {
- if (!isUuid(conversation)) return null;
- const { data, error } = await db.from('conversations')
-  .select('id,company_id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at')
-  .eq('id', conversation).eq('person_id', person).maybeSingle();
- return error || !data ? null : data;
-}
-
-/** The service client the Conversation's Engine work needs, as the browser's route makes it. */
-function service() {
- return createClient(supabaseConfig.url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 /** A send the browser's modules refused, in the plain words the assistant repeats to its person. */

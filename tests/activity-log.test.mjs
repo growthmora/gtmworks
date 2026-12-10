@@ -29,6 +29,13 @@ test('Card, Member and Agent rows say who changed what', () => {
   assert.equal(describeEntry({ subject: 'company', action: `kanban_card_${act}`, details: { card: 't_1' } }).to, undefined, `${act} with no Agent names none`);
  }
  assert.equal(new Set(Object.values(own).map(key => i18n('en').t(key))).size, 7, 'no two acts share their words');
+ // The acts an Outside assistant makes on a running Turn (#2136) name the Agent too, in both languages, and carry no words.
+ const turnActs = { conversation_steer: ['logActConversationSteer', 'steered the work of Lead', 'وجّه شغل Lead'], conversation_stop: ['logActConversationStop', 'stopped the work of Lead', 'وقّف شغل Lead'],
+  conversation_answer: ['logActConversationAnswer', 'answered a question from Lead', 'جاوب على سؤال من Lead'], conversation_permission: ['logActConversationPermission', 'answered a Permission request from Lead', 'جاوب على طلب إذن من Lead'] };
+ for (const [action, [key, en, ar]] of Object.entries(turnActs)) {
+  const row = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Lead' } }, { agentName: id => id === lead ? 'Lead' : undefined });
+  assert.deepEqual([row.act, row.note, i18n('en').t(key, 'Lead'), i18n('ar').t(key, 'Lead')], [[key, { text: 'Lead' }], undefined, en, ar], action);
+ }
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so, in both languages.

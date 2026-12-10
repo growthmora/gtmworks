@@ -12,7 +12,7 @@ import { passCard, sendBackCard } from '@/lib/company-card-review.mjs';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { assistantMarkName } from '@/lib/outside-assistant-mark.mjs';
-import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/outside-assistant-tool';
+import { companyNotFound, companyOf, failure, text, type PersonDb } from '@/lib/outside-assistant-gate';
 
 // The Card tools of an Outside assistant (ADR 0051 item 6.4, #2138): read the Kanban board and one Card, make a Card, move
 // it, change its title, description or Business line, comment, stop and continue it, pass it in review or send it back.
