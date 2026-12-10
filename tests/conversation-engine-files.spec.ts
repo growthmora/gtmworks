@@ -47,12 +47,12 @@ test.afterAll(async()=>{ await fake?.close(); });
 const turnImages=()=>fake.settings.chat.turnImages.at(-1) as string[]|undefined;
 const bytesOf=(path:string)=>Buffer.from(fake.settings.fileBytes.get(path)!.body as Uint8Array);
 
-const openConversation=async(page:Page,messages:object[]=[])=>{
+const openConversation=async(page:Page,messages:object[]=[],box='Message')=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.getByLabel(box,{exact:true})).toBeVisible({timeout:20000});
  return {conversation,session};
 };
 const named=[{role:'user',content:'Make the plan',timestamp:1},
@@ -262,7 +262,7 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
 // #2481: the Agent works in the Company's shared folder (`/work/cs-<company>/marketing/`), so what it makes there is its
 // reply's file. The thread draws the image itself, in English and in Arabic, and no path is in the words.
 const space=`cs-${company.replaceAll('-','')}`;
-for(const [language,words,label] of [['en','Here are the slides.','Preview ai-standards-1.png'],['ar','دي الشرايح.','اعرض ai-standards-1.png']] as const)
+for(const [language,words,label,box] of [['en','Here are the slides.','Preview ai-standards-1.png','Message'],['ar','دي الشرايح.','اعرض ai-standards-1.png','الرسالة']] as const)
  test(`an image an Agent made in the Company's shared folder shows in the reply itself, with no path in its words (${language})`,async({page})=>{
   test.setTimeout(120000);
   const folder=`/opt/data/work/${space}/marketing/designs/trial`;
@@ -275,7 +275,7 @@ for(const [language,words,label] of [['en','Here are the slides.','Preview ai-st
   try {
    const shared=`/work/${space}/marketing/designs/trial`;
    const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
-    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\``,finish_reason:'stop',timestamp:2}]);
+    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\``,finish_reason:'stop',timestamp:2}],box);
    const reply=page.locator('.msg[data-author=agent]');
    await expect(reply.locator('.reply-media__image')).toHaveCount(2,{timeout:20000});
    for(const image of await reply.locator('.reply-media__image').all()) await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
