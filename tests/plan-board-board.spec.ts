@@ -108,6 +108,36 @@ test('through the gate, every write of a board, a list and a Plan card is made a
  } finally { await context.close(); }
 });
 
+test('the board is drawn at Trello\'s measured sizes, and a press on a card front\'s badge row opens it (#2351)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/a/board.html, MEASURE.md 01-board): 48 px top bar, 56 px board
+ // header, the first list at x 12 and y 116, 272 px wide, and a 246 px card front. Measured on the Add-on's own page.
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello sizes'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  const steps=(await call(request,'POST',`cards/${card.id}/checklists`,{name:'Steps'})).body.made.id as string;
+  await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'});
+  await page.goto(`${addon}/b/${made.id}`);
+  const inner=page;
+  await expect(inner.locator('.card',{hasText:'A card'})).toBeVisible();
+  const box=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
+  const topbar=await box('.top-bar'), header=await box('.board-head'), at=await box('.list:not(.collapsed)'), front=await box('.card');
+  expect(Math.abs(topbar.height-48),'the top bar is 48 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(header.height-56),'the board header is 56 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.x-12),'the first list is at x 12').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
+  // A press on the badge row, not only the title, opens the card.
+  await inner.locator('.card',{hasText:'A card'}).locator('.badges').click();
+  await expect(inner.locator('.card-window')).toBeVisible();
+  await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',card.id);
+ } finally { await context.close(); }
+});
+
+
 test('through the gate, Plan cards dropped again and again into one gap stay where they were dropped, their list spread out again',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
@@ -638,9 +668,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect(await cardNames(board,'Doing')).toEqual(['Two']);
    await page.screenshot({path:test.info().outputPath(`plan-board-board-${language}.png`)});
    // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
-   // the way the pointer goes.
+   // the way the pointer goes. The point is the canvas's own top padding: empty of lists, and clear of the floating bar.
    const canvas=await middle(board.locator('#canvas'));
-   const empty={x:canvas.x,y:canvas.box.y+canvas.box.height-20};
+   const empty={x:canvas.x,y:canvas.box.y+5};
    await page.mouse.move(empty.x,empty.y);
    await page.keyboard.down('Shift');
    await page.mouse.wheel(0,300);

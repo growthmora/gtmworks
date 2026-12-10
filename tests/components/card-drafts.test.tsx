@@ -21,7 +21,7 @@ const company = '10000000-0000-0000-0000-000000000001';
 const ads = { id: 'a1', name: 'Ads' };
 let made = 0;
 const cardOf = (id: string, change: Partial<CompanyCard> = {}): CompanyCard => ({
- id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
+ id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
  modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
 });

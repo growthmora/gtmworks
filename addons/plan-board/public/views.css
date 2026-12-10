@@ -89,7 +89,7 @@
 
 /* The Timeline and the Dashboard (#1388), drawn in the lists' place, with logical properties so each reads right to
    left in Arabic. */
-.canvas[data-view="timeline"], .canvas[data-view="dashboard"] { overflow-y: auto; }
+.canvas[data-view="timeline"], .canvas[data-view="dashboard"], .canvas[data-view="table"], .canvas[data-view="calendar"] { overflow-y: auto; }
 
 /* The Timeline: its tools, its columns, and each group's lanes of bars. */
 .timeline { display: flex; flex-direction: column; gap: var(--pb-space-md); min-width: max-content; }

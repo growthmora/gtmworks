@@ -72,10 +72,7 @@
 @media (hover: hover) { .gw .cw .cwp__b:hover { background: var(--gw-bg-hover); } }
 .gw .cw .cwp__b[aria-expanded="true"] { background: var(--gw-bg-active); }
 .gw .cw .cwp__b:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
-.gw .cw .cwp__b.is-empty { color: var(--gw-text-3); }
-/* the publishing date's own field under its button, there only for the browser's picker (design-reference-card: .cwp__date) */
-.gw .cw .cwp__date { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
-.gw .cw-menu { position: relative; }
+.gw .cw .cwp__b.is-empty { color: var(--gw-text-3); }.gw .cw-menu { position: relative; }
 .gw .cw .cw-pop { position: absolute; z-index: 60; top: calc(100% + 4px); inset-inline: auto 0; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
 .gw .cw .cw-pop .menu__item { min-height: 36px; }
 .gw .cw .cw-pop .menu__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -20,7 +20,7 @@ const ads = { id: 'a1', name: 'Ads' };
 // The window keeps each Card's last read in memory, so each test opens a Card of its own.
 let made = 0;
 const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
- id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
+ id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
  modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], comments, review: null, activity, runs: [], files: [],
 });
@@ -196,4 +196,22 @@ test('a Card whose window fields could not be read says so and offers no priorit
  await expect.poll(() => screen.container.querySelector('.cw-side')?.textContent ?? '').toContain('The task’s priority, model and other details couldn’t be read from the Engine.');
  expect(screen.container.querySelector('[aria-label^="Priority"]')).toBeNull();
  expect(screen.container.querySelector('[aria-label^="Model"]')).toBeNull();
+});
+
+// #2158 review: an emptied priority field is not a priority. Enter says it must be a whole number and writes nothing,
+// rather than saving 0 for the Number('') a blank field converts to.
+test('clearing the priority field and pressing Enter says it must be a whole number and writes nothing', async () => {
+ const { screen, id } = await openCard({ priority: 5 });
+ const writes: string[] = [];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (init?.method && init.method !== 'GET') writes.push(url);
+  return new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: { ...cardOf(id, [], []), priority: 5 } } : {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+ });
+ await expect.poll(() => screen.container.querySelector('[aria-label="Priority: 5"]')).not.toBeNull();
+ (screen.container.querySelector('[aria-label="Priority: 5"]') as HTMLButtonElement).click();
+ await expect.poll(() => screen.container.querySelector('#cw-priority')).not.toBeNull();
+ await screen.getByLabelText('Priority').fill('');
+ screen.container.querySelector<HTMLInputElement>('#cw-priority')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+ await expect.poll(() => screen.container.querySelector('#cw-priority-err')?.textContent ?? '').toBe('Priority must be a whole number.');
+ expect(writes).toEqual([]);
 });

@@ -1,0 +1,162 @@
+'use client';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { AgentFace } from '@/components/agent-face';
+import '@/app/orchestration.css';
+
+// The board's orchestration settings (spec #2118, #2163; ADR 0050 item 6): an Administrator opens them from the board's
+// tools and reads and changes the Engine's own knobs — the orchestrator Agent, the default Agent, automatic breaking-up
+// of new triage Tasks and promotion of a finished Task's children — and the descriptions the orchestrator reads for the
+// Company's Agents, written by hand or by the Engine's own describer. Every choice is a Company Agent by name and face,
+// never a profile name: the server turns an Agent's id into the Engine's profile (lib/company-orchestration.mjs), and no
+// answer here holds one. A change is saved as it is made and its row is in the Activity log under the Administrator's
+// name; the screen says so when it is saved, and when the log could not keep it.
+type Agent={id:string,name:string,main:boolean,description:string,descriptionAuto:boolean};
+type Settings={orchestrator:string,defaultAssignee:string,autoDecompose:boolean,autoPromoteChildren:boolean,orchestratorUses:string|null,defaultAssigneeUses:string|null};
+type Data={settings:Settings,agents:Agent[]};
+
+export default function BoardOrchestration({company,onClose}:{company:string,onClose:()=>void}) {
+ const {t}=useI18n();
+ const box=useRef<HTMLDialogElement>(null);
+ const [data,setData]=useState<Data|null>(null); const [failed,setFailed]=useState('');
+ const [notice,setNotice]=useState<{ok:boolean,text:string}|null>(null);
+ // The one write open now: the settings, or one Agent's description saved or generated.
+ const [busy,setBusy]=useState('');
+ const [drafts,setDrafts]=useState<Record<string,string>>({});
+ const [version,setVersion]=useState(0);
+ useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
+ // The settings and the roster are read each time the dialog opens and after each change. A read is not awaited before
+ // the dialog draws: it says it is reading meanwhile.
+ useEffect(()=>{
+  let live=true;
+  void fetch(`/api/board/orchestration?company=${encodeURIComponent(company)}`,{cache:'no-store'})
+   .then(async response=>response.ok?await response.json() as Data:null,()=>null)
+   .then(body=>{
+    if(!live) return;
+    if(!body||!body.settings||!Array.isArray(body.agents)) { setFailed(t('orchestrationLoadFailed')); return; }
+    setFailed(''); setData(body);
+    // An Agent's field is filled the first time it is drawn; a reload after a setting keeps what a person is writing in
+    // another Agent's field.
+    setDrafts(now=>{ const next={...now}; for(const agent of body.agents) if(!(agent.id in next)) next[agent.id]=agent.description; return next; });
+   });
+  return ()=>{ live=false; };
+ },[company,version,t]);
+ const reload=()=>setVersion(now=>now+1);
+ const answer=async(response:Response|null)=>{
+  const body=await response?.json().catch(()=>null) as {error?:unknown,logged?:unknown,described?:unknown,description?:unknown,reason?:unknown,saved?:{description?:unknown}}|null;
+  return {ok:!!response?.ok,body};
+ };
+ const saved=(logged:unknown)=>{
+  setBusy(''); setNotice(logged===false?{ok:false,text:t('orchestrationNotLogged')}:{ok:true,text:t('orchestrationSaved')}); reload();
+ };
+ const save=async(change:Record<string,string|boolean>)=>{
+  if(busy) return; setBusy('settings'); setNotice(null);
+  // The choice is drawn at once; the Engine's answer is read back after it (and puts it back when it refused).
+  setData(now=>now?{...now,settings:{...now.settings,...typeof change.orchestrator==='string'?{orchestrator:change.orchestrator}:{},
+   ...typeof change.defaultAssignee==='string'?{defaultAssignee:change.defaultAssignee}:{},
+   ...typeof change.autoDecompose==='boolean'?{autoDecompose:change.autoDecompose}:{},
+   ...typeof change.autoPromoteChildren==='boolean'?{autoPromoteChildren:change.autoPromoteChildren}:{}}}:now);
+  const response=await fetch('/api/board/orchestration',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,change})}).catch(()=>null);
+  const result=await answer(response);
+  if(result.ok) return saved(result.body?.logged);
+  setBusy(''); reload(); setNotice({ok:false,text:t('orchestrationSaveFailed')});
+ };
+ const saveDescription=async(agent:Agent)=>{
+  if(busy) return; setBusy(`save:${agent.id}`); setNotice(null);
+  const response=await fetch('/api/board/orchestration/description',{method:'PATCH',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({company,agent:agent.id,description:drafts[agent.id]??''})}).catch(()=>null);
+  const result=await answer(response);
+  if(result.ok) {
+   const kept=result.body?.saved?.description;
+   if(typeof kept==='string') setDrafts(now=>({...now,[agent.id]:kept}));
+   return saved(result.body?.logged);
+  }
+  setBusy(''); setNotice({ok:false,text:t('orchestrationSaveFailed')});
+ };
+ const describe=async(agent:Agent)=>{
+  if(busy) return; setBusy(`auto:${agent.id}`); setNotice(null);
+  const response=await fetch('/api/board/orchestration/description',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({company,agent:agent.id,overwrite:true})}).catch(()=>null);
+  const result=await answer(response);
+  if(result.ok&&result.body?.described===true) {
+   if(typeof result.body.description==='string') setDrafts(now=>({...now,[agent.id]:result.body?.description as string}));
+   return saved(result.body?.logged);
+  }
+  setBusy('');
+  const reason=typeof result.body?.reason==='string'&&result.body.reason?result.body.reason:t('tryAgain');
+  setNotice({ok:false,text:t('orchestrationDescribeFailed',reason)});
+ };
+ const close=()=>box.current?.close();
+ const nameOf=(id:string|null)=>id?data?.agents.find(agent=>agent.id===id)?.name??null:null;
+ return <dialog ref={box} className="gw modal orch-dlg" aria-labelledby="orch-title" onClose={onClose}>
+  <div className="modal__inner">
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="orch-title">{t('orchestration')}</h2></div>
+    <button type="button" className="circle-btn" data-close aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></header>
+   <div className="modal__body">
+    <p className="orch-lead">{t('orchestrationLead')}</p>
+    {!data&&!failed&&<p role="status" className="orch-loading">{t('orchestrationLoading')}</p>}
+    {failed&&<p role="alert" className="set-err">{failed}</p>}
+    {data&&<>
+     <section className="orch-section" aria-labelledby="orch-agents">
+      <h3 className="orch-heading" id="orch-agents">{t('orchestrationAgents')}</h3>
+      <AgentChoice name="orchestrator" label={t('orchestrationOrchestrator')} hint={t('orchestrationOrchestratorHint')} none={t('orchestrationNoOverride')}
+       value={data.settings.orchestrator} agents={data.agents} resolved={nameOf(data.settings.orchestratorUses)} disabled={!!busy} onChange={value=>void save({orchestrator:value})}/>
+      <AgentChoice name="defaultAgent" label={t('orchestrationDefaultAgent')} hint={t('orchestrationDefaultAgentHint')} none={t('orchestrationNoOverride')}
+       value={data.settings.defaultAssignee} agents={data.agents} resolved={nameOf(data.settings.defaultAssigneeUses)} disabled={!!busy} onChange={value=>void save({defaultAssignee:value})}/>
+     </section>
+     <section className="orch-section" aria-labelledby="orch-mode">
+      <h3 className="orch-heading" id="orch-mode">{t('orchestrationMode')}</h3>
+      <label className="orch-check"><input type="checkbox" checked={data.settings.autoDecompose} disabled={!!busy} onChange={event=>void save({autoDecompose:event.target.checked})}/>
+       <span>{t('orchestrationAutoDecompose')}</span></label>
+      <p className="orch-hint">{t(data.settings.autoDecompose?'orchestrationAutoDecomposeOn':'orchestrationAutoDecomposeOff')}</p>
+      <label className="orch-check"><input type="checkbox" checked={data.settings.autoPromoteChildren} disabled={!!busy} onChange={event=>void save({autoPromoteChildren:event.target.checked})}/>
+       <span>{t('orchestrationAutoPromote')}</span></label>
+      <p className="orch-hint">{t(data.settings.autoPromoteChildren?'orchestrationAutoPromoteOn':'orchestrationAutoPromoteOff')}</p>
+     </section>
+     <section className="orch-section" aria-labelledby="orch-roster">
+      <h3 className="orch-heading" id="orch-roster">{t('orchestrationRoster')}</h3>
+      <p className="orch-hint">{t('orchestrationRosterHint')}</p>
+      {!data.agents.length?<p className="orch-hint">{t('orchestrationNoAgents')}</p>
+       :<ul className="orch-roster">{data.agents.map(agent=><li key={agent.id} className="orch-agent">
+        <span className="orch-agent__face" aria-hidden="true"><AgentFace agent={agent.id} size={28}/></span>
+        <span className="orch-agent__who"><bdi>{agent.name}</bdi>
+         {agent.main&&<span className="orch-tag">{t('mainAgent')}</span>}
+         {agent.descriptionAuto&&agent.description&&<span className="orch-tag orch-tag--auto">{t('orchestrationAutoReview')}</span>}
+         {!agent.description&&<span className="orch-tag orch-tag--auto">{t('orchestrationNoDescription')}</span>}</span>
+        <input className="set-input orch-agent__text" type="text" dir="auto" maxLength={2000} value={drafts[agent.id]??''}
+         aria-label={t('orchestrationDescriptionOf',agent.name)} placeholder={t('orchestrationDescriptionPlaceholder')} disabled={!!busy}
+         onChange={event=>setDrafts(now=>({...now,[agent.id]:event.target.value}))}/>
+        <span className="orch-agent__acts">
+         <button type="button" className="btn btn--secondary btn--sm" disabled={!!busy||(drafts[agent.id]??'')===agent.description} onClick={()=>void saveDescription(agent)}>
+          {busy===`save:${agent.id}`?t('orchestrationSaving'):t('orchestrationSave')}</button>
+         <button type="button" className="btn btn--secondary btn--sm" disabled={!!busy} title={t('orchestrationDescribeTitle')} onClick={()=>void describe(agent)}>
+          {busy===`auto:${agent.id}`?t('orchestrationGenerating'):t('orchestrationGenerate')}</button>
+        </span>
+       </li>)}</ul>}
+     </section>
+    </>}
+    {notice&&<p className={notice.ok?'orch-note':'set-err'} role={notice.ok?'status':'alert'}>{notice.text}</p>}
+   </div>
+   <footer className="modal__foot modal__foot--end"><button type="button" className="btn btn--secondary" onClick={close}>{t('close')}</button></footer>
+  </div>
+ </dialog>;
+}
+
+/** One Agent choice: the Company's Agents by name and face, and none. The Agent the Engine would use now is said beside it. */
+function AgentChoice({name,label,hint,none,value,agents,resolved,disabled,onChange}:{name:string,label:string,hint:string,none:string,value:string,agents:Agent[],resolved:string|null,disabled:boolean,onChange:(value:string)=>void}) {
+ const {t}=useI18n(); const id=useId();
+ return <fieldset className="orch-choice-set" disabled={disabled} aria-describedby={id}>
+  <legend className="orch-legend">{label}</legend>
+  <p className="orch-hint" id={id}>{hint}</p>
+  <div className="orch-choices">
+   <label className="orch-choice"><input type="radio" name={name} value="" checked={value===''} onChange={()=>onChange('')}/><span>{none}</span></label>
+   {agents.map(agent=><label className="orch-choice" key={agent.id}>
+    <input type="radio" name={name} value={agent.id} checked={value===agent.id} onChange={()=>onChange(agent.id)}/>
+    <span className="orch-choice__face" aria-hidden="true"><AgentFace agent={agent.id} size={24}/></span><bdi>{agent.name}</bdi>
+    {agent.main&&<span className="orch-tag">{t('mainAgent')}</span>}</label>)}
+   {value==='engine'&&<label className="orch-choice"><input type="radio" name={name} value="engine" checked readOnly/><span>{t('orchestrationEngineOwn')}</span></label>}
+  </div>
+  <p className="orch-resolved">{resolved?t('orchestrationUses',resolved):t('orchestrationUsesEngine')}</p>
+ </fieldset>;
+}

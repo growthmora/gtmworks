@@ -20,8 +20,8 @@ const say = (language: Language) => {
  return (key: string, ...values: unknown[]) => (words[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ''));
 };
 const cardOf = (fields: Partial<CompanyCard> = {}): CompanyCard => ({
- id: 't_1', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: { id: 'a1', name: 'Ads' }, person: null,
- question: null, line: null, madeBy: null, publishOn: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true,
+ id: 't_1', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: { id: 'a1', name: 'Ads' },
+ question: null, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true,
  priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null,
  waitsFor: [], waitedBy: [], childResults: [], comments: [], review: null, activity: [], runs: [], files: [], ...fields,
 });

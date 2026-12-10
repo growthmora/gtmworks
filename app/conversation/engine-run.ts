@@ -51,9 +51,10 @@ export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveR
 export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
 export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
 // A person's message sent from another page of this Conversation (#1589), drawn at once: its words, the names of the
-// images staged with it, the Turn it starts, the Engine's row of it once written, and when this page saw it. `id` names
-// the drawn message and is this page's own, negative so it never stands for a message the Engine holds.
-type ShownSent={id:number,turn:string,text:string,files:string[],row:number|null,at:string};
+// images staged with it, the Turn it starts, the Engine's row of it once written, when this page saw it, and the Outside
+// assistant it came through when it came from one (#2135). `id` names the drawn message and is this page's own, negative
+// so it never stands for a message the Engine holds.
+type ShownSent={id:number,turn:string,text:string,files:string[],row:number|null,at:string,via?:string};
 // `runEnded` (#1066): told the moment the live read says a Run this page saw working ended well, for the reply's wait
 // (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
@@ -199,10 +200,10 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // A message another page of the Conversation sent (#1589), drawn at once: a read again that plays it back draws it
        // once, under the id it was drawn by first.
        else if('sent' in line) {
-        const {turn,text,files,row}=line.sent;
+        const {turn,text,files,row,via}=line.sent;
         if(!retiredSends.current.has(turn)) setSends(now=>{
          const held=now.find(each=>each.turn===turn);
-         return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??held?.row??null,at:held?.at??new Date().toISOString()}];
+         return [...now.filter(each=>each.turn!==turn),{id:held?.id??-(++sentCount.current),turn,text,files:files??[],row:row??held?.row??null,at:held?.at??new Date().toISOString(),...(via?{via}:{})}];
         });
        }
        else if('asking' in line) {

@@ -2,15 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
-import { dateCompanyCard } from '../lib/company-board-cards.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
-// Spec #831 (#837): a person changes a Card after it is made, on the Company's Engine's own board: its title and its
-// description, one to-do of it ticked, its column, the Card it waits for, and its publishing date in gtmworks's row.
+// Spec #831 (#837): a person changes a Task after it is made, on the Company's Engine's own board: its title and its
+// description, one to-do of it ticked, its column and the Task it waits for.
 // Each change writes only its own field, and a title or description changed by someone else since the person read it is
-// not overwritten. A drop the Engine does not take leaves the Card where it was, with why.
+// not overwritten. A drop the Engine does not take leaves the Task where it was, with why.
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
@@ -175,68 +174,19 @@ test('a Card with no Agent the board would not show the reader is not theirs to 
  try {
   const kanban=fake.settings.kanban;
   const bare=kanban.task({title:'Held by a restore',status:'scheduled'}).id;
-  const kept=kanban.task({title:'Given to Mona',status:'todo'}).id;
+  const kept=kanban.task({title:'Made by Mona',status:'todo'}).id;
   const member=reader({role:'contributor'});
   member.rows.push({company_id:company,task_id:kept});
   const as=(db,who,card,what)=>changeCompanyCard(db,{company,person:who,card,change:what});
   assert.deepEqual(await as(member,mona,bare,{title:'Renamed',was:'Held by a restore'}),{state:'missing'});
   assert.deepEqual(await as(member,mona,bare,{column:'done'}),{state:'missing'});
-  assert.deepEqual(await as(member,mona,bare,{publishOn:'2026-12-24'}),{state:'missing'});
   assert.deepEqual(await as(member,mona,kept,{waitFor:bare}),{state:'missing'});
   assert.equal(kanban.tasks.find(task=>task.id===bare).title,'Held by a restore');
   assert.deepEqual(kanban.links,[]);
   assert.ok(!member.rows.some(row=>row.task_id===bare));
-  assert.deepEqual(await as(member,mona,kept,{title:'Mine now',was:'Given to Mona'}),{state:'changed'});
+  assert.deepEqual(await as(member,mona,kept,{title:'Mine now',was:'Made by Mona'}),{state:'changed'});
   assert.deepEqual(await as(reader(),omar,bare,{title:'Renamed',was:'Held by a restore'}),{state:'changed'});
   assert.equal(kanban.tasks.find(task=>task.id===bare).title,'Renamed');
- } finally { await fake.close(); }
-});
-
-test('a publishing date is kept in gtmworks\'s row beside the Card, made with it when the Card has none', async () => {
- const fake=await engineServing(company);
- try {
-  const id=fake.settings.kanban.task({title:'December ads',status:'todo'}).id;
-  const db=reader();
-  assert.deepEqual(await change(db,id,{publishOn:'2026-12-03'}),{state:'changed'});
-  assert.deepEqual(db.rows,[{company_id:company,task_id:id,publish_on:'2026-12-03'}]);
-  assert.deepEqual(await change(db,id,{publishOn:''}),{state:'changed'});
-  assert.equal(db.rows[0].publish_on,null);
-  assert.deepEqual(await change(db,id,{publishOn:'2026-02-30'}),{state:'invalid'});
-  // A Card of an Agent hidden from the reader is not theirs to change.
-  const hidden=fake.settings.kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
-  assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
-  assert.deepEqual(await change(db,hidden,{title:'Mine now',was:'Seo keywords'}),{state:'missing'});
-  assert.equal(fake.settings.kanban.tasks[1].title,'Seo keywords');
- } finally { await fake.close(); }
-});
-
-// #906: the list and the calendar (dateCompanyCard) and the Card window (changeCompanyCard) set a Card's publishing date
-// through one writer, so each keeps the same row the same way, with the same refusals.
-test('the list, the calendar and the Card window keep a publishing date the same way', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const fromList=kanban.task({title:'December ads',status:'todo'}).id;
-  const fromWindow=kanban.task({title:'January ads',status:'todo'}).id;
-  const db=reader();
-  const date=(card,publishOn)=>dateCompanyCard(db,{company,me:omar,card,publishOn});
-  assert.deepEqual(await date(fromList,'2026-12-03'),{state:'dated'});
-  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-03'}),{state:'changed'});
-  assert.deepEqual(db.rows,[{company_id:company,task_id:fromList,publish_on:'2026-12-03'},{company_id:company,task_id:fromWindow,publish_on:'2026-12-03'}]);
-  // Each changes the row it made, and clears it.
-  assert.deepEqual(await date(fromList,'2026-12-10'),{state:'dated'});
-  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-12-10'}),{state:'changed'});
-  assert.deepEqual(db.rows.map(row=>row.publish_on),['2026-12-10','2026-12-10']);
-  assert.deepEqual(await date(fromList,''),{state:'dated'});
-  assert.deepEqual(await change(db,fromWindow,{publishOn:null}),{state:'changed'});
-  assert.deepEqual(db.rows.map(row=>row.publish_on),[null,null]);
-  // A day that is not on the calendar, or a Card hidden from the reader, is refused by both, and nothing is written.
-  assert.deepEqual(await date(fromList,'2026-02-30'),{state:'invalid'});
-  assert.deepEqual(await change(db,fromWindow,{publishOn:'2026-02-30'}),{state:'invalid'});
-  const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
-  assert.deepEqual(await date(hidden,'2026-12-03'),{state:'missing'});
-  assert.deepEqual(await change(db,hidden,{publishOn:'2026-12-03'}),{state:'missing'});
-  assert.equal(db.rows.length,2);
  } finally { await fake.close(); }
 });
 

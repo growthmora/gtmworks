@@ -124,6 +124,214 @@ colors:
   gw-idle-dot-dark: '#5C5C5C'
   gw-wait: '#DA830E'
   gw-wait-dark: '#E8962A'
+  # The Plan board's Trello look (#2351, ADR 0045 as amended by decision 0158): its own named set, read from
+  # design-reference-plan-board/MEASURE.md section 01-board and shared/tokens.css. Sizes never change between themes.
+  pb-board-bg: '#0079BF'
+  pb-board-bg-dark: '#015486'
+  pb-topbar-bg: '#005180'
+  pb-topbar-bg-dark: '#1F1F21'
+  pb-topbar-fg: '#FFFFFF'
+  pb-topbar-fg-dark: '#A9ABAF'
+  pb-topbar-hover: '#FFFFFF33'
+  pb-topbar-hover-dark: '#CECED912'
+  pb-topbar-pressed: '#FFFFFF52'
+  pb-topbar-pressed-dark: '#E3E4F21F'
+  pb-search-bg: '#FFFFFF33'
+  pb-search-bg-dark: '#242528'
+  pb-search-border: '#FFFFFF29'
+  pb-search-border-dark: '#7E8188'
+  pb-search-fg: '#FFFFFF'
+  pb-search-fg-dark: '#CECFD2'
+  pb-create-bg: '#FFFFFF33'
+  pb-create-bg-dark: '#669DF1'
+  pb-create-hover: '#FFFFFF5C'
+  pb-create-hover-dark: '#8FB8F6'
+  pb-create-fg: '#FFFFFF'
+  pb-create-fg-dark: '#1F1F21'
+  pb-logo-fg: '#FFFFFF'
+  pb-logo-fg-dark: '#A9ABAF'
+  pb-notif-bg: '#F87168'
+  pb-notif-bg-dark: '#F87168'
+  pb-notif-fg: '#1E1F21'
+  pb-notif-fg-dark: '#1F1F21'
+  pb-boardbar-bg: '#0000003D'
+  pb-boardbar-fg: '#FFFFFF'
+  pb-boardbar-hover: '#FFFFFF33'
+  pb-boardbar-active-bg: '#DCDFE4'
+  pb-boardbar-active-fg: '#172B4D'
+  pb-share-bg: '#DCDFE4'
+  pb-share-hover: '#C7CCD3'
+  pb-share-fg: '#172B4D'
+  pb-star-on: '#E2B203'
+  pb-list-bg: '#F1F2F4'
+  pb-list-bg-dark: '#101204'
+  pb-list-fg: '#292A2E'
+  pb-list-fg-dark: '#CECFD2'
+  pb-list-fg-subtle: '#505258'
+  pb-list-fg-subtle-dark: '#A9ABAF'
+  pb-text-subtlest: '#6B6E76'
+  pb-text-subtlest-dark: '#96999E'
+  pb-addlist-bg: '#FFFFFF3D'
+  pb-addlist-hover: '#FFFFFF29'
+  pb-addlist-fg: '#FFFFFF'
+  pb-card-bg: '#FFFFFF'
+  pb-card-bg-dark: '#242528'
+  pb-card-fg: '#292A2E'
+  pb-card-fg-dark: '#CECFD2'
+  pb-card-hover-ring: '#388BFF'
+  pb-card-hover-ring-dark: '#8FB8F6'
+  pb-placeholder-bg: '#0B120E24'
+  pb-placeholder-bg-dark: '#E3E4F21F'
+  pb-hover: '#0515240F'
+  pb-hover-dark: '#CECED912'
+  pb-pressed: '#0B120E24'
+  pb-pressed-dark: '#E3E4F21F'
+  pb-btn-bg: '#0515240F'
+  pb-btn-bg-dark: '#CECED912'
+  pb-btn-hover: '#0B120E24'
+  pb-btn-hover-dark: '#E3E4F21F'
+  pb-btn-fg: '#505258'
+  pb-btn-fg-dark: '#A9ABAF'
+  pb-primary-bg: '#1868DB'
+  pb-primary-bg-dark: '#669DF1'
+  pb-primary-hover: '#1558BC'
+  pb-primary-hover-dark: '#8FB8F6'
+  pb-primary-fg: '#FFFFFF'
+  pb-primary-fg-dark: '#1F1F21'
+  pb-selected-bg: '#E9F2FE'
+  pb-selected-bg-dark: '#1C2B42'
+  pb-selected-fg: '#1868DB'
+  pb-selected-fg-dark: '#669DF1'
+  pb-danger-bg: '#C9372C'
+  pb-danger-bg-dark: '#F87168'
+  pb-danger-hover: '#AE2E24'
+  pb-danger-hover-dark: '#FD9891'
+  pb-danger-fg: '#FFFFFF'
+  pb-danger-fg-dark: '#1F1F21'
+  pb-focus: '#4688EC'
+  pb-focus-dark: '#8FB8F6'
+  pb-input-bg: '#FFFFFF'
+  pb-input-bg-dark: '#242528'
+  pb-input-border: '#8C8F97'
+  pb-input-border-dark: '#7E8188'
+  pb-divider: '#0B120E24'
+  pb-divider-dark: '#E3E4F21F'
+  pb-due-soon-bg: '#FBC828'
+  pb-due-soon-fg: '#292A2E'
+  pb-due-soon-fg-dark: '#1F1F21'
+  pb-due-over-bg: '#C9372C'
+  pb-due-over-bg-dark: '#F87168'
+  pb-due-over-fg: '#FFFFFF'
+  pb-due-over-fg-dark: '#1F1F21'
+  pb-due-done-bg: '#5B7F24'
+  pb-due-done-bg-dark: '#94C748'
+  pb-due-done-fg: '#FFFFFF'
+  pb-due-done-fg-dark: '#1F1F21'
+  pb-check-done-bg: '#5B7F24'
+  pb-check-done-bg-dark: '#94C748'
+  pb-check-done-fg: '#FFFFFF'
+  pb-check-done-fg-dark: '#1F1F21'
+  pb-nav-bg: '#FFFFFF'
+  pb-nav-bg-dark: '#18191B'
+  pb-nav-active-bg: '#E9F2FE'
+  pb-nav-active-bg-dark: '#1C2B42'
+  pb-nav-active-fg: '#1868DB'
+  pb-nav-active-fg-dark: '#669DF1'
+  pb-scroll-thumb: '#FFFFFF66'
+  pb-scroll-thumb-dark: '#FFFFFF4D'
+  pb-scroll-track: '#00000026'
+  pb-scroll-track-dark: '#00000040'
+  pb-list-scroll-thumb: '#8C8F97'
+  pb-list-scroll-thumb-dark: '#63666B'
+  # The Inbox panel's blue wash (#2359), top and bottom (design-reference-plan-board/c/inbox-planner.html,
+  # shared/views.css's --vw-inbox-a and --vw-inbox-b).
+  pb-inbox-a: '#EEF4FE'
+  pb-inbox-a-dark: '#1C2B42'
+  pb-inbox-b: '#D8E6FC'
+  pb-inbox-b-dark: '#16243A'
+  # A label's ten hues, subtle, plain and bold, and the ink on each (Trello's measured accents).
+  pb-acc-green-1: '#BAF3DB'
+  pb-acc-green-1-dark: '#164B35'
+  pb-acc-green-2: '#4BCE97'
+  pb-acc-green-2-dark: '#216E4E'
+  pb-acc-green-3: '#1F845A'
+  pb-acc-green-3-dark: '#4BCE97'
+  pb-acc-green-t: '#164B35'
+  pb-acc-green-t-dark: '#BAF3DB'
+  pb-acc-yellow-1: '#F5E989'
+  pb-acc-yellow-1-dark: '#533F04'
+  pb-acc-yellow-2: '#EED12B'
+  pb-acc-yellow-2-dark: '#7F5F01'
+  pb-acc-yellow-3: '#946F00'
+  pb-acc-yellow-3-dark: '#DDB30E'
+  pb-acc-yellow-t: '#533F04'
+  pb-acc-yellow-t-dark: '#F5E989'
+  pb-acc-orange-1: '#FCE4A6'
+  pb-acc-orange-1-dark: '#693200'
+  pb-acc-orange-2: '#FCA700'
+  pb-acc-orange-2-dark: '#9E4C00'
+  pb-acc-orange-3: '#BD5B00'
+  pb-acc-orange-3-dark: '#FCA700'
+  pb-acc-orange-t: '#693200'
+  pb-acc-orange-t-dark: '#FCE4A6'
+  pb-acc-red-1: '#FFD5D2'
+  pb-acc-red-1-dark: '#5D1F1A'
+  pb-acc-red-2: '#F87168'
+  pb-acc-red-2-dark: '#AE2E24'
+  pb-acc-red-3: '#C9372C'
+  pb-acc-red-3-dark: '#F87168'
+  pb-acc-red-t: '#5D1F1A'
+  pb-acc-red-t-dark: '#FFD5D2'
+  pb-acc-purple-1: '#EED7FC'
+  pb-acc-purple-1-dark: '#48245D'
+  pb-acc-purple-2: '#C97CF4'
+  pb-acc-purple-2-dark: '#803FA5'
+  pb-acc-purple-3: '#964AC0'
+  pb-acc-purple-3-dark: '#C97CF4'
+  pb-acc-purple-t: '#48245D'
+  pb-acc-purple-t-dark: '#EED7FC'
+  pb-acc-blue-1: '#CFE1FD'
+  pb-acc-blue-1-dark: '#123263'
+  pb-acc-blue-2: '#669DF1'
+  pb-acc-blue-2-dark: '#1558BC'
+  pb-acc-blue-3: '#1868DB'
+  pb-acc-blue-3-dark: '#669DF1'
+  pb-acc-blue-t: '#123263'
+  pb-acc-blue-t-dark: '#CFE1FD'
+  pb-acc-sky-1: '#C6EDFB'
+  pb-acc-sky-1-dark: '#164555'
+  pb-acc-sky-2: '#6CC3E0'
+  pb-acc-sky-2-dark: '#206A83'
+  pb-acc-sky-3: '#227D9B'
+  pb-acc-sky-3-dark: '#6CC3E0'
+  pb-acc-sky-t: '#164555'
+  pb-acc-sky-t-dark: '#C6EDFB'
+  pb-acc-lime-1: '#D3F1A7'
+  pb-acc-lime-1-dark: '#37471F'
+  pb-acc-lime-2: '#94C748'
+  pb-acc-lime-2-dark: '#4C6B1F'
+  pb-acc-lime-3: '#5B7F24'
+  pb-acc-lime-3-dark: '#94C748'
+  pb-acc-lime-t: '#37471F'
+  pb-acc-lime-t-dark: '#D3F1A7'
+  pb-acc-pink-1: '#FDD0EC'
+  pb-acc-pink-1-dark: '#50253F'
+  pb-acc-pink-2: '#E774BB'
+  pb-acc-pink-2-dark: '#943D73'
+  pb-acc-pink-3: '#AE4787'
+  pb-acc-pink-3-dark: '#E774BB'
+  pb-acc-pink-t: '#50253F'
+  pb-acc-pink-t-dark: '#FDD0EC'
+  pb-acc-black-1: '#DDDEE1'
+  pb-acc-black-1-dark: '#4B4D51'
+  pb-acc-black-2: '#8C8F97'
+  pb-acc-black-2-dark: '#63666B'
+  pb-acc-black-3: '#6B6E76'
+  pb-acc-black-3-dark: '#96999E'
+  pb-acc-black-t: '#1E1F21'
+  pb-acc-black-t-dark: '#F5F5F5'
+  pb-acc-on-bold: '#FFFFFF'
+  pb-acc-on-bold-dark: '#1F1F21'
 typography:
   body:
     fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
@@ -240,6 +448,43 @@ typography:
     fontWeight: 500
   gw-fw-semibold:
     fontWeight: 600
+  pb-font:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  pb-body:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  pb-board-name:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 653
+    lineHeight: 32px
+  pb-list-name:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+  pb-logo:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 17px
+    fontWeight: 700
+    lineHeight: 24px
+  pb-label:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 16px
+  pb-badge:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 20px
+  pb-button:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 500
+    lineHeight: 20px
 rounded:
   sm: 4.8px
   md: 6.4px
@@ -258,6 +503,11 @@ rounded:
   gw-r-composer: 22px
   gw-r-card: 24px
   gw-r-full: 9999px
+  pb-r-4: 4px
+  pb-r-6: 6px
+  pb-r-8: 8px
+  pb-r-12: 12px
+  pb-r-full: 9999px
 spacing:
   unit: 4px
   xs: 4px
@@ -276,6 +526,22 @@ spacing:
   gw-details-w: 320px
   gw-chat-col: 620px
   gw-head-h: 64px
+  pb-topbar-h: 48px
+  pb-boardbar-h: 56px
+  pb-list-w: 272px
+  pb-card-w: 246px
+  pb-panel-h: 56px
+  # The Inbox and Planner panels (#2359), and the Switch boards popover, at Trello's measured widths.
+  pb-inbox-w: 274px
+  pb-planner-w: 402px
+  pb-switch-w: 400px
+  pb-inbox-add-h: 36px
+  # The Switch boards popover's rows, head, search and tile (#2359), and the Planner's hour.
+  pb-switch-row-h: 48px
+  pb-switch-input-h: 36px
+  pb-switch-thumb-w: 40px
+  pb-switch-thumb-h: 32px
+  pb-planner-hour-h: 48px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
@@ -303,6 +569,10 @@ shadows:
   gw-ring-strong-dark: '#F5F5F538 0 0 0 1px inset'
   gw-shadow-card: '#1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px'
   gw-shadow-card-dark: '#F5F5F51A 0 0 0 0.5px'
+  pb-shadow-raised: '#1E1F2140 0px 1px 1px, #1E1F214F 0px 0px 1px'
+  pb-shadow-raised-dark: '#00000000 0px 0px 0px 1px, #01040480 0px 1px 1px, #01040480 0px 0px 1px'
+  pb-shadow-overlay: '#1E1F2126 0px 8px 12px, #1E1F214F 0px 0px 1px'
+  pb-shadow-overlay-dark: '#BDBDBD1F 0px 0px 0px 1px, #0104045C 0px 8px 12px, #01040480 0px 0px 1px 1px'
 motion:
   gw-dur-fast: 150ms
   gw-dur: 200ms
@@ -356,15 +626,6 @@ components:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.column-title}'
     padding: 0px
-  table-header:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.muted-ink}'
-    padding: 10px 12px
-  avatar:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.circle}'
-    size: 24px
   stat:
     typography: '{typography.stat-figure}'
     rounded: '{rounded.lg}'
@@ -374,6 +635,59 @@ components:
     rounded: '{rounded.gw-r-lg}'
     padding: 0px
     shadow: '{shadows.gw-shadow-modal}'
+  # The Plan board's Trello look (#2351): the board's own components, measured from design-reference-plan-board.
+  plan-board-topbar:
+    backgroundColor: '{colors.pb-topbar-bg}'
+    textColor: '{colors.pb-topbar-fg}'
+    padding: 8px
+    height: '{spacing.pb-topbar-h}'
+    typography: '{typography.pb-body}'
+  plan-board-header:
+    backgroundColor: '{colors.pb-boardbar-bg}'
+    textColor: '{colors.pb-boardbar-fg}'
+    padding: 12px
+    height: '{spacing.pb-boardbar-h}'
+    typography: '{typography.pb-body}'
+  plan-board-list:
+    backgroundColor: '{colors.pb-list-bg}'
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 0px 0px 4px
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-card:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 8px 12px 4px
+    shadow: '{shadows.pb-shadow-raised}'
+    typography: '{typography.pb-body}'
+  plan-board-label:
+    backgroundColor: '{colors.pb-acc-green-2}'
+    textColor: '{colors.pb-acc-green-t}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 0px 8px
+    height: 16px
+    typography: '{typography.pb-label}'
+  plan-board-badge:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 2px
+    height: 24px
+    typography: '{typography.pb-badge}'
+  plan-board-add-card:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 6px 12px 6px 8px
+    height: 32px
+    typography: '{typography.pb-button}'
+  plan-board-bottom-bar:
+    backgroundColor: '{colors.pb-nav-bg}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 6px
+    shadow: '{shadows.pb-shadow-overlay}'
 ---
 
 # Design System: gtmworks Look
@@ -603,7 +917,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 - **Vazirmatn:** used for Arabic only, including Arabic navigation headings. English uses Paperclip's bundled Inter, with Paper Mono for identifiers and English navigation group labels. Both font licences ship beside the copied fonts.
 - **Product identity and authentication:** gtmworks wordmark and catalogue copy replace Paperclip's identity. Supabase email-link sign-in replaces its email/password inputs; its split form/animation layout remains. A public language selector replaces the theme-toggle slot so anonymous sign-in and confirmation messages can be inspected in both languages; this preview does not replace the saved account preference. Existing invitations and MFA stay functional.
 - **Home content:** each Agent's tile with the Card it works on now, the figures (what waits on you, then Unavailable for the figures gtmworks no longer counts) and Recent cards, read from the Engine's board after the page has drawn (ADR 0030); the old board's charts left with it (#846). They use the copied neutral card and metric surfaces.
-- **Work controls:** retain the Board/Calendar/List links, creative preview toggle, month filter and per-stage Add card actions. These replace task-search, column, page-size and task-filter controls whose data and operations are outside this ticket. List keeps the existing sortable title, stage, channel, publishing date and next actor columns in a neutral table with the copied row recipes, rather than Paperclip's compact task rows, so those marketing fields remain readable and sortable. Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
+- **Work controls:** the Kanban board's own tools: the Assignee and Business line filters, Show archived, Select several tasks, New task and the column pager. These replace task-search, column, page-size and task-filter controls whose data and operations are outside this ticket; the Board/Calendar/List switch, the month filter and the publishing date left with #2155 (ADR 0050 items 4 and 5). Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
 - **Card content:** a Card opens in its window on the Engine's board (`app/board-card.tsx`, spec #831): its summary and files, and the tabs Comments, Activity and Runs. The old board's Card page, labels, checklist, approvals and versions left with it (#846).
 - **Palette and motion follow the running upstream shell.** Paperclip's shell at the pinned commit applies its Coordinator workspace tokens (`ui/src/index.css`, `.coordinator-workspace`): off-white `#fafafa` canvas, white cards, `#f1f1f1` sidebar and the neutral greys. `components/paperclip/theme.css` copies that scope onto `.app-layout`; portal surfaces (dialogs, drawers, menus) keep the root tokens, as upstream does. Dialog, drawer and menu classes such as `animate-in` and `zoom-in-[0.97]` are copied with their files but are inert upstream too, because the `tw-animate-css` plugin is not installed there (the pinned `ui/src/index.css` records this next to its dialog and alert-dialog allowances), so those surfaces appear without entrance motion in both products. On the screens the reference does not have, the motion we ship is Paperclip's own transitions and tokens (see Motion).
 - **Breadcrumbs:** card detail shows Work › card title and the settings pages show company › Settings › page, as Paperclip's top bar does. The company name keeps its own spelling instead of Paperclip's uppercase, and card detail starts from the Work stage instead of Paperclip's "TASKS" because our sections are named by the sidebar catalogue.

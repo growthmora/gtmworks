@@ -16,7 +16,8 @@ const companyProfile=`co-${company.replaceAll('-','')}`;
 const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000-0000-000000000011','3b000000-0000-0000-0000-000000000021'];
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
-// Its row beside the Card (kanban_cards, #836): the Member it is given to, its publishing date and the person who made it.
+// Its row beside the Task (kanban_cards, #836, #2155): the person who made it, and nothing about a Member Assignee or a
+// publishing date.
 // `kept` are the Looks of removed Agents, with the name each kept (agent_looks.kept_name, #702). `role` is the reader's
 // Role (members) and `rows` the ids of the Cards gtmworks keeps a row beside (kanban_cards), which show a Card with no
 // Agent (#912).
@@ -59,8 +60,6 @@ test('a done Card is read with its description, summary, comments under their au
   assert.deepEqual(card.agent,{id:ads,name:'Ads'});
   assert.equal(card.line,null,'a Company with no lines reads no line on a Card');
   assert.deepEqual(card.madeBy,{agent:{id:lead,name:'Lead'}});
-  assert.equal(card.person,null);
-  assert.equal(card.publishOn,null);
   assert.equal(card.summary,'Sent the report for 29 Oct to 4 Nov.');
   // Comments in the Engine's order, an Agent's under its Agent and a person's under the name gtmworks wrote; one of an
   // Agent hidden from the reader names no one.
@@ -163,22 +162,21 @@ test('a Card with no Agent opens as the board shows it: to an Administrator, or 
  } finally { await fake.close(); }
 });
 
-test('a Card given to a Member names the Member, the person who made it and its publishing date, from its row', async () => {
+test('a Task names the person who made it, from its row, and carries no Member and no publishing date (#2155)', async () => {
  const fake=await engineServing(company);
  try {
   const id=fake.settings.kanban.task({title:'Shoot the course reel',status:'todo'}).id;
-  const row={assignee:mona,made_by:omar,publish_on:'2026-12-03',member:{name:'Mona Adel'},maker:{name:'Omar Abdo'}};
+  const row={made_by:omar,maker:{name:'Omar Abdo'}};
   const read=await readCompanyCard(reader(agents,row),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   assert.equal(read.card.agent,null);
-  assert.deepEqual(read.card.person,{id:mona,name:'Mona Adel'});
   assert.deepEqual(read.card.madeBy,{person:{id:omar,name:'Omar Abdo'}});
-  assert.equal(read.card.publishOn,'2026-12-03');
-  // A Card with an Agent on the Engine is the Agent's, whatever its row says.
+  assert.ok(!('person' in read.card));
+  assert.ok(!('publishOn' in read.card));
+  // A Task with an Agent on the Engine names its Agent.
   const given=fake.settings.kanban.task({title:'December ad copy',status:'ready',assignee:profileOf(ads)}).id;
   const agentCard=await readCompanyCard(reader(agents,row),{company,me:omar,card:given});
   assert.deepEqual(agentCard.card.agent,{id:ads,name:'Ads'});
-  assert.equal(agentCard.card.person,null);
  } finally { await fake.close(); }
 });
 
