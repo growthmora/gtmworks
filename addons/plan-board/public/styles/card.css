@@ -32,6 +32,7 @@ textarea.card-title:focus { background: var(--pb-pane); border-color: var(--pb-b
 .card-actions button, .card-menu button { background: var(--pb-btn2); }
 .card-actions button:hover, .card-menu button:hover { background: var(--pb-btn2-hover); }
 .popover { position: absolute; inset-block-start: 56px; inset-inline-end: var(--pb-space-lg); z-index: 1; width: min(320px, calc(100% - 2 * var(--pb-space-lg))); max-height: calc(100vh - 120px); overflow-y: auto; padding: var(--pb-space-md); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); display: grid; gap: var(--pb-space-sm); }
+.popover[data-side="start"] { inset-inline-start: var(--pb-space-lg); inset-inline-end: auto; }
 .popover-head { display: flex; align-items: center; justify-content: space-between; }
 .popover-head h3 { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-1); }
 .popover input, .popover select { width: 100%; font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); }
@@ -111,4 +112,4 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 .description-editor .row { display: flex; gap: var(--pb-space-sm); }
 .description-editor .toolbar button:nth-child(2) { font-style: italic; }
 .description-editor .primary:disabled { opacity: 0.5; cursor: default; }
-@media (max-width: 640px) { .card-backdrop { padding: 0; } .card-window { min-height: 100%; border-radius: 0; } .popover { inset-inline: var(--pb-space-md); width: auto; } }
+@media (max-width: 640px) { .card-backdrop { padding: 0; } .card-window { min-height: 100%; border-radius: 0; } .popover { inset-inline: var(--pb-space-md); width: auto; } .popover[data-side] { inset-inline: var(--pb-space-md); } }

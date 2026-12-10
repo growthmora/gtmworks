@@ -1,0 +1,12 @@
+{
+ "issue": 2163,
+ "date": "2026-12-09",
+ "en": {
+  "title": "An Administrator sets how the Kanban board routes its work",
+  "body": "The board’s orchestration settings choose the orchestrator Agent and the default Agent by name and face, break up new triage Tasks and promote finished Tasks’ children, and let an Administrator write each Agent’s description or have the Engine write it."
+ },
+ "ar": {
+  "title": "الأدمن بيظبط إزاي الكانبان بورد بيوزّع الشغل",
+  "body": "إعدادات تنظيم الشغل بقت بتختار الوكيل اللي بينظّم والوكيل الافتراضي بالاسم والشكل، وتفكّك مهام الترياج الجديدة وترقّي مهام المهمة لما تخلص، وبقت تخلي الأدمن يكتب وصف كل وكيل أو المحرك يكتبه."
+ }
+}
