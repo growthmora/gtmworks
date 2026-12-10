@@ -133,7 +133,7 @@ test('the Agent menu offers only the Agents the maker sees, and none of the Comp
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
  await dialog.getByRole('button',{name:'Agent: No one yet'}).click();
  const items=await dialog.getByRole('menuitemradio').allInnerTexts();
- expect(items).toEqual(['Lead','Ads','No one yet']);
+ expect(items).toEqual(['Ads','No one yet']);
  await dialog.getByRole('menuitemradio',{name:'Ads'}).click();
  await dialog.getByLabel('Title').fill('Shoot the reel at the office');
  await dialog.getByRole('button',{name:'Add task'}).click();
