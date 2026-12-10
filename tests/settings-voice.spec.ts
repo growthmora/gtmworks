@@ -96,13 +96,11 @@ for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
  test(`on Settings → Voice (${language}) each row keeps its words beside its control on a desktop and puts the control under them on a phone`,async({page})=>{
   query(`update public.people set language='${language}' where id='${omar}'`);
   try {
-   await page.setViewportSize({width:widths[0],height:900});
    await voicePage(page,'omar@example.com');
    // The dialog's name is in the person's language, so the page's own ids are used.
-   const overlay=page;
-   const box=async(selector:string)=>(await overlay.locator(selector).boundingBox())!;
+   const box=async(selector:string)=>(await page.locator(selector).boundingBox())!;
    const ids=['provider','model','language','vocabulary'];
-   await expect(overlay.locator('#vc-provider')).toBeVisible();
+   await expect(page.locator('#vc-provider')).toBeVisible();
    for(const width of widths){
     await page.setViewportSize({width,height:900});
     for(const id of ids){
@@ -114,9 +112,9 @@ for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
      expect(words.width).toBeGreaterThan(120);
      expect(title.height).toBeLessThanOrEqual(2*24);
      expect(hint.height).toBeLessThanOrEqual(3*20);
-     // Beside the words, not under them, and not the whole row.
+     // Beside the words (at the row's end: right of them in English, left of them in Arabic), not under them.
      expect(control.y).toBeLessThan(title.y+title.height);
-     expect(control.width).toBeLessThan(words.width+200);
+     if(language==='en') expect(control.x).toBeGreaterThanOrEqual(words.x+words.width-1); else expect(control.x+control.width).toBeLessThanOrEqual(words.x+1);
     }
    }
    await page.setViewportSize({width:390,height:844});
@@ -127,6 +125,5 @@ for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
     expect(control.y).toBeGreaterThanOrEqual(title.y+title.height);
     expect(control.width).toBeGreaterThan(row.width*0.7);
    }
-   if(language==='en') await page.screenshot({path:test.info().outputPath('voice-phone.png')});
   } finally { query(`update public.people set language='en' where id='${omar}'`); }
  });
