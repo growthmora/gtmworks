@@ -112,7 +112,21 @@ settings['plugins']['hook_callback_timeout'] = 0.05
 module.generated.library._dial = real_dial
 module.generated.library._engine = slow_engine
 said['slow_before'] = made('image', stopped_image)
-said['slow'] = hooked('image_generate', said['slow_before'])
+# What the dial is given to wait is read, not timed: the copy hands the dial what is left of the configured deadline, and
+# library._dial joins its thread for exactly that, so a deadline of one second, or a join of one, shows here.
+joined = []
+real_join = threading.Thread.join
+
+def recording_join(self, timeout=None):
+    joined.append(timeout)
+    return real_join(self, timeout)
+
+threading.Thread.join = recording_join
+try:
+    said['slow'] = hooked('image_generate', said['slow_before'])
+finally:
+    threading.Thread.join = real_join
+said['slow_joined'] = joined
 said['slow_still_held'] = not stall_ended.is_set()
 release.set()
 
@@ -257,6 +271,8 @@ test('a copy that fails leaves the tool result as Hermes returned it, with one l
  assert.equal(existsSync(`${work}/${profile}/generated/images/openai_codex_20261209_133900.png`),false,'nothing was written');
  // A workspace dial that stalls on its thread inside Hermes's hook deadline comes back as the same line, not an abandoned callback.
  assert.equal(said.slow,said.slow_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','the deadline keeps the failure line');
+ assert.equal(said.slow_joined.length,1,'the copy waits for the dial once');
+ assert.ok(said.slow_joined[0]>=0&&said.slow_joined[0]<=said.deadline_tiny,`the dial is joined for what is left of the configured deadline, at most ${said.deadline_tiny} s (${said.slow_joined[0]} s)`);
  assert.equal(said.slow_still_held,true,'the stalled dial was cut by the hook deadline: the hook came back while the dial was still held');
  assert.equal(said.script,said.script_before+'\nThe generated file is not in your work folder, so your terminal and Apps cannot open it.','a slow sandbox script is cut through filled');
  assert.deepEqual(said.script_hook_alive,[],'whatever of the script had started when the hook deadline cut it is gone');
