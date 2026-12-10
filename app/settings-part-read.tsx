@@ -56,7 +56,9 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
  const id=`${readerOf}|${url}`;
  const [held,setHeld]=useState<{id:string,read:PartRead<T>}>(()=>({id,read:first<T>(url)}));
  const read=held.id===id?held.read:first<T>(url);
- const latest=useRef(read); latest.current=read;
+ // What the part shows now, for an answer that lands later to weigh itself against.
+ const latest=useRef(read);
+ useEffect(()=>{ latest.current=read; });
  const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url)):next}));
  useEffect(()=>{
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
