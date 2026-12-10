@@ -251,3 +251,13 @@ test('a Guest of the Company reaches the Plan board alone, and every Member reac
  }
  assert.deepEqual(Object.entries(routePermissions).filter(([, entry]) => Object.values(entry).includes('guest')).map(([file]) => file), ['app/c/[slug]/plan/addon/[[...path]]/route.ts']);
 });
+
+// #2160: the bulk bar writes several Tasks at once, so its route is a Member's who may write: the Owner, a Manager and a
+// Contributor are let through and a Viewer is refused before the Engine is asked.
+test('the board\'s bulk route lets the Owner, a Manager and a Contributor write and refuses a Viewer', async () => {
+ const company = '10000000-0000-0000-0000-000000000001';
+ const level = requiredFor(routePermissions, 'app/api/board/bulk/route.ts', 'POST');
+ const outcomes = [];
+ for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
+ assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', true], ['viewer', false]]);
+});
