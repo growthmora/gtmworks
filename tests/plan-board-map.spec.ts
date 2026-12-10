@@ -155,11 +155,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const inner=page.frameLocator('iframe');
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const open=inner.locator('.card-window');
+   // The web server keeps a place answer for a day, so a repeat of this test searches with words of its own: the fake is asked each run.
+   const stamp=Date.now();
    // ---------- the card's location: searched ----------
    await open.getByRole('button',{name:t.location,exact:true}).click();
    const popover=open.getByRole('dialog',{name:t.location});
    // A search that answers after its popover was closed and opened again is let go: the popover opened afresh stays empty.
-   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language}`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} ${stamp}`);
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await expect.poll(()=>slowHeld.length).toBe(1);
    await open.getByRole('button',{name:t.location,exact:true}).click();
@@ -174,7 +176,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(popover.getByRole('button',{name:new RegExp(museum.name)})).toHaveCount(0);
    await expect(popover.getByRole('searchbox',{name:t.locationSearch})).toHaveValue('');
    // Closed by Escape instead, a search answering while the popover is closed says nothing either.
-   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} closed`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} ${stamp} closed`);
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await expect(popover.getByRole('button',{name:t.search})).toBeDisabled();
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Escape');
