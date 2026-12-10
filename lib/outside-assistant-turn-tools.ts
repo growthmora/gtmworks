@@ -100,10 +100,16 @@ async function wait(caller:Caller,found:Owned,seconds:number) {
     const read=await latestReply(db,found);
     if(!read) return {error:'The Conversation could not be read. Try again.'};
     const outcome='outcome' in line&&line.outcome?line.outcome:'done';
-    if(line.end==='ended') return {state:'ended' as const,run:line.run,outcome,...(read.reply?{reply:read.reply}:{}),...('cause' in line&&line.cause?{cause:line.cause}:{}),
+    // A Turn that did not finish and left no stopped or cut reply of its own has none: the newest reply is an earlier Turn's.
+    const own=outcome==='done'||read.ended;
+    if(line.end==='ended') return {state:'ended' as const,run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...('cause' in line&&line.cause?{cause:line.cause}:{}),
      ...(outcome==='done'?{}:{next:'The Turn did not finish. Call send_message to ask again.'})};
     return read.reply?{state:'ended' as const,outcome:read.ended?'stopped':'done',reply:read.reply}:{state:'idle' as const,next:'No Turn is running and the Agent has not answered. Call send_message to give it work.'};
    }
+   // The Engine could not be followed: told, not waited on. A stream closed with no end is held to the limit, so a client told to
+   // call again does not loop.
+   if(line.end==='unreachable'||line.end==='gone') return {error:engineNotReached};
+   if(!stop.signal.aborted) await new Promise(resolve=>stop.signal.addEventListener('abort',resolve,{once:true}));
    break;
   }
  } finally { clearTimeout(timer); }

@@ -190,7 +190,8 @@ test('a reply is waited for: still working at the limit, then the reply with the
   const fetched = await client.callTool({ name: 'get_file', arguments: { conversation, file: done.reply.files[0].key } });
   expect(fetched.isError).toBeFalsy();
   const embedded = (fetched.content as Array<{ type: string; resource?: { uri: string; mimeType?: string; blob?: string } }>).find(part => part.type === 'resource');
-  expect(embedded?.resource?.mimeType).toBe('application/pdf');
+  // The type is the one the browser's own file route serves it as: a picture by its name, anything else as plain bytes.
+  expect(embedded?.resource?.mimeType).toBe('application/octet-stream');
   expect(Buffer.from(embedded?.resource?.blob || '', 'base64').toString()).toBe(pdf);
   const resource = await client.readResource({ uri: done.reply.files[0].uri });
   expect(Buffer.from((resource.contents[0] as { blob: string }).blob, 'base64').toString()).toBe(pdf);
