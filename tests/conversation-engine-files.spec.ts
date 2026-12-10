@@ -171,7 +171,9 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply.locator('.bubble--agent')).toHaveText('Here is the plan and its cover.',{timeout:20000});
  await expect(reply).not.toContainText('MEDIA:');
- await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf','cover.png']);
+ await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
+ // An image the Agent made is drawn in the reply itself, whole, with its name under it (#2481), not a chip.
+ await expect(reply.locator('.reply-media__name bdi')).toHaveText(['cover.png']);
  // A tag that names anything but the Agent's own folder is told by its name, and never read.
  await expect(reply.locator('[data-outcome=file-missed]')).toContainText('secrets.txt');
  expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-/);
@@ -183,7 +185,7 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  expect(download.headers()['content-disposition']).toMatch(/^attachment;/);
  expect(download.headers()['content-type']).toBe('application/octet-stream');
  expect(await download.text()).toBe('%PDF the plan');
- const cover=reply.locator('.file-thumb img');
+ const cover=reply.locator('.reply-media__image');
  await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
  // An address the reply does not hold is the missing page.
  expect((await page.request.get(href.replace(/-0$/,'-7'))).status()).toBe(404);
@@ -236,21 +238,63 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   const {conversation}=await openConversation(page,[{role:'user',content:'Make the banner',timestamp:1},
    {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.mp4\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
   const reply=page.locator('.msg[data-author=agent]');
-  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['banner.png','clip.mp4','report.pdf'],{timeout:20000});
+  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['banner.png','clip.mp4'],{timeout:20000});
+  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
   await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
-  const banner=reply.locator('a.file-thumb');
+  const banner=reply.locator('.reply-media__item--image');
   await expect(banner).toHaveCount(1);
   await expect.poll(()=>banner.locator('img').evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
-  const href=(await banner.getAttribute('href'))!;
+  const href=(await banner.locator('img').getAttribute('src'))!;
   expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
   const opened=await page.request.get(href);
   expect(opened.status()).toBe(200);
   expect(Buffer.from(await opened.body())).toEqual(png);
-  const video=await page.request.get((await reply.locator('a.file-chip',{hasText:'clip.mp4'}).getAttribute('href'))!);
+  // A video the Engine generated is a player, served inline as the video it is (#2481).
+  const player=reply.locator('video');
+  await expect(player).toHaveAttribute('controls','');
+  const video=await page.request.get((await player.getAttribute('src'))!);
   expect(video.status()).toBe(200);
+  expect(video.headers()['content-type']).toBe('video/mp4');
   expect(await video.text()).toBe('the video');
  } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
 });
+
+// #2481: the Agent works in the Company's shared folder (`/work/cs-<company>/marketing/`), so what it makes there is its
+// reply's file. The thread draws the image itself, in English and in Arabic, and no path is in the words.
+const space=`cs-${company.replaceAll('-','')}`;
+for(const [language,words,label] of [['en','Here are the slides.','Preview ai-standards-1.png'],['ar','دي الشرايح.','اعرض ai-standards-1.png']] as const)
+ test(`an image an Agent made in the Company's shared folder shows in the reply itself, with no path in its words (${language})`,async({page})=>{
+  test.setTimeout(120000);
+  const folder=`/opt/data/work/${space}/marketing/designs/trial`;
+  fake.settings.files.set(`/opt/data/work/${space}`,[{name:'marketing',isFolder:true}]);
+  fake.settings.files.set(`/opt/data/work/${space}/marketing`,[{name:'designs',isFolder:true}]);
+  fake.settings.files.set(`/opt/data/work/${space}/marketing/designs`,[{name:'trial',isFolder:true}]);
+  fake.settings.files.set(folder,[{name:'ai-standards-1.png',size:png.length},{name:'ai-standards-2.png',size:png.length}]);
+  for(const name of ['ai-standards-1.png','ai-standards-2.png']) fake.settings.fileBytes.set(`${folder}/${name}`,{body:new Uint8Array(png),type:'image/png'});
+  query(`update public.people set language='${language}' where id='${omar}'`);
+  try {
+   const shared=`/work/${space}/marketing/designs/trial`;
+   const {conversation}=await openConversation(page,[{role:'user',content:'show me',timestamp:1},
+    {role:'assistant',content:`${words}\n\`${shared}/ai-standards-1.png\`\n\`${shared}/ai-standards-2.png\``,finish_reason:'stop',timestamp:2}]);
+   const reply=page.locator('.msg[data-author=agent]');
+   await expect(reply.locator('.reply-media__image')).toHaveCount(2,{timeout:20000});
+   for(const image of await reply.locator('.reply-media__image').all()) await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+   await expect(reply.locator('.reply-media__name bdi')).toHaveText(['ai-standards-1.png','ai-standards-2.png']);
+   await expect(reply.locator('.bubble--agent')).toHaveText(words,{useInnerText:true});
+   expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|cs-1000/);
+   expect(await page.locator('.turns').innerText()).not.toMatch(/\/work\/|\/opt\/data/);
+   // Pressing it opens it large; the file is read through the Conversation's own route, from the shared folder.
+   const src=(await reply.locator('.reply-media__image').first().getAttribute('src'))!;
+   expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+   const read=await page.request.get(src);
+   expect([read.status(),read.headers()['content-type']]).toEqual([200,'image/png']);
+   expect(Buffer.from(await read.body())).toEqual(png);
+   await reply.getByRole('button',{name:label}).first().click();
+   await expect(page.locator('dialog[open] img.pv-img')).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(page.locator('dialog[open]')).toHaveCount(0);
+  } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ });
 
 test('only the Conversation\'s own person downloads its files',async({page,browser})=>{
  test.setTimeout(120000);
