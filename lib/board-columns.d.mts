@@ -16,7 +16,7 @@ export declare function cardSymbol(card: {status:string, failures:number, parent
 export declare function stoppedCount(cards: readonly {symbol: CardSymbol | null | undefined}[]): number;
 /** Whom a Task of the Engine's board waits on (#841): a person by id, every Administrator and Manager, or no one. */
 export type CardWaits = {person:string} | {leads:true};
-export declare function waitsOn(card: {status:string, person:string|null, maker:string|null, blockLoop?:boolean}, members: Set<string>): CardWaits | null;
+export declare function waitsOn(card: {status:string, maker:string|null, blockLoop?:boolean}, members: Set<string>): CardWaits | null;
 export declare function waitsOnReader(waits: CardWaits | null, reader: {me:string, role:string|null|undefined}): boolean;
 export declare function chatPlace(slug: string, item: {kind:string, id:number, conversation_id:string|null}): string | null;
 /** The message key of a column's name; null for one no catalogue names. */

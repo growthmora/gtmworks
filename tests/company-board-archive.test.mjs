@@ -24,9 +24,9 @@ const reader=(seen=agents,{role='owner',rows=[]}={})=>({rpc:async name=>{
  if(name==='company_app_agents') return {data:seen,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- // The rows beside the Cards, and the active Members whom a Card may wait on (#841): the reader alone.
- const answer=table==='kanban_cards'?rows.map(row=>typeof row==='string'?{task_id:row,assignee:null,publish_on:null,made_by:me,people:null}
-  :{task_id:row.id,assignee:row.member,publish_on:null,made_by:me,people:{name:'Mona'}})
+ // The rows beside the Tasks, which say who made them (#2155), and the active Members whom a Task may wait on (#841):
+ // the reader alone.
+ const answer=table==='kanban_cards'?rows.map(row=>({task_id:typeof row==='string'?row:row.id,made_by:me}))
   :table==='members'?[{person_id:me,role,people:{name:'Reader'}}]:null;
  const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer?{data:answer,error:null}:{data:null,error:{message:`unexpected ${table}`}}).then(done,failed)};
  return read;

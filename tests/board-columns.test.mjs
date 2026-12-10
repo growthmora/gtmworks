@@ -158,31 +158,28 @@ test('a Task the Engine handed to a person after its Agent asked again is a ques
  assert.deepEqual(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: true }), { kind: 'question' });
  assert.equal(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: false }), null);
  const members = new Set(['mona', 'omar']);
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: 'omar' }, members), { person: 'omar' });
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: null }, members), { leads: true });
- assert.equal(waitsOn({ status: 'triage', blockLoop: false, person: null, maker: 'omar' }, members), null);
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: 'omar' }, members), { person: 'omar' });
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: null }, members), { leads: true });
+ assert.equal(waitsOn({ status: 'triage', blockLoop: false, maker: 'omar' }, members), null);
 });
 
-// Spec #831 (#841): what waits on whom is worked out from the board read. A question waits on the Task's Member
-// Assignee, else the person who made it, else every Administrator and Manager; a review only on those who may decide it;
-// a Task given to a Member waits on them until it is done. A person who is no longer a Member is waited on by nobody.
-test('a waiting Task waits on its Member, else its maker, else the Administrators and Managers; a review on those who decide it', () => {
+// Spec #831 (#841; ADR 0050 item 5): what waits on whom is worked out from the board read. A question waits on the person
+// who made it, else every Administrator and Manager; a review only on those who may decide it. A Task is given to an
+// Agent only, so a Task moving by itself waits on no one. A person who is no longer a Member is waited on by nobody.
+test('a question waits on its maker, else the Administrators and Managers; a review on those who decide it; nothing else waits', () => {
  const members = new Set(['mona', 'omar', 'sara', 'vic']);
- const blocked = { status: 'blocked', person: null, maker: null };
- assert.deepEqual(waitsOn({ ...blocked, person: 'mona', maker: 'omar' }, members), { person: 'mona' });
+ const blocked = { status: 'blocked', maker: null };
  assert.deepEqual(waitsOn({ ...blocked, maker: 'mona' }, members), { person: 'mona' });
  assert.deepEqual(waitsOn(blocked, members), { leads: true });
  // A former Member is waited on by nobody: the question goes to the next in line.
- assert.deepEqual(waitsOn({ ...blocked, person: 'gone', maker: 'mona' }, members), { person: 'mona' });
  assert.deepEqual(waitsOn({ ...blocked, maker: 'gone' }, members), { leads: true });
- for (const card of [{ status: 'review', person: 'mona', maker: 'mona' }, { status: 'review', person: null, maker: null }])
+ for (const card of [{ status: 'review', maker: 'mona' }, { status: 'review', maker: null }])
   assert.deepEqual(waitsOn(card, members), { leads: true });
+ // A Task the Engine handed to a person after its Agent asked again (triage, blockLoop) waits as a question does.
+ assert.deepEqual(waitsOn({ status: 'triage', maker: 'mona', blockLoop: true }, members), { person: 'mona' });
  for (const status of ['triage', 'todo', 'scheduled', 'ready', 'running'])
-  assert.deepEqual(waitsOn({ status, person: 'mona', maker: 'omar' }, members), { person: 'mona' }, status);
- for (const status of ['triage', 'todo', 'ready', 'running']) assert.equal(waitsOn({ status, person: null, maker: 'omar' }, members), null, status);
- assert.equal(waitsOn({ status: 'done', person: 'mona', maker: 'omar' }, members), null);
- assert.equal(waitsOn({ status: 'archived', person: 'mona', maker: 'omar' }, members), null);
- assert.equal(waitsOn({ status: 'ready', person: 'gone', maker: 'omar' }, members), null);
+  assert.equal(waitsOn({ status, maker: 'omar' }, members), null, status);
+ for (const status of ['done', 'archived']) assert.equal(waitsOn({ status, maker: 'omar' }, members), null, status);
 });
 
 test('a Task waits on the reader when it waits on them by name, or on the Administrators and Managers and they are one', () => {
