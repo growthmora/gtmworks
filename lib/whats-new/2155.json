@@ -1,0 +1,12 @@
+{
+ "issue": 2155,
+ "date": "2026-12-09",
+ "en": {
+  "title": "The Kanban board holds Agents' work only",
+  "body": "The publishing date, the Calendar and the List are gone, and a Task is given to an Agent only, with no “Assign to me”. The Inbox and “Waiting on you” count only a Task that waits on your answer or your review."
+ },
+ "ar": {
+  "title": "الكانبان بورد بقت لشغل الوكلاء بس",
+  "body": "موعد النشر والتقويم والقائمة اتشالوا، والمهمة بقت بتتسند لوكيل بس، ومفيش «خليها عليّا». والصندوق و«مستنيك» بقوا يعدّوا المهمة اللي مستنية ردك أو مراجعتك بس."
+ }
+}

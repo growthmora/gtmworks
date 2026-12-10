@@ -1677,7 +1677,7 @@ test('a press that closes a list menu or ends a rename still does what was press
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Presses'})).body.id;
-  for(const name of ['Ideas','Doing']) await call(page.request,'POST',`boards/${board}/lists`,{name});
+  for(const name of ['Ideas','Doing','Later']) await call(page.request,'POST',`boards/${board}/lists`,{name});
   const ideas=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].id;
   await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Launch (Q3)!'});
   await page.goto(`${frame}/b/${board}`);
@@ -1685,17 +1685,17 @@ test('a press that closes a list menu or ends a rename still does what was press
   // An English name on the Arabic page reads left to right.
   await expect(inner.locator('.card',{hasText:'Launch (Q3)!'})).toHaveAttribute('dir','auto');
   expect(await inner.locator('.card',{hasText:'Launch (Q3)!'}).evaluate(card=>getComputedStyle(card).direction)).toBe('ltr');
-  // With Ideas's menu open, one press on Doing's "Add a card" closes the menu and opens the composer.
+  // With Ideas's menu open, one press on Later's "Add a card" closes the menu and opens the composer.
   await inner.getByRole('button',{name:fill(ar.listActions,'Ideas')}).click();
   await expect(inner.getByRole('menu')).toBeVisible();
-  await inner.locator('[data-list] .add-card').nth(1).click();
+  await inner.locator('[data-list] .add-card').nth(2).click();
   await expect(inner.getByRole('menu')).toHaveCount(0);
   await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
   await inner.getByRole('textbox',{name:ar.cardName}).press('Escape');
-  // Renaming Ideas, one press on Doing's "Add a card" saves the name and opens the composer.
+  // Renaming Ideas, one press on Later's "Add a card" saves the name and opens the composer.
   await inner.getByRole('button',{name:fill(ar.renameList,'Ideas')}).click();
   await inner.getByRole('textbox',{name:ar.listName}).fill('Ideas later');
-  await inner.locator('[data-list] .add-card').nth(1).click();
+  await inner.locator('[data-list] .add-card').nth(2).click();
   await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
   await expect(inner.locator('.list-name',{hasText:'Ideas later'})).toBeVisible();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].name).toBe('Ideas later');

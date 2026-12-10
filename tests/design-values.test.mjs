@@ -401,7 +401,6 @@ function rawValueExceptions() {
     ['app/board.css', '.gw .board-view', '--b-bg-elevated', '#FFFFFF'],
     ['app/board.css', ':root[data-theme="dark"] .gw .board-view', '--b-bg-elevated', '#1F1F1F'],
     ['app/board.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw .board-view', '--b-bg-elevated', '#1F1F1F'],
-    ['app/board.css', '.gw .board-view .work-toolbar .tabs', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/board.css', '.gw .board-view .btn--secondary', 'box-shadow', 'var(--b-btn-secondary-ring) 0 0 0 1px inset'],
     ['app/board.css', '.gw .board-view .kind-seg', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/board.css', '.gw .board-view .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],

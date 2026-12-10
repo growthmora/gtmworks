@@ -237,12 +237,27 @@ colors:
   pb-nav-active-bg-dark: '#1C2B42'
   pb-nav-active-fg: '#1868DB'
   pb-nav-active-fg-dark: '#669DF1'
+  # The quick card editor (#2352): its scrim over the board, and its floating side buttons.
+  pb-qe-overlay: '#00000099'
+  pb-qe-overlay-dark: '#000000B2'
+  pb-qe-btn-bg: '#F1F2F4'
+  pb-qe-btn-bg-dark: '#2B2C2F'
+  pb-qe-btn-hover: '#DCDFE4'
+  pb-qe-btn-hover-dark: '#303134'
+  pb-qe-btn-fg: '#292A2E'
+  pb-qe-btn-fg-dark: '#CECFD2'
   pb-scroll-thumb: '#FFFFFF66'
   pb-scroll-thumb-dark: '#FFFFFF4D'
   pb-scroll-track: '#00000026'
   pb-scroll-track-dark: '#00000040'
   pb-list-scroll-thumb: '#8C8F97'
   pb-list-scroll-thumb-dark: '#63666B'
+  # The Inbox panel's blue wash (#2359), top and bottom (design-reference-plan-board/c/inbox-planner.html,
+  # shared/views.css's --vw-inbox-a and --vw-inbox-b).
+  pb-inbox-a: '#EEF4FE'
+  pb-inbox-a-dark: '#1C2B42'
+  pb-inbox-b: '#D8E6FC'
+  pb-inbox-b-dark: '#16243A'
   # A label's ten hues, subtle, plain and bold, and the ink on each (Trello's measured accents).
   pb-acc-green-1: '#BAF3DB'
   pb-acc-green-1-dark: '#164B35'
@@ -537,7 +552,18 @@ spacing:
   pb-boardbar-h: 56px
   pb-list-w: 272px
   pb-card-w: 246px
-  pb-panel-h: 44px
+  pb-panel-h: 56px
+  # The Inbox and Planner panels (#2359), and the Switch boards popover, at Trello's measured widths.
+  pb-inbox-w: 274px
+  pb-planner-w: 402px
+  pb-switch-w: 400px
+  pb-inbox-add-h: 36px
+  # The Switch boards popover's rows, head, search and tile (#2359), and the Planner's hour.
+  pb-switch-row-h: 48px
+  pb-switch-input-h: 36px
+  pb-switch-thumb-w: 40px
+  pb-switch-thumb-h: 32px
+  pb-planner-hour-h: 48px
   pb-pop-w: 304px
   pb-info-w: 360px
   pb-filter-w: 384px
@@ -628,15 +654,6 @@ components:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.column-title}'
     padding: 0px
-  table-header:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.muted-ink}'
-    padding: 10px 12px
-  avatar:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.circle}'
-    size: 24px
   stat:
     typography: '{typography.stat-figure}'
     rounded: '{rounded.lg}'
@@ -699,6 +716,19 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The list menu, the card composer and the quick editor (#2352), measured from design-reference-plan-board a/list-menu.html
+  # and a/composer.html: a 304 px popover on Trello's raised overlay shadow, and its 32 px menu rows.
+  plan-board-popover:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-menu-item:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    padding: 6px 12px
+    height: 32px
+    typography: '{typography.pb-body}'
 ---
 
 # Design System: gtmworks Look
@@ -928,7 +958,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 - **Vazirmatn:** used for Arabic only, including Arabic navigation headings. English uses Paperclip's bundled Inter, with Paper Mono for identifiers and English navigation group labels. Both font licences ship beside the copied fonts.
 - **Product identity and authentication:** gtmworks wordmark and catalogue copy replace Paperclip's identity. Supabase email-link sign-in replaces its email/password inputs; its split form/animation layout remains. A public language selector replaces the theme-toggle slot so anonymous sign-in and confirmation messages can be inspected in both languages; this preview does not replace the saved account preference. Existing invitations and MFA stay functional.
 - **Home content:** each Agent's tile with the Card it works on now, the figures (what waits on you, then Unavailable for the figures gtmworks no longer counts) and Recent cards, read from the Engine's board after the page has drawn (ADR 0030); the old board's charts left with it (#846). They use the copied neutral card and metric surfaces.
-- **Work controls:** retain the Board/Calendar/List links, creative preview toggle, month filter and per-stage Add card actions. These replace task-search, column, page-size and task-filter controls whose data and operations are outside this ticket. List keeps the existing sortable title, stage, channel, publishing date and next actor columns in a neutral table with the copied row recipes, rather than Paperclip's compact task rows, so those marketing fields remain readable and sortable. Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
+- **Work controls:** the Kanban board's own tools: the Assignee and Business line filters, Show archived, Select several tasks, New task and the column pager. These replace task-search, column, page-size and task-filter controls whose data and operations are outside this ticket; the Board/Calendar/List switch, the month filter and the publishing date left with #2155 (ADR 0050 items 4 and 5). Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
 - **Card content:** a Card opens in its window on the Engine's board (`app/board-card.tsx`, spec #831): its summary and files, and the tabs Comments, Activity and Runs. The old board's Card page, labels, checklist, approvals and versions left with it (#846).
 - **Palette and motion follow the running upstream shell.** Paperclip's shell at the pinned commit applies its Coordinator workspace tokens (`ui/src/index.css`, `.coordinator-workspace`): off-white `#fafafa` canvas, white cards, `#f1f1f1` sidebar and the neutral greys. `components/paperclip/theme.css` copies that scope onto `.app-layout`; portal surfaces (dialogs, drawers, menus) keep the root tokens, as upstream does. Dialog, drawer and menu classes such as `animate-in` and `zoom-in-[0.97]` are copied with their files but are inert upstream too, because the `tw-animate-css` plugin is not installed there (the pinned `ui/src/index.css` records this next to its dialog and alert-dialog allowances), so those surfaces appear without entrance motion in both products. On the screens the reference does not have, the motion we ship is Paperclip's own transitions and tokens (see Motion).
 - **Breadcrumbs:** card detail shows Work › card title and the settings pages show company › Settings › page, as Paperclip's top bar does. The company name keeps its own spelling instead of Paperclip's uppercase, and card detail starts from the Work stage instead of Paperclip's "TASKS" because our sections are named by the sidebar catalogue.

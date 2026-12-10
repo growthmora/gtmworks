@@ -24,10 +24,11 @@ function FileChip({file,href,c,who}:{file:CardFile,href:string,c:Say,who?:string
 }
 
 // One file as the details list it: an image's thumbnail above its chip, and a line when it cannot be read now.
-function FileRow({file,href,c,who}:{file:CardFile,href:string,c:Say,who:string}) {
+function FileRow({file,href,c,who,onRemove}:{file:CardFile,href:string,c:Say,who:string,onRemove?:()=>void}) {
  return <li className="cw-fl" data-file={file.key}>
   {file.image&&file.state==='ready'&&<a className="file-thumb cw-thumb" href={href} target="_blank" rel="noopener" tabIndex={-1} aria-hidden="true"><img src={href} alt="" loading="lazy"/></a>}
   <FileChip file={file} href={href} c={c} who={who}/>
+  {onRemove&&<button type="button" className="cw-chip__x" aria-label={c('cwFileRemove',file.name)} title={c('cwRemove')} onClick={onRemove}><ShellIcon name="x"/></button>}
   {file.state==='notNow'&&<span className="cw-fl__note">{c('cwFileNotNow')}</span>}
   {file.state==='unservable'&&<span className="cw-fl__note">{c('cwFileUnservable')}</span>}
  </li>;
@@ -40,8 +41,8 @@ export function CardFileChips({files,href,c}:{files:CardFile[],href:(file:CardFi
 }
 
 /** The details' files row, with the button that adds files for a Member who may write. */
-export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded}:{company:string,card:string,files:CardFile[],href:(file:CardFile)=>string,writer:boolean,c:Say,
- whoOf:(file:CardFile)=>string,onAdded:()=>void}) {
+export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onRemoved}:{company:string,card:string,files:CardFile[],href:(file:CardFile)=>string,writer:boolean,c:Say,
+ whoOf:(file:CardFile)=>string,onAdded:()=>void,onRemoved?:()=>void}) {
  const input=useRef<HTMLInputElement>(null);
  const [said,setSaid]=useState<{text:string,bad:boolean}|null>(null);
  const [adding,setAdding]=useState(false);
@@ -64,11 +65,19 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded}:{c
   if(added) onAdded();
   setSaid(lines.length?{text:lines.join(' '),bad:true}:added?{text:c(...counted('cwFilesAdded',added)),bad:false}:null);
  }
+ async function remove(file:CardFile) {
+  setSaid(null);
+  let answer:Response|null=null;
+  try { answer=await fetch('/api/board/card/files',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
+  const body=await answer?.json().catch(()=>null) as {error?:string}|null;
+  if(answer?.ok) { onRemoved?.(); return; }
+  setSaid({text:body?.error==='cardNotAllowed'?c('cwFileNotAllowed'):c('cwFileRemoveFailed',file.name),bad:true});
+ }
  const picker=<input ref={input} type="file" multiple hidden onChange={event=>{ const chosen=[...event.currentTarget.files??[]]; event.currentTarget.value=''; void add(chosen); }}/>;
  const addLabel=c('cwAddFiles');
  let row:ReactNode=null;
  if(files.length) row=<div className="cwp cwp--chips cw-files-row"><span className="cwp__ic" title={c('cwFiles')} aria-hidden="true"><ShellIcon name="clip"/></span><span className="sr-only">{c('cwFiles')}:</span>
-  <ul className="cw-fls">{files.map(file=><FileRow key={file.key} file={file} href={href(file)} c={c} who={whoOf(file)}/>)}</ul>
+  <ul className="cw-fls">{files.map(file=><FileRow key={file.key} file={file} href={href(file)} c={c} who={whoOf(file)} onRemove={writer&&file.from==='person'?()=>void remove(file):undefined}/>)}</ul>
   {writer&&<button type="button" className="ib ib--sm" aria-label={addLabel} title={addLabel} disabled={adding} onClick={()=>input.current?.click()}><ShellIcon name="plus"/></button>}</div>;
  else if(writer) row=<div className="cwp cw-files-row"><button type="button" className="cwp__b is-empty" aria-label={addLabel} title={c('cwFiles')} disabled={adding} onClick={()=>input.current?.click()}>
   <span className="cwp__ic"><ShellIcon name="clip"/></span><span className="cwp__add">{c('cwAdd')}</span></button></div>;
