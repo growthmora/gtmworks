@@ -30,6 +30,7 @@ promise: The acts an Outside assistant makes on a running Turn (a steer, a stop,
 promise: A message an Outside assistant wrote in an Agent's Team chat names that Agent, in both languages (#2137).
 promise: A Task taken back from its Agent, handed to another Agent (or to none) or a running Run ended from the Task window reads as its act with the Task's title, in both languages (#2159).
 promise: A move, change, comment, stop, continue, pass or send back an Outside assistant made on a Card of the Kanban board reads as its own words in both languages, naming the Card's Agent when it has one (#2138).
+promise: A Task deleted for good says so with its title as it was, in both languages (#2161).
 runtime: 1.6 s
 also guarded by: activity-log.spec.ts
 decision: keep
@@ -41,3 +42,4 @@ decision, extended (#2066)
 decision, extended (#2136)
 decision, extended (#2159)
 decision, extended (#2138)
+decision, extended (#2161)

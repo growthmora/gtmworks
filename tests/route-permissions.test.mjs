@@ -261,3 +261,13 @@ test('the board\'s bulk route lets the Owner, a Manager and a Contributor write 
  for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
  assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', true], ['viewer', false]]);
 });
+
+// #2161: a Task deleted for good has no way back, so the route is the Owner's and a Manager's alone: a Contributor and a Viewer are
+// refused before the Engine is asked, whatever the browser sends.
+test('the board\'s delete route lets the Owner and a Manager delete and refuses a Contributor and a Viewer', async () => {
+ const company = '10000000-0000-0000-0000-000000000001';
+ const level = requiredFor(routePermissions, 'app/api/board/delete/route.ts', 'DELETE');
+ const outcomes = [];
+ for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
+ assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', false], ['viewer', false]]);
+});

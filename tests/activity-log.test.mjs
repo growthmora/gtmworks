@@ -765,6 +765,15 @@ test('a Task taken back, handed over or a Run ended from the Task window says so
  assert.ok(i18n('ar').t('logActTaskReclaimed') !== 'logActTaskReclaimed' && /[؀-ۿ]/.test(i18n('ar').t('logActRunTerminated')));
 });
 
+// #2161: a Task deleted for good names the person and the Task's title as it was, in both languages.
+test('a Task deleted for good says so with its title as it was, in both languages (#2161)', () => {
+ const row = describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 'abc', board: 'default', title: 'December ads', change: '7a000000-0000-0000-0000-000000002161' } });
+ assert.deepEqual([row.act, row.obj], [['logActTaskDeleted'], 'December ads']);
+ // A row with no title still reads, without an object.
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 'abc' } }).act, ['logActTaskDeleted']);
+ assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActTaskDeleted')), ['deleted the task for good', 'مسح المهمة نهائي']);
+});
+
 // #2157: a Task made from the board names its maker, its title and the Engine's column it landed in, in both languages.
 test('a Task made from the board reads as created, with its title and column', () => {
  const row = describeEntry({ subject: 'company', action: 'kanban_card_made', details: { task_id: 't_1a2b3c4d', title: 'December ad copy', column: 'triage' } });
