@@ -130,6 +130,22 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
   expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
   expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
+  // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
+  // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
+  await inner.locator('#board-menu-button').click();
+  const menu=await box('#board-menu');
+  expect(Math.abs(menu.width-354),'the board menu is 354 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.y-44),'the board menu is 44 from the top').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.x+menu.width-1428),'the board menu ends 12 from the board side').toBeLessThanOrEqual(2);
+  expect(Math.abs((await box('#board-menu .panel-head')).height-48),'the menu header is 48 high').toBeLessThanOrEqual(2);
+  await inner.locator('#menu-about').click();
+  const back=await box('#board-menu-back');
+  expect(Math.abs(back.width-32),'the back arrow is 32 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(back.x-(menu.x+8)),'the back arrow is 8 in from the menu').toBeLessThanOrEqual(2);
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-export').click();
+  expect(Math.abs((await box('#board-menu')).width-304),'Print and export is 304 wide').toBeLessThanOrEqual(2);
+  await inner.locator('#board-menu .close').click();
   // A press on the badge row, not only the title, opens the card.
   await inner.locator('.card',{hasText:'A card'}).locator('.badges').click();
   await expect(inner.locator('.card-window')).toBeVisible();
@@ -1586,7 +1602,7 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  } finally { await context.close(); }
 });
 
-test('the board menu drawer opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
+test('the board menu opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
  const board=inside(page);
  try {

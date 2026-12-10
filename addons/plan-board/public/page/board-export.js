@@ -44,6 +44,6 @@ function drawExportPanel(body) {
 
 /** The Print, export and share panel added to the board menu. */
 export function start() {
-  morePanels.push({ name: 'export', title: 'printExport', draw: drawExportPanel,
+  morePanels.push({ name: 'export', title: 'printExport', width: 304, draw: drawExportPanel,
     item: () => el('button', { type: 'button', id: 'menu-export', text: t('printExport'), onclick: () => showPanel('export') }) });
 }

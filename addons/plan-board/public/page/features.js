@@ -38,6 +38,7 @@ async function turn(feature, on) {
   document.getElementById(`feature-${feature}`)?.focus();
 }
 function drawFeatures(body) {
+  body.classList.add('board-features');
   const changes = isAdmin && !closed;
   if (!changes) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'featuresAdminsOnly') }));
   body.append(el('ul', { class: 'features' }, features.map(feature => {

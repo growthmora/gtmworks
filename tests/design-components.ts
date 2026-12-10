@@ -108,6 +108,8 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+/** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
+async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
 export const placements: Record<string, Placement> = {
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
   button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
@@ -144,6 +146,10 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
+  // The board menu (#2354): its popover, its 48 px header and a 36 px row, opened from the board's ⋯.
+  'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
+  'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },
+  'plan-board-menu-row': { path: planBoard, selector: '#menu-settings', open: openBoardMenu },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

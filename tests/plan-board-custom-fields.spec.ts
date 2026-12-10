@@ -237,9 +237,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    for(const [feature,on] of [['customFields',false],['voting',true],['cardAging',false],['calendarSync',true],['map',false]] as const) {
     await expect(panel.getByRole('switch',{name:t[`feature${feature[0].toUpperCase()}${feature.slice(1)}`]})).toHaveAttribute('aria-checked',String(on));
    }
-   // Read right to left in Arabic: the drawer opens at the board's end side.
+   // The board menu sits 12 px in from the board's end side, right to left too (#2354).
    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
+   if(language==='ar') expect(Math.abs(box.x-page.x-12)).toBeLessThan(3); else expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(3);
 
    // Card aging on: old cards fade; the style is offered in Settings, and the second one wears them.
    await inner.locator('#feature-cardAging').click();

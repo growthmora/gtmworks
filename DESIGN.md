@@ -178,6 +178,8 @@ colors:
   pb-card-bg-dark: '#242528'
   pb-card-fg: '#292A2E'
   pb-card-fg-dark: '#CECFD2'
+  pb-pop-bg: '#FFFFFF'
+  pb-pop-bg-dark: '#2B2C2F'
   pb-card-hover-ring: '#388BFF'
   pb-card-hover-ring-dark: '#8FB8F6'
   pb-placeholder-bg: '#0B120E24'
@@ -680,6 +682,26 @@ components:
     rounded: '{rounded.pb-r-12}'
     padding: 6px
     shadow: '{shadows.pb-shadow-overlay}'
+  # The board menu (#2354): Trello's popover at the board's end side, its 48 px header and its 36 px rows.
+  plan-board-menu:
+    backgroundColor: '{colors.pb-pop-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-menu-head:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    padding: 8px
+    height: 48px
+    typography: '{typography.pb-body}'
+  plan-board-menu-row:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-6}'
+    padding: 8px 12px
+    height: 36px
+    typography: '{typography.pb-button}'
 ---
 
 # Design System: gtmworks Look

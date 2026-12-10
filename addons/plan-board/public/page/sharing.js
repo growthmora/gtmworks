@@ -72,6 +72,8 @@ async function askToJoin() {
   catch (error) { askButton.disabled = false; say(refusal(error)); }
 }
 function openShare() { shareOpen = true; head.classList.add('share-open'); shareButton.setAttribute('aria-expanded', 'true'); share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
+/** The Share dialog, opened from the board menu's own row (#2354). */
+export function showShare() { if (!visiting && !drawerBoard && !shareOpen) openShare(); }
 function closeShare() { shareOpen = false; head.classList.remove('share-open'); shareButton.setAttribute('aria-expanded', 'false'); share.hidden = true; shareSaid = ''; guestOffer = null; guestLink = null; shareButton.focus(); }
 /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company, never Admin for a Guest. */
 const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
