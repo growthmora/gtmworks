@@ -7,7 +7,8 @@ import { isUuid } from './uuid.mjs';
 // What every tool of the Outside assistant's door shares (ADR 0051, #2134 to #2136): the person's own database client the
 // bearer token names, the checks the browser's routes make (the Company a slug names, may they write, is this Agent picked
 // for them, is this Conversation theirs), and the plain words of an answer or a refusal. Every read is the person's own, so
-// membership, Role and row-level security apply as they do in the browser. Where each tool lives: app/mcp/route.ts and
+// membership, Role and row-level security apply as they do in the browser. The one exception is `service()`, the service
+// client a send's session needs, held here as the browser's route holds it (docs/threat-model.md). Where each tool lives: app/mcp/route.ts and
 // lib/outside-assistant-turn-tools.ts.
 export type PersonDb=NonNullable<Awaited<ReturnType<typeof personOf>>>['db'];
 export type Owned={id:string,company_id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,lead_opening:boolean,person_id:string,created_at:string};
