@@ -147,8 +147,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   each lane is a whole local Supabase stack and an app server of its own (`tests/lane.mjs`, `scripts/local-db.sh`,
   `scripts/web.sh`), so spec files run side by side and never share data.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
-  The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate (project `alone`,
-  `chat-steps.spec.ts`, `message-drawn.spec.ts` and `face-frames.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
+  The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
+  `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
 - `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: the light
@@ -168,7 +168,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   budget is one second (vault decision 0042) and is never raised. `tests/message-drawn.spec.ts` measures a sent message
   drawn within 200 ms of the press there too (#756); on a shard four lanes made it 204-274 ms (#1438, #1945). On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
-  (#697). A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a pull
+  (#697). `tests/settings-engine-fanout.spec.ts` measures each Settings section of a Company of 20 Agents with no "Reading…" left one second after its page drew, with every Engine call taking 150 ms (#2478); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a pull
   request that runs the full check (#2364), and `check` is red when its job failed or was cancelled or was skipped while
   the full browser suite was asked for (`scripts/ci-verdict.mjs`).
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
