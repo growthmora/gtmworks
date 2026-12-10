@@ -490,7 +490,8 @@ function kanbanBoard() {
   /** DELETE /boards/{slug}: with `hard` the board and every Task on it go, as the Engine's ?delete=true does. */
   removeBoard(slug,hard=false) {
    if(slug==='default') return {code:400,detail:"the 'default' board cannot be removed"};
-   if(!states.has(slug)) return {code:404,detail:`board ${slug} does not exist`};
+   // The pinned Engine's remove_board raises ValueError("board ... does not exist") and delete_board answers it 400.
+   if(!states.has(slug)) return {code:400,detail:`board ${slug} does not exist`};
    if(hard) { states.delete(slug); names.delete(slug); archivedBoards.delete(slug); } else archivedBoards.add(slug);
    return {code:200,result:{slug,action:hard?'deleted':'archived',new_path:''}};
   },
