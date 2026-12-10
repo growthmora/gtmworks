@@ -87,6 +87,8 @@ export async function conversationFiles(db:Database,{company,person,conversation
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
  const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string,space?:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
+ // A file in another Company's shared folder is never readable: it is left out of the list, not told as waiting on the sandbox.
+ const refused=new Set<string>();
  for(const message of shown) if(message.author==='agent') for(const file of message.files??[]) {
   // A question's row is named by the question (#1637) while its files keep the key of the message that wrote them, so the
   // message a file belongs to is the one its key names; a reply's key names its own row.
@@ -94,7 +96,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
   const path=messageParts(raw.get(named?Number(named[1]):message.id),engine.profile).paths[file.id]; const at=path?ownReplyFile(path,engine.profile):null;
   if(!at||!file.key) continue;
   // A file of the Company's shared folder (#2481) is listed in that folder, and only the Company's own space is read.
-  if(at.space&&at.space!==sharedSpace(company)) continue;
+  if(at.space&&at.space!==sharedSpace(company)) { refused.add(file.key); continue; }
   const place=`${at.root}:${at.space??''}:${at.folder}`; places.set(place,{root:at.root,folder:at.folder,...(at.space?{space:at.space}:{})}); placeOf.set(file.key,{place,name:at.name});
  }
  const [listed,sandbox]=await Promise.all([
@@ -108,7 +110,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
  // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
  let images=0;
  const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
-  if(!file.key) return [];
+  if(!file.key||refused.has(file.key)) return [];
   if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;

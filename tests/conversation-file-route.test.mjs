@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as createHash_module from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as attachments from '../lib/attachments.mjs';
@@ -22,10 +23,10 @@ function load(read) {
  const db={auth:{getUser:async()=>({data:{user:{id:'p'}}})},from:()=>chain};
  const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/attachments.mjs':attachments,'@/lib/byte-range.mjs':{byteRange},'@/lib/uuid.mjs':{isUuid},
   '@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/conversation-messages':{readConversationFile:async()=>read}};
- runInNewContext(outputText,{exports,require:name=>imports[name],Response,Request,Headers,URL});
+ runInNewContext(outputText,{exports,require:name=>name==='node:crypto'?createHash_module:imports[name],Response,Request,Headers,URL});
  return exports.GET;
 }
-const get=async(read,range)=>load(read)(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${file}`,{headers:range?{Range:range}:{}}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file})});
+const get=async(read,range,ifRange)=>load(read)(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${file}`,{headers:{...(range?{Range:range}:{}),...(ifRange?{'If-Range':ifRange}:{})}}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file})});
 const mp4={state:'found',name:'clip.mp4',type:'video/mp4',body:video};
 
 test('a Range request for a video is answered with 206, Content-Range and only the bytes asked for',async()=>{
@@ -71,4 +72,15 @@ test('an image and any other file are served as before, whatever Range is asked 
  assert.equal((await get({state:'tooLarge'})).status,413);
  assert.equal((await get({state:'notNow'})).status,503);
  assert.equal((await get({state:'missing'})).status,404);
+});
+
+test('a Range is honoured only for the same bytes: a file replaced between two requests is answered whole (If-Range)',async()=>{
+ const first=await get(mp4,'bytes=0-9');
+ const tag=first.headers.get('etag');
+ assert.match(tag,/^"[0-9a-f]{20}"$/);
+ const same=await get(mp4,'bytes=10-19',tag);
+ assert.deepEqual([same.status,same.headers.get('content-range')],[206,'bytes 10-19/100']);
+ const replaced=await get({...mp4,body:new Uint8Array(100).fill(9)},'bytes=10-19',tag);
+ assert.deepEqual([replaced.status,replaced.headers.get('content-range'),replaced.headers.get('content-length')],[200,null,'100']);
+ assert.notEqual(replaced.headers.get('etag'),tag);
 });

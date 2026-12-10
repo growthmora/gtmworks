@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { supabase } from '@/lib/supabase';
 import { attachmentHeaders, isPlayable } from '@/lib/attachments.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
@@ -31,9 +32,12 @@ export async function GET(request:Request,{params}:{params:Promise<{slug:string,
  if(allowed!=='allowed') return notFound();
  const read=await readConversationFile(db,{company:company.data.id,person:user.id,conversation:id,file});
  if(read.state==='found') {
-  const headers=attachmentHeaders({name:read.name,content_type:read.type},{media:true});
+  const headers:Record<string,string>=attachmentHeaders({name:read.name,content_type:read.type},{media:true});
   if(!isPlayable(read.type)) return new Response(read.body.buffer as ArrayBuffer,{headers});
-  const size=read.body.byteLength; const range=byteRange(request.headers.get('range'),size);
+  // The bytes are told by a tag of their own, and a Range is honoured only for the same bytes: a file an Agent replaced between
+  // two requests is answered whole (If-Range), never as a part of two versions.
+  const etag=`"${createHash('sha1').update(read.body).digest('hex').slice(0,20)}"`; headers.ETag=etag;
+  const size=read.body.byteLength; const range=byteRange(request.headers.get('if-range')&&request.headers.get('if-range')!==etag?null:request.headers.get('range'),size);
   if(range==='unsatisfiable') return new Response(null,{status:416,headers:{...headers,'Content-Range':`bytes */${size}`}});
   if(range==='whole') return new Response(read.body.buffer as ArrayBuffer,{headers:{...headers,'Accept-Ranges':'bytes','Content-Length':String(size)}});
   const [start,end]=range; const part=read.body.slice(start,end+1);

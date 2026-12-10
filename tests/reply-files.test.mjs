@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readReplyFile } from '../lib/reply-files.mjs';
 import { anyAgent, shownReply, takeFileTags } from '../lib/media-tags.mjs';
+import { agentFileAt } from '../lib/company-card.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
 // the file from that folder only, where it lies, when its person opens it; a tag it cannot serve is named as a file that
@@ -217,4 +218,9 @@ test('a bare path in the shared folder is told by the file\'s name alone, never 
  assert.deepEqual(shownReply(`Ready:\n${shared('marketing/a.png')}`,[profile]),{body:'Ready:',missed:['a.png']});
  // With no Agent given nothing is read from a path alone, as before.
  assert.deepEqual(takeFileTags(shared('marketing/a.png')),{body:shared('marketing/a.png'),paths:[]});
+});
+
+test('a Card never hands over a file of the Company\'s shared folder: that is the Conversation\'s to hand over (#2481)',()=>{
+ assert.deepEqual(agentFileAt({profile,path:`/work/${profile}/report/market.pdf`}),{root:'work',folder:'report',name:'market.pdf'});
+ assert.equal(agentFileAt({profile,path:shared('marketing/clip.mp4')}),null);
 });
