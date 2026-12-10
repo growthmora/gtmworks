@@ -2,7 +2,7 @@ import 'server-only';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { agentEngine, askedTurn, openTurn } from './engine/handle.mjs';
+import { agentEngine, askedTurn, openTurn, turnEvents } from './engine/handle.mjs';
 import { turnLines, type LiveAsking } from './conversation-live.mjs';
 import { conversationMessagesPage, readConversationFile } from './conversation-messages';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
@@ -78,16 +78,28 @@ function pendingOf(asking:LiveAsking) {
 }
 
 /** Wait for the Turn the Conversation has open, as the browser's live read follows it, until it answers one of: the reply,
- * the question or Permission request it waits on, or still working when `seconds` pass. */
+ * the question or Permission request it waits on, or still working when `seconds` pass. One deadline bounds the whole call:
+ * the Turn's recovery, the follow and the reads of the reply. */
 async function wait(caller:Caller,found:Owned,seconds:number) {
  const {db}=caller;
- const run=await openRun(db,found);
- const {data:may}=await db.rpc('permission_choices',{c:found.company_id});
  const stop=new AbortController();
  const timer=setTimeout(()=>stop.abort(),seconds*1000); timer.unref?.();
+ const late=Symbol('late');
+ // Work that may outlast the deadline: its answer, or `late` once the deadline passes first.
+ const within=<T,>(work:Promise<T>):Promise<T|typeof late>=>stop.signal.aborted?Promise.resolve(late):Promise.race([work,new Promise<typeof late>(resolve=>stop.signal.addEventListener('abort',()=>resolve(late),{once:true}))]);
  let steps=0; let now:string|null=null; let said='';
+ // The Agent is working: what the call knows of the Turn when its time is up.
+ const working=()=>{
+  const open=openTurn(found.id);
+  return {state:'working' as const,...(open?{run:open}:{}),stepsDone:steps,...(now?{now}:{}),...(said?{said:said.length>partialLimit?`…${said.slice(-partialLimit)}`:said}:{}),
+   next:'The Agent is still working. Call wait_for_reply again to go on waiting, steer_turn to correct it, or stop_turn to stop it.'};
+ };
  try {
-  for await(const line of turnLines(found.id,stop.signal,(may as PermissionChoice[]|null)??[])) {
+  const prepared=await within(Promise.all([openRun(db,found),db.rpc('permission_choices',{c:found.company_id})]));
+  if(prepared===late) return working();
+  const run=prepared[0]; const may=prepared[1].data as PermissionChoice[]|null;
+  // The Turn named is the one followed: another Turn queued behind it (a steer carried on, then refused) is not its reply.
+  for await(const line of turnLines(found.id,stop.signal,may??[],{mine:run??null})) {
    if('asking' in line) {
     // Replayed from the Turn's start: one the Engine no longer waits on is told as settled next, so only an open one answers.
     if(askedTurn({conversation:found.id,turn:line.asking.run,request:line.asking.id})) return pendingOf(line.asking);
@@ -97,7 +109,8 @@ async function wait(caller:Caller,found:Owned,seconds:number) {
    if('steps' in line) { steps=line.steps.length; now=line.now?(line.now.label||line.now.tool):null; continue; }
    if(!('end' in line)) continue;
    if(line.end==='none'||line.end==='ended') {
-    const read=await latestReply(db,found);
+    const read=await within(latestReply(db,found));
+    if(read===late) return working();
     if(!read) return {error:'The Conversation could not be read. Try again.'};
     const outcome='outcome' in line&&line.outcome?line.outcome:'done';
     // A Turn that did not finish and left no stopped or cut reply of its own has none: the newest reply is an earlier Turn's.
@@ -112,13 +125,17 @@ async function wait(caller:Caller,found:Owned,seconds:number) {
    if(!stop.signal.aborted) await new Promise(resolve=>stop.signal.addEventListener('abort',resolve,{once:true}));
    break;
   }
+  // Past the limit with the Turn still open: the Agent is working. A Turn that began and ended while the stream was read
+  // again is answered by its own end, not by the Conversation's newest reply, which may be an earlier Turn's.
+  if(!openTurn(found.id)&&run) {
+   const end=turnEvents(found.id,0).findLast(event=>event.kind==='end'&&event.turn===run);
+   const outcome=end?.kind==='end'?end.outcome:'done';
+   const read=await within(latestReply(db,found));
+   if(read&&read!==late&&read.reply&&(outcome==='done'||read.ended)) return {state:'ended' as const,run,outcome,reply:read.reply};
+   if(end&&outcome!=='done') return {state:'ended' as const,run,outcome,next:'The Turn did not finish. Call send_message to ask again.'};
+  }
+  return working();
  } finally { clearTimeout(timer); }
- // Past the limit with the Turn still open: the Agent is working. A Turn that began and ended while the stream was read
- // again is answered, not told to be waited for.
- const open=openTurn(found.id);
- if(!open&&run) { const read=await latestReply(db,found); if(read?.reply) return {state:'ended' as const,outcome:'done',reply:read.reply}; }
- return {state:'working' as const,...(open?{run:open}:{}),stepsDone:steps,...(now?{now}:{}),...(said?{said:said.length>partialLimit?`…${said.slice(-partialLimit)}`:said}:{}),
-  next:'The Agent is still working. Call wait_for_reply again to go on waiting, steer_turn to correct it, or stop_turn to stop it.'};
 }
 
 /** The words a refusal of the browser's modules is told in. */
@@ -138,11 +155,19 @@ function steerRefusal(done:Refused,context:'steer'|'stop'|'answer'|'permission')
  }
 }
 
-/** The Activity log row of an act through the assistant: the person, the Agent and the assistant, never the words. A row that
- * could not be written never undoes the act that went. */
-async function logAct(caller:Caller,found:Owned,act:'conversation_steer'|'conversation_stop'|'conversation_answer'|'conversation_permission',choice?:PermissionChoice) {
- const {error}=await caller.db.rpc('log_outside_assistant_act',{c:found.company_id,conversation:found.id,act,choice:choice??null});
- if(error) console.error(`MCP: the assistant's act was not logged: ${error.message||'unknown error'}`);
+/** The Activity log row of an act through the assistant: the person, the Agent and the assistant, never the words. A write that
+ * fails is tried again, never the act itself, which has gone and is not undone; when it still fails the answer says so, as
+ * `logged:false`, so the assistant does not report an act the log lacks as fully recorded. */
+async function logAct(caller:Caller,found:Owned,act:'conversation_steer'|'conversation_stop'|'conversation_answer'|'conversation_permission',choice?:PermissionChoice):Promise<{logged?:false,logNote?:string}> {
+ let reason='unknown error';
+ for(let attempt=0;attempt<3;attempt++) {
+  if(attempt) await new Promise(resolve=>setTimeout(resolve,200*attempt));
+  const {error}=await caller.db.rpc('log_outside_assistant_act',{c:found.company_id,conversation:found.id,act,choice:choice??null}).then(done=>done,failed=>({error:{message:String(failed?.message||failed)}}));
+  if(!error) return {};
+  reason=error.message||reason;
+ }
+ console.error(`MCP: the assistant's act was not logged: ${reason}`);
+ return {logged:false,logNote:'The act went through, but its Activity log row could not be written. Do not repeat the act.'};
 }
 
 /** A Conversation of the person's that they may write in, with its Agent still picked for them; the refusal when not. */
@@ -203,8 +228,8 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(!open) return failure('The Agent is not running a Turn now: it may have just finished. Call wait_for_reply to read its reply.');
   const done=await steerConversationTurn(db,{company:own.found.company_id,conversation,run:open,text:words,via:assistantMarkName(via)});
   if('error' in done) return steerRefusal(done,'steer');
-  await logAct(caller,own.found,'conversation_steer');
-  return text({steered:true,run:open,next:'Call wait_for_reply to follow the Turn.'});
+  const logged=await logAct(caller,own.found,'conversation_steer');
+  return text({steered:true,run:open,...logged,next:'Call wait_for_reply to follow the Turn.'});
  });
  server.registerTool('stop_turn',{
   description:'Stop the Agent\'s running Turn in one of this person\'s Conversations. Answers whether a Turn was stopped; nothing running is not an error.',
@@ -219,8 +244,8 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(!open) return text({stopped:false,note:'The Agent is not running a Turn now.'});
   const done=await stopConversationTurn(db,{company:own.found.company_id,conversation,run:open});
   if('error' in done) return steerRefusal(done,'stop');
-  if(done.stopped) await logAct(caller,own.found,'conversation_stop');
-  return text({stopped:done.stopped,run:open});
+  const logged=done.stopped?await logAct(caller,own.found,'conversation_stop'):{};
+  return text({stopped:done.stopped,run:open,...logged});
  });
  server.registerTool('answer_question',{
   description:'Answer a question the Agent asks this person (state "question" in wait_for_reply). Give one answer per part of the question, in its order: a pick (the number of a choice, from 0), picks (several choices, where the part takes several), your own text, or skip on a question of several parts. The Agent\'s Turn goes on with the answer.',
@@ -248,8 +273,8 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   const steer={company:own.found.company_id,conversation,run:open,question};
   const done=await answerConversationTurn(db,{...steer,answer:parts.length>1?{parts:parts as NonNullable<(typeof parts)[number]>[]}:parts[0]!});
   if('error' in done) return steerRefusal(done,'answer');
-  await logAct(caller,own.found,'conversation_answer');
-  return text({answered:true,next:'Call wait_for_reply to follow the Turn.'});
+  const logged=await logAct(caller,own.found,'conversation_answer');
+  return text({answered:true,...logged,next:'Call wait_for_reply to follow the Turn.'});
  });
  server.registerTool('answer_permission',{
   description:'Answer a Permission request the Agent waits on this person for (state "permission" in wait_for_reply): once, session (for the rest of this Conversation), always, or deny. Only the choices the request offered and this person\'s Role may send are taken; always needs an Administrator or a Manager. The Agent\'s Turn goes on with the choice.',
@@ -267,8 +292,8 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if('error' in done) return steerRefusal(done,'permission');
   if(done.state==='closed') return text({decided:null,note:'The request was closed with the Turn: nothing was allowed.'});
   // Only the choice that went to the Engine is the person's act; a request already settled tells what it settled with.
-  if(done.first) await logAct(caller,own.found,'conversation_permission',choice);
-  return text({decided:done.choice,first:done.first,next:'Call wait_for_reply to follow the Turn.'});
+  const logged=done.first?await logAct(caller,own.found,'conversation_permission',choice):{};
+  return text({decided:done.choice,first:done.first,...logged,next:'Call wait_for_reply to follow the Turn.'});
  });
  // A file the Agent sent, fetched with the token and never with the browser's cookie: its bytes are read from the Engine each
  // time and kept nowhere (lib/conversation-messages/files.ts), and come back as embedded content the client can read.
