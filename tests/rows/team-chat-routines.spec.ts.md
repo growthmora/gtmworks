@@ -1,4 +1,11 @@
-| `team-chat-routines.spec.ts` | A Routine sends its result to its Agent's team chat, and its row opens its last result (#1029, spec #1017): a Manager turns the switch on, which makes the team chat and writes the Engine's own `deliver` setting on the job, read back after a reload and logged; the line about the extra reply shows under it in both languages; a Contributor sees that it sends and cannot change it; after a run the result is in the team chat as that Routine's with the Agent's answer under it and no wrapper, a silent run leaves nothing and a failed one leaves a line in plain words; with the switch off a run leaves nothing; any Member shown the Agent opens its last result, a silent run and one with no text each say so, and one not shown the Agent gets not found; no text column holds the setting or a result. | 60 s | team-chat.spec.ts (the team chat itself), agent-details-routines.spec.ts and settings-routines.spec.ts (the Routine row), fake-hermes.mjs (a Routine delivered into the Bot Chat as the probe measured it), supabase/tests/routine_team_chat.sql (who turns the switch) | new (#1029) |
+file: `team-chat-routines.spec.ts`
+promise: A Routine sends its result to its Agent's team chat, and its row opens its last result (#1029, spec #1017): a Manager turns the switch on, which makes the team chat and writes the Engine's own `deliver` setting on the job, read back after a reload and logged; the line about the extra reply shows under it in both languages; a Contributor sees that it sends and cannot change it; after a run the result is in the team chat as that Routine's with the Agent's answer under it and no wrapper, a silent run leaves nothing and a failed one leaves a line in plain words; with the switch off a run leaves nothing; any Member shown the Agent opens its last result, a silent run and one with no text each say so, and one not shown the Agent gets not found; no text column holds the setting or a result.
+runtime: 60 s
+also guarded by: team-chat.spec.ts (the team chat itself)
+also guarded by, agent-details-routines.spec.ts and settings-routines.spec.ts (the Routine row)
+also guarded by, fake-hermes.mjs (a Routine delivered into the Bot Chat as the probe measured it)
+also guarded by, supabase/tests/routine_team_chat.sql (who turns the switch)
+decision: new (#1029)
 
 ## Cases
 

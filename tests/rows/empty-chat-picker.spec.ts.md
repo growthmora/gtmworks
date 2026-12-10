@@ -1,4 +1,10 @@
-| `empty-chat-picker.spec.ts` | A known Agent's empty chat as the whole app draws it: the faces of every Agent the Member sees, the heading, the line about "@", one chip per Agent with the main Agent first and the opened one pressed, a hidden Agent absent, and the two general suggestions; picking a chip turns the page into that Agent's empty chat with no navigation, its chip pressed and focused, the title pill, the details panel and the placeholder following it, the main Agent's state and a new Agent's state from their chips, a Viewer's picker with no suggestions, and a message sent after picking starting the Conversation with the picked Agent. (#171) | 8 s | components/agent-empty-chat.test.tsx (the drawing and the pick, with stand-in data), conversation-runs-roles.test.mjs (the picked Agent recorded on the Conversation) | new |
+file: `empty-chat-picker.spec.ts`
+promise: A known Agent's empty chat as the whole app draws it: the faces of every Agent the Member sees, the heading, the line about "@", one chip per Agent with the main Agent first and the opened one pressed, a hidden Agent absent, and the two general suggestions; picking a chip turns the page into that Agent's empty chat with no navigation, its chip pressed and focused, the title pill, the details panel and the placeholder following it, the main Agent's state and a new Agent's state from their chips, a Viewer's picker with no suggestions, and a message sent after picking starting the Conversation with the picked Agent.
+promise: (#171)
+runtime: 8 s
+also guarded by: components/agent-empty-chat.test.tsx (the drawing and the pick, with stand-in data)
+also guarded by, conversation-runs-roles.test.mjs (the picked Agent recorded on the Conversation)
+decision: new
 
 ## Cases
 

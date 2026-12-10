@@ -1,4 +1,9 @@
-| `skills.spec.ts` | The skills screen lists the main Agent's Hermes profile skills and writes one; an Agent's own switches are on its page in Settings (#180). (#343) | 17.3 s | company-skills.test.mjs (the service) | keep (#218, case by case above) |
+file: `skills.spec.ts`
+promise: The skills screen lists the main Agent's Hermes profile skills and writes one; an Agent's own switches are on its page in Settings (#180).
+promise: (#343)
+runtime: 17.3 s
+also guarded by: company-skills.test.mjs (the service)
+decision: keep (#218, case by case above)
 
 ## Cases
 

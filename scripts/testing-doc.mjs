@@ -9,6 +9,13 @@ import { pathToFileURL } from 'node:url';
 // other. docs/testing.md points at `node scripts/testing-doc.mjs --print`, which prints both tables from those rows,
 // sorted by path; `./ci.sh static` runs the check as a node test (tests/testing-doc.test.mjs) and names every file with
 // no row, every row with no file, and every row file that keeps two rows for its own file.
+//
+// A row is written a line to each thing it says (#2522): git compares line by line, so a row kept as one long table line
+// conflicts for certain between any two pull requests that extend the same test, while a line each lets two tickets add
+// two different lines and merge. A line is `<cell><mark> <text>`: the cell is `file`, `promise`, `runtime`,
+// `also guarded by` or `decision`, in that order, and the mark `:` begins the cell or continues it after a space, while
+// `,` and `;` continue it after that mark (`decision, extended (#2159)` reads as ", extended (#2159)" after the line
+// above). `node scripts/testing-doc.mjs --print` joins the lines back into the one table row each file's row always was.
 
 export const DOC = 'docs/testing.md';
 export const ROWS = 'tests/rows';
@@ -20,6 +27,10 @@ const CASE_RULE = '|---|---|---|';
 // Rows for a folder are data for a test, like the failed job logs and the files a test reads as its input (#1398): the
 // folder keeps one row, not each file.
 const folders = ['ci-logs/', 'fixtures/'];
+/** The cells of a row, in the order they print: the line that begins a cell says which one by its first words. */
+export const CELLS = ['file', 'promise', 'runtime', 'also guarded by', 'decision'];
+const CELL_LINE = new RegExp(`^(${CELLS.join('|')})([:,;])(?: (.*))?$`);
+const JOINERS = { ':': ' ', ',': ', ', ';': '; ' };
 
 const title = text => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 
@@ -43,6 +54,48 @@ function declaredPath(file) {
 }
 
 /**
+ * The rows a row file's lines write, in file order: each begins at a `file:` line and runs over the lines that follow it.
+ * A row still written as one table line (before #2522) is read too, flagged `legacy`, so that a branch that has not yet
+ * been converted prints as it did while `rowProblems` tells it to run scripts/testing-rows-lines.mjs. `lines` that
+ * belong to no row, or come out of order, are returned apart: `stray` and `misplaced`.
+ */
+export function parseRows(lines, path) {
+  const rows = [], stray = [], misplaced = [];
+  let open = null, legacy = 0;
+  const close = () => {
+    if (open) rows.push('|' + open.cells.map(cell => ` ${cell.text} `).join('|') + '|');
+    open = null;
+  };
+  for (const line of lines) {
+    const found = CELL_LINE.exec(line);
+    if (!found) {
+      if (line.startsWith(`| \`${path}\` |`)) {
+        close();
+        rows.push(line);
+        legacy++;
+      } else stray.push(line);
+      continue;
+    }
+    const [, name, mark, text = ''] = found;
+    const place = CELLS.indexOf(name);
+    if (name === 'file') {
+      close();
+      if (mark !== ':') misplaced.push(line);
+      open = { cells: [{ place, text }] };
+    } else if (!open) stray.push(line);
+    else {
+      const last = open.cells.at(-1);
+      if (place < last.place) misplaced.push(line);
+      else if (place === last.place) last.text += JOINERS[mark] + text;
+      else if (mark !== ':') misplaced.push(line);
+      else open.cells.push({ place, text });
+    }
+  }
+  close();
+  return { rows, stray, misplaced, legacy };
+}
+
+/**
  * Reads every row file under tests/rows/, in path order. `row` is the file's own row and `moreRows` the other rows that
  * name it, so a row file keeping its row twice is named rather than silently read as its first.
  */
@@ -56,10 +109,58 @@ export function readRows(root = '.') {
     const lines = readFileSync(join(root, file), 'utf8').split('\n').filter(line => line.trim() !== '' && line.trim() !== '## Cases');
     // A spec whose last case moved or was removed is gone from the tree, but its case rows keep their decision here:
     // such a row file has no file row, only case rows.
-    const own = lines.filter(line => line.startsWith(`| \`${path}\` |`));
     const cases = lines.filter(line => line.startsWith(`| \`${path}\` "`));
-    return { path, file, row: own[0] ?? '', moreRows: own.slice(1), cases, other: lines.filter(line => !own.includes(line) && !cases.includes(line)) };
+    const parsed = parseRows(lines.filter(line => !cases.includes(line)), path);
+    const own = parsed.rows.filter(line => line.startsWith(`| \`${path}\` |`));
+    return {
+      path, file, row: own[0] ?? '', moreRows: own.slice(1), cases, legacy: parsed.legacy, misplaced: parsed.misplaced,
+      other: [...parsed.stray, ...parsed.rows.filter(line => !own.includes(line))],
+    };
   });
+}
+
+/**
+ * A row as the lines that write it, one for each thing it says (#2522): the promise a sentence to a line, the other
+ * guards and the decision an entry to a line. Joined back by `parseRows`, they are the same row to the byte. Throws for a
+ * row that would not come back as it was, which is then written by hand.
+ */
+export function rowLines(row) {
+  const cells = row.slice(1, -1).split(/(?<!\\)\|/);
+  if (!row.startsWith('|') || !row.endsWith('|') || row.length < 2 || cells.length > CELLS.length) throw new Error(`not a row of at most ${CELLS.length} cells: ${title(row)}`);
+  const lines = cells.flatMap((raw, place) => {
+    const text = raw.slice(1, -1);
+    if (raw.length < 2 || !raw.startsWith(' ') || !raw.endsWith(' ') || text !== text.trim()) throw new Error(`cell ${place + 1} is not its text between single spaces: ${title(row)}`);
+    const name = CELLS[place];
+    // The promise breaks after each sentence and after each ticket's own clause, the one that ends in its "(#n)"; the guards
+    // and the decision break at each entry. A comma inside a parenthesis never breaks a line.
+    const entries = [];
+    if (name === 'promise' || name === 'also guarded by' || name === 'decision') {
+      let depth = 0, from = 0, mark = ':';
+      const breaks = (at, sentence) => {
+        if (sentence) return /[.!?)]/.test(text[at - 1]) && text[at] === ' ' && /[A-Z#`"(]/.test(text[at + 1] ?? '');
+        const after = name !== 'promise' || text[at - 1] === ')';
+        return depth === 0 && after && (text[at] === ',' || text[at] === ';') && text[at + 1] === ' ' && text[at + 2] && text[at + 2] !== ' ';
+      };
+      for (let at = 0; at < text.length; at++) {
+        if (text[at] === '(') depth++;
+        else if (text[at] === ')') depth = Math.max(0, depth - 1);
+        if (name === 'promise' && depth === 0 && breaks(at, true)) {
+          entries.push([mark, text.slice(from, at)]);
+          mark = ':';
+          from = at + 1;
+        } else if (breaks(at, false)) {
+          entries.push([mark, text.slice(from, at)]);
+          mark = text[at];
+          from = at + 2;
+        }
+      }
+      entries.push([mark, text.slice(from)]);
+    } else entries.push([':', text]);
+    return entries.map(([mark, part]) => `${name}${mark}${part === '' ? '' : ` ${part}`}`);
+  });
+  const back = parseRows(lines, '').rows;
+  if (back.length !== 1 || back[0] !== row) throw new Error(`the lines do not read back as the row: ${title(row)}`);
+  return lines;
 }
 
 /**
@@ -74,6 +175,8 @@ export function rowProblems(files, rows) {
     if (row.row && !files.includes(row.path)) problems.push(`${row.file}: names no file (tests/${row.path} does not exist)`);
     if (!row.row && row.cases.length === 0) problems.push(`${row.file}: has no row`);
     if (row.moreRows?.length) problems.push(`${row.file}: has ${row.moreRows.length + 1} rows for tests/${row.path}`);
+    if (row.legacy) problems.push(`${row.file}: the row is one table line; write a line to each thing it says (node scripts/testing-rows-lines.mjs does it)`);
+    for (const line of row.misplaced ?? []) problems.push(`${row.file}: a line out of its place (the cells come in the order ${CELLS.join(', ')}; only a line beginning a cell may use a colon): ${title(line)}`);
     if (seen.has(row.path)) problems.push(`tests/${row.path}: more than one row (${seen.get(row.path).file} and ${row.file})`);
     else seen.set(row.path, row);
     for (const line of row.cases) {

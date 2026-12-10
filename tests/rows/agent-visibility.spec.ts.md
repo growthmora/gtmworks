@@ -1,4 +1,14 @@
-| `agent-visibility.spec.ts` | The Owner turns a Member × Agent switch in Company settings; the Member's sidebar shows the allowed Agent and the main Agent only, and a hidden Agent's address is not found, by page and by the send API. (#15) An Agent hidden from them or shown to them while their page stays open leaves or joins their sidebar within the poll's 5 seconds, with no reload. (#1433) The board, the Company's Engine's own Kanban board, shows the Owner every Card and a Contributor, a Viewer and a Manager only the Cards of the Agents they see, on the page and in the board's answer. (#190, #834) | — | supabase/tests/member_agent_visibility.sql (every Role, the log, Conversations, the main Agent); company-board.test.mjs (the board's read as the reader sees it) | keep (#218, case by case above) |
+file: `agent-visibility.spec.ts`
+promise: The Owner turns a Member × Agent switch in Company settings; the Member's sidebar shows the allowed Agent and the main Agent only, and a hidden Agent's address is not found, by page and by the send API.
+promise: (#15)
+promise: An Agent hidden from them or shown to them while their page stays open leaves or joins their sidebar within the poll's 5 seconds, with no reload.
+promise: (#1433)
+promise: The board, the Company's Engine's own Kanban board, shows the Owner every Card and a Contributor, a Viewer and a Manager only the Cards of the Agents they see, on the page and in the board's answer.
+promise: (#190, #834)
+runtime: —
+also guarded by: supabase/tests/member_agent_visibility.sql (every Role, the log, Conversations, the main Agent)
+also guarded by; company-board.test.mjs (the board's read as the reader sees it)
+decision: keep (#218, case by case above)
 
 ## Cases
 

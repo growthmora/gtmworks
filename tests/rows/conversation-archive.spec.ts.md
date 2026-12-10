@@ -1,4 +1,13 @@
-| `conversation-archive.spec.ts` | Archiving a person's own Conversations as a person does it (#674): from the chat's head while its Agent replies, one confirmation names what stops, Cancel archives nothing, "Archive and stop" stops the Turn in the Engine, the chat says it is archived and leaves the recent chats, Undo brings it back, and a message written in it brings it back with a toast; the archive is the Engine session's own archived flag (#881), written alone and at once, lost on restore, and nothing is archived while the Engine does not answer, which the person is told, and nothing is kept to be carried later (#1098). From All conversations several at once by selection, one from its row and one from the sidebar's menu, with Undo, and the Archived list restores one and then all shown; several at once with the Engine failing part of the way archive the ones it took and name the one it did not, which stays as it was, and the Activity log names who archived and who restored (#1098). Every Conversation is an Engine session since #883, so the several archived at once are marks on their sessions too. | — | supabase/tests/conversation_archive.sql (who may archive what, what stops and clears, what lists leave out, what brings one back); hermes-session-archive.test.mjs (the Engine's mark); conversation-archive-off.test.mjs (no row mark, no archive loop) | added (#674) |
+file: `conversation-archive.spec.ts`
+promise: Archiving a person's own Conversations as a person does it (#674): from the chat's head while its Agent replies, one confirmation names what stops, Cancel archives nothing, "Archive and stop" stops the Turn in the Engine, the chat says it is archived and leaves the recent chats, Undo brings it back, and a message written in it brings it back with a toast; the archive is the Engine session's own archived flag (#881)
+promise, written alone and at once, lost on restore, and nothing is archived while the Engine does not answer, which the person is told, and nothing is kept to be carried later (#1098).
+promise: From All conversations several at once by selection, one from its row and one from the sidebar's menu, with Undo, and the Archived list restores one and then all shown; several at once with the Engine failing part of the way archive the ones it took and name the one it did not, which stays as it was, and the Activity log names who archived and who restored (#1098).
+promise: Every Conversation is an Engine session since #883, so the several archived at once are marks on their sessions too.
+runtime: —
+also guarded by: supabase/tests/conversation_archive.sql (who may archive what, what stops and clears, what lists leave out, what brings one back)
+also guarded by; hermes-session-archive.test.mjs (the Engine's mark)
+also guarded by; conversation-archive-off.test.mjs (no row mark, no archive loop)
+decision: added (#674)
 
 ## Cases
 

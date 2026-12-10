@@ -1,4 +1,9 @@
-| `connected-tools.spec.ts` | An Agent's "Connected tools" (#204): each Agent lists its own profile's apps with their states; the Owner disconnects one for that Agent only, with its toast and log row, and Lead's app configuration is unchanged; a Manager and a Viewer read the rows with no button and the route refuses them; an Engine that does not answer gives the apps' line. | — | components/connected-tools.test.tsx; company-apps.test.mjs | new (#204, case by case above) |
+file: `connected-tools.spec.ts`
+promise: An Agent's "Connected tools" (#204): each Agent lists its own profile's apps with their states; the Owner disconnects one for that Agent only, with its toast and log row, and Lead's app configuration is unchanged; a Manager and a Viewer read the rows with no button and the route refuses them; an Engine that does not answer gives the apps' line.
+runtime: —
+also guarded by: components/connected-tools.test.tsx
+also guarded by; company-apps.test.mjs
+decision: new (#204, case by case above)
 
 ## Cases
 

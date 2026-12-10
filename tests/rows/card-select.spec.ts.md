@@ -1,4 +1,11 @@
-| `card-select.spec.ts` | On the Company's Engine's own Kanban board (spec #831, #842), a Member who may write selects several Cards and archives them at once, with the keyboard, the mouse and by touch: select mode makes each Card one press that selects it, "Select all shown" takes every Card on the board, and Archive asks once, in one confirmation naming each Agent at work and each question waiting on a person, before anything is archived; Escape on it archives nothing, Cancel ends select mode with the keyboard on its button; one Undo restores them all where they were, the Agent going on with its work; "Archive everything in Done" archives exactly the Cards the board shows in Done, not one the Engine finished after its last read, and a Viewer has neither control; a selected Card that changed meanwhile is left and named while the others are archived. The cases #834 removed from the old board return here on the Engine's board. | 30 s | company-board-archive.test.mjs (archive, stops and restore through the handle); route-permissions.test.mjs (the route's Role) | new (#842) |
+file: `card-select.spec.ts`
+promise: On the Company's Engine's own Kanban board (spec #831, #842)
+promise, a Member who may write selects several Cards and archives them at once, with the keyboard, the mouse and by touch: select mode makes each Card one press that selects it, "Select all shown" takes every Card on the board, and Archive asks once, in one confirmation naming each Agent at work and each question waiting on a person, before anything is archived; Escape on it archives nothing, Cancel ends select mode with the keyboard on its button; one Undo restores them all where they were, the Agent going on with its work; "Archive everything in Done" archives exactly the Cards the board shows in Done, not one the Engine finished after its last read, and a Viewer has neither control; a selected Card that changed meanwhile is left and named while the others are archived.
+promise: The cases #834 removed from the old board return here on the Engine's board.
+runtime: 30 s
+also guarded by: company-board-archive.test.mjs (archive, stops and restore through the handle)
+also guarded by; route-permissions.test.mjs (the route's Role)
+decision: new (#842)
 
 ## Cases
 

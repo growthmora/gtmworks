@@ -1,4 +1,11 @@
-| `conversation-shelf.spec.ts` | The shelf above the box (#1508; spec #1460 A133, A134, A138, B11, B12): "Ads's work" shows the Agent's background processes, its goal and its to-do list, read from the Conversation's session through gtmworks's server and never stored. A process reads running, then its exit code; Stop ends it on the Engine; Dismiss removes an ended one's row, kept on a reload; "Will resume" shows while a process the Agent asked to be told of runs between Turns. A goal set with `/goal` shows its state, turns and criteria, and Pause, Resume and Clear (asked once, in place) act on the Engine's own goal. The to-do list updates while the Agent works; hiding the shelf is remembered in the person's browser across a reload; the Conversation's sidebar row says "Tasks completed" once the Agent finished the list while it was unread, and its time again once opened. | — | conversation-turns-shelf.test.mjs (the holder alone) | new (#1508) |
+file: `conversation-shelf.spec.ts`
+promise: The shelf above the box (#1508; spec #1460 A133, A134, A138, B11, B12): "Ads's work" shows the Agent's background processes, its goal and its to-do list, read from the Conversation's session through gtmworks's server and never stored.
+promise: A process reads running, then its exit code; Stop ends it on the Engine; Dismiss removes an ended one's row, kept on a reload; "Will resume" shows while a process the Agent asked to be told of runs between Turns.
+promise: A goal set with `/goal` shows its state, turns and criteria, and Pause, Resume and Clear (asked once, in place) act on the Engine's own goal.
+promise: The to-do list updates while the Agent works; hiding the shelf is remembered in the person's browser across a reload; the Conversation's sidebar row says "Tasks completed" once the Agent finished the list while it was unread, and its time again once opened.
+runtime: —
+also guarded by: conversation-turns-shelf.test.mjs (the holder alone)
+decision: new (#1508)
 
 ## Cases
 

@@ -1,4 +1,12 @@
-| `learning.spec.ts` | Settings › Learning on the whole app (#28): a learned Skill is listed with its mark and no restore or forget, the section's one learned row, with no rule or lesson (#929). Every Agent learns by itself (#1483): the Owner is offered no learning mode and no "Learning suggestions", and the server refuses a mode sent anyway, for the Company or one Agent, and either write approval, for one Agent or applied to every Agent, with no profile written; a Manager and a Contributor read what was learned with no control. | — | company-learning.test.mjs (the reader and the refusals); components/learning.test.tsx (the section, nothing about modes, rules or lessons) | new, extended (#420, #447, #663), changed by #929 and #1483 |
+file: `learning.spec.ts`
+promise: Settings › Learning on the whole app (#28): a learned Skill is listed with its mark and no restore or forget, the section's one learned row, with no rule or lesson (#929).
+promise: Every Agent learns by itself (#1483): the Owner is offered no learning mode and no "Learning suggestions", and the server refuses a mode sent anyway, for the Company or one Agent, and either write approval, for one Agent or applied to every Agent, with no profile written; a Manager and a Contributor read what was learned with no control.
+runtime: —
+also guarded by: company-learning.test.mjs (the reader and the refusals)
+also guarded by; components/learning.test.tsx (the section, nothing about modes, rules or lessons)
+decision: new
+decision, extended (#420, #447, #663)
+decision, changed by #929 and #1483
 
 ## Cases
 
