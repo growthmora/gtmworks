@@ -6,11 +6,12 @@ alter table public.company_log add column via text;
 alter table public.company_log add constraint company_log_via_check check (via is null or (
  via=btrim(via) and char_length(via) between 1 and 100 and via !~ '[[:cntrl:]]'));
 alter table public.company_log drop constraint company_log_source_check;
+-- The list carries every value main's later migrations added (`board_orchestration`, #2163), so re-adding it keeps them.
 alter table public.company_log add constraint company_log_source_check check (source in (
  'work_activity','work_comments','member_audit','hermes_agent_audit','company_audit','note_runs','reply_cards',
  'member_invitations','reply_card_answers','channel_permissions','agent_handovers','channel_handover_replies',
  'channel_cards','channel_replies','conversation_archives','channel_archives','engine_dashboard','company_links',
- 'conversation_deletes','company_addons','company_guests','outside_assistant'));
+ 'conversation_deletes','company_addons','company_guests','board_orchestration','outside_assistant'));
 
 -- A Conversation message has no row of its own to take a source id from (the Engine keeps the words), so its log rows take
 -- theirs from a sequence, as an invitation's do.
