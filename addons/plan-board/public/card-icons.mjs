@@ -7,7 +7,7 @@ const paths = {
   more: '<circle cx="3.5" cy="8" r=".6" fill="currentColor"/><circle cx="8" cy="8" r=".6" fill="currentColor"/><circle cx="12.5" cy="8" r=".6" fill="currentColor"/>',
   image: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m3 12 3.5-3.5 2.5 2.5 1.5-1.5 2.5 2.5"/>',
   circle: '<circle cx="8" cy="8" r="6"/>',
-  checkCircle: '<circle cx="8" cy="8" r="6.25" fill="currentColor" stroke="none"/><path d="m5.25 8.25 2 2 3.5-4" stroke="#FFFFFF"/>',
+  checkCircle: '<circle cx="8" cy="8" r="6.25" fill="currentColor" stroke="none"/><path d="m5.25 8.25 2 2 3.5-4" stroke="var(--pb-on-primary)"/>',
   check: '<path d="m3.25 8.5 3 3 6.5-7"/>',
   comment: '<path d="M2.5 3.5h11v7.5h-6l-3 2.5V11h-2z"/>',
   desc: '<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>',
@@ -21,6 +21,7 @@ const paths = {
   plug: '<path d="M6 2.5v3M10 2.5v3"/><path d="M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0z"/><path d="M8 11v2.5"/>',
   bolt: '<path d="M9 2 4 9h3.5L7 14l5-7H8.5z"/>',
   grip: '<circle cx="6" cy="4" r=".6" fill="currentColor"/><circle cx="10" cy="4" r=".6" fill="currentColor"/><circle cx="6" cy="8" r=".6" fill="currentColor"/><circle cx="10" cy="8" r=".6" fill="currentColor"/><circle cx="6" cy="12" r=".6" fill="currentColor"/><circle cx="10" cy="12" r=".6" fill="currentColor"/>',
+  pin: '<path d="M9.5 2.5 13.5 6.5 11 7.5 8.5 10l.5 3-6-6 3 .5L8.5 5z"/><path d="M5.5 10.5 2.5 13.5"/>',
   external: '<path d="M9.5 2.5h4v4M13.5 2.5 8 8"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>',
   link: '<path d="M7 9a2.75 2.75 0 0 0 3.9 0l2-2a2.75 2.75 0 0 0-3.9-3.9l-.8.8"/><path d="M9 7a2.75 2.75 0 0 0-3.9 0l-2 2a2.75 2.75 0 0 0 3.9 3.9l.8-.8"/>',
 };

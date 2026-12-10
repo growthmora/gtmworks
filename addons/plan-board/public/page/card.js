@@ -20,6 +20,9 @@ import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.mjs';
+import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+// The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
+export { colourBlindSwitch };
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -44,7 +47,6 @@ Object.assign(held, { opened: null, popover: null, editing: null, search: '', wi
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
 Object.assign(held, { pane: true, actionsOpen: false, drawnCard: null });
-let colourBlind = boardPage.classList.contains('colour-blind');
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -421,37 +423,6 @@ export function drawCard() {
   watchSticky(box);
 }
 
-/** The compact band is shown once the title has scrolled out of the main column (#2355), and its controls with it. */
-function watchSticky(box) {
-  const main = box.querySelector('.card-main'), header = box.querySelector('.card-header'), sticky = box.querySelector('.card-sticky');
-  if (!main || !header || !sticky) return;
-  const shown = () => {
-    const on = header.getBoundingClientRect().bottom - 24 < main.getBoundingClientRect().top;
-    sticky.classList.toggle('is-on', on);
-    sticky.setAttribute('aria-hidden', String(!on));
-    const add = sticky.querySelector('[data-focus="add-s"]');
-    if (add) add.tabIndex = on ? 0 : -1;
-  };
-  main.addEventListener('scroll', shown, { passive: true });
-  shown();
-}
-
-/** A card marked complete or not from its circle (#2355), as its front marks it (#1378). */
-function toggleComplete(card) {
-  card.complete = !card.complete;
-  draw();
-  saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
-}
-
-/** The mark of done beside the open card's title, and the small one in its compact band. */
-function doneButton(card, live, small = false) {
-  const classes = `card-done${card.complete ? ' is-done' : ''}${small ? ' small' : ''}`;
-  if (!live) return el('span', { class: classes, role: 'img', 'aria-label': t(card.complete ? 'markIncomplete' : 'markComplete', card.name) }, icon(card.complete ? 'checkCircle' : 'circle'));
-  return el('button', { type: 'button', class: classes, 'data-focus': small ? 'done-s' : 'done', role: 'checkbox', 'aria-checked': String(Boolean(card.complete)),
-    'aria-label': t(card.complete ? 'markIncomplete' : 'markComplete', card.name), title: card.complete ? t('markIncomplete') : t('markCompleteShort'),
-    onclick: () => toggleComplete(card) }, icon(card.complete ? 'checkCircle' : 'circle'));
-}
-
 /**
  * A mirror card open (#1379): the card it shows, as the person may see it, a link to it, and the mirror's own acts,
  * Move, Share and Archive (or Send to board and Delete once archived).
@@ -594,69 +565,6 @@ export function openPopover(name, about = null) {
 }
 
 /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */
-// The person's settings are saved one after another, in the order they were changed, so the last change is the one kept.
-let settingsSaved = Promise.resolve();
-export function colourBlindSwitch() {
-  return el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: colourBlind, 'data-focus': 'colour-blind', onchange: event => {
-    colourBlind = event.target.checked;
-    boardPage.classList.toggle('colour-blind', colourBlind);
-    const value = colourBlind;
-    settingsSaved = settingsSaved.then(() => api('PUT', 'me/settings', { colourBlind: value })).catch(() => say(t('saveFailed')));
-  } }), t('colourBlind'));
-}
-
-// ---------- a board's labels (#1372, #1646) ----------
-// Made, edited and deleted from the open card's labels and from the board menu's (#1646), the same way: the page
-// has the change at once, and it is saved through the board's queue of writes, an activity entry each, which the
-// store sends to everyone on the board.
-/** Shown again wherever the board's labels are drawn, once a label made has the store's id. */
-function drawTitle(card) {
-  const text = el('textarea', { id: 'card-title', class: 'card-title', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'title' });
-  text.value = card.name;
-  const fit = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };
-  queueMicrotask(fit);
-  text.addEventListener('input', fit);
-  const finish = keep => {
-    const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (keep && name && name !== card.name) {
-      card.name = name;
-      // Its front drawn again: a new name may make it a separator or a link card (#1378).
-      redrawFront(card);
-      // Saved without drawing the card again now: the control the person pressed to leave the title still gets the press.
-      saveCard(card, '', 'PATCH', { name }, { draw: false });
-    } else text.value = card.name;
-  };
-  text.addEventListener('keydown', event => {
-    // Enter or Escape leaves the title, and the keys go on to the card: the arrows, Space and Escape work at once.
-    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
-    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = card.name; text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
-  });
-  text.addEventListener('blur', () => finish(true));
-  return text;
-}
-
-/** A card's dates (#2355): its due date in its state, a tick for done, and the button that opens the Dates form. */
-function drawDates(card, editable) {
-  if (!card.start && !card.due) return el('p', { class: 'empty card-dates-empty', text: t('noDates') });
-  const at = card.due ? new Date(card.due) : null;
-  const state = !at ? null : card.complete ? 'done' : at < new Date() ? 'over' : at.getTime() - Date.now() < 86400000 ? 'soon' : 'due';
-  const lozenge = { soon: ['card-lozenge soon', t('dueSoonLoz')], over: ['card-lozenge over', t('overdue')], done: ['card-lozenge done', t('complete')] }[state];
-  const text = card.start && card.due ? `${day(card.start)} – ${when(card.due)}` : card.due ? when(card.due) : day(card.start);
-  const tick = !card.due ? null : editable
-    ? el('input', { type: 'checkbox', class: 'card-due-tick', checked: Boolean(card.complete), 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
-      onchange: event => { const due = card.due; card.complete = event.target.checked; saveCard(card, '', 'PATCH', { complete: card.complete, due }); } })
-    : el('span', { class: `card-due-tick${card.complete ? ' is-done' : ''}`, 'aria-hidden': 'true' });
-  const shown = [el('span', { class: 'card-due-text', dir: 'auto', text }), lozenge && el('span', { class: lozenge[0], text: lozenge[1] })];
-  const shownButton = editable && card.due
-    ? el('button', { type: 'button', class: 'card-due-button', 'data-focus': 'dates', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'dates'), onclick: () => openPopover('dates') }, ...shown, icon('chevDown', 12))
-    : el('span', { class: 'card-due-button' }, ...shown);
-  // The repeat and reminder are read under the date, as the card always read them; Trello keeps them in its Dates form.
-  const extra = [];
-  if (card.repeat) extra.push(el('p', { class: 'card-date-meta' }, el('span', { class: 'muted', text: `${t('repeat')} ` }), repeatWords[card.repeat]));
-  if (card.reminder !== null && card.reminder !== undefined) extra.push(el('p', { class: 'card-date-meta' }, el('span', { class: 'muted', text: `${t('reminder')} ` }), reminderWords[card.reminder]));
-  return el('div', { class: 'dates' }, el('div', { class: 'card-due' }, tick, shownButton), ...extra);
-}
-
 // ---------- a card's description (#1373, spec #1365 story 42) ----------
 // The description is the Markdown a person writes, kept as written and drawn from it (markdown.js) as elements, never
 // as HTML. Pressing it, or "Add a more detailed description", opens its editor: a toolbar, `/` for its commands

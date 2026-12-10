@@ -57,7 +57,7 @@ export function drawCardLocation(card, live) {
     if (cardMapOf !== `${card.id}|${lat}|${lng}`) { cardMapOf = `${card.id}|${lat}|${lng}`; requestAnimationFrame(() => cardMap.show([{ lat, lng }])); }
   }
   return el('section', { class: 'card-location card-section', 'aria-labelledby': 'card-location-title', 'data-feature': 'map', hidden: !mapOn() },
-    el('div', { class: 'card-section-head' }, icon('circle', 20), el('h3', { id: 'card-location-title', text: t('location') })),
+    el('div', { class: 'card-section-head' }, icon('pin', 20), el('h3', { id: 'card-location-title', text: t('location') })),
     cardMap?.element,
     el('p', { class: 'location-name' }, el('bdi', { text: name })),
     address && address !== name ? el('p', { class: 'location-address muted' }, el('bdi', { text: address })) : null,

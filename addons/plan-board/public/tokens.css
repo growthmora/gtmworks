@@ -137,8 +137,6 @@
   --pb-card-warn-stripe: light-dark(#F8E6A0, #5F4A08);
   --pb-card-mention-bg: light-dark(#0515240F, #CECED912);
   --pb-card-mention-fg: light-dark(#505258, #A9ABAF);
-  --pb-card-mention-me-bg: light-dark(#1868DB, #669DF1);
-  --pb-card-mention-me-fg: light-dark(#FFFFFF, #1F1F21);
   --pb-card-highlight: light-dark(#E9F2FE, #1C2B42);
   --pb-card-item-hover: light-dark(#0515240F, #CECED912);
   --pb-card-blanket: light-dark(rgb(0 30 48 / 0.96), rgb(0 21 33 / 0.96));
@@ -155,6 +153,7 @@
   --pb-lh-20: 20px;
   --pb-lh-24: 24px;
   --pb-lh-32: 32px;
+  --pb-r-3: 3px;
   --pb-r-4: 4px;
   --pb-r-6: 6px;
   --pb-r-8: 8px;
@@ -167,14 +166,12 @@
   --pb-panel-h: 44px;
   --pb-card-dialog-w: 1080px;
   --pb-card-main-w: 620px;
-  --pb-card-side-w: 459px;
   --pb-card-cover-h: 160px;
   --pb-card-cover-narrow-h: 116px;
   --pb-card-top: 48px;
   --pb-card-bottom: 80px;
   --pb-card-title-fs: 28px;
   --pb-card-title-lh: 32px;
-  --pb-card-title-fw: 653;
   --pb-card-title-narrow-fs: 20px;
   --pb-card-title-narrow-lh: 24px;
   --pb-acc-green-1: light-dark(#BAF3DB, #164B35);
