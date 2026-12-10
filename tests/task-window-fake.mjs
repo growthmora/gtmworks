@@ -43,11 +43,13 @@ const record=(fake,request,body)=>{ fake.settings.managed.push({method:request.m
 // its warning flags; `kanban.homeChannels` is each connected platform's home channel; `kanban.subscribed` the Tasks each
 // platform tells.
 function recovery(fake,request,response,url) {
- const kanban=fake.settings.kanban; const path=url.pathname.replace('/api/plugins/kanban','');
+ const config=fake.settings.kanban; const path=url.pathname.replace('/api/plugins/kanban','');
+ // Every route names its board (#2162): the Tasks and Runs are that board's own, the flags and channels the test's.
+ const kanban=config.on(url.searchParams.get('board')||'default')??config;
  let found;
  if(request.method==='GET'&&(found=/^\/tasks\/([^/]+)$/.exec(path))) {
   // Only a Task with flags is answered here; every other read is the base fake's, with its own failures and hidden Cards.
-  const id=decodeURIComponent(found[1]); const flags=kanban.diagnostics?.get(id); const detail=flags?.length?kanban.detail(id):null;
+  const id=decodeURIComponent(found[1]); const flags=config.diagnostics?.get(id); const detail=flags?.length?kanban.detail(id):null;
   if(!detail||fake.settings.managedFail?.(request.method||'GET',request.url||'',request.headers)) return false;
   fake.settings.managed.push({method:request.method,path:request.url});
   detail.task.diagnostics=flags; detail.task.warnings={count:flags.length,kinds:Object.fromEntries(flags.map(flag=>[flag.kind,1])),latest_at:0,highest_severity:flags[0].severity};
@@ -55,7 +57,7 @@ function recovery(fake,request,response,url) {
  }
  if(request.method==='GET'&&path==='/home-channels') {
   const id=url.searchParams.get('task_id');
-  reply(response,200,{home_channels:(kanban.homeChannels??[]).map(home=>({...home,subscribed:!!id&&!!kanban.subscribed?.get(home.platform)?.has(id)}))}); return true;
+  reply(response,200,{home_channels:(config.homeChannels??[]).map(home=>({...home,subscribed:!!id&&!!config.subscribed?.get(home.platform)?.has(id)}))}); return true;
  }
  const route=/^\/(tasks\/([^/]+)\/(specify|decompose|reassign|home-subscribe\/([^/]+))|runs\/(\d+)\/terminate)$/.exec(path);
  if(!route||!['POST','DELETE'].includes(request.method)) return false;
@@ -68,12 +70,12 @@ function recovery(fake,request,response,url) {
    if(!kanban.reclaim(run.task_id,typeof body.reason==='string'?body.reason:null)) return reply(response,409,{detail:`cannot terminate run ${run.id}: task ${run.task_id} is no longer in a reclaimable state`});
    return reply(response,200,{ok:true,run_id:run.id,task_id:run.task_id});
   }
-  const id=decodeURIComponent(route[2]); const act=route[3].split('/')[0]; const task=taskOf(fake.settings,id);
+  const id=decodeURIComponent(route[2]); const act=route[3].split('/')[0]; const task=kanban.tasks.find(row=>row.id===id);
   if(act==='home-subscribe') {
-   const platform=decodeURIComponent(route[4]); const home=(kanban.homeChannels??[]).find(row=>row.platform===platform);
+   const platform=decodeURIComponent(route[4]); const home=(config.homeChannels??[]).find(row=>row.platform===platform);
    if(!home) return reply(response,404,{detail:noHome(platform)});
    if(request.method==='POST'&&!task) return reply(response,404,{detail:`task ${id} not found`});
-   kanban.subscribed??=new Map(); const set=kanban.subscribed.get(platform)??new Set(); kanban.subscribed.set(platform,set);
+   config.subscribed??=new Map(); const set=config.subscribed.get(platform)??new Set(); config.subscribed.set(platform,set);
    if(request.method==='POST') set.add(id); else set.delete(id);
    return reply(response,200,{ok:true,task_id:id,home_channel:home});
   }
@@ -87,7 +89,7 @@ function recovery(fake,request,response,url) {
    return reply(response,200,{ok:true,task_id:id,assignee:profile});
   }
   // Specify and Decompose are not HTTP errors when the model declines: `ok: false` with the reason.
-  const outcome=kanban.aux?.[act];
+  const outcome=config.aux?.[act];
   if(task.status!=='triage') return reply(response,200,{ok:false,task_id:id,reason:'task is not in triage',new_title:null,...act==='decompose'?{fanout:false,child_ids:[]}:{}});
   if(outcome?.ok===false) return reply(response,200,{ok:false,task_id:id,reason:outcome.reason??'the model gave no plan',new_title:null,...act==='decompose'?{fanout:false,child_ids:[]}:{}});
   const author=typeof body.author==='string'&&body.author?body.author:'specifier';

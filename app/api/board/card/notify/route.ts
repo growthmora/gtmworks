@@ -16,7 +16,7 @@ export async function GET(request:NextRequest) {
   const who=await reading(request,({db,company,person})=>routePermission(db,file,'GET',company,person)); if('answer' in who) return who.answer;
   const card=request.nextUrl.searchParams.get('card');
   if(!isTaskId(card)) return reply({error:'cardInvalid'},400);
-  const read=await cardChannels(who.db,{company:who.company,person:who.person,card});
+  const read=await cardChannels(who.db,{company:who.company,person:who.person,card,board:who.board});
   if(read.state==='found') return reply({channels:read.channels});
   const [error,status]=refusals[read.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
@@ -26,7 +26,7 @@ export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {card,platform,on}=who.sent;
-  const done=await setCardChannel(who.db,{company:who.company,person:who.person,card,platform,on});
+  const done=await setCardChannel(who.db,{company:who.company,person:who.person,card,platform,on,board:who.board});
   if(done.state==='set') return reply({set:true});
   const [error,status]=done.state==='noHome'?['cardNoHomeChannel',404]:refusals[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

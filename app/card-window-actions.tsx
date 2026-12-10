@@ -4,6 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { changeCard } from './card-move';
 import type { BoardAnswer } from './card-window';
+import { boardQuery } from './board-read';
 import './card-window.css';
 
 // The Task window's acts (spec #2118, #2158): Hermes's own action row, → triage, → ready, Block, Unblock, Complete and
@@ -35,7 +36,7 @@ export function StatusActions({company,card,c,columnName,onDone,onArchive}:{comp
   if(busy||triaging) return;
   setTriaging(action); setTriaged(null); setSaid('');
   let answer:Response|null=null;
-  try { answer=await fetch('/api/board/card/triage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action})}); } catch { answer=null; }
+  try { answer=await fetch(`/api/board/card/triage?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card:card.id,action})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as Triaged|null;
   setTriaging(null);
   if(answer?.ok&&body?.done) {

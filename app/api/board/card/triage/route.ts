@@ -15,7 +15,7 @@ export async function POST(request:NextRequest) {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
   const {action,card}=who.sent;
   if(action!=='specify'&&action!=='decompose') return reply({error:'cardInvalid'},400);
-  const done=await triageCard(who.db,{company:who.company,person:who.person,card,act:action});
+  const done=await triageCard(who.db,{company:who.company,person:who.person,card,act:action,board:who.board});
   if(done.state==='done') return await withBoard(who,{done:true,title:done.title,children:done.children});
   if(done.state==='declined') return await withBoard(who,{declined:true,reason:done.reason});
   const [error,status]=done.state==='notTriage'?['cardNotTriage',409]:refusals[done.state]; return reply({error},status);

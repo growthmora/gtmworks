@@ -2,8 +2,8 @@
 import { useEffect, useRef } from 'react';
 
 // The board's live changes in the browser (#840, spec #831): one WebSocket to gtmworks's own /api/board/events
-// (lib/board-stream.mjs) for each Company while anything on the page follows its board, the board and an open Card
-// alike. The browser never reaches the Engine; the socket's frames say only whether the Engine's stream is followed
+// (lib/board-stream.mjs) for each Company's chosen board while anything on the page follows it, the board and an open
+// Card alike (#2162: the board a person chose goes with the socket). The browser never reaches the Engine; the socket's frames say only whether the Engine's stream is followed
 // ({stream:'open'|'down'}) and which Cards changed ({changed:[ids]}), and what changed is read again through gtmworks's
 // own routes, which decide what the person sees.
 //
@@ -19,8 +19,8 @@ const closed = { signedOut: 4401, notFound: 4404 };
 type Channel = { followers: Set<BoardFollower>, socket: WebSocket | null, live: boolean, timer?: ReturnType<typeof setTimeout>, tries: number };
 const channels = new Map<string, Channel>();
 
-function connect(company: string, channel: Channel) {
-  const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/board/events?company=${encodeURIComponent(company)}`);
+function connect(company: string, board: string, channel: Channel) {
+  const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/board/events?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`);
   channel.socket = socket;
   const told = (on: boolean) => { if (channel.live === on) return; channel.live = on; for (const follower of channel.followers) follower.live?.(on); };
   const everyone = (cards: string[] | null) => { for (const follower of channel.followers) follower.changed(cards); };
@@ -38,32 +38,33 @@ function connect(company: string, channel: Channel) {
     if (!channel.followers.size) return;
     if (event.code === closed.notFound) { everyone(null); return; }
     if (event.code === closed.signedOut) everyone(null);
-    channel.timer = setTimeout(() => { channel.timer = undefined; if (channels.get(company) === channel) connect(company, channel); },againAfter[Math.min(channel.tries++, againAfter.length - 1)]);
+    channel.timer = setTimeout(() => { channel.timer = undefined; if (channels.get(`${company}\n${board}`) === channel) connect(company, board, channel); },againAfter[Math.min(channel.tries++, againAfter.length - 1)]);
   });
 }
 
-/** Follows the Company's board until the answer is called. */
-export function followBoard(company: string, follower: BoardFollower): () => void {
-  let channel = channels.get(company);
-  if (!channel) { channel = { followers: new Set(), socket: null, live: false, tries: 0 }; channels.set(company, channel); }
+/** Follows the Company's chosen board until the answer is called. */
+export function followBoard(company: string, board: string, follower: BoardFollower): () => void {
+  const key = `${company}\n${board}`;
+  let channel = channels.get(key);
+  if (!channel) { channel = { followers: new Set(), socket: null, live: false, tries: 0 }; channels.set(key, channel); }
   channel.followers.add(follower);
   if (channel.live) follower.live?.(true);
-  if (!channel.socket && channel.timer === undefined) connect(company, channel);
+  if (!channel.socket && channel.timer === undefined) connect(company, board, channel);
   const own = channel;
   return () => {
     own.followers.delete(follower);
     if (own.followers.size) return;
-    channels.delete(company); clearTimeout(own.timer);
+    channels.delete(key); clearTimeout(own.timer);
     const socket = own.socket; own.socket = null; socket?.close();
   };
 }
 
 /** The changes of one Card (an open Card window): `changed` is called when the Card may have changed. */
-export function useCardChanges(company: string, card: string | null, changed: () => void) {
+export function useCardChanges(company: string, board: string, card: string | null, changed: () => void) {
   const latest = useRef(changed);
   useEffect(() => { latest.current = changed; });
   useEffect(() => {
     if (!card) return;
-    return followBoard(company, { changed: cards => { if (!cards || cards.includes(card)) latest.current(); } });
-  }, [company, card]);
+    return followBoard(company, board, { changed: cards => { if (!cards || cards.includes(card)) latest.current(); } });
+  }, [company, board, card]);
 }

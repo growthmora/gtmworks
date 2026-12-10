@@ -14,11 +14,11 @@ const failures:Record<string,[string,number]>={...refusals,assigneeInvalid:['car
 export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
-  const {action,card,agent,reclaimFirst,run}=who.sent; const {db,company,person}=who;
+  const {action,card,agent,reclaimFirst,run}=who.sent; const {db,company,person,board}=who;
   if(action!=='reclaim'&&action!=='reassign'&&action!=='terminate') return reply({error:'cardInvalid'},400);
-  const done=action==='reclaim'?await reclaimCard(db,{company,person,card})
-   :action==='reassign'?await reassignCard(db,{company,person,card,agent,reclaimFirst})
-   :await terminateCardRun(db,{company,person,card,run});
+  const done=action==='reclaim'?await reclaimCard(db,{company,person,card,board})
+   :action==='reassign'?await reassignCard(db,{company,person,card,agent,reclaimFirst,board})
+   :await terminateCardRun(db,{company,person,card,run,board});
   if(done.state==='reclaimed'||done.state==='reassigned'||done.state==='terminated') return await withBoard(who,{done:done.state,logged:done.logged});
   if(done.state==='refused') return reply({error:'cardRecoverRefused'},409);
   const [error,status]=failures[done.state]; return reply({error},status);

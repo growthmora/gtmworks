@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
+import { boardQuery } from './board-read';
 import './card-window-recovery.css';
 
 // What a Member who may write does with a Task beyond moving it (spec #2118, #2159): the Task's warning flags with
@@ -15,9 +16,9 @@ type Done=(answer:BoardAnswer)=>void;
 type Agents={agents:{id:string,name:string}[]};
 type Recovered=BoardAnswer&{done?:string,logged?:boolean,error?:string};
 
-const post=async(path:string,body:object):Promise<{ok:boolean,body:Recovered|null}>=>{
+const post=async(path:string,body:{company:string}&Record<string,unknown>):Promise<{ok:boolean,body:Recovered|null}>=>{
  try {
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch(`${path}?${boardQuery(body.company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {ok:response.ok,body:await response.json().catch(()=>null) as Recovered|null};
  } catch { return {ok:false,body:null}; }
 };
@@ -68,7 +69,7 @@ export function TaskWarnings({company,card,c,onDone}:{company:string;card:Compan
  useEffect(()=>{
   if(!offersReassign||agents) return;
   let live=true;
-  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'})
+  void fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Agents:null,()=>null).then(found=>{ if(live&&found) setAgents(found.agents); });
   return ()=>{ live=false; };
  },[offersReassign,agents,company]);
@@ -112,7 +113,7 @@ export function TaskNotifications({company,card,c}:{company:string;card:string;c
  const [channels,setChannels]=useState<Channel[]>([]); const [busy,setBusy]=useState<Record<string,boolean>>({}); const [said,setSaid]=useState('');
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/board/card/notify?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{cache:'no-store'})
+  void fetch(`/api/board/card/notify?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as {channels:Channel[]}:null,()=>null).then(found=>{ if(live&&Array.isArray(found?.channels)) setChannels(found.channels); });
   return ()=>{ live=false; };
  },[company,card]);

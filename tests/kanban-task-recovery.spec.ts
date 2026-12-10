@@ -51,6 +51,7 @@ const kanban=()=>fake.settings.kanban as Kanban;
 const windowOf=(page:Page)=>page.getByRole('dialog');
 const task=(id:string)=>kanban().tasks.find(found=>found.id===id)!;
 const actions=(page:Page,name='Task actions')=>windowOf(page).getByRole('group',{name});
+const pathOf=(request:{path?:string})=>new URL(String(request.path),'http://engine').pathname;
 const writes=()=>fake.settings.managed.filter(request=>request.method!=='GET'&&String(request.path).startsWith('/api/plugins/kanban'));
 const logRows=(action:string)=>JSON.parse(query(`select actor_id,actor_name,agent_id,details->>'task' as task,details->>'title' as title from public.company_log
   where company_id='${rs}' and source='board_task' and action='${action}' order by id`)) as {actor_id:string,actor_name:string,agent_id:string|null,task:string,title:string}[];
@@ -81,14 +82,14 @@ test('Specify and Decompose are offered on a Task in Triage and call the Engine 
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Plan the December launch');
  await expect(sheet.locator('.cw-head .cw-status')).toContainText('Todo');
  expect([task(rough).status,task(rough).title]).toEqual(['todo','Plan the December launch']);
- expect(fake.settings.managementRequests.filter(request=>String(request.path).endsWith(`/${rough}/specify`)).map(request=>request.body)).toEqual([{author:'عمر'}]);
+ expect(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/${rough}/specify`)).map(request=>request.body)).toEqual([{author:'عمر'}]);
  expect(kanban().comments.filter(comment=>comment.task_id===rough).map(comment=>comment.author)).toEqual(['عمر']);
  await expect(actions(page).getByRole('button',{name:'Specify'})).toHaveCount(0);
  // Decompose breaks one up into children the Engine made, again under the person's name.
  await page.goto(`${board}?card=${big}`);
  await actions(page).getByRole('button',{name:'Decompose'}).click();
  await expect(sheet.getByRole('status').filter({hasText:'Broken up into 2 tasks.'})).toBeVisible();
- expect(fake.settings.managementRequests.filter(request=>String(request.path).endsWith(`/${big}/decompose`)).map(request=>request.body)).toEqual([{author:'عمر'}]);
+ expect(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/${big}/decompose`)).map(request=>request.body)).toEqual([{author:'عمر'}]);
  expect(kanban().links.filter(link=>link.parent_id===big)).toHaveLength(2);
  await expect(sheet.locator('.cw-side')).toContainText('Write the emails');
  // A model that does not answer well leaves the Task in Triage and says why.
@@ -120,13 +121,13 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  expect(await pick.locator('option').allTextContents()).toEqual(expect.arrayContaining(['Pick an Agent','Ads','SEO']));
  await warnings.getByRole('button',{name:'Reassign',exact:true}).click();
  await expect(warnings.getByText('Pick an Agent first.')).toBeVisible();
- expect(writes().filter(request=>String(request.path).endsWith('/reassign'))).toHaveLength(0);
+ expect(writes().filter(request=>pathOf(request).endsWith('/reassign'))).toHaveLength(0);
  // With one picked: the Engine releases the claim and gives the Task to it, under the person's reason.
  await pick.selectOption({label:'SEO'});
  await warnings.getByRole('button',{name:'Reassign',exact:true}).click();
  await expect(warnings.getByText('Given to SEO.')).toBeVisible();
  expect(task(stuck).assignee).toBe(seoProfile);
- const sent=fake.settings.managementRequests.find(request=>String(request.path).endsWith(`/${stuck}/reassign`))!;
+ const sent=fake.settings.managementRequests.find(request=>pathOf(request).endsWith(`/${stuck}/reassign`))!;
  expect([sent.body.profile,sent.body.reclaim_first,sent.body.reason]).toEqual([seoProfile,true,'Reassigned by عمر']);
  const reassigned=logRows('task_reassigned');
  expect(reassigned).toHaveLength(1);
@@ -167,7 +168,7 @@ test('a running Run is ended from the Runs tab after one confirmation, and an en
  await sheet.getByRole('button',{name:'End the run'}).click();
  // The button is hidden while the confirmation shows, so what is awaited is the Run the Engine ended.
  await expect.poll(()=>kanban().runs.find(run=>run.id===open.id)!.outcome).toBe('reclaimed');
- const sent=fake.settings.managementRequests.filter(request=>String(request.path).endsWith(`/runs/${open.id}/terminate`));
+ const sent=fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`));
  expect(sent.map(request=>request.body.reason)).toEqual(['Ended by عمر']);
  const ended=logRows('run_terminated');
  expect(ended).toHaveLength(1);
