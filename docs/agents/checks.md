@@ -1,12 +1,12 @@
 # Checks and CI layout
 
-`./ci.sh check` runs `./ci.sh fast` (the static checks, the node tests and the component tests at once; `./ci.sh static` leaves out the component tests), `./ci.sh database`, `./ci.sh budgets`, `./ci.sh integration`, `./ci.sh chat-open` then `./ci.sh cloud-verify`; `./ci.sh install [area]` runs the Docker install proof here, on an isolated Docker machine (below). Each file under `tests/` keeps its row beside it in `tests/rows/`, and `node scripts/testing-doc.mjs --print` prints those rows as a table (`./ci.sh static` fails when a test file has no row or a row names no file).
+`./ci.sh check` runs `./ci.sh fast` (the static checks, the node tests and the component tests at once; `./ci.sh static` leaves out the component tests), `./ci.sh database`, `./ci.sh budgets`, `./ci.sh integration`, `./ci.sh chat-open` then `./ci.sh cloud-verify`; `./ci.sh install [area]` runs the Docker install proof here, on an isolated Docker machine (below). Each file under `tests/` keeps its row beside it in `tests/rows/`, and `node scripts/testing-doc.mjs --print` prints those rows as a table (`./ci.sh static` fails when a test file has no row, a row names no file or a row is one long table line: "A test's row" below).
 
 Which check proves what, and when CI runs it (on a pull request, in the merge queue, on a push to `main`, nightly, at a release), is said in one place: `docs/testing.md`, "What runs when". A number the workflow sets (a job's time limit, the shard count) is read in `.github/workflows/ci.yml`, beside the run it was measured on.
 
 ## A test's row
 
-Every file under `tests/` has its row in `tests/rows/` (`docs/testing.md`, "How a row is written"), a line to each thing it says: a ticket that extends a test adds its own line to the row, in the promise and in the decision, and never edits another ticket's line, so two tickets that extend one test merge without a conflict (#2522). `./ci.sh static` fails a row written as one table line; `node scripts/testing-rows-lines.mjs` converts it.
+A ticket that extends a test adds its own line to the test's row, in the promise and in the decision, and never edits another ticket's line, so two tickets that extend one test merge without a conflict (#2522). How a row is written: `docs/testing.md`, "How a row is written".
 
 ## The design system's values
 

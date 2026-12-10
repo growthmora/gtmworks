@@ -579,7 +579,7 @@ the browser suite keeps permissions 73 and Company isolation 21. #922 removed th
 
 Browser runtimes are from main's last full CI run before this change (run 43623167814, one worker); `node --test` runtimes
 are one local run per file. Helpers are imported by tests and guard nothing alone. Each row lives in `tests/rows/`, as a
-file of its own, the file's row first and a spec's case rows under `## Cases`: a new test writes its row beside it, and
+file of its own, the file's row first, written a line to each thing it says (below), and a spec's case rows under `## Cases`: a new test writes its row beside it, and
 `node scripts/testing-doc.mjs --print` prints every row as a table, sorted by path.
 
 ### How a row is written

@@ -48,10 +48,21 @@ export function testFiles(root = '.') {
 export const rowPath = path => `${ROWS}/${path.endsWith('/') ? `${path}index` : path}.md`;
 
 /** The tests-relative path a row file declares, read from its own name. */
-function declaredPath(file) {
+export function declaredPath(file) {
   const path = relative(ROWS, file).split('\\').join('/').replace(/\.md$/, '');
   return path.endsWith('/index') ? path.slice(0, -'index'.length) : path;
 }
+
+/** Every row file under tests/rows/ as a path from the repository root, in path order. */
+export function rowFiles(root = '.') {
+  return readdirSync(join(root, ROWS), { recursive: true })
+    .filter(name => name.endsWith('.md') && statSync(join(root, ROWS, name)).isFile())
+    .sort()
+    .map(name => `${ROWS}/${name.split('\\').join('/')}`);
+}
+
+/** Whether a line is the file's own row written as one table line, the shape before #2522. */
+export const isTableRow = (line, path) => line.startsWith(`| \`${path}\` |`);
 
 /**
  * The rows a row file's lines write, in file order: each begins at a `file:` line and runs over the lines that follow it.
@@ -69,7 +80,7 @@ export function parseRows(lines, path) {
   for (const line of lines) {
     const found = CELL_LINE.exec(line);
     if (!found) {
-      if (line.startsWith(`| \`${path}\` |`)) {
+      if (isTableRow(line, path)) {
         close();
         rows.push(line);
         legacy++;
@@ -100,18 +111,14 @@ export function parseRows(lines, path) {
  * name it, so a row file keeping its row twice is named rather than silently read as its first.
  */
 export function readRows(root = '.') {
-  const files = readdirSync(join(root, ROWS), { recursive: true })
-    .filter(name => name.endsWith('.md') && statSync(join(root, ROWS, name)).isFile())
-    .sort();
-  return files.map(name => {
-    const file = `${ROWS}/${name.split('\\').join('/')}`;
+  return rowFiles(root).map(file => {
     const path = declaredPath(file);
     const lines = readFileSync(join(root, file), 'utf8').split('\n').filter(line => line.trim() !== '' && line.trim() !== '## Cases');
     // A spec whose last case moved or was removed is gone from the tree, but its case rows keep their decision here:
     // such a row file has no file row, only case rows.
     const cases = lines.filter(line => line.startsWith(`| \`${path}\` "`));
     const parsed = parseRows(lines.filter(line => !cases.includes(line)), path);
-    const own = parsed.rows.filter(line => line.startsWith(`| \`${path}\` |`));
+    const own = parsed.rows.filter(line => isTableRow(line, path));
     return {
       path, file, row: own[0] ?? '', moreRows: own.slice(1), cases, legacy: parsed.legacy, misplaced: parsed.misplaced,
       other: [...parsed.stray, ...parsed.rows.filter(line => !own.includes(line))],

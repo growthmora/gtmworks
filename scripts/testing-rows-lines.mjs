@@ -1,6 +1,6 @@
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROWS, readRows, renderTables, rowLines } from './testing-doc.mjs';
+import { declaredPath, isTableRow, readRows, renderTables, rowFiles, rowLines } from './testing-doc.mjs';
 
 // The one-off conversion for #2522, kept runnable so a branch that wrote a row the old way (one long table line) can
 // convert it after merging main: every row file under tests/rows/ whose file row is still one table line gets that row
@@ -11,12 +11,11 @@ import { ROWS, readRows, renderTables, rowLines } from './testing-doc.mjs';
 const root = process.cwd();
 const before = renderTables(readRows(root));
 const converted = new Map();
-for (const name of readdirSync(join(root, ROWS), { recursive: true }).filter(name => name.endsWith('.md')).sort()) {
-  const file = join(root, ROWS, name);
-  if (!statSync(file).isFile()) continue;
-  const path = name.split('\\').join('/').replace(/\.md$/, '').replace(/index$/, '');
+for (const name of rowFiles(root)) {
+  const file = join(root, name);
+  const path = declaredPath(name);
   const text = readFileSync(file, 'utf8');
-  const lines = text.split('\n').flatMap(line => (line.startsWith(`| \`${path}\` |`) ? rowLines(line) : [line])).join('\n');
+  const lines = text.split('\n').flatMap(line => (isTableRow(line, path) ? rowLines(line) : [line])).join('\n');
   if (lines !== text) converted.set(file, { text, lines });
 }
 // Every row is converted before one file is written, so a row that cannot be (rowLines throws) leaves them all as they were.
