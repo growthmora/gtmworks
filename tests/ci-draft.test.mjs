@@ -265,8 +265,9 @@ test('exactly one job builds the app image, and the browser suite loads that bui
   }
   const build = ci.jobs.image.steps.find(usesBuildPush);
   assert.equal(build.with.tags, 'gtmworks:ci');
-  // Its own layers are kept between runs, so a change that leaves the dependencies alone restores them; mode=min keeps the last stage's only, as mode=max filled the repository's 10 GB cache (#2355).
-  assert.equal(build.with['cache-to'], 'type=gha,mode=min');
+  // Its own layers are kept between runs, so a change that leaves the dependencies alone restores them.
+  assert.equal(build.with['cache-from'], 'type=gha');
+  assert.equal(build.with['cache-to'], 'type=gha,mode=max');
   assert.match(build.with.outputs, /^type=docker,dest=\$\{\{ runner\.temp \}\}\/gtmworks-image\.tar$/);
   // One archive, handed over as an artifact that is dropped after a day and stored as it is.
   const upload = ci.jobs.image.steps.find(step => (step.uses ?? '').startsWith('actions/upload-artifact@'));

@@ -17,9 +17,8 @@ runs:
       with:
         name: gtmworks-image
         path: ${{ runner.temp }}
-    # The work sandbox image (#392), the artifact the run's image job made (#2355). It is not read from the Actions
-    # cache: the repository's cache evicts an entry minutes after it is saved, and an area that restored it from there
-    # missed it in the same run. A run's artifact is not evicted.
+    # The work sandbox image (#392) the image job uploaded for this run (#2485). It travels as an artifact, as the app
+    # image does, and not through the Actions cache, whose entries can be evicted between the image job and this area.
     - name: download the work sandbox image
       uses: actions/download-artifact@v4
       with:
