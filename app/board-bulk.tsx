@@ -112,10 +112,12 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
 type Choices={agents:{id:string,name:string}[]};
 type Bar={company:string,count:number,columnName:(column:string)=>string,busy:boolean,
  onMove:(to:string)=>void,onComplete:(summary:string)=>void,onArchive:()=>void,onPriority:(value:number)=>void,
- onAssign:(value:string,agent:string,reclaimFirst:boolean)=>void,onAll:()=>void,onClear:()=>void};
+ onAssign:(value:string,agent:string,reclaimFirst:boolean)=>void,onAll:()=>void,onClear:()=>void,
+ /** Deleting for good (#2161, app/board-delete.tsx): given to an Administrator or a Manager alone, so for anyone else the bar has no Delete. */
+ onDelete?:()=>void,deleteLabel?:string};
 
 /** The bar above the columns while any Task is chosen (the Engine's own page: BulkActionBar). */
-export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear}:Bar) {
+export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel}:Bar) {
  const b=useBulkText();
  const [priority,setPriority]=useState(''); const [agent,setAgent]=useState(''); const [reclaim,setReclaim]=useState(false);
  const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState(''); const [empty,setEmpty]=useState(false);
@@ -140,6 +142,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    {button('unblock',b('bulkUnblock'),()=>onMove('ready'),<ShellIcon name="play"/>)}
    {button('complete',b('bulkComplete'),()=>{ setCompleting(!completing); setEmpty(false); },<ShellIcon name="check"/>)}
    {button('archive',b('bulkArchive'),onArchive,<ShellIcon name="archive"/>)}
+   {onDelete&&button('delete',deleteLabel,onDelete,<ShellIcon name="trash"/>)}
    <span className="bbar__group">
     <input type="number" className="set-input bbar__num" inputMode="numeric" step={1} value={priority} placeholder={b('bulkPriority')} aria-label={b('bulkPriorityFor')} onChange={event=>setPriority(event.target.value)}/>
     <button type="button" className="btn btn--secondary btn--sm" disabled={stuck||number===null||!Number.isSafeInteger(number)} onClick={()=>{ if(number!==null&&Number.isSafeInteger(number)) { onPriority(number); setPriority(''); } }}>{b('bulkSetPriority')}</button>

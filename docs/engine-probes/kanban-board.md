@@ -32,7 +32,7 @@ install sets to the Engine key). With no `?board=` every route is the Engine's d
 | `GET/POST /tasks/{id}/attachments`, `GET/DELETE /attachments/{id}` | a person's file on a Card |
 | `POST /runs/{run}/terminate`, `POST /tasks/{id}/reclaim` | stop the open Run |
 | `POST /dispatch?max=N` | one dispatcher tick now; answers what it spawned, reclaimed, crashed, blocked |
-| `DELETE /tasks/{id}` | deletes for good: gtmworks never calls it (spec #831) |
+| `DELETE /tasks/{id}` | deletes for good: the task and its links, comments, events and Runs go in one transaction, then `recompute_ready` promotes what waited for it; answers `{deleted: true, task_id}`, or 404 `task <id> not found`. Read in the pinned image on 2026-12-10 (`plugin_api.py delete_task`, `kanban_db.py delete_task`). gtmworks asks it only for an Administrator's or a Manager's delete (spec #2118, #2161; ADR 0050 item 3), once for each Task, as the Engine's own page does (it has no bulk delete) |
 | `GET /events` (WebSocket, ticket) | the board's event stream (docs/engine-probes/engine-dashboard.md) |
 
 ## 2. The lifecycle, step by step

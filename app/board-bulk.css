@@ -29,3 +29,13 @@
   /* A phone's box is a 44px target, the card's own padding holds it. */
   .gw .board-view .kcard .kt-pick, .gw .board-view .col__sel { width: 44px; height: 44px; }
 }
+/* The Trash zone under the columns (#2161; the Engine's own page: .hermes-kanban-trash): an Administrator's or a Manager's, quiet until a Task
+   is carried, then lit, and lit more with the pointer on it. */
+.gw .board-view .board-trash { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin: 0 var(--s8) var(--s4); padding: var(--s3) var(--s4);
+  border-radius: var(--gw-r-lg); border: 1px dashed var(--gw-border-2); color: var(--gw-text-3); font-size: var(--gw-fs-sm);
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out), border-color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .board-view .board-trash .gw-icon { width: 16px; height: 16px; flex: none; }
+.gw .board-view .board-trash.is-active { color: var(--gw-text-1); border-color: var(--gw-text-3); }
+.gw .board-view .board-trash.is-over { color: var(--gw-danger-text); border-style: solid; border-color: var(--gw-danger-text); background: var(--gw-bg-active); }
+@media (max-width: 1023px) { .gw .board-view .board-trash { margin-inline: var(--s5); } }
+@media (max-width: 767px) { .gw .board-view .board-trash { margin-inline: var(--s4); } }

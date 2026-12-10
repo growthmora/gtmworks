@@ -17,6 +17,7 @@ import BoardSwitcher from '@/app/board-switcher';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
 import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
+import { useDelete, useDeleteText } from '@/app/board-delete';
 import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type BoardFilter } from '@/app/board-filters';
 import { AttentionStrip } from '@/app/board-attention';
 import { lineChoices, lineSlugOfKey } from '@/lib/board-lines.mjs';
@@ -48,6 +49,9 @@ const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
 // of them with one call of the Engine's bulk route: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, an Agent.
 // Dragging one chosen Task carries all of them into the column, with the same refusals a single Task gets.
 //
+// Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`reviewer`) alone has the Trash zone under the columns, Delete
+// on the bulk bar and in the Task window's More menu, each asking once and naming what goes with the Tasks; every other Role has none of them.
+//
 // The Engine's own page, above and on the columns (#2156): the attention strip of the Tasks the Engine flags, search by id,
 // title or description, the Agent and Business line filters, "Lanes by profile" (the Running column grouped by Agent),
 // Clear filters, Refresh and, for a Member who may write, "Nudge dispatcher" (one dispatcher tick now). A Task's face and
@@ -66,7 +70,7 @@ export type { BoardCard } from '@/app/board-read';
 type Agent={id:string,name:string};
 
 export default function Board({company,slug,writer,reviewer=false,admin=false,me='',creating=false}:{company:string,slug:string,writer:boolean,reviewer?:boolean,admin?:boolean,me?:string,creating?:boolean}) {
- const {t,language}=useI18n(); const b=useBulkText();
+ const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const read=useBoard(company); const board=useBoardChoice(company);
  const [chosen,setFilter]=useState<BoardFilter>(everything);
  // New card is open (#836): at /work/new it opens with the page, and closing it leaves the board at its own address.
@@ -106,7 +110,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const [orchestrating,setOrchestrating]=useState(false); const orchOpener=useRef<HTMLButtonElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
  useEffect(()=>{ if(searching) searchField.current?.focus(); },[searching]);
- const toggleArchived=()=>{ setShowArchived(!showArchived); setSearching(!!query.trim()); setSelected(new Set()); archiving.clearLeft(); bulk.clearLeft(); };
+ const toggleArchived=()=>{ setShowArchived(!showArchived); setSearching(!!query.trim()); setSelected(new Set()); archiving.clearLeft(); bulk.clearLeft(); deleting.clearLeft(); };
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
  const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); } };
@@ -146,6 +150,13 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
  const labelOf=useCardLabel(columnName);
  const bulk=useBulk({company,cards:cards??[],columns:workflow?.columns??[],manual:workflow?.manual??{},columnName,onBoard:accept,refresh:()=>rereadBoard(company)});
+ // Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`reviewer`) alone is given the Trash zone, the bulk bar's
+ // Delete and the window's; the server refuses every other Role again. The Tasks deleted are let go of the choice, and the window of a Task
+ // deleted closes.
+ const deleting=useDelete({company,cards:cards??[],onBoard:accept,refresh:()=>rereadBoard(company)});
+ const removed=(ids:string[])=>{ setSelected(now=>new Set([...now].filter(id=>!ids.includes(id)))); if(open&&ids.includes(open)) closeCard(); };
+ // A Task carried onto the Trash zone takes every chosen Task with it when it is one of them, as a carried Task does into a column.
+ const trashed=(id:string)=>deleting.ask(selected.size>1&&selected.has(id)?[...selected]:[id],removed);
  // Choosing (#2160): a Task's box or Ctrl with a press adds or takes off that Task, Shift with a press adds every Task between
  // the last one chosen and this one, in the order the columns draw them, and a column's box chooses or takes off the whole column.
  // With "Lanes by profile" the Running column draws its Tasks by Agent, so a range runs in the order they are drawn.
@@ -231,9 +242,11 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    onMove={to=>void act(bulk.move([...selected],to))} onComplete={summary=>void act(bulk.move([...selected],'done',{summary}))}
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}
    onPriority={value=>void act(bulk.priority([...selected],value))} onAssign={(value,agent,reclaim)=>void act(bulk.assign([...selected],value,agent,reclaim))}
-   onAll={()=>setSelected(new Set(drawn.map(card=>card.id)))} onClear={()=>{ setSelected(new Set()); bulk.clearLeft(); }}/>}
+   onAll={()=>setSelected(new Set(drawn.map(card=>card.id)))} onClear={()=>{ setSelected(new Set()); bulk.clearLeft(); deleting.clearLeft(); }}
+   onDelete={reviewer?()=>deleting.ask([...selected],removed):undefined} deleteLabel={dl('deleteAction')}/>}
   {bulk.left}
   {archiving.left}
+  {deleting.left}
   {!showArchived&&read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
   {showArchived&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
@@ -241,7 +254,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
-   renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)}
+   renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={reviewer?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
    carried={id=>selected.size>1&&selected.has(id)?selected:null}>
    {(workflow?.columns??[]).map(column=>{
     const list=drawn.filter(card=>card.column===column.key);
@@ -258,8 +271,9 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
    })}
   </KanbanBoard>}
   {open&&<CardWindow key={`${company}:${board}`} company={company} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company)}`} showCard={showCard} onBoard={accept}
-   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
+   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={reviewer?id=>deleting.ask([id],removed):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {archiving.confirm}
+  {deleting.confirm}
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {making&&hydrated&&<Suspense fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines}
   tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
