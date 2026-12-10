@@ -313,7 +313,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}
-    note={knowledgeLine&&message.id===newest?cb('conversationKnowledge',conversation.agent_name,knowledgeLine):undefined}/>}
+    knowledge={knowledgeLine&&message.id===newest?cb('conversationKnowledge',conversation.agent_name,knowledgeLine):undefined}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
