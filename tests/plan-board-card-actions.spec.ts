@@ -457,6 +457,8 @@ const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:boa
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member moves, copies, mirrors, templates, shares, merges, votes on, archives and deletes a Plan card from its actions menu, in ${language==='en'?'English':'Arabic'} (#1379)`,async({browser})=>{
+ // Every menu is opened from the band's ⋯ first (#2355), and a loaded runner takes three times as long as a quiet one: 19 s here, over a minute there.
+ test.setTimeout(180_000);
   query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
   const {context,page}=await signedIn(browser,'reviewer@example.com');
   const request=page.request;
