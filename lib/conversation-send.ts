@@ -1,6 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { conversationMessagesPage } from './conversation-messages';
+import { imageMarkerWords } from './attachments.mjs';
 import { isAsked, unanswered } from './conversations';
 import { linkedAgain, linkedChatLines } from './conversation-links.mjs';
 import { startConversationTurn, type ConversationStart } from './conversation-start.mjs';
@@ -20,6 +21,10 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // read that moved on means this press no longer answers the unanswered message. The newest page may be tool calls and
  // results alone (a Turn that failed after more than a page of them), so read older pages until one message is drawn.
  let refs:string[]=[];
+ // A new message whose last line would read back as an image the person attached is refused here, as the browser's route
+ // refuses its own words (#1632): /mcp sends reach the same rule, so an assistant cannot forge an image marker and no new
+ // caller can skip it. A row sent again, or a hand-off asked again, is the Engine's own words and keeps them.
+ if(!rerun&&!again&&imageMarkerWords(message)) return {state:'refused',error:'imageMarker',status:400};
  // A message the assistant sent keeps its mark when the browser sends its words again (Try again): the same words, not a
  // new attribution, and no new Activity row (#2135).
  let provenance:string|undefined;

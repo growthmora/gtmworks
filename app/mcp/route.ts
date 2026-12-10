@@ -195,6 +195,7 @@ function service() {
 function refused(sent: EngineSend) {
  if (sent.state === 'nothing') return failure('That message is no longer the Conversation\'s last. Read it again.');
  if (sent.state === 'started') return failure('The message could not be sent. Try again.');
+ if (sent.error === 'imageMarker') return failure('The message ends with a line that reads as an attached image. Remove that line and send again.');
  if (sent.code === '42501' || sent.error === 'conversationNotAllowed') return failure(viewerReason);
  if (sent.code === 'P0002' || sent.error === 'conversationNotFound' || sent.error === 'conversationAgentMissing') return failure(conversationNotFound);
  if (sent.error === 'conversationModelGone') return failure('No switched-on model serves that Agent\'s Conversation. A Manager or the Administrator must fix the Agent\'s model first.');
