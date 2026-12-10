@@ -56,7 +56,7 @@
   "boardTitle": "Board title",
   "workspaceLabel": "Workspace",
   "workspaceWord": "Workspace",
-  "startTemplate": "Start with a template",
+  "startTemplateButton": "Start with a template",
   "starBoardNamed": "Star {0}",
   "unstarBoardNamed": "Unstar {0}",
   "backgroundLabel": "Background"

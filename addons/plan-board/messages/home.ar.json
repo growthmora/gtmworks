@@ -56,7 +56,7 @@
   "boardTitle": "عنوان البورد",
   "workspaceLabel": "المساحة",
   "workspaceWord": "مساحة العمل",
-  "startTemplate": "ابدأ من قالب",
+  "startTemplateButton": "ابدأ من قالب",
   "starBoardNamed": "علّم {0} بالنجمة",
   "unstarBoardNamed": "شيل النجمة من {0}",
   "backgroundLabel": "الخلفية"
