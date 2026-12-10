@@ -1,0 +1,12 @@
+{
+ "issue": 2162,
+ "date": "2026-12-09",
+ "en": {
+  "title": "Several boards on the Kanban board",
+  "body": "Switch between the Engine's boards from the board's switcher; your choice stays in your own browser. An Administrator or a Manager makes, renames, deletes, exports and imports a board, and each act is in the Activity log."
+ },
+ "ar": {
+  "title": "أكتر من لوحة في الكانبان بورد",
+  "body": "بدّل بين لوحات المحرك من مبدّل اللوحات، واختيارك بيفضل في المتصفح بتاعك لوحدك. الأدمن أو المدير بيعمل لوحة ويغيّر اسمها ويمسحها ويصدّرها ويستوردها، وكل حركة بتتسجل في سجل النشاط."
+ }
+}
