@@ -27,7 +27,8 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
 
  async function readList() {
   const answer=await fetch(`/api/board/boards?company=${encodeURIComponent(company)}&board=${encodeURIComponent(choice)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as {boards?:Board[]}:null,()=>null);
+   // The answer is read whole either way, so a refused read leaves no response open behind it (as app/board-read.ts does).
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {boards?:Board[]}|null; return response.ok?body:null; },()=>null);
   if(!answer||!Array.isArray(answer.boards)) { setFailed(true); return null; }
   setFailed(false); setBoards(answer.boards);
   return answer.boards;
@@ -92,7 +93,7 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
   const answer=await fetch(`/api/board/boards/export?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board.slug)}`,
    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
   setBusy(false);
-  if(!answer?.ok) { setSaid(t('boardActFailed')); return; }
+  if(!answer?.ok) { await answer?.text().catch(()=>null); setSaid(t('boardActFailed')); return; }
   const blob=await answer.blob();
   const address=URL.createObjectURL(blob);
   const link=document.createElement('a'); link.href=address; link.download=`${board.slug}.tar.gz`; document.body.append(link); link.click(); link.remove();
