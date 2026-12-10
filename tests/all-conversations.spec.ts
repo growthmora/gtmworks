@@ -18,8 +18,11 @@ test.afterEach(async()=>{ await fake?.close(); });
 // first and the rest an hour apart, and one of the Manager's. The oldest is answered last, so it holds the newest
 // message of all.
 // Its rows are written before the fake Engine starts (`leadsEngine`), and again over what a first attempt left on the
-// lane, so the test's retry runs it whole (#2436).
+// lane, so the test's retry runs it whole (#2436). Each setup names new sessions, as the Engine makes them: the server
+// keeps a session the Engine once answered missing as gone, and the file's other test, and its repeats, leave the
+// server's memory asking for this setup's sessions on an Engine that never held them.
 async function sixtyConversations() {
+ const made=randomUUID().slice(0,8);
  // The seed's general channel stays in the database (spec #921) and is no row of the list (#923): made 20 hours ago,
  // between the oldest's answer and Conversation 60, it would sort between them were it listed.
  query(`update public.channels set created_at=now()-interval '20 hours' where company_id='${company}' and kind='general'`);
@@ -31,17 +34,17 @@ async function sixtyConversations() {
   delete from public.conversations where company_id='${company}' and id::text like 'c6730000-%';
  end $$;`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at)
-  select ('c6730000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'${company}','${owner}','${lead}','Lead','session-c6730000-0000-0000-0000-'||lpad(g::text,12,'0'),now()-interval '100 hours'+make_interval(hours=>g) from generate_series(1,60) g`);
+  select ('c6730000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'${company}','${owner}','${lead}','Lead','session-${made}-c6730000-0000-0000-0000-'||lpad(g::text,12,'0'),now()-interval '100 hours'+make_interval(hours=>g) from generate_series(1,60) g`);
  const id=(g:number|string)=>`c6730000-0000-0000-0000-${String(g).padStart(12,'0')}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id('ff')}','${company}','${manager}','${lead}','Lead','session-${id('ff')}')`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id('ff')}','${company}','${manager}','${lead}','Lead','session-${made}-${id('ff')}')`);
  await leadsEngine();
  const now=Math.floor(Date.now()/1000);
  for(let g=1;g<=60;g++) {
   const at=now-100*3600+g*3600;
   const words=g===7?'مُــهمّة إعلانات ديسمبر':`Plan number ${String(g).padStart(2,'0')}`;
-  fake.settings.sessions.set(`session-${id(g)}`,{profile,messages:[{role:'user',content:words,timestamp:at},...(g===1?[{role:'assistant',content:'The answer to the oldest',timestamp:now-60}]:[])]});
+  fake.settings.sessions.set(`session-${made}-${id(g)}`,{profile,messages:[{role:'user',content:words,timestamp:at},...(g===1?[{role:'assistant',content:'The answer to the oldest',timestamp:now-60}]:[])]});
  }
- fake.settings.sessions.set(`session-${id('ff')}`,{profile,messages:[{role:'user',content:'The Manager\'s own plan',timestamp:now-60}]});
+ fake.settings.sessions.set(`session-${made}-${id('ff')}`,{profile,messages:[{role:'user',content:'The Manager\'s own plan',timestamp:now-60}]});
 }
 // The Owner reads in English, and Lead's profile is on the fake Engine, started only once every row is written: it
 // answers from this worker's process, which a blocking query holds (#1229, #2436).
@@ -96,6 +99,7 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
 test('A person filters their Conversations by status and archived, and orders them by tokens used, kept in their browser',async({page})=>{
  test.setTimeout(90000);
  const id=(g:number)=>`c1495000-0000-0000-0000-${String(g).padStart(12,'0')}`;
+ const made=randomUUID().slice(0,8);
  const chats=[['Launch-week emails',48000,200],['Stockist outreach list',1000,200],['Shelf photos',8900,100],['Old spring plan',90000,0]] as const;
  // The file's first test leaves Lead and its sixty Conversations: this one starts from Lead alone. Its rows are written
  // before the fake Engine starts (`leadsEngine`).
@@ -107,11 +111,11 @@ test('A person filters their Conversations by status and archived, and orders th
   delete from public.conversations where company_id='${company}' and person_id='${owner}';
  end $$;`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
-  ${chats.map((_,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}')`).join(',')}`);
+  ${chats.map((_,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${made}-${id(index+1)}')`).join(',')}`);
  await leadsEngine();
  const now=Math.floor(Date.now()/1000);
- chats.forEach(([words,input,output],index)=>fake.settings.sessions.set(`session-${id(index+1)}`,{profile,input_tokens:input,output_tokens:output,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
- fake.settings.archivedSessions.add(`${profile}:session-${id(4)}`);
+ chats.forEach(([words,input,output],index)=>fake.settings.sessions.set(`session-${made}-${id(index+1)}`,{profile,input_tokens:input,output_tokens:output,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
+ fake.settings.archivedSessions.add(`${profile}:session-${made}-${id(4)}`);
  // A tool whose call asks the Engine's approval first, as a plugin's hook does: the second Conversation's Turn waits there.
  fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
  // Lead works on the first: its Turn is held at its first model call (`DELAY`) until the fake is closed. In the second
@@ -126,9 +130,9 @@ test('A person filters their Conversations by status and archived, and orders th
  };
  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
  await sendIn(id(1),'DELAY 30\nREPLY Drafted.');
- await expect.poll(()=>liveOf(`session-${id(1)}`)?.running??false,{timeout:20000}).toBe(true);
+ await expect.poll(()=>liveOf(`session-${made}-${id(1)}`)?.running??false,{timeout:20000}).toBe(true);
  await sendIn(id(2),'CALL web_search {"query":"stockists"}\nREPLY Listed.');
- await expect.poll(()=>liveOf(`session-${id(2)}`)?.pending.size??0,{timeout:20000}).toBe(1);
+ await expect.poll(()=>liveOf(`session-${made}-${id(2)}`)?.pending.size??0,{timeout:20000}).toBe(1);
  await page.goto('/c/rs-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  const row=(words:string)=>rows.filter({hasText:words});
