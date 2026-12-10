@@ -5,7 +5,7 @@
 // after the section is drawn, so no page waits on the Engine (#201). The Owner
 // has Manage, which turns each row that is there into Disconnect, and Connect on a row not connected: the same sign-in
 // as Settings, Apps for this Agent only (app/app-sign-in.ts). /api/company-apps checks the Owner again and logs both.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { useI18n } from '@/lib/i18n-client';
@@ -114,31 +114,33 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   manage.current?.focus();
  };
 
- const end=(tool:AgentToolItem)=>{
+ // A row has a state line, drawn under its description inside the text column, and at most one button at its end (#2482):
+ // a long state line beside the description left it a column a few letters wide.
+ const end=(tool:AgentToolItem):{line:ReactNode,button:ReactNode}=>{
   const state=stateOf(tool);
-  if(state==='connecting') return <span className="panel-row__meta">{t('connectConnecting')}</span>;
-  if(state==='missing') return owner?<button type="button" className="btn btn--primary btn--sm" onClick={()=>void connect(tool)}>{t('connectDo')}</button>
-   :<span className="panel-row__meta">{t('agentToolMissing')}</span>;
-  if(managing&&owner) return <button type="button" className="link-btn" onClick={()=>void disconnect(tool)}>{t('agentToolDisconnect')}</button>;
+  const line=(text:string,wait=false,icon?:ReactNode)=><span className={wait?'panel-row__meta panel-row__meta--wait':'panel-row__meta'}>{icon}{text}</span>;
+  if(state==='connecting') return {line:line(t('connectConnecting')),button:null};
+  if(state==='missing') return owner?{line:null,button:<button type="button" className="btn btn--primary btn--sm" onClick={()=>void connect(tool)}>{t('connectDo')}</button>}
+   :{line:line(t('agentToolMissing')),button:null};
+  if(managing&&owner) return {line:null,button:<button type="button" className="link-btn" onClick={()=>void disconnect(tool)}>{t('agentToolDisconnect')}</button>};
   // Its own test has not answered yet (#770), in the row's waiting style.
-  if(state==='checking') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolChecking')}</span>;
-  if(state==='turnedOff') return <span className="panel-row__meta">{t('agentToolOff')}</span>;
+  if(state==='checking') return {line:line(t('agentToolChecking'),true),button:null};
+  if(state==='turnedOff') return {line:line(t('agentToolOff')),button:null};
   // A sign-in that stopped working, as Settings, Apps shows it (the reference has no such state).
-  if(state==='attention') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolAttention')}</span>;
+  if(state==='attention') return {line:line(t('agentToolAttention'),true),button:null};
   // On for it and never signed in to (#1362): it waits for its first sign-in, nothing broke.
   // The Owner signs in on the app's page in the sheet, for this Agent; the row takes the sheet's state from then on.
-  if(state==='waiting') return <><span className="panel-row__meta panel-row__meta--wait">{t('agentToolWaiting')}</span>
-   {owner&&openSheet&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('agentToolSignInTo',tool.name)} onClick={event=>{ handOff(tool.key); openSheet(event.currentTarget,tool.key,agent); }}>{t('agentToolSignIn')}</button>}</>;
+  if(state==='waiting') return {line:line(t('agentToolWaiting'),true),button:owner&&openSheet?<button type="button" className="btn btn--secondary btn--sm" aria-label={t('agentToolSignInTo',tool.name)} onClick={event=>{ handOff(tool.key); openSheet(event.currentTarget,tool.key,agent); }}>{t('agentToolSignIn')}</button>:null};
   // The Engine gave no answer to this app's test, so the row says it was not checked, never that it needs a new sign-in (#1025).
-  if(state==='unchecked') return <span className="panel-row__meta panel-row__meta--wait">{t('agentToolUnchecked')}</span>;
-  return <span className="panel-row__meta"><ShellIcon name="check"/>{t('agentToolConnected')}</span>;
+  if(state==='unchecked') return {line:line(t('agentToolUnchecked'),true),button:null};
+  return {line:line(t('agentToolConnected'),false,<ShellIcon name="check"/>),button:null};
  };
  const [before,after]=t('agentNoTools','{0}').split('{0}');
  const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty">{t('agentToolsUnreadable')}</p></div>
   :!tools.length?<div className="panel-card"><p className="panel-empty">{before}<bdi>{name}</bdi>{after}</p></div>
-  :<ul className="panel-card">{tools.map(tool=><li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
+  :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=end(tool); return <li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
     <span className="panel-row__t"><bdi>{tool.name}</bdi></span>
-    <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span></span>{end(tool)}</li>)}</ul>;
+    <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span>{line}</span>{button}</li>; })}</ul>;
  return <section className="dp-sec dp-tools"><h3 className="dp-label"><span>{t('agentTools')}</span>
   {owner&&!!tools?.length&&<button ref={manage} type="button" className="link-btn" aria-pressed={managing} onClick={()=>{ setManaging(on=>!on); manage.current?.focus(); }}>{t(managing?'agentToolsDone':'agentToolsManage')}</button>}</h3>
   {body}
