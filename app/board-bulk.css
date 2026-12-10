@@ -15,6 +15,8 @@
 .gw .board-view .bulk-left { display: grid; gap: var(--s1); margin: 0 var(--s8) var(--s4); }
 .gw .board-view .bulk-left .work-error { margin: 0; }
 /* A Task's box, at the start of its first line, and a column's, first in its head. */
+/* The box sits above the title link's card-wide hit area (app/board.css: .kcard__title::after). */
+.gw .board-view .kcard .kt-pick { position: relative; z-index: 1; }
 .gw .board-view .kcard .kt-pick, .gw .board-view .col__sel { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--gw-primary); cursor: pointer; }
 .gw .board-view .kcard:has(.kt-pick:checked) { box-shadow: var(--gw-ring-strong); background: var(--gw-bg-active); }
 .gw .board-view .kcard:has(.kt-pick:focus-visible) { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
