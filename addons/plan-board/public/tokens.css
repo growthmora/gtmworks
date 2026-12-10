@@ -140,6 +140,11 @@
   --pb-card-highlight: light-dark(#E9F2FE, #1C2B42);
   --pb-card-item-hover: light-dark(#0515240F, #CECED912);
   --pb-card-blanket: light-dark(rgb(0 30 48 / 0.96), rgb(0 21 33 / 0.96));
+  --pb-inbox-a: light-dark(#EEF4FE, #1C2B42);
+  --pb-inbox-b: light-dark(#D8E6FC, #16243A);
+  --pb-brand-bg: light-dark(#1868DB, #669DF1);
+  --pb-brand-hover: light-dark(#1558BC, #8FB8F6);
+  --pb-brand-fg: light-dark(#FFFFFF, #1F1F21);
   --pb-font: "InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --pb-fs-12: 12px;
   --pb-fs-14: 14px;
@@ -163,7 +168,7 @@
   --pb-boardbar-h: 56px;
   --pb-list-w: 272px;
   --pb-card-w: 246px;
-  --pb-panel-h: 44px;
+  --pb-panel-h: 56px;
   --pb-card-dialog-w: 1080px;
   --pb-card-main-w: 620px;
   --pb-card-cover-h: 160px;
@@ -174,6 +179,15 @@
   --pb-card-title-lh: 32px;
   --pb-card-title-narrow-fs: 20px;
   --pb-card-title-narrow-lh: 24px;
+  --pb-inbox-w: 274px;
+  --pb-planner-w: 402px;
+  --pb-switch-w: 400px;
+  --pb-inbox-add-h: 36px;
+  --pb-switch-row-h: 48px;
+  --pb-switch-input-h: 36px;
+  --pb-switch-thumb-w: 40px;
+  --pb-switch-thumb-h: 32px;
+  --pb-planner-hour-h: 48px;
   --pb-acc-green-1: light-dark(#BAF3DB, #164B35);
   --pb-acc-green-2: light-dark(#4BCE97, #216E4E);
   --pb-acc-green-3: light-dark(#1F845A, #4BCE97);

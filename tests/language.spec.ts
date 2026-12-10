@@ -78,15 +78,14 @@ test('English default, account language across sessions/devices, automatic conte
  expect((await page.locator('.sidebar').boundingBox())!.x).toBe(0);
  const suffix=Date.now();
  const titles=[`بطاقة من الإعدادات 1440 ${suffix}`,`Settings card 1440 ${suffix}`];
- const calendarTitles=[`ع 1440 ${suffix.toString(36)}`,`A 1440 ${suffix.toString(36)}`];
- // The board, a Card's window, Home and the calendar read the Company's Engine's board (spec #831, #845, #846): each
- // title is a Card on the fake Engine, made and dated today through the board's own route, as the Manager makes one. A
- // Card with no Agent the board did not make is no Manager's to reach (#912), so none is put straight on the Engine.
+ // The board, a Task's window and Home read the Company's Engine's board (spec #831, #846, #2155): each title is a Task
+ // on the fake Engine, made through the board's own route, as the Manager makes one. A Card with no Agent the board did
+ // not make is no Manager's to reach (#912), so none is put straight on the Engine.
  const fake=await laneHermes();
  const ids:string[]=[];
  try {
- for(const title of [...titles,...calendarTitles]) {
-  const made=await page.request.post('/api/board/cards',{data:{company:'10000000-0000-0000-0000-000000000001',key:crypto.randomUUID(),title,description:'',assignee:'',publishOn:new Date().toISOString().slice(0,10)}});
+ for(const title of titles) {
+  const made=await page.request.post('/api/board/cards',{data:{company:'10000000-0000-0000-0000-000000000001',key:crypto.randomUUID(),title,description:'',assignee:''}});
   expect(made.status()).toBe(200);
   ids.push((await made.json()).made);
  }
@@ -131,34 +130,6 @@ test('English default, account language across sessions/devices, automatic conte
     await expect(heading).toHaveCSS('direction',index===0?'rtl':'ltr');
     await expectNumberOrder(heading,index===0);
     await page.goto('/c/rs-learning/work/kanban');
-   }
-   await page.goto('/c/rs-learning/work/calendar');
-   for(const [index,title] of [...calendarTitles,...titles].entries()) {
-    const link=page.locator('.calendar').getByRole('link',{name:title,exact:true});
-    await expect(link).toHaveCSS('direction',index%2===0?'rtl':'ltr');
-    // Preserve origin/main's 5px desktop inline padding on both sides.
-    await expect(link).toHaveCSS('padding-inline-start','5px');
-    await expect(link).toHaveCSS('padding-inline-end','5px');
-    // Measured in the face the chip draws in (#1952): until IBM Plex Sans Arabic has loaded the chip is drawn in the
-    // runner's fallback face, about 15% wider, where a short title can fill its day.
-    const chip=await link.evaluate(async node=>{
-     // Only its own face: the next family is next/font's fallback, a local face the runner may not have.
-     const drawn=getComputedStyle(node);
-     const loaded=await document.fonts.load(`${drawn.fontStyle} ${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily.split(',')[0]}`,node.textContent!);
-     const rect=node.getBoundingClientRect();
-     const day=node.parentElement!;
-     const cell=day.getBoundingClientRect();
-     const style=getComputedStyle(day);
-     const left=cell.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
-     const right=cell.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
-     const edge=drawn.direction==='rtl'?'right':'left';
-     return {faces:loaded.length,distance:Math.abs(rect[edge]-(edge==='right'?right:left)),width:rect.width,available:right-left,overflow:node.scrollWidth-node.clientWidth};
-    });
-    expect(chip.faces,'the chip\'s own face loaded for its text').toBeGreaterThan(0);
-    expect(chip.distance).toBeLessThanOrEqual(2);
-    expect(chip.width).toBeLessThanOrEqual(chip.available);
-    expect(chip.overflow).toBe(0);
-    if(index<calendarTitles.length) expect(chip.width).toBeLessThan(chip.available);
    }
    await page.goto('/c/rs-learning/home');
    for(const [index,title] of titles.entries()) {

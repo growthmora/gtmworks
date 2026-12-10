@@ -93,8 +93,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .face-more { height: 32px; min-width: 30px; padding: 6px 4px; border: 0; border-radius: var(--pb-r-full); background: none; color: inherit; font-size: var(--pb-fs-12); font-weight: 500; }
 .face-more:hover { background: var(--pb-boardbar-hover); }
 .facepile[hidden] { display: none; }
-.board .switcher { position: absolute; z-index: 8; inset-block-start: calc(var(--pb-topbar-h) + var(--pb-boardbar-h)); inset-inline-start: 0; width: min(320px, 90vw); max-height: 60vh; overflow-y: auto; padding: 4px;
-  border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
 
 /* ───────── the canvas and its lists: 272 px wide, 12 px radius, 6 px apart ───────── */
 .board .canvas { flex: 1 1 auto; min-height: 0; padding: 10px 0 72px; overflow-x: auto; overflow-y: hidden; cursor: default; }
@@ -201,6 +199,11 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .split-toggle[aria-pressed="true"] { background: var(--pb-nav-active-bg); color: var(--pb-nav-active-fg); }
 .split-toggle[aria-pressed="true"]::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 16px; height: 2px; margin-left: -8px; border-radius: 1px; background: currentColor; }
 .split-bar .vsep { width: 1px; height: 20px; background: var(--pb-divider); margin: 0 1px; }
+/* The panels beside the board make the top bar Trello's light one (#2359), as the approved split screen draws it. */
+body.split-on .top-bar { --pb-topbar-bg: var(--pb-surface); --pb-topbar-fg: var(--pb-list-fg-subtle);
+  --pb-topbar-hover: var(--pb-hover); --pb-topbar-pressed: var(--pb-pressed);
+  --pb-search-bg: var(--pb-input-bg); --pb-search-border: var(--pb-input-border); --pb-search-fg: var(--pb-text-3);
+  --pb-create-bg: var(--pb-brand-bg); --pb-create-hover: var(--pb-brand-hover); --pb-create-fg: var(--pb-brand-fg); --pb-logo-fg: var(--pb-text-1); }
 
 /* ───────── under 750 px: Trello's narrow board ───────── */
 @media (max-width: 749px) {
@@ -215,5 +218,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   .board-head .role { max-width: 18ch; }
   .panel-nav { inset-block-end: 12px; gap: 2px; padding: 4px; }
   .panel-nav .split-toggle { padding: 6px 10px; }
+  .panel-nav .split-toggle .lbl { display: none; }
   .board .list { max-width: 85vw; }
 }

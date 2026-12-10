@@ -5,8 +5,9 @@ import { designTokens } from '../lib/design-tokens.mjs';
 
 // The Plan board Add-on's design values (#1366, ADR 0045): its image holds only its own folder, so gtmworks's values are
 // written into its stylesheet here, each read from DESIGN.md by its token's name (lib/design-css.mjs), and no value is
-// the Add-on's own (#808). The Trello look (#2351) is DESIGN.md's `pb-` set, read from
-// design-reference-plan-board/MEASURE.md section 01-board and shared/tokens.css.
+// the Add-on's own (#808). The Trello look is DESIGN.md's `pb-` set: #2351's board from
+// design-reference-plan-board/MEASURE.md section 01-board, and #2359's Inbox, Planner and Switch boards popover from
+// design-reference-plan-board/c/inbox-planner.html and shared/views.css.
 //   node scripts/plan-board-tokens.mjs write
 export const tokensFile='addons/plan-board/public/tokens.css';
 export const labelsFile='addons/plan-board/label-colours.mjs';
@@ -81,6 +82,9 @@ export function planBoardTokens() {
   ['card-warn-bg',colour('pb-card-warn-bg')],['card-warn-fg',colour('pb-card-warn-fg')],['card-warn-stripe',colour('pb-card-warn-stripe')],
   ['card-mention-bg',colour('pb-card-mention-bg')],['card-mention-fg',colour('pb-card-mention-fg')],
   ['card-highlight',colour('pb-card-highlight')],['card-item-hover',colour('pb-card-item-hover')],['card-blanket',colour('pb-card-blanket')],
+  // The Inbox panel's wash and the brand blue the top bar's Create and a primary button take in the split screen (#2359).
+  ['inbox-a',colour('pb-inbox-a')],['inbox-b',colour('pb-inbox-b')],
+  ['brand-bg',colour('pb-primary-bg')],['brand-hover',colour('pb-primary-hover')],['brand-fg',colour('pb-primary-fg')],
   ['font',fontFamily('pb-font')],['fs-12',fontSize('pb-label')],['fs-14',fontSize('pb-body')],['fs-16',fontSize('pb-board-name')],['fs-17',fontSize('pb-logo')],
   ['fw-400',fontWeight('pb-body')],['fw-500',fontWeight('pb-button')],['fw-600',fontWeight('pb-list-name')],['fw-653',fontWeight('pb-board-name')],
   ['lh-16',lineHeight('pb-label')],['lh-20',lineHeight('pb-body')],['lh-24',lineHeight('pb-logo')],['lh-32',lineHeight('pb-board-name')],
@@ -91,6 +95,9 @@ export function planBoardTokens() {
   ['card-top',space('pb-card-top')],['card-bottom',space('pb-card-bottom')],
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
+  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
+  ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
+  ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>
    /** @type {[string,string][]} */([1,2,3,'t'].map(shade=>[`acc-${hue}-${shade}`,colour(`pb-acc-${hue}-${shade}`)]))),
