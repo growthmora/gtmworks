@@ -34,7 +34,7 @@ function Warning({company,card,diagnostic,agents,c,onDone}:{company:string;card:
   setBusy(false);
   if(answer.ok&&answer.body) {
    const name=agents?.find(one=>one.id===agent)?.name??'';
-   setSaid({ok:answer.body.logged!==false,text:answer.body.logged===false?c('cwRecoverNotLogged'):action==='reclaim'?c('cwReclaimed'):c('cwReassigned',name)});
+   setSaid({ok:true,text:action==='reclaim'?c('cwReclaimed'):c('cwReassigned',name)});
    onDone(answer.body);
    return;
   }
@@ -88,7 +88,7 @@ export function EndRun({company,card,run,c,onDone}:{company:string;card:string;r
   setBusy(true); setSaid('');
   const answer=await post('/api/board/card/recover',{company,card,action:'terminate',run});
   setBusy(false);
-  if(answer.ok&&answer.body) { setAsking(false); if(answer.body.logged===false) setSaid(c('cwRecoverNotLogged')); onDone(answer.body); return; }
+  if(answer.ok&&answer.body) { setAsking(false); onDone(answer.body); return; }
   const error=answer.body?.error;
   setSaid(error==='cardRunEnded'?c('cwTerminateEnded'):c('cwActionFailed'));
   setAsking(false);

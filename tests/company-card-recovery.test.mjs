@@ -118,7 +118,10 @@ test('Reassign gives a Task to an Agent the person sees, reclaiming first only w
   // An Agent the person does not see is no one to give a Task to; so is anything that is not an Agent's id.
   assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:seo,reclaimFirst:false}),{state:'assigneeInvalid'});
   assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:'lead',reclaimFirst:false}),{state:'invalid'});
-  assert.equal(db.logs.length,1);
+  // An id sent in capitals is the same Agent: the database writes lower case, and the log names the lower-case id (#2159 review).
+  assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads.toUpperCase(),reclaimFirst:true}),{state:'reassigned',logged:true});
+  assert.equal(db.logs[1].agent,ads);
+  assert.equal(db.logs.length,2);
  } finally { await fake.close(); }
 });
 
