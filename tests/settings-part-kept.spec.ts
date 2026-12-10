@@ -60,10 +60,8 @@ test('Models opened a second time after a reload shows what it read before, then
  await page.reload();
  await expect(page.locator('#sov-h')).toBeVisible();
  // Within a second of the page drawing the part shows what it read the first time (the Engine's own read is still three
- // seconds away), and nothing says «Reading…»: both checks share the one second that starts at the draw.
- const drawn=Date.now(); const left=()=>Math.max(1,1000-(Date.now()-drawn));
- await expect(choices).toHaveCount(before,{timeout:left()});
- await expect(reading).toHaveCount(0,{timeout:left()});
+ // seconds away), and nothing says «Reading…»: one poll holds both to the same second.
+ await expect.poll(async()=>[await choices.count(),await reading.count()],{timeout:1000}).toEqual([before,0]);
  // Then the new read lands behind it.
  // Every Engine call takes three seconds here, and a loaded runner can push one past its five-second deadline: the part
  // is then read again after a pause (3, 10, 30 s) while it keeps showing the last good read.
