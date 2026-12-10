@@ -101,6 +101,9 @@
   --pb-btn-fg: light-dark(#505258, #A9ABAF);
   --pb-selected-bg: light-dark(#E9F2FE, #1C2B42);
   --pb-selected-fg: light-dark(#1868DB, #669DF1);
+  --pb-surface-overlay: light-dark(#FFFFFF, #2B2C2F);
+  --pb-surface-sunken: light-dark(#F8F8F8, #18191A);
+  --pb-text-danger: light-dark(#AE2E24, #FD9891);
   --pb-danger-hover: light-dark(#AE2E24, #FD9891);
   --pb-danger-fg: light-dark(#FFFFFF, #1F1F21);
   --pb-input-bg: light-dark(#FFFFFF, #242528);

@@ -149,3 +149,33 @@ test('a read that finds no Turn open is told the steers let go with the last one
  const lines=[]; for await(const line of turnLines(conversation,new AbortController().signal)) lines.push(line);
  assert.deepEqual(lines,[{steer:{id:steered.steer,text:'REPLY never steered',state:'dropped'}},{end:'none'}]);
 });
+
+// #2136 (ADR 0051): a steer an Outside assistant sends heads the Engine's text with the assistant's mark (#2135) and keeps
+// the words the person said beside it, so the readers' lines draw the words and the Engine's own row of the steer is read
+// back with the mark taken off by the thread.
+const rawRows=session=>fake.settings.sessions.get(session).messages.filter(row=>row.display_kind==='steer'||row.role==='user').map(row=>row.content);
+test('a steer with an assistant\'s mark tells readers its words and the Engine its marked text, landed after a Step',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL skills_list {}\nCALL skills_list {}\nREPLY never seen'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ const steered=await steerTurn({conversation,turn:sent.turn,text:'[from Claude]\nMake it shorter.\nREPLY steered',words:'Make it shorter.\nREPLY steered'});
+ assert.equal(steered.state,'steered');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(steers(conversation),['waiting Make it shorter.\nREPLY steered','landed Make it shorter.\nREPLY steered']);
+ assert.ok(rawRows(session).includes('[from Claude]\nMake it shorter.\nREPLY steered'));
+});
+
+test('a steer with an assistant\'s mark that becomes the next Turn is read as its marked text, and told with its words',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY answered first'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ const steered=await steerTurn({conversation,turn:sent.turn,text:'[from Claude]\nREPLY steered late',words:'REPLY steered late'});
+ assert.equal(steered.state,'steered');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(steers(conversation),['waiting REPLY steered late','next REPLY steered late']);
+ assert.ok(rawRows(session).includes('[from Claude]\nREPLY steered late'));
+});

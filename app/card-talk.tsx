@@ -8,6 +8,7 @@ import { useKeptText } from './kept-text';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import { CardDescription } from './card-description';
+import { boardQuery } from './board-read';
 import './card-talk.css';
 
 // Talking to the work on a Card (spec #831, #838; design-reference-card: cwCalloutHTML, cwComposerHTML, cwSideHTML's
@@ -22,9 +23,9 @@ import './card-talk.css';
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:BoardAnswer)=>void;
 
-async function post(path:string,body:object):Promise<{ok:boolean,body:(BoardAnswer&{error?:string})|null}> {
+async function post(company:string,path:string,body:object):Promise<{ok:boolean,body:(BoardAnswer&{error?:string})|null}> {
  try {
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch(`${path}?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {ok:response.ok,body:await response.json().catch(()=>null)};
  } catch { return {ok:false,body:null}; }
 }
@@ -40,7 +41,7 @@ export function CommentField({company,card,person,c,onDone}:{company:string,card
   if(!text.trim()||busy) return;
   setBusy(true); setSaid('');
   const answer=card.symbol?.kind==='question';
-  const sent=await post('/api/board/card/comments',{company,card:card.id,body:text,answer});
+  const sent=await post(company,'/api/board/card/comments',{company,card:card.id,body:text,answer});
   setBusy(false);
   if(sent.ok) { kept.clear(); if(sent.body) onDone(sent.body); return; }
   setSaid(c(sent.body?.error==='cardNotAsking'?'cwNotAsking':sent.body?.error==='cardTooLong'?'cwTooLong':'cwCommentFailed'));
@@ -82,7 +83,7 @@ export function CardCallout({company,card,writer,person,ui,c,sym,onDone}:{compan
   const send=()=>{
    if(busy) return;
    if(!answer.trim()) { setEmpty(true); document.getElementById('cw-ans')?.focus(); return; }
-   void act(()=>post('/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
+   void act(()=>post(company,'/api/board/card/comments',{company,card:card.id,body:answer,answer:true}),{cardNotAsking:'cwNotAsking'},'cwAnswerFailed');
   };
   // A Card its Agent made already waiting with no word of what it waits on (#1822) asks nothing: no question line, only
   // the answer box, under "Waiting on you".
@@ -102,7 +103,7 @@ export function CardCallout({company,card,writer,person,ui,c,sym,onDone}:{compan
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>
   {head(<p className="cw-call__q" dir="auto">{c('cwFailedWhy')}</p>)}
   {writer&&<div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy}
-   onClick={()=>void act(()=>post('/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
+   onClick={()=>void act(()=>post(company,'/api/board/card/run',{company,card:card.id,action:'continue'}),{cardNotStopped:'cwNotStopped'},'cwContinueFailed')}>
    <ShellIcon name="play"/><span>{c('cwContinue')}</span></button></div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </section>;
@@ -117,7 +118,7 @@ export function RunControl({company,card,c,onDone,onSaid}:{company:string,card:C
  const action=kind==='working'?'stop':'continue';
  async function go() {
   setBusy(true); onSaid('');
-  const sent=await post('/api/board/card/run',{company,card:card.id,action});
+  const sent=await post(company,'/api/board/card/run',{company,card:card.id,action});
   setBusy(false);
   if(sent.ok) { if(sent.body) onDone(sent.body); return; }
   const error=sent.body?.error;

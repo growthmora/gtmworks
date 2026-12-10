@@ -150,6 +150,30 @@ export const placements: Record<string, Placement> = {
   'plan-board-card-dialog': { path: planCard, selector: '.card-window.card-back' },
   'plan-board-card-section': { path: planCard, selector: '.card-window .card-description.card-section' },
   'plan-board-card-composer': { path: planCard, selector: '.card-window .comment-write' },
+  // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
+  // and icon.
+  'plan-board-automation-panel': { path: planBoard, selector: '#automation-panel .au-panel', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-panel').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-side': { path: planBoard, selector: '#automation-panel .au-side', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .au-side').waitFor({ state: 'visible' });
+  } },
+  'plan-board-automation-rule': { path: planBoard, selector: '#automation-panel .rule', open: async page => {
+    await page.locator('#automation-button').click();
+    await page.locator('#automation-panel .rule').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-card': { path: planBoard, selector: '#power-ups-directory .pu-card', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory .pu-card').first().waitFor({ state: 'visible' });
+  } },
+  'plan-board-power-up-icon': { path: planBoard, selector: '#power-ups-directory [data-power-up="calendarSync"] .pu-ico', open: async page => {
+    await page.locator('#power-ups-button').click();
+    await page.locator('#power-ups-add').click();
+    await page.locator('#power-ups-directory [data-power-up="calendarSync"] .pu-ico').waitFor({ state: 'visible' });
+  } },
   // The view switcher and the panel a view is drawn in (#2358): Trello's 304 px popover, its white panel and 49 px bar.
   'plan-board-view-switcher': { path: planBoardViews, selector: '.views-menu', open: async page => {
     await page.locator('#views-button').click();

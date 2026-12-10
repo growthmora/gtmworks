@@ -169,6 +169,13 @@ colors:
   pb-list-fg-dark: '#CECFD2'
   pb-list-fg-subtle: '#505258'
   pb-list-fg-subtle-dark: '#A9ABAF'
+  # A panel laid over the board and its sunken side (#2361), Trello's overlay and sunken surfaces.
+  pb-surface-overlay: '#FFFFFF'
+  pb-surface-overlay-dark: '#2B2C2F'
+  pb-surface-sunken: '#F8F8F8'
+  pb-surface-sunken-dark: '#18191A'
+  pb-text-danger: '#AE2E24'
+  pb-text-danger-dark: '#FD9891'
   pb-text-subtlest: '#6B6E76'
   pb-text-subtlest-dark: '#96999E'
   pb-addlist-bg: '#FFFFFF3D'
@@ -789,6 +796,35 @@ components:
     height: 36px
     shadow: '{shadows.pb-shadow-raised}'
     typography: '{typography.pb-body}'
+  # Automation and Power-Ups (#2361): the panel laid over the board, its sunken side menu, a rule's card and a
+  # Power-Up's card and icon, from design-reference-plan-board/d/ and shared/d.css.
+  plan-board-automation-panel:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 0px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-automation-side:
+    backgroundColor: '{colors.pb-surface-sunken}'
+    textColor: '{colors.pb-list-fg}'
+    padding: 32px 16px 24px
+    typography: '{typography.pb-body}'
+  plan-board-automation-rule:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 12px 16px
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-power-up-card:
+    backgroundColor: '{colors.pb-surface-overlay}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 16px
+  plan-board-power-up-icon:
+    backgroundColor: '{colors.pb-acc-blue-3}'
+    textColor: '{colors.pb-acc-on-bold}'
+    rounded: '{rounded.pb-r-8}'
+    size: 40px
   # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
   # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.
   plan-board-view-switcher:
@@ -1049,7 +1085,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 - **Vazirmatn:** used for Arabic only, including Arabic navigation headings. English uses Paperclip's bundled Inter, with Paper Mono for identifiers and English navigation group labels. Both font licences ship beside the copied fonts.
 - **Product identity and authentication:** gtmworks wordmark and catalogue copy replace Paperclip's identity. Supabase email-link sign-in replaces its email/password inputs; its split form/animation layout remains. A public language selector replaces the theme-toggle slot so anonymous sign-in and confirmation messages can be inspected in both languages; this preview does not replace the saved account preference. Existing invitations and MFA stay functional.
 - **Home content:** each Agent's tile with the Card it works on now, the figures (what waits on you, then Unavailable for the figures gtmworks no longer counts) and Recent cards, read from the Engine's board after the page has drawn (ADR 0030); the old board's charts left with it (#846). They use the copied neutral card and metric surfaces.
-- **Work controls:** the Kanban board's own tools: the Assignee and Business line filters, Show archived, Select several tasks, New task and the column pager. These replace task-search, column, page-size and task-filter controls whose data and operations are outside this ticket; the Board/Calendar/List switch, the month filter and the publishing date left with #2155 (ADR 0050 items 4 and 5). Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
+- **Work controls:** the Kanban board's own tools: search by id, title or description, the Assignee and Business line filters, Show archived, Lanes by profile, Refresh, Nudge dispatcher, Select several tasks, New task and the column pager, with the attention strip above the columns (#2156). A Task's face carries its id, warning badge, priority, Business line, children's progress, Agent, counts and age, with an amber or red outline when it sat too long (`app/board.css`, `.kt-*`, `data-stale`). These replace column, page-size and task-filter controls whose data and operations are outside this ticket; the Board/Calendar/List switch, the month filter and the publishing date left with #2155 (ADR 0050 items 4 and 5). Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
 - **Card content:** a Card opens in its window on the Engine's board (`app/board-card.tsx`, spec #831): its summary and files, and the tabs Comments, Activity and Runs. The old board's Card page, labels, checklist, approvals and versions left with it (#846).
 - **Palette and motion follow the running upstream shell.** Paperclip's shell at the pinned commit applies its Coordinator workspace tokens (`ui/src/index.css`, `.coordinator-workspace`): off-white `#fafafa` canvas, white cards, `#f1f1f1` sidebar and the neutral greys. `components/paperclip/theme.css` copies that scope onto `.app-layout`; portal surfaces (dialogs, drawers, menus) keep the root tokens, as upstream does. Dialog, drawer and menu classes such as `animate-in` and `zoom-in-[0.97]` are copied with their files but are inert upstream too, because the `tw-animate-css` plugin is not installed there (the pinned `ui/src/index.css` records this next to its dialog and alert-dialog allowances), so those surfaces appear without entrance motion in both products. On the screens the reference does not have, the motion we ship is Paperclip's own transitions and tokens (see Motion).
 - **Breadcrumbs:** card detail shows Work › card title and the settings pages show company › Settings › page, as Paperclip's top bar does. The company name keeps its own spelling instead of Paperclip's uppercase, and card detail starts from the Work stage instead of Paperclip's "TASKS" because our sections are named by the sidebar catalogue.

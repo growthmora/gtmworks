@@ -3,6 +3,7 @@ import { isTaskId } from '@/lib/task-id.mjs';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readCompanyCard } from '@/lib/company-card.mjs';
+import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // A Card opened over the board (spec #831, #835): one task of the Company's Engine's own Kanban board, read whole after
@@ -16,11 +17,13 @@ export async function GET(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'cardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company'); const card=request.nextUrl.searchParams.get('card');
-  if(!isUuid(company)||!isTaskId(card)) return reply({error:'cardInvalid'},400);
+  const named=request.nextUrl.searchParams.get('board');
+  const board=named===null||named===''?'default':boardSlugOf(named);
+  if(!isUuid(company)||!isTaskId(card)||!board) return reply({error:'cardInvalid'},400);
   const allowed=await routePermission(db,'app/api/board/card/route.ts','GET',company,user.id);
   if(allowed==='failed') return reply({error:'cardUnreachable'},503);
   if(allowed!=='allowed') return reply({error:'cardNotFound'},404);
-  const read=await readCompanyCard(db,{company,card,me:user.id});
+  const read=await readCompanyCard(db,{company,card,me:user.id,board});
   if(read.state==='found') return reply({card:read.card,columns:read.columns,manual:read.manual});
   if(read.state==='missing') return reply({error:'cardNotFound'},404);
   if(read.state==='invalid') return reply({error:'cardInvalid'},400);
