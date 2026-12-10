@@ -108,7 +108,8 @@ test('through the gate, a card\'s location is set and taken off while the board 
   expect(await call(member.request,'PUT',`boards/${board}/view`,{view:'map'})).toEqual({status:200,body:{id:board,view:'map'}});
 
   // Places are the gate's to search, in the person's language, naming gtmworks; a Company Viewer, who sets no location, is refused.
-  expect(await call(member.request,'GET','places?q=museum')).toEqual({status:200,body:{places:[museum]}});
+  // The web server keeps a place answer for a day, so a repeat of this test on the same server asks with a search of its own: the fake is asked each run.
+  expect(await call(member.request,'GET',`places?q=${encodeURIComponent(`museum ${Date.now()}`)}`)).toEqual({status:200,body:{places:[museum]}});
   expect(asked.at(-1)).toMatch(/^place \/search en gtmworks/);
   expect((await call(member.request,'GET','places?lat=30.0444&lng=31.2357')).body.places[0].name).toBe(tahrir.name);
   for(const wrong of ['','lat=30','lat=x&lng=1','lat=91&lng=0','lat=1&lng=181']) expect(await call(member.request,'GET',`places?${wrong}`),wrong).toEqual({status:400,body:{error:'placeInvalid'}});
