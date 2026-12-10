@@ -27,5 +27,5 @@
   .gw .board-view .bbar .btn { min-height: 44px; }
   .gw .board-view .bbar__num, .gw .board-view .bbar__select { height: 44px; }
   /* A phone's box is a 44px target, the card's own padding holds it. */
-  .gw .board-view .kcard .kt-pick, .gw .board-view .col__sel { width: 24px; height: 24px; }
+  .gw .board-view .kcard .kt-pick, .gw .board-view .col__sel { width: 44px; height: 44px; }
 }

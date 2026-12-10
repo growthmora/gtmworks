@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { canMove } from '@/lib/board-columns.mjs';
+import { bulkLimit } from '@/lib/task-id.mjs';
 import { toast } from '@/app/toast';
 import type { BoardAnswer } from '@/app/card-window';
 import { boardChoice, type BoardColumn } from '@/app/board-read';
@@ -28,8 +29,8 @@ export function useBulkText():Say {
 }
 
 type Act={status:string,summary?:string}|{priority:number}|{assignee:string|null,reclaimFirst?:boolean};
-type Why='missing'|'engine'|'waits'|'busy';
-type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],error?:string};
+type Why='missing'|'engine'|'waits'|'busy'|'unnamed';
+type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],unnamed?:string[],error?:string};
 async function ask(company:string,board:string,cards:string[],act:Act):Promise<{status:number,answer:Answer|null}> {
  try {
   const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
@@ -37,7 +38,7 @@ async function ask(company:string,board:string,cards:string[],act:Act):Promise<{
  } catch { return {status:0,answer:null}; }
 }
 
-const leftKey:Record<Why,string>={waits:'bulkLeftWaits',busy:'bulkLeftBusy',engine:'bulkLeftEngine',missing:'bulkLeftMissing'};
+const leftKey:Record<Why,string>={waits:'bulkLeftWaits',busy:'bulkLeftBusy',engine:'bulkLeftEngine',missing:'bulkLeftMissing',unnamed:'bulkLeftUnnamed'};
 type Seen={id:string,title:string,column:string};
 
 /**
@@ -45,24 +46,28 @@ type Seen={id:string,title:string,column:string};
  * Tasks changed and which were left as they were. `left` is the line naming the Tasks left, by why; `refuse` names ones the
  * board itself did not ask for (a column that takes no drop). `onBoard` takes the board an answer carries.
  */
-export function useBulk({company,cards,columns,manual,columnName,onBoard}:{company:string,cards:Seen[],columns:BoardColumn[],manual:Record<string,string[]>,
- columnName:(column:string)=>string,onBoard:(answer:BoardAnswer)=>void}) {
+export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh}:{company:string,cards:Seen[],columns:BoardColumn[],manual:Record<string,string[]>,
+ columnName:(column:string)=>string,onBoard:(answer:BoardAnswer)=>void,refresh:()=>void}) {
  const b=useBulkText(); const {t,language}=useI18n();
  const [left,setLeft]=useState<{why:Why,titles:string[]}[]>([]); const [busy,setBusy]=useState(false);
  // Every title the board has shown, so a Task that left it meanwhile is still named.
  const titles=useRef(new Map<string,string>());
  useEffect(()=>{ for(const card of cards) titles.current.set(card.id,card.title); },[cards]);
- const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','missing'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
- async function apply(ids:string[],act:Act) {
+ const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','missing','unnamed'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
+ // An act is asked of the board it was made on (`board`), and an Undo of it too: a person who has chosen another board since
+ // finds that board as it was, and the answer's board is drawn only where it belongs.
+ async function apply(ids:string[],act:Act,board=boardChoice(company)) {
   setLeft([]); setBusy(true);
-  const {status,answer}=await ask(company,boardChoice(company),ids,act);
+  const {status,answer}=await ask(company,board,ids,act);
   setBusy(false);
-  if(status!==200||!answer) { toast(b('bulkFailed'),{icon:'x'}); return null; }
-  onBoard(answer);
-  return {changed:answer.changed??[],left:answer.left??[]};
+  // A call that failed may have changed Tasks whose answer was lost: the board is read again, as the message says.
+  if(status!==200||!answer) { toast(b('bulkFailed'),{icon:'x'}); refresh(); return null; }
+  if(boardChoice(company)===board) onBoard(answer);
+  return {changed:answer.changed??[],left:[...answer.left??[],...(answer.unnamed??[]).map(id=>({id,why:'unnamed' as Why}))]};
  }
  /** Moves the Tasks into the column `to`, told with Undo for six seconds where the Engine takes them back. */
  async function move(ids:string[],to:string,{summary,refused=[]}:{summary?:string,refused?:string[]}={}) {
+  const board=boardChoice(company);
   const before=new Map(ids.map(id=>[id,cards.find(card=>card.id===id)?.column??'']));
   const done=ids.length?await apply(ids,{status:to,...summary?{summary}:{}}):{changed:[],left:[]};
   if(!done) return null;
@@ -74,8 +79,10 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard}:{compa
    const groups=new Map<string,string[]>();
    for(const id of done.changed) { const from=before.get(id)??''; if(from&&canMove(shape,to,from)) groups.set(from,[...groups.get(from)??[],id]); }
    const undo=groups.size?{label:b('bulkUndo'),run:()=>{ void (async()=>{
-    let refusedAny=false;
-    for(const [from,list] of groups) { const back=await apply(list,{status:from}); if(!back||back.left.length) refusedAny=true; }
+    // A Task the Engine's moves do not take back is not offered, and says so as a refused one does.
+    const offered=new Set([...groups.values()].flat());
+    let refusedAny=done.changed.some(id=>!offered.has(id));
+    for(const [from,list] of groups) { const back=await apply(list,{status:from},board); if(!back||back.left.length) refusedAny=true; }
     toast(refusedAny?b('bulkUndoRefused'):b('bulkUndone'),refusedAny?{icon:'x'}:{});
    })(); }}:undefined;
    toast(to==='done'?b(...counted('bulkCompleted',done.changed.length)):b(...counted('bulkMoved',done.changed.length,done.changed.length,columnName(to))),{action:undo});
@@ -118,7 +125,9 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
   void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
  },[company]);
- const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={act}>{lead}{label}</button>;
+ // The route takes at most `bulkLimit` Tasks, so the bar offers no act for more and says so.
+ const stuck=busy||count>bulkLimit;
+ const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
  const arrow=(column:string)=><span>{b('bulkTo',columnName(column))}</span>;
  const number=priority.trim()===''?null:Number(priority);
  const complete=()=>{ if(!summary.trim()) { setEmpty(true); return; } onComplete(summary.trim()); setCompleting(false); setSummary(''); setEmpty(false); };
@@ -133,7 +142,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    {button('archive',b('bulkArchive'),onArchive,<ShellIcon name="archive"/>)}
    <span className="bbar__group">
     <input type="number" className="set-input bbar__num" inputMode="numeric" step={1} value={priority} placeholder={b('bulkPriority')} aria-label={b('bulkPriorityFor')} onChange={event=>setPriority(event.target.value)}/>
-    <button type="button" className="btn btn--secondary btn--sm" disabled={busy||number===null||!Number.isSafeInteger(number)} onClick={()=>{ if(number!==null&&Number.isSafeInteger(number)) { onPriority(number); setPriority(''); } }}>{b('bulkSetPriority')}</button>
+    <button type="button" className="btn btn--secondary btn--sm" disabled={stuck||number===null||!Number.isSafeInteger(number)} onClick={()=>{ if(number!==null&&Number.isSafeInteger(number)) { onPriority(number); setPriority(''); } }}>{b('bulkSetPriority')}</button>
    </span>
    <span className="bbar__group">
     <select className="set-input bbar__select" value={agent} aria-label={b('bulkAgentFor')} onChange={event=>setAgent(event.target.value)}>
@@ -141,7 +150,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
      <option value="__none__">{b('bulkNoAgent')}</option>
      {(choices?.agents??[]).map(one=><option key={one.id} value={`agent:${one.id}`}>{one.name}</option>)}
     </select>
-    <button type="button" className="btn btn--secondary btn--sm" disabled={busy||!agent} onClick={()=>{ const value=agent==='__none__'?'':agent;
+    <button type="button" className="btn btn--secondary btn--sm" disabled={stuck||!agent} onClick={()=>{ const value=agent==='__none__'?'':agent;
      onAssign(value,choices?.agents.find(one=>`agent:${one.id}`===agent)?.name??'',reclaim); setAgent(''); }}>{b('bulkApply')}</button>
     <label className="bbar__check" title={b('bulkReclaimHint')}><input type="checkbox" checked={reclaim} onChange={event=>setReclaim(event.target.checked)}/><span>{b('bulkReclaim')}</span></label>
    </span>
@@ -149,6 +158,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    <button type="button" className="link-btn" onClick={onAll}>{b('bulkSelectAll')}</button>
    <button type="button" className="btn btn--secondary btn--sm" onClick={onClear}>{b('bulkClear')}</button>
   </div>
+  {count>bulkLimit&&<p role="status" className="bbar__hint">{b('bulkTooMany',bulkLimit)}</p>}
   {completing&&<div className="bbar__complete">
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="bbar-summary" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')}
@@ -157,7 +167,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    <span className="set-err" id="bbar-summary-err" hidden={!empty}>{b('bulkCompleteRequired')}</span>
    <div className="bbar__send">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setEmpty(false); setSummary(''); }}>{b('bulkCancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={complete}>{b('bulkCompleteSend')}</button>
+    <button type="button" className="btn btn--primary btn--sm" disabled={stuck} onClick={complete}>{b('bulkCompleteSend')}</button>
    </div>
   </div>}
  </div>;

@@ -3284,6 +3284,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const id=decodeURIComponent(kanbanComment[1]);
     if(typeof body?.body!=='string'||!body.body.trim()) return send(response,400,{detail:'body is required'});
     if(!state.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
+    // A test sets `refuseComments` to see what a caller does when the line under a person's name is not taken (#2160).
+    if(state.refuseComments) return send(response,503,{detail:'comments are off'});
     state.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
     return send(response,200,{ok:true});
    }

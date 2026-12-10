@@ -153,6 +153,7 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  expect(kanban.bulks.at(-1)).toMatchObject({status:'done',result:'Shipped to the list.'});
  // The Engine's own record of the completion names the person.
  expect(kanban.bulks.at(-1)?.summary).toContain(`Moved to Done by ${person()}`);
+ await expect.poll(()=>commentsOn(cards.email)).toContain(`Moved to Done by ${person()}`);
  expect(task(cards.email).status).toBe('done');
  // The child waits on its parent: it stays, is named, and stays chosen.
  expect(task(child).status).toBe('ready');
@@ -242,6 +243,25 @@ test('dragging one chosen Task carries every chosen Task into the column, with t
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();
 });
 
+test('more Tasks than the route takes at once: the bar says so and offers no act until fewer are chosen',async({page})=>{
+ const kanban=fake.settings.kanban;
+ const many=Array.from({length:201},(_,n)=>kanban.task({title:`Idea ${n}`,status:'triage'}).id);
+ query(`insert into public.kanban_cards(company_id,task_id) select '${rs}',unnest(array[${many.map(id=>`'${id}'`).join(',')}]) on conflict do nothing`);
+ try {
+  await open(page);
+  await bar(page).waitFor({state:'detached'});
+  const asked=kanban.bulks.length;
+  await page.locator('#board-cols .kt-pick').first().check();
+  await bar(page).getByRole('button',{name:'Select all visible'}).click();
+  await expect(bar(page)).toContainText('Choose at most 200 tasks at a time');
+  await expect(bar(page).getByRole('button',{name:'→ Todo'})).toBeDisabled();
+  await expect(bar(page).getByRole('button',{name:'Archive'})).toBeDisabled();
+  expect(kanban.bulks.length).toBe(asked);
+  await bar(page).getByRole('button',{name:'Clear'}).click();
+  await expect(bar(page)).toHaveCount(0);
+ } finally { for(const id of many) kanban.status(id,'archived'); }
+});
+
 test('a Viewer has no box and no bar, and the server refuses a bulk write before the Engine is asked',async({page})=>{
  await signIn(page,'viewer@example.com',board);
  await expect(onBoard(page,cards.email)).toBeVisible();
@@ -266,6 +286,8 @@ test('in Egyptian Arabic the bar reads right to left in the Egyptian words, and 
  await expect(region.getByRole('button',{name:'أرشفها'})).toBeVisible();
  await expect(region.getByRole('button',{name:/^←/}).first()).toBeVisible();
  const edge=await region.boundingBox();
+ const tap=await box(page,cards.idea).boundingBox();
+ expect(tap!.width).toBeGreaterThanOrEqual(44); expect(tap!.height).toBeGreaterThanOrEqual(44);
  expect(edge!.x).toBeGreaterThanOrEqual(0); expect(edge!.x+edge!.width).toBeLessThanOrEqual(390);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
  query(`update public.people set language='en' where id=${reviewer}`);

@@ -57,5 +57,7 @@
   "bulkLeftWaits": "Not moved, as they wait for a task that isn’t done: {0}.",
   "bulkLeftBusy": "Not given to another Agent, as an Agent is working on them: {0}. Tick “Reclaim first” to stop that work.",
   "bulkLeftEngine": "The Engine didn’t take it for: {0}.",
-  "bulkLeftMissing": "Not on your board any more: {0}."
+  "bulkLeftMissing": "Not on your board any more: {0}.",
+  "bulkLeftUnnamed": "Changed, but the line under your name could not be written for: {0}.",
+  "bulkTooMany": "Choose at most {0} tasks at a time: clear some to go on."
 }

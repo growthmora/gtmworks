@@ -136,18 +136,21 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   window.addEventListener('popstate',moved); return ()=>window.removeEventListener('popstate',moved); },[]);
  const showCard=(id:string)=>{ history.pushState(null,'',cardHref(id)); steps.current+=1; };
  const openCard=(event:MouseEvent<HTMLAnchorElement>,id:string)=>{
-  // Shift or Ctrl with a press chooses the Task instead of opening it, as the Engine's own page does (#2160).
-  if(writer&&(event.shiftKey||event.ctrlKey||event.metaKey)) { event.preventDefault(); if(event.shiftKey) range(id); else toggle(id); return; }
+  // Shift or Ctrl with a press chooses a Task of the board instead of opening it, as the Engine's own page does (#2160); an archived
+  // Task's link keeps its own modified clicks.
+  if(writer&&(event.shiftKey||event.ctrlKey||event.metaKey)&&drawn.some(card=>card.id===id)) { event.preventDefault(); if(event.shiftKey) range(id); else toggle(id); return; }
   if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(id); };
  const closeCard=()=>{ const id=open;
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardPath);
   if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus()); };
  const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
  const labelOf=useCardLabel(columnName);
- const bulk=useBulk({company,cards:cards??[],columns:workflow?.columns??[],manual:workflow?.manual??{},columnName,onBoard:accept});
+ const bulk=useBulk({company,cards:cards??[],columns:workflow?.columns??[],manual:workflow?.manual??{},columnName,onBoard:accept,refresh:()=>rereadBoard(company)});
  // Choosing (#2160): a Task's box or Ctrl with a press adds or takes off that Task, Shift with a press adds every Task between
  // the last one chosen and this one, in the order the columns draw them, and a column's box chooses or takes off the whole column.
- const order=()=>(workflow?.columns??[]).flatMap(column=>drawn.filter(card=>card.column===column.key).map(card=>card.id));
+ // With "Lanes by profile" the Running column draws its Tasks by Agent, so a range runs in the order they are drawn.
+ const order=()=>(workflow?.columns??[]).flatMap(column=>{ const list=drawn.filter(card=>card.column===column.key);
+  return (lanes&&column.key==='running'?laneViews(list).flatMap(lane=>lane.cards):list).map(card=>card.id); });
  const toggle=(id:string)=>{ setSelected(now=>{ const next=new Set(now); if(next.has(id)) next.delete(id); else next.add(id); return next; }); setAnchor(id); };
  const range=(id:string)=>{ const list=order(); const from=anchor?list.indexOf(anchor):-1; const to=list.indexOf(id);
   if(from<0||to<0) { setSelected(now=>new Set(now).add(id)); setAnchor(id); return; }
@@ -169,7 +172,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   if(!going.length) { const first=cards?.find(found=>found.id===id); if(first&&first.column!==to) toast(t(refusalKey(workflow,first.column,to),columnName(to)),{icon:'x'}); return false; }
   moving.current=true;
   try { const done=await bulk.move(going.map(one=>one.id),to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; }
-  finally { moving.current=false; }
+  finally { moving.current=false; requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus({preventScroll:true})); }
  };
  // After an act the Tasks it changed are let go; the ones it left stay chosen, and a Task chosen meanwhile stays too.
  const letGo=(changed:string[])=>setSelected(now=>{ const next=new Set(now); for(const id of changed) next.delete(id); return next; });
