@@ -6,11 +6,10 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); position: relative; }
 .visibility-text { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 .visibility-button, .ask-button { font-size: var(--pb-fs-sm); }
-/* The visibility control is lifted over the Share dialog only while it is open, the one place it must sit above, as its menu
-   is; the board menu's drawer opened over it takes every press inside its own edge (#1902). On a phone the Share dialog and
-   the board menu cover the board's head, so there the control stays under them, as the rest of the head does (#1397). */
+/* The Share dialog is a modal on its blanket (#2353): the visibility control stays under the blanket with the rest of the
+   head, so it can never lie over the dialog's Close button; an Admin closes the dialog to change who sees the board
+   (#2460). Its menu, opened with the dialog closed, sits above the board (#1902). */
 .visibility-button { position: relative; }
-@media (min-width: 641px) { .board-head.share-open .visibility-button { z-index: 8; } }
 .visibility-menu { position: absolute; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-start: 0; z-index: 8; display: grid; width: min(320px, 90vw); padding: var(--pb-space-xs); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 .visibility-menu[hidden] { display: none; }
 .visibility-menu button { display: grid; gap: 2px; border: 0; background: none; text-align: start; padding: var(--pb-space-sm); }
@@ -18,8 +17,6 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .visibility-menu button span { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 /* Trello's Share board (#2353): a 584 px dialog on a blanket, 48 px from the top bar, its title 20 px, then the invite
    row, the link row, the two tabs and the members at 16 px apart. */
-/* 7, as the Share panel was: the visibility button and its menu are lifted to 8 while it is open, so an Admin can still
-   change who sees the board with the dialog open (#1370, #2460). */
 .share-blanket { position: fixed; inset: 0; z-index: 7; padding-block: var(--pb-topbar-h) 48px; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto;
   background: var(--pb-blanket); }
 .share-blanket[hidden] { display: none; }
