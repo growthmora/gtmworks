@@ -1,10 +1,10 @@
-# No switched-off table (unreached by current code) (38)
+# No switched-off table (unreached by current code) (39)
 
 Generated from `supabase/schema.sql`, `supabase/register.json` and `tests/database-offenders.json` by `node scripts/database-functions.mjs write`; never edit it by hand. Back to [the index](../database-functions.md).
 
 No switched-off table, check, trigger or policy names these functions: they leave on their own when a clean-up drops them.
 
-**Functions (38):**
+**Functions (39):**
 
 - `agent_fields_valid`
 - `agent_may_move`
@@ -19,6 +19,7 @@ No switched-off table, check, trigger or policy names these functions: they leav
 - `hermes_profile_address`
 - `invite_member`
 - `invitee_name`
+- `kanban_card_tasks`
 - `lead_agent_id`
 - `lead_key_settle`
 - `lead_tools_spec_89`

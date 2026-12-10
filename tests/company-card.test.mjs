@@ -79,7 +79,7 @@ test('a done Card is read with its description, summary, comments under their au
   // Read with the Engine's key, and nothing written.
   const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
   assert.ok(asked.every(request=>request.method==='GET'&&request.authorization===`Bearer ${fake.settings.key}`));
-  assert.ok(asked.some(request=>request.path===`/api/plugins/kanban/tasks/${id}`));
+  assert.ok(asked.some(request=>request.path===`/api/plugins/kanban/tasks/${id}?board=default`));
  } finally { await fake.close(); }
 });
 
@@ -506,7 +506,7 @@ test('a Task whose window fields cannot be read opens with those fields unread, 
   const kanban=fake.settings.kanban;
   const id=kanban.task({title:'Launch the course',status:'todo',assignee:profileOf(ads),priority:3,model_override:'fake-model'}).id;
   let reads=0;
-  fake.settings.managedFail=(method,path)=>method==='GET'&&path===`/api/plugins/kanban/tasks/${id}`&&++reads===2?500:null;
+  fake.settings.managedFail=(method,path)=>method==='GET'&&path.split('?')[0]===`/api/plugins/kanban/tasks/${id}`&&++reads===2?500:null;
   const read=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   assert.equal(read.card.fieldsRead,false);
