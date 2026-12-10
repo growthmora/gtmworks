@@ -95,21 +95,32 @@ test('every area of the catalogue every route loads is a pair of files with a li
  const { areaProblems } = await import('../scripts/check-i18n.mjs');
  assert.deepEqual(areaProblems('lib/messages/areas', (await import('../lib/messages/areas.mjs')).areas, JSON.parse(readFileSync('scripts/i18n-common-keys.json', 'utf8'))), []);
 });
-test('add-messages puts a key in its area, replaces one where it is, and starts an area with its lines in the list', () => {
+test('add-messages puts a key in its area, refuses one another area defines, and starts an area with its lines in the list', () => {
  // Run on a copy, so the real files stay as they are.
  const root = mkdtempSync(join(tmpdir(), 'add-messages-'));
  try {
   cpSync('lib/messages/areas.mjs', join(root, 'lib/messages/areas.mjs'), { recursive: true });
   cpSync('lib/messages/areas', join(root, 'lib/messages/areas'), { recursive: true });
-  writeFileSync(join(root, 'in.json'), JSON.stringify({ zzNewKey: { en: 'Hi {0}', ar: 'أهلاً {0}' }, save: { en: 'Keep', ar: 'احتفظ' } }));
-  execFileSync('node', [join(process.cwd(), 'scripts/add-messages.mjs'), 'zz-area', 'in.json'], { cwd: root });
+  const run = (area, words) => {
+   writeFileSync(join(root, 'in.json'), JSON.stringify(words));
+   return execFileSync('node', [join(process.cwd(), 'scripts/add-messages.mjs'), area, 'in.json'], { cwd: root, stdio: 'pipe' });
+  };
   const read = (name, language) => JSON.parse(readFileSync(join(root, `lib/messages/areas/${name}.${language}.json`), 'utf8'));
+  run('zz-area', { zzNewKey: { en: 'Hi {0}', ar: 'أهلاً {0}' } });
   assert.deepEqual(read('zz-area', 'en'), { zzNewKey: 'Hi {0}' });
   assert.deepEqual(read('zz-area', 'ar'), { zzNewKey: 'أهلاً {0}' });
-  assert.equal(read('common', 'en').save, 'Keep');
-  assert.equal(read('common', 'ar').save, 'احتفظ');
+  run('zz-area', { zzNewKey: { en: 'Hello {0}', ar: 'مرحباً {0}' } });
+  assert.equal(read('zz-area', 'en').zzNewKey, 'Hello {0}');
   const list = readFileSync(join(root, 'lib/messages/areas.mjs'), 'utf8');
   assert.match(list, /import zzAreaEn from '\.\/areas\/zz-area\.en\.json'/);
   assert.match(list, /'zz-area': \{ en: zzAreaEn, ar: zzAreaAr \},\n\};\n$/);
+  // Another area's word is refused, and nothing is written; so is an area whose imports would take another's names.
+  const before = readFileSync(join(root, 'lib/messages/areas/common.en.json'), 'utf8');
+  assert.throws(() => run('zz-area', { zzOther: { en: 'Other', ar: 'آخر' }, save: { en: 'Keep', ar: 'احتفظ' } }), /save is a word of the common area, not zz-area/);
+  const [boardKey] = Object.keys(read('board', 'en'));
+  assert.throws(() => run('team', { [boardKey]: { en: 'Again', ar: 'تاني' } }), new RegExp(`${boardKey} is a word of the board area, not team`));
+  assert.throws(() => run('zz-v-2', { zzV2: { en: 'A', ar: 'ا' } }) && run('zz-v2', { zzV2b: { en: 'B', ar: 'ب' } }), /already has/);
+  assert.equal(readFileSync(join(root, 'lib/messages/areas/common.en.json'), 'utf8'), before);
+  assert.ok(!Object.hasOwn(read('zz-area', 'en'), 'zzOther'));
  } finally { rmSync(root, { recursive: true, force: true }); }
 });
