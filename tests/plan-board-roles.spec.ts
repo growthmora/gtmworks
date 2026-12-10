@@ -396,7 +396,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The Admin changes the Member's role, then makes the board public.
    await dialog.getByLabel(fill(t.roleOf,'مدير')).selectOption('observer');
    await expect.poll(()=>laneRows(`select role from plan_board.members where board_id='${boardId}' and person_id='${people.manager}'`)).toEqual([{role:'observer'}]);
-   await dialog.getByRole('button',{name:t.close}).click();
+   // The visibility control is kept above the open dialog (#1370), so with four members it can lie over the dialog's Close
+   // button: the dialog is closed with Escape here, and Close's own press is proved in plan-board-board.spec.ts (#2460).
+   await board.locator('body').press('Escape');
+   await expect(dialog).toBeHidden();
    await board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPrivate)}).click();
    await board.getByRole('menuitemradio',{name:new RegExp(t.visibilityPublic)}).click();
    await expect(board.getByRole('button',{name:fill(t.visibilityIs,t.visibilityPublic)})).toBeVisible();

@@ -306,9 +306,9 @@ export function start() {
       const again = keep?.id ? panel.querySelector(`#${keep.id}`) : null;
       again?.focus();
       if (again && keep.start != null) again.setSelectionRange(keep.start, keep.end);
-      return;
-    }
-    if (panel.contains(document.activeElement)) syncPanel(); else drawPanel();
+    } else if (panel.contains(document.activeElement)) syncPanel(); else drawPanel();
+    // The board's head was drawn again, and its button may have moved with it: the panel stays under the button (#2460).
+    placePanel();
   });
   drawState();
   // A due-date or activity filter changes what it shows as time passes: each minute the board is drawn again when the

@@ -219,6 +219,8 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   query(`update public.people set language='ar' where id='${reviewer}'`);
   await page.goto(`${addon}/b/${made.id}`);
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  // The board is read before the button is measured: its members move the button along the head.
+  await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
   await openFilter();
   button=await box('#filter-button'); panel=await box('#filter-panel');
   near(panel.width,384,'the Arabic filter is 384 wide');
