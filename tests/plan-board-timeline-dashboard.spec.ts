@@ -15,6 +15,19 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
+/** The views switcher opened: Trello's Views button opens its popover, and a row is pressed. */
+async function showView(inner:FrameLocator,t:Record<string,string>,view:string) {
+ const button=inner.getByRole('button',{name:t.views,exact:true});
+ await button.click();
+ await inner.locator(`.views-menu .views-item[data-view="${view}"]`).click();
+ await expect(button).toHaveAttribute('aria-expanded','false');
+}
+/** The views switcher opened, the view it shows marked as the current one, then closed. */
+async function currentView(inner:FrameLocator,t:Record<string,string>,view:string) {
+ await inner.getByRole('button',{name:t.views,exact:true}).click();
+ await expect(inner.locator(`.views-menu .views-item[data-view="${view}"]`)).toHaveAttribute('aria-current','page');
+ await inner.getByRole('button',{name:t.views,exact:true}).click();
+}
 type Tile={id:string,data:string,chart:string};
 type Card={id:string,name:string,list:string,start:string|null,due:string|null};
 type Entry={kind:string,card:string|null,person:{id:string}};
@@ -134,16 +147,14 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await admin.page.goto(`${frame}/b/${board}`);
    const inner=admin.page.frameLocator('iframe');
    await expect(inner.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
-   const views=inner.getByRole('group',{name:t.views});
-   await expect(views.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard]);
-   await expect(views.getByRole('button',{name:t.viewBoard,exact:true})).toHaveAttribute('aria-pressed','true');
-   await views.getByRole('button',{name:t.viewTimeline,exact:true}).click();
+   await showView(inner,t,'timeline');
 
    // The Timeline, by week and grouped by list: a bar per scheduled card, and the cards not scheduled behind a count.
    const timeline=inner.locator('.timeline');
    await expect(timeline).toBeVisible();
-   await expect(views.getByRole('button',{name:t.viewTimeline,exact:true})).toHaveAttribute('aria-pressed','true');
-   await expect(views.getByRole('button',{name:t.viewTimeline,exact:true})).toBeFocused();
+   await currentView(inner,t,'timeline');
+   await expect(inner.getByRole('button',{name:t.views,exact:true})).toBeFocused();
+   await expect(timeline.locator('.view-bar')).toBeVisible();
    await expect(inner.locator('.timeline-group h2')).toHaveText(['Ideas','Writing']);
    await expect(inner.locator('[data-group] .timeline-bar')).toHaveCount(2);
    const ideasGroup=inner.locator(`[data-group="${ideas}"]`), writingGroup=inner.locator(`[data-group="${writing}"]`);
@@ -159,7 +170,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    // The Member watches the same Timeline, chosen on their own page.
    await member.page.goto(`${frame}/b/${board}`);
    const theirs=member.page.frameLocator('iframe');
-   await theirs.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTimeline,exact:true}).click();
+   await showView(theirs,t,'timeline');
    const theirReel=theirs.locator('.timeline-bar',{hasText:'Reel'});
    await expect(theirReel).toBeVisible();
    const theirStart=await theirReel.evaluate(bar=>(bar as HTMLElement).style.insetInlineStart);
@@ -200,7 +211,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await inner.getByLabel(t.timelineScale).selectOption('week');
 
    // Add: a card in a list with its dates, from today to a week on.
-   await inner.getByRole('button',{name:`+ ${t.timelineAdd}`}).click();
+   await inner.getByRole('button',{name:t.timelineAdd,exact:true}).click();
    const adding=inner.getByRole('form',{name:t.timelineAddCard});
    await expect(adding.getByLabel(t.cardName)).toBeFocused();
    await adding.getByLabel(t.cardName).fill('Launch post');
@@ -214,7 +225,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    // The board opens again in the Timeline, the view they left it in.
    await admin.page.reload();
    await expect(inner.locator('.timeline')).toBeVisible();
-   await expect(inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTimeline,exact:true})).toHaveAttribute('aria-pressed','true');
+   await currentView(inner,t,'timeline');
 
   } finally { for(const one of [admin,member]) await one.context.close(); }
  });
@@ -227,8 +238,8 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await expect(inner.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
    const theirs=member.page.frameLocator('iframe');
    // The Dashboard, chosen in the switcher: its four tiles count the board's cards.
-   await inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewDashboard,exact:true}).click();
-   await expect(inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewDashboard,exact:true})).toHaveAttribute('aria-pressed','true');
+   await showView(inner,t,'dashboard');
+   await currentView(inner,t,'dashboard');
    const tile=(title:string)=>inner.getByRole('article',{name:title,exact:true});
    await expect(inner.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member,t.tileTitle_label]);
    const rows=async(title:string)=>(await tile(title).locator('tr').allInnerTexts()).map(row=>row.split(/\s+/).filter(Boolean).join(' '));
@@ -262,7 +273,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await tile(t.tileTitle_label).getByRole('button',{name:fill(t.tileActions,t.tileTitle_label)}).click();
    await inner.getByRole('menuitem',{name:t.tileDelete}).click();
    await expect(inner.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member]);
-   await inner.getByRole('button',{name:`+ ${t.tileAdd}`}).click();
+   await inner.getByRole('button',{name:t.tileAdd,exact:true}).click();
    const add=inner.getByRole('form',{name:t.tileAdd});
    await expect(add.getByLabel(t.tileChart_bar)).toBeChecked();
    await add.getByRole('button',{name:t.tileNext}).click();
@@ -273,15 +284,15 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
     .toEqual(['list:bar','due:pie','member:bar','label:bar']);
    // The tiles are the board's: the Member's Dashboard has them, and its counts follow the board as it changes.
    await member.page.goto(`${frame}/b/${board}`);
-   await theirs.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewDashboard,exact:true}).click();
+   await showView(theirs,t,'dashboard');
    await expect(theirs.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member,t.tileTitle_label]);
    await expect(theirs.getByRole('article',{name:t.tileTitle_due,exact:true}).locator('svg.tile-pie')).toBeVisible();
    expect((await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Teaser'})).status).toBe(201);
    await expect(theirs.getByRole('article',{name:t.tileTitle_list,exact:true}).locator('tr .tile-count')).toHaveText(['3','1']);
-   // Read right to left in Arabic: a tile's count sits at its row's end, on the left.
-   const row=theirs.getByRole('article',{name:t.tileTitle_list,exact:true}).locator('tr').first();
-   const [name,count]=[(await row.locator('th').boundingBox())!,(await row.locator('.tile-count').boundingBox())!];
-   expect(rtl?count.x<name.x:count.x>name.x).toBe(true);
+   // Read right to left in Arabic: the chart's first bar stands at the side the reading starts from, the other way from English.
+   const bars=theirs.getByRole('article',{name:t.tileTitle_list,exact:true}).locator('svg.chart .bar');
+   const [firstBar,lastBar]=[(await bars.first().boundingBox())!,(await bars.last().boundingBox())!];
+   expect(rtl?firstBar.x>lastBar.x:firstBar.x<lastBar.x).toBe(true);
   } finally { for(const one of [admin,member]) await one.context.close(); }
  });
 }

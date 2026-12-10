@@ -210,4 +210,9 @@
   --pb-acc-black-3: light-dark(#6B6E76, #96999E);
   --pb-acc-black-t: light-dark(#1E1F21, #F5F5F5);
   --pb-acc-on-bold: light-dark(#FFFFFF, #1F1F21);
+  --pb-view-panel: light-dark(#FFFFFF, #1F1F21);
+  --pb-view-off: light-dark(#F8F8F8, #18191A);
+  --pb-view-soon: light-dark(#E2B203, #DDB30E);
+  --pb-view-later: light-dark(#E06C00, #FCA700);
+  --pb-done-icon: light-dark(#6A9A23, #82B536);
 }
