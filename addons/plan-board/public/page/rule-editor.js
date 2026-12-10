@@ -29,7 +29,7 @@ function freshAction(kind) {
   }
 }
 /** A new trigger of a kind. */
-function freshTrigger(kind) {
+export function freshTrigger(kind) {
   const more = moreTriggers.find(one => one.kind === kind);
   if (more) return more.fresh();
   const list = held.board.lists[0]?.id ?? null;
