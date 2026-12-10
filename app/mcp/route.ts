@@ -1,16 +1,29 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { personOf } from '@/lib/cookie-session.mjs';
 import { permitted, routePermission } from '@/lib/route-permissions.mjs';
-import { clientIdOf, publicOrigin } from '@/lib/outside-assistant.mjs';
+import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } from '@/lib/outside-assistant.mjs';
+import { supabaseConfig } from '@/lib/supabase-config';
+import { conversationMessagesPage } from '@/lib/conversation-messages';
+import { personConversations } from '@/lib/conversation-list';
+import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
+import { isUuid } from '@/lib/uuid.mjs';
+import { messageTooLong } from '@/lib/message-length.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 
-// The Outside assistant's door (ADR 0051, #2134): a Streamable HTTP MCP server in the web server process. A client reaches
-// it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that person's
-// own database client, so membership, Role and row-level security apply as they do in the browser. A revoked grant has
-// its session deleted by Supabase Auth, so the next call is refused with the OAuth error that makes a client sign in again.
+// The Outside assistant's door (ADR 0051, #2134, #2135): a Streamable HTTP MCP server in the web server process. A client
+// reaches it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that
+// person's own database client, so membership, Role and row-level security apply as they do in the browser. A revoked
+// grant has its session deleted by Supabase Auth, so the next call is refused with the OAuth error that makes a client
+// sign in again. Every act goes through the browser's own Conversation modules; nothing of what a person writes is kept
+// here, except the Activity log's row naming who wrote and through which assistant, never the words.
 const file = 'app/mcp/route.ts';
+type PersonDb = NonNullable<Awaited<ReturnType<typeof personOf>>>['db'];
+type Owned = { id: string; company_id: string; agent_id: string | null; agent_name: string; hermes_session_id: string | null; lead_opening: boolean; person_id: string; created_at: string };
 
 export const GET = handle;
 export const POST = handle;
@@ -44,20 +57,150 @@ async function handle(request: NextRequest) {
   return text({ companies: data || [] });
  });
  server.registerTool('list_agents', {
-  description: 'List the Agents this person can see in one Company, each with its name and speciality.',
+  description: 'List the Agents this person can see in one Company, each with its id, name and speciality. The id names it in start_conversation and list_conversations.',
   inputSchema: { company: z.string().min(1).describe('The Company slug from list_companies.') },
  }, async ({ company }) => {
-  const { data: found, error: findError } = await signer.db.from('companies').select('id').eq('slug', company).maybeSingle();
-  if (findError) return failure('The Company could not be read. Try again.');
-  if (!found) return failure('That Company was not found, or this person is not a Member of it.');
-  if (!await permitted(signer.db, 'viewer', found.id, signer.person)) return failure('This person is not a Member of that Company.');
-  const { data, error } = await signer.db.from('hermes_agents').select('name,speciality').eq('company_id', found.id).order('name');
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
+  const { data, error } = await signer.db.from('hermes_agents').select('id,name,speciality').eq('company_id', place.id).order('name');
   if (error) return failure('The Agents could not be read. Try again.');
   return text({ agents: data || [] });
+ });
+ server.registerTool('start_conversation', {
+  description: 'Start a private Conversation with one Agent picked for this person, with its first message. Answers the Conversation id that send_message and read_messages name.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   agent: z.string().min(1).describe('The Agent id from list_agents.'),
+   message: z.string().min(1).describe('The first message to the Agent.'),
+  },
+ }, async ({ company, agent, message }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  if (!await mayWrite(signer.db, place.id)) return failure(viewerReason);
+  const picked = await pickedAgent(signer.db, place.id, agent);
+  if (!picked) return failure(agentNotPicked);
+  if (!message.trim()) return failure('The message is empty.');
+  if (messageTooLong(message)) return failure(tooLong);
+  const via = await outsideAssistantName(token, clientId);
+  if (!via) return failure(assistantUnread);
+  const assistant = assistantMarkName(via);
+  const conversation = randomUUID();
+  const sent = await sendToEngine(signer.db, service(), { company: place.id, person: signer.person, conversation, agent: picked, message, sendKey: randomUUID(), via: assistant });
+  return sent.state === 'started' ? text({ conversation, ...(sent.run ? { run: sent.run } : {}), queued: sent.queued }) : refused(sent);
+ });
+ server.registerTool('send_message', {
+  description: 'Send a message in one of this person\'s private Conversations. Answers the Turn it started, which read_messages shows.',
+  inputSchema: {
+   conversation: z.string().min(1).describe('The Conversation id start_conversation or list_conversations answered.'),
+   message: z.string().min(1).describe('The message to the Agent.'),
+  },
+ }, async ({ conversation, message }) => {
+  const found = await ownConversation(signer.db, signer.person, conversation);
+  if (!found) return failure(conversationNotFound);
+  if (!await mayWrite(signer.db, found.company_id)) return failure(viewerReason);
+  const picked = await pickedAgent(signer.db, found.company_id, found.agent_id);
+  if (!picked) return failure(agentNotPicked);
+  if (!message.trim()) return failure('The message is empty.');
+  if (messageTooLong(message)) return failure(tooLong);
+  const via = await outsideAssistantName(token, clientId);
+  if (!via) return failure(assistantUnread);
+  const assistant = assistantMarkName(via);
+  const sent = await sendToEngine(signer.db, service(), { company: found.company_id, person: signer.person, conversation, agent: picked, message, sendKey: randomUUID(), via: assistant });
+  return sent.state === 'started' ? text({ conversation, ...(sent.run ? { run: sent.run } : {}), queued: sent.queued }) : refused(sent);
+ });
+ server.registerTool('list_conversations', {
+  description: 'List this person\'s Conversations with one Agent in a Company, newest activity first, each with the id read_messages and send_message name.',
+  inputSchema: {
+   company: z.string().min(1).describe('The Company slug from list_companies.'),
+   agent: z.string().min(1).describe('The Agent id from list_agents.'),
+  },
+ }, async ({ company, agent }) => {
+  const place = await companyOf(signer.db, company);
+  if (!place) return failure(companyNotFound);
+  const picked = await pickedAgent(signer.db, place.id, agent);
+  if (!picked) return failure(agentNotPicked);
+  const { t, language } = i18n();
+  const all = await personConversations(signer.db, place.id, t, language).catch(() => null);
+  if (!all) return failure('The Conversations could not be read. Try again.');
+  const conversations = all.filter(row => row.agent === picked)
+   .map(({ id, agentName, title, line, at, created, archived, unread, pinned }) => ({ id, agentName, title, line, at, created, archived, unread, pinned }));
+  return text({ conversations });
+ });
+ server.registerTool('read_messages', {
+  description: 'Read one page of a private Conversation\'s messages with the Steps each Turn made, newest page first: the last 50 when it opens, then the 50 before each offset. A person\'s message sent through an Outside assistant carries `via`, its name.',
+  inputSchema: {
+   conversation: z.string().min(1).describe('The Conversation id start_conversation or list_conversations answered.'),
+   offset: z.number().int().min(0).optional().describe('How many older messages to skip: 0 or absent for the newest page.'),
+   limit: z.number().int().min(1).max(50).optional().describe('How many messages to read, at most 50.'),
+  },
+ }, async ({ conversation, offset, limit }) => {
+  const found = await ownConversation(signer.db, signer.person, conversation);
+  if (!found) return failure(conversationNotFound);
+  const read = await conversationMessagesPage(signer.db, found.company_id, found, { offset: offset ?? 0, limit: limit ?? 50 }).catch(() => null);
+  if (!read) return failure('The Conversation could not be read. Try again.');
+  if (read.state === 'found') return text({ messages: read.messages, nextOffset: read.nextOffset, hasMore: read.hasMore });
+  if (read.state === 'none') return text({ messages: [], nextOffset: 0, hasMore: false });
+  if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
+  if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
+  return failure('The agent engine could not be read. Try again.');
  });
  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
  await server.connect(transport);
  return transport.handleRequest(request);
+}
+
+const companyNotFound = 'That Company was not found, or this person is not a Member of it.';
+const conversationNotFound = 'That Conversation was not found, or is not this person\'s.';
+const agentNotPicked = 'That Agent was not found, or is not picked for this person.';
+const viewerReason = 'This person is a Viewer in that Company, so the Outside assistant cannot send messages there.';
+const assistantUnread = 'The assistant\'s own name could not be read. Sign in again to reconnect it.';
+const tooLong = 'A message can be up to 20,000 characters. Shorten it and send again.';
+
+/** The Company a slug names, read as the person the token names; null when they are not a Member of it. */
+async function companyOf(db: PersonDb, slug: string): Promise<{ id: string; name: string } | null> {
+ const { data, error } = await db.from('companies').select('id,name').eq('slug', slug).maybeSingle();
+ return error || !data ? null : data;
+}
+
+/** Whether this person may send in the Company, read as the browser's composer reads it; a Viewer may not. */
+async function mayWrite(db: PersonDb, company: string): Promise<boolean> {
+ const { data } = await db.rpc('conversation_can_write', { c: company });
+ return data === true;
+}
+
+/** The Agent the id names, when this person may talk to it; null when it is hidden from them or gone. The table's own
+ * row-level security shows only the Agents picked for them, so a hidden one is absent here. */
+async function pickedAgent(db: PersonDb, company: string, agent: string | null): Promise<string | null> {
+ if (!agent || !isUuid(agent)) return null;
+ const { data, error } = await db.from('hermes_agents').select('id').eq('id', agent).eq('company_id', company).maybeSingle();
+ return error || !data ? null : data.id;
+}
+
+/** One of the person's own Conversations in any Company; another person's is not found, as it is in the browser. */
+async function ownConversation(db: PersonDb, person: string, conversation: string): Promise<Owned | null> {
+ if (!isUuid(conversation)) return null;
+ const { data, error } = await db.from('conversations')
+  .select('id,company_id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at')
+  .eq('id', conversation).eq('person_id', person).maybeSingle();
+ return error || !data ? null : data;
+}
+
+/** The service client the Conversation's Engine work needs, as the browser's route makes it. */
+function service() {
+ return createClient(supabaseConfig.url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/** A send the browser's modules refused, in the plain words the assistant repeats to its person. */
+function refused(sent: EngineSend) {
+ if (sent.state === 'nothing') return failure('That message is no longer the Conversation\'s last. Read it again.');
+ if (sent.state === 'started') return failure('The message could not be sent. Try again.');
+ if (sent.error === 'imageMarker') return failure('The message ends with a line that reads as an attached image. Remove that line and send again.');
+ if (sent.code === '42501' || sent.error === 'conversationNotAllowed') return failure(viewerReason);
+ if (sent.code === 'P0002' || sent.error === 'conversationNotFound' || sent.error === 'conversationAgentMissing') return failure(conversationNotFound);
+ if (sent.error === 'conversationModelGone') return failure('No switched-on model serves that Agent\'s Conversation. A Manager or the Administrator must fix the Agent\'s model first.');
+ if (sent.error === 'conversationTooLong') return failure(tooLong);
+ return failure('The message could not be sent. The agent engine may be unreachable; try again.');
 }
 
 /** @param {NextRequest} request @returns {string|null} */
