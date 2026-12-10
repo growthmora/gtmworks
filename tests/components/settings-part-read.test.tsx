@@ -16,11 +16,11 @@ function Part({url}:{url:string}) {
 // except the first when `late`: it ignores being stopped and still answers, as a response already on its way does.
 // The web process's kept read (#2477) is asked for first, beside the read: `kept` is what it answers (nothing, by default).
 function held({late=false,kept}:{late?:boolean,kept?:{who:string}}={}) {
- const waiting:((who:string)=>void)[]=[];
+ const waiting:((who:string,partial?:boolean)=>void)[]=[];
  vi.stubGlobal('fetch',(url:string,init?:RequestInit)=>new Promise<Response>((resolve,reject)=>{
   if(url.endsWith('&kept=1')) { resolve(new Response(JSON.stringify(kept?{data:kept,readAt:5,kept:true}:{kept:false}),{status:200})); return; }
   if(!(late&&waiting.length===0)) init?.signal?.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')));
-  waiting.push(who=>resolve(new Response(JSON.stringify({data:{who},readAt:Date.now()}),{status:200})));
+  waiting.push((who,partial=false)=>resolve(new Response(JSON.stringify({data:{who},readAt:Date.now(),...(partial?{partial:true}:{})}),{status:200})));
  }));
  return waiting;
 }
@@ -123,4 +123,25 @@ test('a part this browser already shows is not asked of the web process',async()
  await expect.element(screen.getByTestId('shown')).toHaveTextContent('browser read');
  await expect.poll(()=>asked.length).toBe(1);
  expect(asked[0]).not.toContain('kept=1');
+});
+
+// A read the web process says an Engine call of did not answer looks read (the part's own shape is there, a list is just
+// empty), but it is a failed read: it never replaces the read the part shows, which stays shown, saying it is being read again.
+test('a partial read never replaces the last good read the part shows, and with nothing shown it draws as it always has',async()=>{
+ const url=partUrl('co-partial','about',{agent:'a'});
+ const answers=held({kept:{who:'last good'}});
+ const screen=await render(draw('person-a',url));
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('last good');
+ await expect.poll(()=>answers.length).toBe(1);
+ answers[0]('half a read',true);
+ await expect.element(screen.getByTestId('state')).toHaveTextContent('failed');
+ await expect.element(screen.getByTestId('shown')).toHaveTextContent('last good');
+ // With nothing shown and nothing kept, a partial read is the only read there is.
+ await screen.unmount();
+ const bare=held();
+ const other=await render(draw('person-b',partUrl('co-partial-bare','about',{agent:'a'}),'bare'));
+ await expect.poll(()=>bare.length).toBe(1);
+ bare[0]('only read',true);
+ await expect.element(other.getByTestId('shown')).toHaveTextContent('only read');
+ await expect.element(other.getByTestId('state')).toHaveTextContent('read');
 });

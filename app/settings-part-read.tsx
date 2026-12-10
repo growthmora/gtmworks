@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
@@ -14,7 +14,9 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 // was read for (0 when not known: one kept from before this visit): while a newer drawing's read is on its way the last
 // read stays shown, still saying the older one (#1924).
 export type PartRead<T>={data:T|undefined,readAt:number,asked:number,state:'reading'|'read'|'failed',kept:boolean};
-type Answer={data:unknown,readAt:number};
+// `partial` is the server saying an Engine call inside the read did not answer: the part's own shape may still look read
+// (a list that came back empty), but it is not a good read.
+type Answer={data:unknown,readAt:number,partial?:boolean};
 const kept=new Map<string,{data:unknown,readAt:number,at:number}>();
 const keptFor=60000;
 // A read is the signed-in reader's own: what one person read is never shown to another who signs in in the same tab,
@@ -54,6 +56,7 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
  const id=`${readerOf}|${url}`;
  const [held,setHeld]=useState<{id:string,read:PartRead<T>}>(()=>({id,read:first<T>(url)}));
  const read=held.id===id?held.read:first<T>(url);
+ const latest=useRef(read); latest.current=read;
  const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url)):next}));
  useEffect(()=>{
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
@@ -71,7 +74,10 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
    void shared.answer.then(body=>{
     if(stopped) return;
     // Kept under the reader who asked: a read that lands after another person signed in is never theirs.
-    if(body&&good(body.data as T)) { if(readerOf===reader) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()}); setRead({data:body.data as T,readAt:body.readAt,asked,state:'read',kept:true}); return; }
+    // A read some Engine call of did not answer never replaces the last good read this part shows or this browser kept: it
+    // is a failed read, asked again after a pause. With nothing to keep it draws as it always has.
+    const partial=body?.partial===true&&(latest.current.kept||!!keptOf(url));
+    if(body&&!partial&&good(body.data as T)) { if(readerOf===reader&&body.partial!==true) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()}); setRead({data:body.data as T,readAt:body.readAt,asked,state:'read',kept:true}); return; }
     fail(body?.data as T|undefined);
    });
   };
