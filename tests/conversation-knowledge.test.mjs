@@ -25,7 +25,7 @@ function loadRoute({role='contributor',parts={}}={}) {
   '@/lib/company-knowledge-skill.mjs':{readKnowledge:async()=>{ calls.push(['readKnowledge']); return parts===null?{state:'failed',parts:null}:{state:'found',parts}; }},
   '@/lib/company-knowledge.mjs':require('../lib/company-knowledge.mjs'),
   '@/lib/member-roles.mjs':require('../lib/member-roles.mjs'),
-  '@/lib/engine/handle.mjs':{inReadScope:work=>work(),companyEngine:async()=>null},
+  '@/lib/engine/handle.mjs':{inReadScope:work=>work(),companyEngine:async()=>null,seenAgents:async()=>undefined},
   '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
   '@/lib/settings-overlay.mjs':require('../lib/settings-overlay.mjs'),
   // The part's read is measured and its log line written by the real modules (#2477); it has no Engine here to keep one from.

@@ -51,7 +51,7 @@ test('a read never drops what it reads: GETs, the apps\' tests, reveals, and the
   const key = keptKey(base);
   keepRead(key, { data: 1, readAt: 10, engine, profiles: 1, good: true });
   for (const call of [{ listener: 'management', method: 'GET', path: '/api/config' }, { listener: 'management', method: 'POST', path: '/api/mcp/servers/x/test' },
-    { listener: 'management', method: 'POST', path: '/api/env/reveal' }, { listener: 'management', method: 'POST', path: '/api/auth/ws-ticket' },
+    { listener: 'management', method: 'POST', path: '/api/env/reveal' }, { listener: 'management', method: 'POST', path: '/api/plugins/gtmworks/reads?profile=default' }, { listener: 'management', method: 'POST', path: '/api/auth/ws-ticket' },
     { listener: 'api', method: 'POST', path: '/v1/runs' }]) engineCalled({ address: engine }, { ...call, status: 200 });
   assert.notEqual(keptRead(key), null);
 });
