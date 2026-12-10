@@ -86,3 +86,21 @@ for(const [name,read] of Object.entries(parts)) {
   } finally { await fake.close(); }
  });
 }
+
+// The Models section reads five parts together, and several want the same routes (each profile's model list, the sign-ins,
+// the variables): a route one part is asking is waited for by the others, never asked twice.
+test(`the parts of Models read together ask the Engine for each route once, and read what they read apart`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database();
+  const names=['signIns','models','keys','providers','speech'];
+  const alone=await Promise.all(names.map(name=>parts[name](db)));
+  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
+  const together=await Promise.all(names.map(name=>inReadScope(()=>parts[name](db))));
+  assert.deepEqual(together,alone,'the same answers');
+  assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batches');
+  const asked=fake.settings.batches.flat();
+  assert.equal(asked.length,new Set(asked).size,'no route asked twice');
+ } finally { await fake.close(); }
+});
