@@ -256,7 +256,9 @@ test('after a handoff to the sheet, a connect there is read back into the row', 
 });
 
 // #2482: an app row's state line sits under its description, never beside it, so the description keeps the row's width
-// when the line is long and a button (Sign in) is at the row's end; at the panel's narrowest no word is broken.
+// when the line is long and a button (Sign in) is at the row's end; at the panel's narrowest no word is broken. The
+// section sits in `.dp-sections`, as in the details, so its side padding narrows the column as it does there, and the
+// fixture sets Tailwind's `box-sizing: border-box` reset, which the app has and a bare component does not.
 const n8n = { en: 'Connect your n8n instance’s official server with browser OAuth.', ar: 'وصّل سيرفر n8n الرسمي بتاعك بـ OAuth من المتصفح.' };
 // Each word of an element's text laid out on one line only: a word split across lines has two or more boxes.
 const brokenWords = (element: Element) => {
@@ -269,8 +271,9 @@ const brokenWords = (element: Element) => {
 };
 for (const [language, width] of [['en', 280], ['ar', 280], ['en', 340], ['ar', 340]] as const) test(`${language}: at ${width}px a waiting row draws its state line under a description of at most 3 lines, with no word broken`, async () => {
  const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><LanguageProvider language={language}>
-  <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ width }}><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner
-   tools={[{ key: 'n8n-official', name: 'n8n official', mark: 'n8', state: 'waiting', use: n8n[language] }]}/></div></div>
+  <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
+  <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner
+   tools={[{ key: 'n8n-official', name: 'n8n official', mark: 'n8', state: 'waiting', use: n8n[language] }]}/></div></div></div>
  </LanguageProvider></AppsContext.Provider>);
  await expect.element(screen.getByRole('button', { name: language === 'en' ? 'Sign in to n8n official' : 'ادخل على n8n official' })).toBeVisible();
  const row = screen.container.querySelector('.panel-card > .panel-row')!;
