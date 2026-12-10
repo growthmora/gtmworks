@@ -17,10 +17,8 @@ test.afterEach(async()=>{ await fake?.close(); });
 // Sixty of the Owner's Conversations with Lead, each its own Engine session on Lead's profile (#883), the first begun
 // first and the rest an hour apart, and one of the Manager's. The oldest is answered last, so it holds the newest
 // message of all.
-// The rows are written before the fake Engine starts: it answers from this worker's process, and a blocking query while
-// the server reads it left the Engine slow and the sidebar's first read of the sessions failed, so the sidebar drew its
-// rows by their Agent's name until a read 15 seconds later (#2436). They are written again over what a first attempt
-// left on the lane, so the test's retry runs it whole.
+// Its rows are written before the fake Engine starts (`leadsEngine`), and again over what a first attempt left on the
+// lane, so the test's retry runs it whole (#2436).
 async function sixtyConversations() {
  // The seed's general channel stays in the database (spec #921) and is no row of the list (#923): made 20 hours ago,
  // between the oldest's answer and Conversation 60, it would sort between them were it listed.
@@ -36,9 +34,7 @@ async function sixtyConversations() {
   select ('c6730000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'${company}','${owner}','${lead}','Lead','session-c6730000-0000-0000-0000-'||lpad(g::text,12,'0'),now()-interval '100 hours'+make_interval(hours=>g) from generate_series(1,60) g`);
  const id=(g:number|string)=>`c6730000-0000-0000-0000-${String(g).padStart(12,'0')}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id('ff')}','${company}','${manager}','${lead}','Lead','session-${id('ff')}')`);
- ownerInEnglish();
- fake=await laneHermes();
- fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await leadsEngine();
  const now=Math.floor(Date.now()/1000);
  for(let g=1;g<=60;g++) {
   const at=now-100*3600+g*3600;
@@ -47,7 +43,13 @@ async function sixtyConversations() {
  }
  fake.settings.sessions.set(`session-${id('ff')}`,{profile,messages:[{role:'user',content:'The Manager\'s own plan',timestamp:now-60}]});
 }
-const ownerInEnglish=()=>query(`update public.people set language='en' where id='${owner}'`);
+// The Owner reads in English, and Lead's profile is on the fake Engine, started only once every row is written: it
+// answers from this worker's process, which a blocking query holds (#1229, #2436).
+async function leadsEngine() {
+ query(`update public.people set language='en' where id='${owner}'`);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+}
 
 test('A person reaches every Conversation of theirs from the sidebar, newest message first, a page at a time, and finds one by its title in Arabic',async({page})=>{
  test.setTimeout(90000);
@@ -96,7 +98,7 @@ test('A person filters their Conversations by status and archived, and orders th
  const id=(g:number)=>`c1495000-0000-0000-0000-${String(g).padStart(12,'0')}`;
  const chats=[['Launch-week emails',48000,200],['Stockist outreach list',1000,200],['Shelf photos',8900,100],['Old spring plan',90000,0]] as const;
  // The file's first test leaves Lead and its sixty Conversations: this one starts from Lead alone. Its rows are written
- // before the fake Engine starts, as the first test's are (#2436).
+ // before the fake Engine starts (`leadsEngine`).
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}')
    on conflict (id) do nothing;
@@ -106,9 +108,7 @@ test('A person filters their Conversations by status and archived, and orders th
  end $$;`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
   ${chats.map((_,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}')`).join(',')}`);
- ownerInEnglish();
- fake=await laneHermes();
- fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await leadsEngine();
  const now=Math.floor(Date.now()/1000);
  chats.forEach(([words,input,output],index)=>fake.settings.sessions.set(`session-${id(index+1)}`,{profile,input_tokens:input,output_tokens:output,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
  fake.settings.archivedSessions.add(`${profile}:session-${id(4)}`);
