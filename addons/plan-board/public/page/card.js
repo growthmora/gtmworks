@@ -318,11 +318,14 @@ export function drawCard() {
   // The action row (#2355): Add, Checklist, Members, Attachment, as Trello draws it.
   const rowButton = (focus, name, text, ic, onclick) => el('button', { type: 'button', class: 'card-back-button', 'data-focus': focus, 'aria-haspopup': 'dialog',
     'aria-expanded': String(held.popover === name), onclick: onclick ?? (() => openPopover(name)) }, icon(ic), el('span', { text }));
+  // Watching is the person's own, so a Viewer or an Observer, who changes nothing else, is still offered it (#1376, #2355).
+  const watchButton = !visiting && !found.archived && el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'watch',
+    'aria-pressed': String(Boolean(card.watching)), onclick: () => watchCard(card) }, icon('eye'), el('span', { text: card.watching ? `◉ ${t('watchingButton')}` : t('watch') }));
   const actrow = live ? el('div', { class: 'card-actrow' },
     rowButton('add-action', 'add', t('cardAdd'), 'plus'),
     rowButton('checklist-action', 'checklist', t('checklist'), 'checkSq'),
     rowButton('members-action', 'members', t('members'), 'userPlus'),
-    rowButton('attach-action', 'attach', t('attachmentAction'), 'clip')) : null;
+    rowButton('attach-action', 'attach', t('attachmentAction'), 'clip')) : watchButton && el('div', { class: 'card-actrow' }, watchButton);
 
   // Add's menu (#2355): the card's other parts, each opening the popover it already opens.
   const addRow = (focus, text, ic, onclick, extra = {}) => el('button', { type: 'button', class: 'card-add-row', 'data-focus': focus, 'aria-haspopup': 'dialog',

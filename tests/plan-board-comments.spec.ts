@@ -400,7 +400,6 @@ test('an Observer reads a card\'s comments and watches it, and is offered no box
   await expect(open.getByRole('textbox',{name:en.writeComment})).toHaveCount(0);
   await expect(open.getByText(en.commentsClosed)).toBeVisible();
   await expect(open.getByRole('button',{name:en.reply})).toHaveCount(0);
-  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.watch,exact:true}).click();
   await expect(open.getByRole('button',{name:`◉ ${en.watchingButton}`})).toHaveAttribute('aria-pressed','true');
   await expect.poll(()=>laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);

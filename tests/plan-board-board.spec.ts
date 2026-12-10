@@ -168,6 +168,13 @@ test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its commen
   // The compact band follows the title once the main column scrolls past it (#2355).
   await page.locator('.card-main').evaluate(main => { main.scrollTop = 520; });
   await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
+  // At 800 the two columns share the narrower dialog, so the comments pane keeps at least 300 px (#2355).
+  await page.setViewportSize({ width: 800, height: 741 });
+  const narrower = await box('.card-window.card-back'), narrowerMain = await box('.card-main'), narrowerSide = await box('.card-side');
+  expect(Math.abs(narrower.width-752),'at 800 the card is 752 wide').toBeLessThanOrEqual(2);
+  expect(narrowerMain.width).toBeGreaterThan(300);
+  expect(narrowerSide.width).toBeGreaterThanOrEqual(299);
+  await page.setViewportSize({ width: 1440, height: 741 });
   // In Arabic the dialog is centred on the same page and the comments pane stands on the other side.
   query(`update public.people set language='ar' where id='${reviewer}'`);
   await page.reload();
