@@ -147,6 +147,15 @@ export const placements: Record<string, Placement> = {
   'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
   'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },
   'plan-board-menu-row': { path: planBoard, selector: '#menu-settings', open: openBoardMenu },
+  // The list menu (#2352): Trello's 304 px popover and its 32 px rows, opened from a list's "⋯".
+  'plan-board-popover': { path: planBoard, selector: '.list-menu', open: async page => {
+    await page.locator('.list-menu-button').first().click();
+    await page.locator('.list-menu').waitFor({ state: 'visible' });
+  } },
+  'plan-board-menu-item': { path: planBoard, selector: '.list-menu .mi', open: async page => {
+    await page.locator('.list-menu-button').first().click();
+    await page.locator('.list-menu .mi').first().waitFor({ state: 'visible' });
+  } },
 };
 const typeProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']);
 /** A component's values split between its element and the element that draws its text. */

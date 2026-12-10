@@ -15,11 +15,15 @@ from __future__ import annotations
 import importlib.util
 import pathlib
 import re
+import threading
 
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
 NAME_LIMIT = 64
 # A profile an Agent has: the Company's own (co-<company id>) or an Agent's own (ag-<agent id>), lib/agent-toolsets.mjs.
 PROFILE = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
+# The route runs in a thread of its own, and Settings' rename and the install's pass over Agents may meet (#2391): the read
+# of the name, the decision and the write are one step, so the pass never writes a name it read before a person's rename.
+_LOCK = threading.Lock()
 
 
 class Invalid(ValueError):
@@ -54,16 +58,20 @@ def clean(name) -> str:
     return kept
 
 
-def rename(target: str, name) -> dict:
-    """The profile's name to show changed to `name`; its id is kept. Answers the name it showed before and the new one."""
+def rename(target: str, name, only_if_empty: bool = False) -> dict:
+    """The profile's name to show changed to `name`; its id is kept. Answers the name it showed before and the new one.
+
+    With `only_if_empty`, a profile that shows a name already is left as it is: an install's pass over Agents writes a
+    name gtmworks made the profile without (#2391), and never changes one a person gave."""
     if not isinstance(target, str) or not PROFILE.match(target):
         raise Invalid("profile", "Not an Agent's profile.")
     kept = clean(name)
     from hermes_cli import profiles
-    held = next((profile for profile in profiles.list_profiles() if str(getattr(profile, "name", "")) == target), None)
-    if held is None:
-        raise Unknown(target)
-    old = (getattr(held, "display_name", "") or "").strip()
-    if old != kept:
-        profiles.set_profile_display_name(target, kept)
+    with _LOCK:
+        held = next((profile for profile in profiles.list_profiles() if str(getattr(profile, "name", "")) == target), None)
+        if held is None:
+            raise Unknown(target)
+        old = (getattr(held, "display_name", "") or "").strip()
+        if old != kept and not (only_if_empty and old):
+            profiles.set_profile_display_name(target, kept)
     return {"profile": target, "old": old or None, "name": kept}
