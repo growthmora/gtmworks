@@ -28,7 +28,7 @@ insert into public.members (company_id,person_id,role,grant_publishing,grant_mon
 insert into public.install_owner (person_id) values ('20000000-0000-0000-0000-000000000001');
 -- The Plan board Add-on (#1367): installed on the local install, as scripts/web.sh runs it beside the app, and on for RS
 -- Learning only, so its pages open there and another Company shows how an Administrator installs it.
-insert into public.install_addons (addon,version,state) values ('plan-board','0.1.0','idle');
+insert into public.install_addons (addon,version,state) values ('plan-board','0.2.0','idle');
 insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('10000000-0000-0000-0000-000000000001','plan-board',true,'20000000-0000-0000-0000-000000000001');
 insert into public.members (company_id,person_id,role) values
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','manager'),
