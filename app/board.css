@@ -222,8 +222,8 @@
 }
 @media (max-width: 767px) {
   .gw .board-view { --b-col-w: 264px; }
-  /* One row of tools on a phone (#1780; design-reference-card: .bt-desk, .bt-filter, .bt-new__t when narrow): the filters,
-     Archived and "Select several cards" are one Filter menu, a finger swipes the columns so the pager goes, and New card
+  /* One row of tools on a phone (#1780; design-reference-card: .bt-desk, .bt-filter, .bt-new__t when narrow): the filters and
+     Archived are one Filter menu, a finger swipes the columns so the pager goes, and New card
      shows its plus. */
   .gw .board-view .board-tools { position: relative; padding-block: var(--s3); gap: var(--s2); flex-wrap: nowrap; }
   .gw .board-view .board-tools .bt-desk, .gw .board-view .board-tools .board-nav { display: none; }

@@ -38,7 +38,7 @@ export function KanbanCard({children,id,column,isOverlay=false,disabled=false,bl
  const {attributes,listeners,setNodeRef,isDragging}=useDraggable({id,disabled:disabled||isOverlay,data:{column,blocked}});
  const {place,carrying,returning,along}=useContext(DropMark);
  // The card's link is the one stop for the keyboard; the draggable box itself is not a second one. A Card that cannot be
- // carried is still pressed (a Viewer's link, select mode's toggle, #672), so the box does not call it disabled.
+ // carried is still pressed (a Viewer's link, a Task's box, #2160), so the box does not call it disabled.
  const {role:_role,tabIndex:_tab,'aria-describedby':_hint,'aria-roledescription':_kind,'aria-disabled':_off,...rest}=attributes;
  void _role; void _tab; void _hint; void _kind; void _off;
  const before=carrying&&!isOverlay&&place.before===id;
