@@ -27,6 +27,8 @@
   "searchByBoard": "فلتر الكروت بالبورد",
   "searchFindBoard": "دوّر على بورد",
   "searchRecentBoards": "بوردات فتحتها قريب",
+  "advancedSearch": "بحث متقدم",
+  "searchHint": "اكتب عشان تدوّر في الكروت والبوردات",
   "searchClosed": "البوردات المقفولة والكروت المتأرشفة",
   "searchClosedOff": "متعرضش البوردات المقفولة والكروت المتأرشفة",
   "searchStarredOnly": "النتايج من البوردات اللي عليها نجمة بس",

@@ -10,8 +10,9 @@
 // install proof was not asked for. The chat's open time is one stage (#421): its job runs with a machine to itself
 // whenever the full browser suite is asked for, and it is skipped only when it is not. The cloud walk is one
 // stage the same way (#1221, vault decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) runs in
-// its own job whenever the full browser suite is asked for, and asked for and not green is red. A pull request's light
-// check (#2364) asks only for one browser job, so the image, the chat's open time and the cloud walk pass skipped there.
+// its own job whenever the full browser suite is asked for, and asked for and not green is red. A pull request runs the
+// light stage only (#2494): it asks for no browser shard, image, chat's open time, cloud walk or install area, so each
+// passes skipped there, and the merge queue, main and a manual run with `full=true` ask for them all.
 // The repeated specs stage is one stage too (#2342, #2432): it runs only on a pull request that adds or changes a
 // browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs. A
 // draft pull request runs what a ready one runs (#405, replacing the draft rule

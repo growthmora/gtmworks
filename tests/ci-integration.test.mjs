@@ -18,25 +18,24 @@ const texts = value => typeof value === 'string' ? [value]
 
 const pricey = /--with-deps|install-deps|\bapt(?:-get)?\b|ldd/;
 
-test('the browser suite runs as ten shards, or one light leg on a pull request, and a red shard leaves the others running', () => {
+test('the browser suite runs as ten shards, and a red shard leaves the others running', () => {
   const { integration } = workflow().jobs;
   assert.deepEqual(integration.strategy['fail-fast'], false);
-  // #2364: a pull request's light check is one leg; the queue and main run every shard. An unknown answer runs them all.
-  assert.equal(integration.strategy.matrix.shard, `\${{ fromJSON(needs.changes.outputs.integration == 'light' && '["light"]' || '[1,2,3,4,5,6,7,8,9,10]') }}`);
+  // #2494: no leg is a pull request's own; the queue, main and a manual `full=true` run every shard.
+  assert.deepEqual(integration.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
-test('each shard runs its tenth of the browser suite, and the light leg runs the specs against the pull request base', () => {
+test('each shard runs its tenth of the browser suite from the image the image job built', () => {
   const { integration } = workflow().jobs;
   const suite = integration.steps.find(step => step.name === 'integration');
-  // #2364: the light leg reads the change against the pull request's base; a shard runs its shard of the split.
-  assert.equal(suite.run, "./ci.sh integration ${{ matrix.shard == 'light' && format('--light={0}', github.event.pull_request.base.sha) || format('--shard={0}/10', matrix.shard) }}");
-  // No image is built on the light leg: it serves the app `scripts/web.sh` builds (#2364).
+  assert.equal(suite.run, './ci.sh integration --shard=${{ matrix.shard }}/10');
+  assert.equal(suite.env.CI_IMAGE_PREBUILT, 'true');
+  // Every shard loads the image; none reads the full history a change's diff needs, and so checks out its one commit.
   for (const name of ['download the image', 'load the image']) {
-    assert.equal(integration.steps.find(step => step.name === name).if, "${{ matrix.shard != 'light' }}", name);
+    assert.equal(integration.steps.find(step => step.name === name).if, undefined, name);
   }
-  // Only the light leg reads the full history the change's diff needs; a shard checks out its one commit.
   const checkout = integration.steps.find(step => (step.uses ?? '').startsWith('actions/checkout@'));
-  assert.equal(checkout.with['fetch-depth'], "${{ matrix.shard == 'light' && '0' || '1' }}");
+  assert.equal(checkout.with, undefined);
 });
 
 test('each shard uploads its own screenshots, report and server logs', () => {
@@ -151,9 +150,9 @@ test('the chat-open job runs the chat test with a machine to itself, and no shar
   assert.match(arm, /GTMWORKS_WEB_PREBUILT=true/);
 });
 
-// #2364: a pull request's browser job is one light leg. ci.sh reads the change against the pull request's base, takes
-// the spec files scripts/browser-shards.mjs selects (the same suite list the shards use), and runs no proxy suite and no
-// image: the app is the one scripts/web.sh builds.
+// #2494: no workflow job runs it any more, but a session runs `./ci.sh integration --light` by hand. ci.sh reads the
+// change against the base, takes the spec files scripts/browser-shards.mjs selects (the same suite list the shards use),
+// and runs no proxy suite and no image: the app is the one scripts/web.sh builds.
 test('ci.sh integration --light selects the affected specs against the base and runs no proxy suite or image', () => {
   const text = readFileSync('ci.sh', 'utf8');
   const start = text.indexOf('\n integration)');
