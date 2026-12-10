@@ -79,6 +79,8 @@
 [dir="ltr"] .gw :is(.log-page, .details, .sheet, .cw) .lg-arrow { transform: scaleX(-1); }
 .gw :is(.log-page, .details, .sheet, .cw) .lg-note { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--gw-r-md); background: var(--gw-bubble-agent); box-shadow: var(--gw-bubble-ring); font-size: var(--gw-fs-base); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw :is(.log-page, .details, .sheet, .cw) .lg-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3); --od-icon-size: 13px; }
+/* The Outside assistant an act came through (#2139): «من Claude» beside the time, as the Conversation's mark names it (#2135). */
+.gw :is(.log-page, .details, .sheet, .cw) .lg-via::before { content: "·"; margin-inline-end: 6px; }
 .gw :is(.log-page, .details, .sheet, .cw) .lg-meta .link-btn { font-size: var(--gw-fs-xs); padding: 0 4px; margin-inline: -4px; min-height: 24px; color: var(--gw-text-2); }
 .gw :is(.log-page, .details, .sheet, .cw) .lg-card { min-width: 0; max-width: 100%; }
 .gw :is(.log-page, .details, .sheet, .cw) .lg-card .od-truncate { max-width: 260px; }
