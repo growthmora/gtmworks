@@ -101,7 +101,8 @@ export async function GET(request:NextRequest) {
   const days=query.get('period')==='30'?30:7;
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
   const [seen,record]=await Promise.all([seenAgents(db,company),engineOf(company)]);
-  const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
+  // Usage reads every Company the reader manages, which no one Company's key stands for (#2477): it is never kept.
+  const key=seen&&record&&name!=='usage'?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
   const written=(source:'engine'|'kept',profiles:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
   // The browser's first ask for a part it shows nothing of: what was last read, with no Engine call, or nothing kept.
   if(query.get('kept')==='1') {

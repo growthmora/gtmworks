@@ -76,15 +76,16 @@ export function useSettingsPart<T>(url:string,asked:number,good:(data:T)=>boolea
    });
   };
   // A part this browser shows nothing of yet asks the web process for what it last read of it (#2477): no Engine call, so
-  // it never waits in the queue, and it shows at once, still reading, while the queued read behind it lands.
+  // it never waits in the queue, and it shows at once, still reading, while the queued read behind it lands. The queued
+  // read starts once the answer is in (or after two seconds): the browser holds only a few connections to one address,
+  // and four Engine reads held open would keep the other parts' answers waiting for one.
   const probe=new AbortController();
   if(read.data===undefined&&url.startsWith(settingsPartsPath)) {
-   void fetch(`${url}&kept=1`,{cache:'no-store',signal:probe.signal}).then(response=>response.ok?response.json() as Promise<Answer&{kept?:boolean}>:null).then(body=>{
+   void fetch(`${url}&kept=1`,{cache:'no-store',signal:AbortSignal.any([probe.signal,AbortSignal.timeout(2000)])}).then(response=>response.ok?response.json() as Promise<Answer&{kept?:boolean}>:null).then(body=>{
     if(stopped||readerOf!==reader||!body?.kept||!good(body.data as T)) return;
     setRead(was=>was.state==='reading'&&!was.kept?{data:body.data as T,readAt:body.readAt,asked:0,state:'reading',kept:true}:was);
-   }).catch(()=>{});
-  }
-  ask(String(asked));
+   }).catch(()=>{}).finally(()=>{ if(!stopped) ask(String(asked)); });
+  } else ask(String(asked));
   return ()=>{ stopped=true; probe.abort(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  return read;

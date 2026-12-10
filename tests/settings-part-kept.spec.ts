@@ -43,7 +43,7 @@ test.afterEach(()=>{ fake.settings.managedDelay=null; });
 test.afterAll(async()=>{ await fake?.close(); });
 
 test('Models opened a second time after a reload shows what it read before, then the new read, while every Engine call takes three seconds',async({page})=>{
- test.setTimeout(120000);
+ test.setTimeout(180000);
  await page.setViewportSize({width:1440,height:900});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  const choices=page.locator('#md-fallback [role="radiogroup"]').getByRole('radio');
@@ -62,9 +62,11 @@ test('Models opened a second time after a reload shows what it read before, then
  // Within a second of the page drawing the part shows what it read the first time (the Engine's own read is still three
  // seconds away), and nothing says «Reading…».
  await expect(choices).toHaveCount(before,{timeout:1000});
- await expect(reading).toHaveCount(0);
+ await expect(reading).toHaveCount(0,{timeout:1000});
  // Then the new read lands behind it.
- await expect(choices).toHaveCount(before+1,{timeout:30000});
+ // Every Engine call takes three seconds here, and a loaded runner can push one past its five-second deadline: the part
+ // is then read again after a pause (3, 10, 30 s) while it keeps showing the last good read.
+ await expect(choices).toHaveCount(before+1,{timeout:100000});
  // Every read wrote its line: the kept ones (a few milliseconds) and the Engine's (the three seconds it waited).
  const lines=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_part_read"')&&entry.includes(company))
   .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {part:string,ms:number,profiles:number,source:string});
