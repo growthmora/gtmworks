@@ -1,6 +1,5 @@
 {
   "deleteAction": "Delete",
-  "deleteActionFor": "Delete the selected tasks for good",
   "deleteTask": "Delete the task",
   "deleteTrash": "Trash",
   "deleteTrashHint": "Drag a task here to delete it for good",

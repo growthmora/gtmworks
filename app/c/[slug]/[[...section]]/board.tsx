@@ -113,7 +113,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const toggleArchived=()=>{ setShowArchived(!showArchived); setSearching(!!query.trim()); setSelected(new Set()); archiving.clearLeft(); bulk.clearLeft(); deleting.clearLeft(); };
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
- const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); } };
+ const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); deleting.clearLeft(); } };
  // Nudge dispatcher: one dispatcher tick on the Engine now (POST /api/board/dispatch); the board reads again with the answer.
  const [attentionHidden,setAttentionHidden]=useState(false);
  // Refresh reads what is shown again: the board, or the archived list.

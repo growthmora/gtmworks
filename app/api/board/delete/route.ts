@@ -6,7 +6,7 @@ import { reply, withBoard, writing } from '../guard';
 // Tasks deleted for good (spec #2118, #2161; ADR 0050 items 3 and 6; the Engine's own page: the Trash drop zone,
 // DELETE /tasks/{id}): DELETE takes `{company, cards}`, the Tasks a person chose (from the Trash zone, the Task window or the
 // bulk bar), and deletes each on the Company's Engine, with its comments, files and Runs and no way back
-// (lib/company-board-delete.mjs). An Owner or a Manager alone: any other Role is refused here, before anything reaches the
+// (lib/company-board-delete.mjs). An Administrator or a Manager alone: any other Role is refused here, before anything reaches the
 // Engine, and the database's own function refuses them again when the Activity log row is written. A person who is no Member
 // finds no such board. The answer says which Tasks were deleted and which were left (gone already, or not theirs to see), and
 // carries the board as it now reads; no answer names the Engine, its address, its key or a profile.
