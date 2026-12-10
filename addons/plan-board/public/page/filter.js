@@ -28,6 +28,8 @@ const selectSearch = { members: '', labels: '' };
 const shownMembers = 3, shownLabels = 4;
 /** The cards shown under the filter when the board was last drawn, to see when time has changed them. */
 let drawn = '';
+/** Whether the open panel was drawn with a board: one opened while the board is still read is drawn again once it is. */
+let panelHadBoard = false;
 const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.cards).filter(card => shown(card)).map(card => card.id).join();
 
 /** Whether a Plan card is shown under the board's filter. */
@@ -173,6 +175,7 @@ const dueIcon = value => {
 /** The panel drawn for the board as it is: its members and labels are the board's, by name, the first few as checkboxes and the rest in a dropdown (#1866). */
 function drawPanel() {
   const board = held.board;
+  panelHadBoard = Boolean(board);
   const people = board ? [...(board.members?.length ? board.members : (board.people ?? []).map(person => person.id)).map(personOf)]
     .sort((one, other) => one.name.localeCompare(other.name, locale)) : [];
   const memberFirst = people.slice(0, shownMembers), memberRest = people.slice(shownMembers);
@@ -197,7 +200,7 @@ function drawPanel() {
       el('div', { class: 'filter-field' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword,
         el('p', { class: 'note filter-help', id: 'filter-keyword-said', text: t('filterKeywordSaid') }), nothing),
       group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
-        visitor ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
+        visitor || !board ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
         memberFirst.map(person => option('members', person.id, memberOption(person))),
         memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: person.name, words: memberOption(person) }))) : null),
       group(t('filterStatus'), option('complete', 'yes', el('span', { text: t('statusComplete') })), option('complete', 'no', el('span', { text: t('statusOpen') }))),
@@ -295,6 +298,16 @@ export function start() {
     drawn = shownNow();
     drawState();
     if (!panelOpen) return;
+    // A panel opened before the board was read is drawn again with its people and labels, keeping the field it had (#2460).
+    if (!panelHadBoard && held.board) {
+      const at = panel.contains(document.activeElement) ? document.activeElement : null;
+      const keep = at ? { id: at.id, start: at.selectionStart, end: at.selectionEnd } : null;
+      drawPanel();
+      const again = keep?.id ? panel.querySelector(`#${keep.id}`) : null;
+      again?.focus();
+      if (again && keep.start != null) again.setSelectionRange(keep.start, keep.end);
+      return;
+    }
     if (panel.contains(document.activeElement)) syncPanel(); else drawPanel();
   });
   drawState();

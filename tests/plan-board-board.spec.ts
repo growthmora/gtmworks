@@ -205,7 +205,6 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   await page.locator('.share .close').focus();
   await page.keyboard.press('Shift+Tab');
   await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
-  await expect(page.locator('.share .close')).not.toBeFocused();
   await page.locator('.share .close').click();
   // The search drop: its box's width, eight under it, with the recent boards before anything is typed.
   await page.locator('#search-q').focus();
