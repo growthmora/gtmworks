@@ -34,11 +34,12 @@ type LinkProps=Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'className'|'dir'|'h
 export function useCardLabel(columnName:(column:string)=>string,waitingPage=false) {
  const {t}=useI18n();
  const lineWords=useLineWords();
+ const warningWords=useWarningWords();
  return (card:BoardCard)=>{
   const who=card.agent?.name||t('boardCardNoOne');
   const comments=t(...counted('boardCardComments',card.comments));
   const waitsOn=waitingPage&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
-  const warned=card.warnings&&card.warnings.count>0?`${t(...counted('boardCardWarnings',card.warnings.count))} · ${t(severityKey[card.warnings.severity])}`:'';
+  const warned=card.warnings&&card.warnings.count>0?warningWords.summary(card.warnings):'';
   const stale=card.stale?t(card.stale==='red'?'boardStaleRed':'boardStaleAmber'):'';
   return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),warned,stale,waitsOn,t('boardCardAssignee',who),card.needsAssignee?t('boardCardNeedsAssignee'):'',card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };

@@ -14,7 +14,7 @@ import { CardWindow } from '@/app/card-window';
 import { rereadBoard, useBoard, type BoardCard, type BoardLine } from '@/app/board-read';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
-import { BoardFilterMenu, BoardFilters, everything, found, shown, type BoardFilter } from '@/app/board-filters';
+import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type BoardFilter } from '@/app/board-filters';
 import { AttentionStrip } from '@/app/board-attention';
 import { lineChoices, lineSlugOfKey } from '@/lib/board-lines.mjs';
 import { moveCard } from '@/app/card-move';
@@ -75,7 +75,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const [query,setQuery]=useState('');
  const [lanes,setLanes]=useState(true);
  const filtered=filter.who!=='all'||filter.line!=='all'||!!query.trim();
- const drawn=(cards??[]).filter(card=>shown(card,filter)&&found(card,query));
+ const drawn=(cards??[]).filter(card=>shown(card,filter)&&matchesSearch(card,query));
  const accept=(answer:{cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
   ...Array.isArray(answer.lines)?{lines:answer.lines as BoardLine[]}:{},...Array.isArray(answer.columns)?{columns:answer.columns as import('@/app/board-read').BoardColumn[]}:{},
   ...answer.manual&&typeof answer.manual==='object'?{manual:answer.manual as Record<string,string[]>}:{}}); };
@@ -99,7 +99,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const toggleArchived=()=>{ setShowArchived(!showArchived); setSearching(!!query.trim()); setSelected(null); archiving.clearLeft(); };
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
- const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) toggleArchived(); };
+ const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(null); archiving.clearLeft(); } };
  // Nudge dispatcher: one dispatcher tick on the Engine now (POST /api/board/dispatch); the board reads again with the answer.
  const nudging=useRef(false);
  const nudge=async()=>{

@@ -31,7 +31,7 @@ export function shown(card:FilterCard,{who,line}:BoardFilter):boolean {
 
 /** Whether a Task is found by the search box (the Engine's own page: filterTask): the words, in any case, are part of its id,
  * its title or its description. No words find every Task. */
-export function found(card:SearchCard,query:string):boolean {
+export function matchesSearch(card:SearchCard,query:string):boolean {
  const words=query.trim().toLowerCase();
  return !words||`${card.id} ${card.title} ${card.description??''}`.toLowerCase().includes(words);
 }
