@@ -185,6 +185,21 @@ test('a reviewing Agent that returns or passes the work is named the same way, a
  } finally { await fake.close(); }
 });
 
+test('a return whose reason was saved but whose Card left its review meanwhile says so, and the comment stays', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  // The Card is reopened and made to wait for another just after this return reads it, so the move back is refused.
+  const racing=reader();
+  const from=racing.from;
+  racing.from=table=>{ if(table==='people') if(!kanban.links.length) { kanban.move(id,'ready'); kanban.link(kanban.task({title:'Pricing page',status:'todo',assignee:profileOf(ads)}).id,id); } return from(table); };
+  const answer=await sendBackCard(racing,{company,person:omar,card:id,reason:'Shorter headline.'});
+  assert.deepEqual(answer,{state:'notInReview',commented:true});
+  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Abdo','Shorter headline.']]);
+ } finally { await fake.close(); }
+});
+
 test('a Card that waits on no review is neither passed nor sent back, and one of an Agent hidden from the person is missing', async () => {
  const fake=await engineServing(company);
  try {
