@@ -158,9 +158,9 @@ test('a Task the Engine handed to a person after its Agent asked again is a ques
  assert.deepEqual(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: true }), { kind: 'question' });
  assert.equal(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: false }), null);
  const members = new Set(['mona', 'omar']);
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: 'omar' }, members), { person: 'omar' });
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, person: null, maker: null }, members), { leads: true });
- assert.equal(waitsOn({ status: 'triage', blockLoop: false, person: null, maker: 'omar' }, members), null);
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: 'omar' }, members), { person: 'omar' });
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: null }, members), { leads: true });
+ assert.equal(waitsOn({ status: 'triage', blockLoop: false, maker: 'omar' }, members), null);
 });
 
 // Spec #831 (#841; ADR 0050 item 5): what waits on whom is worked out from the board read. A question waits on the person
