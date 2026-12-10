@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { staleOf, staleness } from '../lib/board-stale.mjs';
+import { staleIn, staleOf, staleness } from '../lib/board-stale.mjs';
 import { ageWords } from '../lib/board-age.mjs';
 
 // A Task's face (spec #2118, #2156): the amber and red borders the Engine's own Kanban page gives a Task that sat too long
@@ -44,4 +44,13 @@ test('a Task says how long ago it was made in the reader\'s language, with its l
  assert.match(ageWords(at(2*day),'ar-EG-u-nu-latn',now),/يومين|2/);
  assert.equal(ageWords(null,'en-US-u-nu-latn',now),'');
  assert.equal(ageWords(now/1000+30,'en-US-u-nu-latn',now),'0 sec. ago');
+});
+
+test('a Task says how long until its border next changes, so a quiet board reads again when one is due', () => {
+ assert.equal(staleIn('ready',{created:hour-10,started:null}),10);
+ assert.equal(staleIn('ready',{created:hour,started:null}),day-hour);
+ assert.equal(staleIn('ready',{created:day,started:null}),null);
+ assert.equal(staleIn('running',{created:day,started:5*minute}),5*minute);
+ assert.equal(staleIn('done',{created:day,started:null}),null);
+ assert.equal(staleIn('ready',null),null);
 });

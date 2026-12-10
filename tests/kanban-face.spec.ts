@@ -79,6 +79,8 @@ test('a Task\'s face shows its id, warning, priority, line, progress, Agent, com
  await expect(face.locator('.kt-links .num')).toHaveText('2');
  await expect(face.locator('.kt-links')).toHaveAttribute('title','Linked to two tasks');
  await expect(face.locator('.kt-age')).toHaveText('2 days ago');
+ // Each badge sits above the link that covers the card, so hovering it reaches its tooltip.
+ for(const badge of ['.kt-pri','.kt-prog','.kt-links','.kt-age','.kt-warn']) expect(await face.locator(badge).evaluate(element=>{ element.scrollIntoView({block:'center'}); const box=element.getBoundingClientRect(); const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2); return element.contains(hit)?'reached':`${hit?.tagName}.${hit?.className} ${getComputedStyle(element).position}/${getComputedStyle(element).zIndex}`; }),badge).toBe('reached');
  // What is zero is not drawn: no priority, no progress, no warning on a plain Task.
  const plain=cardOn(page,cards.fresh);
  for(const absent of ['.kt-pri','.kt-prog','.kt-warn','.kt-needs','.kt-comments','.kt-links']) await expect(plain.locator(absent),absent).toHaveCount(0);
@@ -118,6 +120,8 @@ test('the attention strip lists the Tasks the Engine flags, and Open opens the T
  await expect(row).toContainText(cards.parent);
  await expect(row).toContainText('Launch the December course');
  await expect(row).toContainText('Ads · Running, but its worker is gone, Keeps failing');
+ // A long list scrolls inside the strip, never pushing the columns out of the page.
+ expect(await page.locator('.attn__list').evaluate(list=>getComputedStyle(list).overflowY)).toBe('auto');
  await row.getByRole('button',{name:'Open Launch the December course'}).click();
  await expect(page).toHaveURL(new RegExp(`\\?card=${cards.parent}$`));
  await expect(page.getByRole('dialog')).toBeVisible();
@@ -127,6 +131,11 @@ test('the attention strip lists the Tasks the Engine flags, and Open opens the T
  await strip.getByRole('button',{name:'Hide',exact:true}).click();
  await expect(strip.getByRole('listitem')).toHaveCount(0);
  await strip.getByRole('button',{name:'Hide until the page is loaded again'}).click();
+ await expect(strip).toHaveCount(0);
+ // The archived view and back does not bring a hidden strip back.
+ await page.getByRole('checkbox',{name:/Show archived/}).check();
+ await page.getByRole('checkbox',{name:/Show archived/}).uncheck();
+ await expect(page.locator('#board-cols')).toBeVisible();
  await expect(strip).toHaveCount(0);
  await page.reload();
  await expect(page.getByRole('region',{name:'1 task needs attention'})).toBeVisible();
@@ -231,6 +240,14 @@ test('Refresh reads the board again, and Nudge dispatcher asks the Engine for on
  // The tick started the Ready Task of an Agent; the one with no Agent waits for someone to give it one.
  await expect(page.locator('#board-cols .col[data-column="running"]').locator(`.kcard[data-card="${cards.fresh}"]`)).toBeVisible();
  await expect(page.locator('#board-cols .col[data-column="ready"]').locator(`.kcard[data-card="${cards.loose}"]`)).toBeVisible();
+ // In the archived view Refresh reads the archived list again, and Clear filters leaves that view.
+ await page.getByRole('checkbox',{name:/Show archived/}).check();
+ const archive=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board/archive');
+ await page.getByRole('button',{name:'Refresh'}).click();
+ expect((await archive).status()).toBe(200);
+ await page.getByRole('button',{name:'Clear filters'}).click();
+ await expect(page.getByRole('checkbox',{name:/Show archived/})).not.toBeChecked();
+ await expect(page.locator('#board-cols')).toBeVisible();
 });
 
 test('a Viewer has no Nudge dispatcher, and the server refuses it before the Engine is asked',async({page})=>{

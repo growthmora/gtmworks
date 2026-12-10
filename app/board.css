@@ -426,7 +426,7 @@
 .gw .board-view .attn__icon { display: inline-flex; color: var(--gw-wait-text); }
 .gw .board-view .attn--error .attn__icon, .gw .board-view .attn--critical .attn__icon { color: var(--gw-danger-text); }
 .gw .board-view .attn__text { flex: 1 1 auto; min-width: 0; font-weight: var(--gw-fw-semibold); }
-.gw .board-view .attn__list { list-style: none; margin: 0; padding: 0 var(--s4) var(--s3); display: grid; gap: var(--s2); }
+.gw .board-view .attn__list { list-style: none; margin: 0; padding: 0 var(--s4) var(--s3); display: grid; gap: var(--s2); max-height: 40vh; overflow-y: auto; }
 .gw .board-view .attn__row { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; min-width: 0; }
 .gw .board-view .attn__id { color: var(--gw-text-3); direction: ltr; unicode-bidi: isolate; }
 .gw .board-view .attn__title { flex: 1 1 160px; min-width: 0; font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
@@ -457,3 +457,6 @@
 .gw .board-view .col.is-blocked .col__note { display: block; }
 .gw .board-view .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 767px) { .gw .board-view .bf-menu { width: min(340px, calc(100vw - 16px)); } }
+
+/* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156). */
+.gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; }

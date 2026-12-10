@@ -101,13 +101,15 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
  const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(null); archiving.clearLeft(); } };
  // Nudge dispatcher: one dispatcher tick on the Engine now (POST /api/board/dispatch); the board reads again with the answer.
+ const [attentionHidden,setAttentionHidden]=useState(false);
+ // Refresh reads what is shown again: the board, or the archived list.
+ const refresh=()=>{ if(showArchived) setVersion(now=>now+1); else rereadBoard(company); };
  const nudging=useRef(false);
  const nudge=async()=>{
   if(nudging.current) return; nudging.current=true;
   try {
    const response=await fetch('/api/board/dispatch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
-   const answer=await response?.json().catch(()=>null) as {cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown}|null;
-   if(response?.ok) { if(answer) accept(answer); toast(t('boardNudged'),{icon:'bolt'}); } else toast(t('boardNudgeFailed'),{icon:'x'});
+   if(response?.ok) { rereadBoard(company); toast(t('boardNudged'),{icon:'bolt'}); } else toast(t('boardNudgeFailed'),{icon:'x'});
   } finally { nudging.current=false; }
  };
  const base=`/c/${slug}/work`; const boardPath=`${base}/kanban`;
@@ -163,9 +165,10 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
       renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
   <div className="board-tools">
-   <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}</span>
+   <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
+    {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
    {!selected&&<BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
-    refresh={()=>rereadBoard(company)} nudge={writer?()=>void nudge():undefined} select={writer?startSelecting:undefined} onClear={clearAll} cleared={cleared}/>}
+    refresh={refresh} nudge={writer?()=>void nudge():undefined} select={writer?startSelecting:undefined} onClear={clearAll} cleared={cleared}/>}
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
    {searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t(showArchived?'boardSearchArchived':'boardSearch')}</label>
     <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearchHint')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
@@ -173,7 +176,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
     :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearchHint')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
    <label className="bt-check bt-desk" title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
    {!showArchived&&<label className="bt-check bt-desk" title={t('boardLanesHint')}><input type="checkbox" checked={lanes} onChange={()=>setLanes(!lanes)}/><span>{t('boardLanes')}</span></label>}
-   <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefreshHint')} onClick={()=>rereadBoard(company)}><ShellIcon name="regen"/></button>
+   <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefreshHint')} onClick={refresh}><ShellIcon name="regen"/></button>
    {writer&&<button type="button" className="btn btn--secondary btn--sm bt-nudge bt-desk" title={t('boardNudgeHint')} onClick={()=>void nudge()}><ShellIcon name="bolt"/><span>{t('boardNudge')}</span></button>}
    {admin&&<button ref={orchOpener} type="button" className="ib" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
    {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib bt-desk" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
@@ -192,7 +195,7 @@ export default function Board({company,slug,writer,reviewer=false,admin=false,me
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
   {showArchived&&<ArchivedList company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{t('boardEmpty',main.name)}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
-  {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard}/>}
+  {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
    renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)}>

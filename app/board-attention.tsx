@@ -10,7 +10,7 @@ import { useWarningWords } from '@/app/board-card';
 // collectDiagTasks): every Task the Engine flags with a warning, the worst severity first and, among equals, the latest
 // warning first, as one line that says how many need attention. It is closed to begin with; "Show" opens one row for each,
 // with its id, its title, its Agent, what is wrong and "Open", which opens the Task's window. "Hide" closes the rows and
-// the cross hides the strip until the page is loaded again. The Tasks are the ones this reader sees (the board's own
+// the cross hides the strip until the page is loaded again (the board keeps that, so the archived view does not bring it back). The Tasks are the ones this reader sees (the board's own
 // read), with no filter of the board's applied, so a search never hides a Task that needs attention.
 const rank={warning:1,error:2,critical:3} as const;
 
@@ -20,10 +20,10 @@ function flagged(cards:BoardCard[]):BoardCard[] {
   .sort((a,b)=>rank[b.warnings!.severity]-rank[a.warnings!.severity]||b.warnings!.latestAt-a.warnings!.latestAt);
 }
 
-export function AttentionStrip({cards,onOpen}:{cards:BoardCard[],onOpen:(id:string)=>void}) {
+export function AttentionStrip({cards,onOpen,dismissed,onDismiss}:{cards:BoardCard[],onOpen:(id:string)=>void,dismissed:boolean,onDismiss:()=>void}) {
  const {t}=useI18n();
  const warned=useWarningWords();
- const [expanded,setExpanded]=useState(false); const [dismissed,setDismissed]=useState(false);
+ const [expanded,setExpanded]=useState(false);
  const list=flagged(cards);
  if(dismissed||!list.length) return null;
  const worst=list.reduce<keyof typeof rank>((now,card)=>rank[card.warnings!.severity]>rank[now]?card.warnings!.severity:now,'warning');
@@ -32,7 +32,7 @@ export function AttentionStrip({cards,onOpen}:{cards:BoardCard[],onOpen:(id:stri
    <span className="attn__icon" aria-hidden="true"><ShellIcon name="alert"/></span>
    <span className="attn__text" role="status">{t(...counted('boardAttention',list.length))}</span>
    <button type="button" className="link-btn" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{t(expanded?'boardAttentionHide':'boardAttentionShow')}</button>
-   <button type="button" className="ib ib--sm" aria-label={t('boardAttentionDismiss')} title={t('boardAttentionDismiss')} onClick={()=>setDismissed(true)}><ShellIcon name="x"/></button>
+   <button type="button" className="ib ib--sm" aria-label={t('boardAttentionDismiss')} title={t('boardAttentionDismiss')} onClick={onDismiss}><ShellIcon name="x"/></button>
   </div>
   {expanded&&<ul className="attn__list">
    {list.map(card=>{ const warnings=card.warnings!;
