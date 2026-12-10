@@ -522,7 +522,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Focus time under a title of its own, then taken off.
    await planner.getByText(t.plannerAddFocus,{exact:true}).first().click();
    await planner.getByLabel(t.plannerFrom).fill('14:00');
-   await planner.getByLabel(t.plannerTo).fill('15:00');
+   await planner.getByLabel(t.plannerTo,{exact:true}).fill('15:00');
    await planner.getByLabel(t.plannerFor).selectOption('');
    await planner.getByLabel(t.plannerFocusTitle).fill('Answer comments');
    await planner.getByRole('button',{name:t.plannerAddFocus}).click();
