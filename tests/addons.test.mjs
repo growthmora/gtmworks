@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addonCatalogue, addonsBySource, addonStanding, catalogueAddon } from '../lib/addons.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
-const messages = lang => JSON.parse(readFileSync(`lib/messages/${lang}.json`, 'utf8'));
+const messages = lang => appMessages[lang];
 
 test('the catalogue lists the Plan board alone, at the version of its own package, worded in both languages', () => {
  assert.deepEqual(addonCatalogue.map(addon => addon.key), ['plan-board']);

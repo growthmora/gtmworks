@@ -340,7 +340,7 @@ test('the install proof is one job of one entry per area, each on its own, start
 // the Turn's own two (#2368) included. The real first job is run over a throwaway repository, so this reads the answers the
 // workflow hands the matrix, not a copy of them.
 test('a pull request asks the install proof for no area, whatever it changes, and the queue asks for every area', () => {
-  for (const path of ['lib/engine/turns/send.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs', 'scripts/install.sh', 'lib/messages/en.json']) {
+  for (const path of ['lib/engine/turns/send.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs', 'scripts/install.sh', 'lib/messages/areas/common.en.json']) {
     const one = classify('pull_request', [path]);
     assert.equal(one.install, 'false', path);
     assert.deepEqual(JSON.parse(one['install-areas']), [], path);

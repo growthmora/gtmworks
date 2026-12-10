@@ -61,7 +61,7 @@ const screens = {
   'app/page.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
   'app/globals.css': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
   'components/shell/sidebar.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
-  'lib/messages/en.json': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
+  'lib/messages/areas/common.en.json': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
   'tests/components/message-box.test.tsx': { components: 'true', database: 'false', integration: 'false', specs: 'false', install: 'false' },
 };
 for (const [path, expected] of Object.entries(screens)) {
@@ -75,7 +75,7 @@ test('screens together run the component tests only', () => {
 // The journeys' own files: a pull request runs none of the browser suite for them (#2494), the queue and main run it.
 test('a screen together with a file of the journeys\' area runs no browser suite on a pull request', () => {
   for (const path of ['tests/frame.spec.ts', 'app/api/health/route.ts', 'lib/engine.mjs']) {
-    assert.equal(areas('app/page.tsx', 'lib/messages/en.json', path).integration, 'false', path);
+    assert.equal(areas('app/page.tsx', 'lib/messages/areas/common.en.json', path).integration, 'false', path);
     assert.equal(mainAreas('app/page.tsx', path).integration, 'true', path);
   }
 });
@@ -92,7 +92,7 @@ for (const [path, components] of [
 // Screens tested as components (#81): a screen, a component, the library they import, or a component test runs them,
 // and so does the stylesheet build the motion test reads (#127).
 for (const path of [
-  'app/conversation-composer.tsx', 'components/agent-face.tsx', 'lib/messages/en.json', 'tests/components/message-box.test.tsx', 'vitest.config.mts',
+  'app/conversation-composer.tsx', 'components/agent-face.tsx', 'lib/messages/areas/common.en.json', 'tests/components/message-box.test.tsx', 'vitest.config.mts',
   'postcss.config.mjs', 'tests/offline.mjs',
 ]) {
   test(`${path} runs the component tests`, () => assert.equal(areas(path).components, 'true'));

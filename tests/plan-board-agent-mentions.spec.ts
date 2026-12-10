@@ -1,11 +1,11 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 // #1384 (spec #1365, ADR 0045 item 4, ADR 0033 item 5): a Member mentions an Agent in a Plan card's comment. The mention
 // list offers the board's people and the Agents picked for the Member; a Guest is offered none, and a Guest's mention
@@ -20,8 +20,8 @@ const company='10000000-0000-0000-0000-000000000001';
 const nour='a1384000-0000-4000-8000-000000000001', profile=`ag-${nour.replaceAll('-','')}`;
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const appEn=JSON.parse(readFileSync('lib/messages/en.json','utf8')) as Record<string,string>;
-const appAr=JSON.parse(readFileSync('lib/messages/ar.json','utf8')) as Record<string,string>;
+const appEn=appMessages.en;
+const appAr=appMessages.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const password='guest-password-1384';

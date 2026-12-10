@@ -8,8 +8,9 @@ import { SidebarEntry } from '@/app/sidebar-entry';
 import { knowledgePath, routinesPath, shellNav } from '@/lib/navigation';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import en from '@/lib/messages/en.json';
-import ar from '@/lib/messages/ar.json';
+import { messages as appMessages } from '@/lib/i18n.mjs';
+const en = appMessages.en;
+const ar = appMessages.ar;
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
