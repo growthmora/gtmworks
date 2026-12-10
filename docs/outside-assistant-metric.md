@@ -8,10 +8,10 @@ stored. The Activity log screen shows the same rows as «من Claude», and the 
 screen does (#2139).
 
 Run it on the install's database as its owner (it reads every Company's rows; add `and company_id = '<id>'` for one
-Company). `week` starts on Monday, in UTC. `acts` is the rows that week, `people` how many different Members made them:
+Company). `week` starts on Monday, in UTC, whatever the session's time zone. `acts` is the rows that week, `people` how many different Members made them:
 
 ```sql
-select date_trunc('week', created_at) as week, count(*) as acts, count(distinct actor_id) as people
+select date_trunc('week', created_at at time zone 'UTC') as week, count(*) as acts, count(distinct actor_id) as people
 from public.company_log
 where via is not null
   and action in ('conversation_message')

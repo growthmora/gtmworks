@@ -67,15 +67,16 @@ export async function readLogPage(db: Db, company: string, who: Filter, before: 
  };
  // A page after the first starts below the cursor: an earlier moment, or the same moment and a smaller id.
  const page = before ? matching(false).lte('created_at', before.at).or(`created_at.lt."${before.at}",id.lt.${before.id}`) : matching(false);
- const [{ data, count: left, error }, { count }, { count: total }] = await Promise.all([
+ const [{ data, count: left, error: pageError }, { count, error: countError }, { count: total }] = await Promise.all([
   page.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(logPageSize),
-  before ? matching(true) : Promise.resolve({ count: null }),
+  before ? matching(true) : Promise.resolve({ count: null, error: null }),
   db.from('company_log').select('id', { count: 'exact', head: true }).eq('company_id', company),
  ]);
  const entries = (data || []) as unknown as LogRow[];
  const older = (left ?? 0) > entries.length && entries.length > 0;
  return {
-  error,
+  // A matching count that failed is an error, not a page-sized total: a reader told 50 of 120 rows would be wrong.
+  error: pageError ?? countError,
   entries,
   // Every matching row is counted, whatever page is open; `left` counts this page and the rows older than it.
   count: (before ? count : left) ?? entries.length,
