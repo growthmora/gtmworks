@@ -8,6 +8,10 @@ Which check proves what, and when CI runs it (on a pull request, in the merge qu
 
 A ticket that extends a test adds its own line to the test's row, in the promise and in the decision, and never edits another ticket's line, so two tickets that extend one test merge without a conflict (#2522). How a row is written: `docs/testing.md`, "How a row is written".
 
+## Interface text
+
+The words every route loads are one pair of files per area, `lib/messages/areas/<area>.en.json` and `<area>.ar.json`, listed in `lib/messages/areas.mjs` (#2523). A ticket adds its text to the pair of the screen or feature that shows it, and starts a new pair with its two lines in the list rather than growing another area's; `node scripts/add-messages.mjs <area> <file.json>` writes both languages at once. `node scripts/check-i18n.mjs` (`./ci.sh fast`) fails a key two areas define, a key one language lacks, a pair and its line in the list apart, and a word added to `common` that is not on `scripts/i18n-common-keys.json`, the list of the words every screen says. The component catalogues beside the folder (`apps`, `conversation`, ...) are kept out of the bundle every route loads and are checked as pairs.
+
 ## The design system's values
 
 A screen is held to `DESIGN.md`'s values, never to a picture (Omar, 2026-11-25, #805, #808). Two checks hold them:

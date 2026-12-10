@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import gtmworksEn from '../lib/messages/en.json' with { type: 'json' };
-import gtmworksAr from '../lib/messages/ar.json' with { type: 'json' };
+import { messages as appMessages } from '../lib/i18n.mjs';
+const gtmworksEn = appMessages.en;
+const gtmworksAr = appMessages.ar;
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 /** The views switcher opened with a finger: Trello's Views button opens its popover, and a row is pressed. */
@@ -349,10 +350,14 @@ for(const language of ['en','ar'] as const) {
     .toEqual([{person_id:people.manager,language,push:true}]);
    // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
    const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+   const versions:Array<{registrationId:string,status:string}>=[];
    cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+   cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
    await cdp.send('ServiceWorker.enable');
    await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
    const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+   // A push delivered while the worker is still installing is dropped, so it is brought once the worker is active.
+   await expect.poll(()=>versions.some(one=>one.registrationId===registration.registrationId&&one.status==='activated'),{timeout:10000}).toBe(true);
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
     data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
    const addonFrame=page.frames().find(one=>one.url().includes(addon))!;

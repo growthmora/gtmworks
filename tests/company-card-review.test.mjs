@@ -5,6 +5,7 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { passCard, sendBackCard } from '../lib/company-card-review.mjs';
 import { commentLimit } from '../lib/company-card-talk.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Spec #831 (#839): a Card that needs review is passed or sent back, by an Agent as Hermes does it or by a person, on the
 // Company's fake Engine through the Engine handle (docs/engine-probes/kanban-board.md). A person's pass completes the
@@ -227,7 +228,7 @@ test('no word of the Card window\'s catalogues, or of a board symbol\'s name, sa
  const words={en:/approv|version/i,ar:/موافق|وافق|نسخة|نسخه|النسخ/};
  for(const language of ['en','ar']) {
   const card=JSON.parse(await readFile(new URL(`../lib/messages/card-window.${language}.json`,import.meta.url),'utf8'));
-  const shell=JSON.parse(await readFile(new URL(`../lib/messages/${language}.json`,import.meta.url),'utf8'));
+  const shell=appMessages[language];
   const symbols=Object.entries(shell).filter(([key])=>/^sym[A-Z]/.test(key));
   assert.ok(symbols.some(([key])=>key==='symPassed'));
   for(const [key,value] of [...Object.entries(card),...symbols]) assert.doesNotMatch(String(value),words[language],`${language} ${key}`);

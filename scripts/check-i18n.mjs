@@ -1,6 +1,8 @@
 import ts from 'typescript';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { areas } from '../lib/messages/areas.mjs';
 
 // The Role is Administrator / أدمن (#902). The install owner (صاحب التثبيت) and the CLI's --owner flag are not the Role.
 const oldRoleName={en:/(?<![Ii]nstall\s+|--)\b[Oo]wners?\b/i,ar:/مالك(?:ًا|ون|ين|ي|ة|و|ها|ه|هم)?(?![\p{L}\u064B-\u0652])|صاحب (?:ال)?شركة/u};
@@ -54,15 +56,15 @@ export function literalProblems(file, source) {
 }
 function files(directory) {return readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?files(`${directory}/${entry.name}`):[`${directory}/${entry.name}`]);}
 // The split catalogues are found by their files, so no second list of their names can fall behind: a name is one with
-// either language's file beside the other's.
-export function splitCatalogueProblems(directory='lib/messages') {
+// either language's file beside the other's. `kind` names what the pair is in a problem's words.
+export function splitCatalogueProblems(directory='lib/messages', kind='split catalogue') {
  const names=new Set(readdirSync(directory).flatMap(file=>{ const match=file.match(/^(.+)\.(?:en|ar)\.json$/); return match?[match[1]]:[]; }));
  const problems=[];
  for(const name of [...names].sort()) {
   const messages={};
   for(const language of ['en','ar']) {
    const file=`${directory}/${name}.${language}.json`;
-   if(!existsSync(file)) { problems.push(`${name}: a split catalogue needs both languages, and ${file} is missing`); continue; }
+   if(!existsSync(file)) { problems.push(`${name}: a ${kind} needs both languages, and ${file} is missing`); continue; }
    const parsed=JSON.parse(readFileSync(file,'utf8'));
    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)) { problems.push(`${name}: ${file} holds no message catalogue`); continue; }
    messages[language]=parsed;
@@ -71,10 +73,34 @@ export function splitCatalogueProblems(directory='lib/messages') {
  }
  return problems;
 }
+// The words every route loads are one pair of files per area (#2523, lib/messages/areas.mjs), so a ticket edits its own
+// area's pair and no other ticket's. `shared` is the keys `common` may hold, the words every screen says (a weekday, Save,
+// Cancel): a new word is the area's of the screen that shows it, and joins `common` only by joining that list, on purpose.
+export function areaProblems(directory='lib/messages/areas', listed=areas, shared=[]) {
+ const problems=splitCatalogueProblems(directory,'area');
+ const files=readdirSync(directory),onDisk=new Set();
+ for(const file of files) { const match=file.match(/^(.+)\.(?:en|ar)\.json$/); if(match) onDisk.add(match[1]); else problems.push(`${directory}/${file}: an area's words are <area>.en.json and <area>.ar.json, both`); }
+ for(const name of [...onDisk].sort()) if(!Object.hasOwn(listed,name)) problems.push(`${name}: its files have no line in lib/messages/areas.mjs, so no screen shows its words`);
+ const owners={};
+ for(const name of Object.keys(listed).sort()) {
+  if(!onDisk.has(name)) { problems.push(`${name}: lib/messages/areas.mjs lists an area with no files in ${directory}`); continue; }
+  for(const language of ['en','ar']) {
+   const file=`${directory}/${name}.${language}.json`;
+   if(!existsSync(file)) continue;
+   if(!isDeepStrictEqual(JSON.parse(readFileSync(file,'utf8')),listed[name][language])) { problems.push(`${name}: lib/messages/areas.mjs loads another file than ${file} as its ${language} words`); continue; }
+   for(const key of Object.keys(listed[name][language])) {
+    const byKey=owners[language]??(owners[language]=new Map());
+    byKey.set(key,[...(byKey.get(key)??[]),name]);
+   }
+  }
+ }
+ for(const [language,byKey] of Object.entries(owners)) for(const [key,names] of byKey) if(names.length>1) problems.push(`${key}: defined in more than one area (${names.join(', ')}) in ${language}; a key lives in the one area that shows it`);
+ for(const language of ['en','ar']) for(const key of Object.keys(listed.common?.[language]??{})) if(!shared.includes(key)) problems.push(`common: ${key} is not a word every screen says; put it in the area of the screen that shows it, or start that area's files (lib/messages/areas.mjs). Only a word every screen says joins scripts/i18n-common-keys.json`);
+ return [...new Set(problems)];
+}
 export function checkI18n() {
- const en=JSON.parse(readFileSync('lib/messages/en.json','utf8')),ar=JSON.parse(readFileSync('lib/messages/ar.json','utf8'));
- const problems=catalogueProblems(en,ar);
- // Strings used only by server components live in their own pair so the browser bundle does not carry them.
+ const problems=areaProblems('lib/messages/areas',areas,JSON.parse(readFileSync('scripts/i18n-common-keys.json','utf8')));
+ // Strings used only by one component live in their own pair so the browser bundle does not carry them.
  problems.push(...splitCatalogueProblems());
  for(const file of [...files('app'),...files('lib'),...files('components')].filter(file=>/\.(tsx?|mjs)$/.test(file)&&!file.endsWith('.d.mts'))) problems.push(...literalProblems(file,readFileSync(file,'utf8')));
  return problems;

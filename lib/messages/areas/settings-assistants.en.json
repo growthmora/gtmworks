@@ -1,0 +1,14 @@
+{
+  "settingsAssistantsNone": "No assistant has access. Add this install’s /mcp address to Claude to connect one.",
+  "settingsAssistantGranted": "Granted {0}",
+  "settingsAssistantLastUsed": "Last used {0}",
+  "settingsAssistantLastUsedUnknown": "Last used unknown",
+  "settingsAssistantNeverUsed": "Not used yet",
+  "settingsAssistantRevoke": "Revoke",
+  "settingsAssistantRevokeNamed": "Revoke {0}",
+  "settingsCompanyAssistants": "Members’ assistants",
+  "settingsCompanyAssistantsNone": "No member has an assistant with access.",
+  "settingsCompanyAssistantsUnread": "The members’ assistants could not be read. Try again.",
+  "settingsCompanyAssistantFor": "For {0}",
+  "settingsCompanyAssistantRevokeNamed": "Revoke {0} for {1}"
+}

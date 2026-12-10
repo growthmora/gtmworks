@@ -1,0 +1,12 @@
+{
+  "usage": "Usage",
+  "usageCompany": "Company",
+  "usageAgent": "Agent",
+  "usageInput": "Input tokens",
+  "usageOutput": "Output tokens",
+  "usageSessions": "Conversations",
+  "usageUnknown": "Usage unknown",
+  "usageNone": "No usage to show in this period.",
+  "usageModel": "Model",
+  "usageHeaviest": "Heaviest agent"
+}

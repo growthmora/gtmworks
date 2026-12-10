@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { subscriptionIds, subscriptionNames, subscriptionProviders } from '../lib/subscription-providers.mjs';
 import { signInProviders } from '../lib/engine/providers.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Each subscription Provider is described once (#1081): its Engine id, its name, its logo and its message key.
 test('each subscription Provider is described once, and the Engine driver reads the same list', () => {
@@ -14,7 +15,7 @@ test('each subscription Provider is described once, and the Engine driver reads 
  assert.deepEqual(subscriptionNames, { 'openai-codex': 'ChatGPT', anthropic: 'Claude' });
  assert.equal(signInProviders, subscriptionIds);
  for (const language of ['en', 'ar']) {
-  const messages = JSON.parse(readFileSync(`lib/messages/${language}.json`, 'utf8'));
+  const messages = appMessages[language];
   for (const provider of subscriptionProviders) assert.equal(typeof messages[provider.message], 'string', `${language}: ${provider.message}`);
  }
 });
