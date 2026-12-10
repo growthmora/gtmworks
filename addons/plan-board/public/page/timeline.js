@@ -65,7 +65,8 @@ export function drawTimeline() {
         el('button', { type: 'button', class: 'view-button-ob sq add', 'aria-label': t('timelineAddCard'), title: t('timelineAddCard'), onclick: () => openAdding(group.list ?? held.board.lists[0]?.id) }, viewIcon('plus'))) : null,
       open ? el('ul', { class: 'timeline-unscheduled-cards', 'aria-label': t('timelineNotScheduledIn', name) },
         group.unscheduled.map(card => el('li', {}, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null);
-    const lanes = group.lanes.map((lane, laneAt) => lane.map(bar => drawBar(bar, window, width, 8 + laneAt * 40)));
+    // Each lane's bars are one list of elements: `el` flattens its own children one level.
+    const lanes = group.lanes.flatMap((lane, laneAt) => lane.map(bar => drawBar(bar, window, width, 8 + laneAt * 40)));
     const laneHeight = Math.max(57, 16 + group.lanes.length * 40);
     const track = el('div', { class: 'tl-lane', 'data-group': key, role: 'group', 'aria-label': name, style: `min-height: ${laneHeight}px; width: ${days * width}px` },
       today >= window.from && today < window.to ? el('span', { class: 'tl-today', style: `inset-inline-start: ${at(today)}; width: ${width}px`, 'aria-hidden': 'true' }) : null,

@@ -66,13 +66,14 @@ button.view-bar-title:hover { background: var(--pb-hover); }
 .board-table col.c-handle { width: 28px; }
 .board-table col.c-card { width: 30%; } .board-table col.c-list { width: 17%; } .board-table col.c-label { width: 18%; }
 .board-table col.c-member { width: 17%; } .board-table col.c-due { width: 18%; } .board-table col.c-field { width: 14%; }
-.board-table th { position: sticky; top: 0; z-index: 2; height: 32px; padding: 0; background: var(--pb-view-panel); text-align: start;
+.board-table thead th { position: sticky; top: 0; z-index: 2; height: 32px; padding: 0; background: var(--pb-view-panel); text-align: start;
   font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-600); color: var(--pb-list-fg); box-shadow: inset 0 -1px 0 var(--pb-divider); }
 .board-table .th-arrow { margin-inline-start: auto; color: var(--pb-list-fg-subtle); }
 .table-th { width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: var(--pb-r-4); display: flex; align-items: center; gap: 4px; background: none; color: inherit;
   font: inherit; text-align: start; cursor: pointer; }
 .table-th:hover { background: var(--pb-hover); }
-.board-table td, .board-table tbody th { height: 41px; padding: 0; border-block-end: 1px solid var(--pb-divider); vertical-align: middle; font-weight: 400; text-align: start; }
+.board-table thead td { position: sticky; top: 0; z-index: 2; height: 32px; background: var(--pb-view-panel); }
+.board-table tbody td, .board-table tbody th { height: 41px; padding: 0; border-block-end: 1px solid var(--pb-divider); vertical-align: middle; font-weight: 400; text-align: start; }
 .board-table tr:not(.table-add-row):hover > td, .board-table tr:not(.table-add-row):hover > th { background: var(--pb-hover); }
 .row-handle-cell { width: 28px; }
 .row-handle { width: 28px; height: 40px; margin: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--pb-list-fg-subtle);
@@ -263,6 +264,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .tile-note { margin: 8px 0 0; font-size: var(--pb-fs-12); }
 .tile-dialog { position: absolute; z-index: 9; inset-block-start: 64px; inset-inline-start: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px));
   padding: 24px; border-radius: var(--pb-r-8); background: var(--pb-view-panel); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+[dir="rtl"] .tile-dialog { transform: translateX(50%); }
 .tile-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 16px; }
 .tile-dialog-head h2 { margin: 0; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
 .tile-form { display: grid; gap: 12px; font-size: var(--pb-fs-14); }

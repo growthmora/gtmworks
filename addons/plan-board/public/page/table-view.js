@@ -21,7 +21,7 @@ import { held } from './state.js';
 // its name, and adds a card from the Add row at the table's foot. The screen is Trello's: its panel, header, cells and
 // floating Add and close.
 /** The column the rows are sorted by, and whether down (Z to A, the latest first); null in the board's order. */
-Object.assign(held, { tableSort: null, tableAdding: false, tableAddList: null });
+Object.assign(held, { tableSort: null, tableAdding: false, tableAddList: null, tableDraft: '' });
 
 /** What a mirror shows (#1379), as its front reads it: its card, or that it is hidden; null for any other card. */
 const mirrorOf = card => card.mirrorOf ? card.mirror ?? { hidden: true } : null;
@@ -149,6 +149,8 @@ function addFromRow(name) {
     checklists: [], attachments: [], cover: null, stickers: [], number: null, template: false, mirrorOf: null, voters: [], fields: {}, comments: 0 };
   list.cards.push(card);
   warnPast(list);
+  // The draft is the card submitted; a card typed while its save waits stays in the input the redraw makes.
+  held.tableDraft = '';
   focusNext('table-add-name');
   draw();
   write('POST', () => `lists/${list.id}/cards`, { name, at: 'end' }).then(made => {
@@ -157,10 +159,11 @@ function addFromRow(name) {
 }
 /** The Add row: a card's name, its list, Add and Cancel, as Trello's add row in the table. */
 function addRow(columns) {
-  const name = el('input', { type: 'text', class: 'table-add-name', 'data-key': 'table-add-name', dir: 'auto', maxlength: '16384', placeholder: t('enterCardName'), 'aria-label': t('cardName') });
+  const name = el('input', { type: 'text', class: 'table-add-name', 'data-key': 'table-add-name', dir: 'auto', maxlength: '16384', placeholder: t('enterCardName'), 'aria-label': t('cardName'), value: held.tableDraft });
+  name.addEventListener('input', () => { held.tableDraft = name.value; });
   const list = el('select', { 'aria-label': t('list'), 'data-key': 'table-add-list', onchange: event => { held.tableAddList = event.target.value; } },
     held.board.lists.map(one => el('option', { value: one.id, selected: one.id === held.tableAddList, dir: 'auto', text: one.name })));
-  const close = () => { held.tableAdding = false; focusNext('table-add'); draw(); };
+  const close = () => { held.tableAdding = false; held.tableDraft = ''; focusNext('table-add'); draw(); };
   const add = () => {
     const typed = name.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
     if (!typed) { name.focus(); return; }
@@ -199,7 +202,7 @@ export function drawTable() {
     el('tbody', {}, rows.map(({ card, list }) => drawRow(card, list, fields, movable)), adding ? addRow(columns) : null)) : null;
   return el('div', { class: 'table-view' },
     viewClose(),
-    table ?? el('p', { class: 'empty table-empty', text: t('tableEmpty') }),
+    table ? el('div', { class: 'table-scroll' }, table) : el('p', { class: 'empty table-empty', text: t('tableEmpty') }),
     el('div', { class: 'table-tools' },
       sort ? el('button', { type: 'button', class: 'view-button-ob', text: t('boardOrder'), onclick: () => { held.tableSort = null; draw(); } }) : null,
       canChange && !adding && held.board.lists.length ? viewFab(t('viewAdd'), () => { held.tableAdding = true; focusNext('table-add-name'); draw(); }, 'table-add') : null));

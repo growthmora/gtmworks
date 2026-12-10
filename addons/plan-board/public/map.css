@@ -89,8 +89,8 @@
 .map-composer-list { display: flex; align-items: center; gap: 6px; font-size: var(--pb-fs-14); }
 .map-composer-list select { flex: 1; height: 32px; padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-list-fg); font: inherit; }
 .map-composer .row { display: flex; gap: 8px; margin: 0; }
-/* Full screen: the panel covers the page, its map with it. */
-body.map-fullscreen .view-panel-map { position: fixed; inset: 0; z-index: 40; border-radius: 0; box-shadow: none; }
+/* Full screen: the panel covers the page, its map with it, under the open card's dialog (card.css: z-index 20). */
+body.map-fullscreen .view-panel-map { position: fixed; inset: 0; z-index: 15; border-radius: 0; box-shadow: none; }
 @media (max-width: 749px) {
   .map-seg { inset-block-start: 8px; inset-inline-start: 8px; }
   .map-top { inset-block-start: 8px; inset-inline-end: 8px; }
