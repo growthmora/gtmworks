@@ -57,7 +57,7 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   const inside=page.frameLocator('iframe');
   await inside.locator('#create-board-button').click();
   await inside.getByLabel('Board title').fill('Launch week');
-  await inside.getByRole('button',{name:'Create',exact:true}).click();
+  await inside.locator('form button.btn-primary',{hasText:'Create'}).click();
   await expect(inside.getByRole('heading',{name:'Launch week'})).toBeVisible();
   await expect(page).toHaveURL(/\/c\/aleem\/plan\/b\/[0-9a-f-]{36}$/);
   expect(query(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');
