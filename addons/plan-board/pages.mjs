@@ -63,13 +63,13 @@ const topbarIcons={
 const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<a class="tb-icon" href="./" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</a>`
  +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
- +`<div class="tb-mid">${searchBoxOf(t)}<a class="tb-create" href="./" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></a></div>`
+ +`<div class="tb-mid">${searchBoxOf(t)}<button type="button" class="tb-create" id="tb-create" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></button></div>`
  +`<div class="tb-end"><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
  +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
  +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
  +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" hidden>`
  +`<header class="bell-head"><h2 id="bell-title">${escape(t('notificationsTitle'))}</h2><button type="button" class="bell-close" id="bell-close" aria-label="${escape(t('close'))}">×</button></header>`
- +`<div class="bell-tools"><label class="bell-toggle"><input type="checkbox" id="bell-unread"> ${escape(t('onlyUnread'))}</label>`
+ +`<div class="bell-body"><div class="bell-tools"><label class="bell-toggle"><input type="checkbox" id="bell-unread"> ${escape(t('onlyUnread'))}</label>`
  +`<span class="bell-filter"><label for="bell-filter">${escape(t('noteFilter'))}</label> <select id="bell-filter"><option value="">${escape(t('noteFilterAll'))}</option>`
  +Object.entries(noteFilters).map(([name,kinds])=>`<option value="${name}" data-kinds="${kinds.join(' ')}">${escape(t(filterWords[/** @type {keyof typeof filterWords} */(name)]))}</option>`).join('')
  +`</select></span><button type="button" class="bell-read-all" id="bell-read-all">${escape(t('markAllRead'))}</button></div>`
@@ -77,9 +77,9 @@ const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  // The person's email notifications (#1396), once the install sends email (page/email-notifications.js).
  +`<section class="bell-email" id="bell-email" aria-labelledby="bell-email-title" hidden></section>`
  +`<p class="empty" id="bell-empty" hidden></p><ul class="bell-groups" id="bell-groups" hidden></ul>`
- +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></section></div>`
- +`<button type="button" class="tb-icon" id="tb-info" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
- +`<a class="tb-icon tb-avatar" href="settings" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</a></div></div>`;
+ +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></div></section></div>`
+ +`<button type="button" class="tb-icon" id="tb-info" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
+ +`<button type="button" class="tb-icon tb-avatar" id="tb-account" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</button></div></div>`;
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
  * (#1701): app.js on every page, and before it the page's own (`script`). The Company's
@@ -101,7 +101,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null,short
   +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   // The search box beside it (#1390).
-  +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script>`}</head>`
+  +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script><script type="module" src="${assetsPath}/page/menus.js"></script>`}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-shortcuts="${shortcuts?'on':'off'}"`}${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -187,7 +187,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +`<button type="submit">${escape(t('makeBoard'))}</button></form>`:'';
  const error=said?`<p class="error" role="alert">${escape(said)}</p>`:'';
  // The gallery: each template opened to see it, and made into a board here.
- const gallery=templates.length?`<section class="templates" aria-labelledby="templates-title"><h2 id="templates-title">${escape(t('templates'))}</h2><ul class="template-tiles">`
+ const gallery=templates.length?`<section class="templates" id="templates" aria-labelledby="templates-title"><h2 id="templates-title">${escape(t('templates'))}</h2><ul class="template-tiles">`
   +templates.map(one=>`<li data-template="${escape(one.id)}"><a href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><bdi>${escape(one.name)}</bdi></a>`
    +`<span class="badge template">${escape(t('templateBadge'))}</span>`
    +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`

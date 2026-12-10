@@ -157,6 +157,153 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
 });
 
 
+test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, in English and Arabic, light and dark (#2353)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
+ // its button, Create and the account menu 304, the information 360, the notifications 432, the Share dialog 584, and the
+ // search drop as wide as its box. Every popover starts on its button's start edge and 8 px under it, clamped 4 px inside
+ // the window, mirrored in Arabic; the theme changes the popover's colour without changing a size.
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
+ const request=page.request;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
+ const clamp=(start:number,width:number)=>Math.min(Math.max(4,start),1440-width-4);
+ const rightOf=(buttonRight:number,width:number)=>clamp(buttonRight-width,width)+width;
+ const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
+ const openFilter=async()=>{ await page.locator('#filter-button').click(); await expect(page.locator('#filter-panel')).toBeVisible(); };
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello menus'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'});
+  await page.goto(`${addon}/b/${made.id}`);
+  await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
+  // The filter: 384 px, its start edge on the button's, eight under it.
+  await openFilter();
+  let button=await box('#filter-button'), panel=await box('#filter-panel');
+  near(panel.width,384,'the filter is 384 wide');
+  near(panel.x,clamp(button.x,384),'the filter starts on its button');
+  near(panel.y,Math.min(button.y+button.height+8,900-4-panel.height),'the filter is 8 under its button');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#filter-panel')).toBeHidden();
+  // Create, the information and the account menu: 304, 360 and 304 px, eight under their buttons.
+  for(const [anchor,width,name] of [['#tb-create',304,'create'],['#tb-info',360,'info'],['#tb-account',304,'account']] as const) {
+   await page.locator(anchor).click();
+   const pop=page.locator(`#menu-pop[data-kind="${name}"]`);
+   await expect(pop).toBeVisible();
+   button=await box(anchor); panel=await box('#menu-pop');
+   near(panel.width,width,`the ${name} menu is ${width} wide`);
+   near(panel.x,clamp(button.x,width),`the ${name} menu starts on its button`);
+   near(panel.y,button.y+button.height+8,`the ${name} menu is 8 under its button`);
+   await page.keyboard.press('Escape');
+   await expect(pop).toBeHidden();
+  }
+  // The account menu's Theme sub-menu is the same 304 px popover, over the account's.
+  await page.locator('#tb-account').click();
+  await page.getByRole('button',{name:en.theme,exact:true}).click();
+  const theme=page.getByRole('dialog',{name:en.theme});
+  await expect(theme).toBeVisible();
+  near((await theme.boundingBox())!.width,304,'the Theme menu is 304 wide');
+  await page.keyboard.press('Escape');
+  // The notifications: 432 px, four from the window's end, starting at the top bar's bottom.
+  await page.locator('#bell').click();
+  await expect(page.locator('#bell-panel')).toBeVisible();
+  panel=await box('#bell-panel');
+  near(panel.width,432,'the notifications are 432 wide');
+  near(panel.x+panel.width,1436,'the notifications sit 4 from the end');
+  near(panel.y,48,'the notifications start at the top bar');
+  await page.locator('#bell-close').click();
+  // The Share dialog: 584 px, centred, 48 down.
+  await page.locator('#share-button').click();
+  await expect(page.locator('.share')).toBeVisible();
+  panel=await box('.share');
+  near(panel.width,584,'the Share dialog is 584 wide');
+  near(panel.x,(1440-584)/2,'the Share dialog is centred');
+  near(panel.y,48,'the Share dialog starts under the top bar');
+  // The dialog takes the focus, and keeps it from its first control to its last (#2460).
+  await expect(page.locator('#invite-who')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
+  await page.locator('.share .close').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
+  await page.locator('.share .close').click();
+  // The search drop: its box's width, eight under it, with the recent boards before anything is typed.
+  await page.locator('#search-q').focus();
+  await expect(page.locator('#search-suggestions')).toBeVisible();
+  await expect(page.locator('#search-suggestions h2').first()).toHaveText(en.searchRecentBoards);
+  const search=await box('#search-box'), drop=await box('#search-suggestions');
+  near(drop.width,search.width,'the search drop is as wide as its box');
+  near(drop.x,search.x,'the search drop starts on its box');
+  near(drop.y,search.y+search.height+8,'the search drop is 8 under its box');
+  await page.keyboard.press('Escape');
+  // Arabic mirrors every anchor: the start edge is the right one, and no width changes.
+  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await page.goto(`${addon}/b/${made.id}`);
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  // The board is read before the button is measured: its members move the button along the head.
+  await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
+  await openFilter();
+  button=await box('#filter-button'); panel=await box('#filter-panel');
+  near(panel.width,384,'the Arabic filter is 384 wide');
+  near(panel.x+panel.width,rightOf(button.x+button.width,384),'the Arabic filter starts on its button\'s right edge');
+  await page.keyboard.press('Escape');
+  await page.locator('#tb-create').click();
+  await expect(page.locator('#menu-pop')).toBeVisible();
+  button=await box('#tb-create'); panel=await box('#menu-pop');
+  near(panel.width,304,'the Arabic Create menu is 304 wide');
+  near(panel.x+panel.width,rightOf(button.x+button.width,304),'the Arabic Create menu starts on its button\'s right edge');
+  await page.keyboard.press('Escape');
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  // Dark: the same sizes, Trello's overlay surface.
+  query(`update public.people set theme='dark' where id='${reviewer}'`);
+  await page.goto(`${addon}/b/${made.id}`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await openFilter();
+  panel=await box('#filter-panel');
+  near(panel.width,384,'the dark filter is 384 wide');
+  await expect.poll(()=>page.locator('#filter-panel').evaluate(element=>getComputedStyle(element).backgroundColor)).toBe('rgb(43, 44, 47)');
+ } finally {
+  query(`update public.people set language='en', theme='light' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+test('the account menu\'s Theme sub-menu saves the person\'s theme and the page takes it at once (#2353)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
+ try {
+  await page.goto(`${addon}/`);
+  // A page with body padding opens the notifications under its bell, not at a fixed 48 (#2460).
+  const bell=await page.locator('#bell').boundingBox();
+  await page.locator('#bell').click();
+  await expect(page.locator('#bell-panel')).toBeVisible();
+  const panel=await page.locator('#bell-panel').boundingBox();
+  expect(Math.abs(panel!.y-(bell!.y+bell!.height+8))).toBeLessThanOrEqual(2);
+  await page.locator('#bell-close').click();
+  await page.locator('#tb-account').click();
+  await page.getByRole('button',{name:en.theme,exact:true}).click();
+  await page.getByRole('radio',{name:en.themeDark}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'dark'}]);
+  // Saved on the person: the next page opened is dark too.
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  // Another choice, and the light theme back.
+  await page.locator('#tb-account').click();
+  await page.getByRole('button',{name:en.theme,exact:true}).click();
+  await page.getByRole('radio',{name:en.themeSystem}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+  // A save that fails puts the saved theme back, and the open Theme sub-menu checks it again (#2460).
+  await page.route('**/api/theme',route=>route.fulfill({status:500,body:'{}'}));
+  await page.getByRole('radio',{name:en.themeDark}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
+  await expect(page.getByRole('radio',{name:en.themeSystem})).toBeChecked();
+  await expect(page.getByRole('radio',{name:en.themeDark})).not.toBeChecked();
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+ } finally {
+  query(`update public.people set theme='light' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
 test('through the gate, Plan cards dropped again and again into one gap stay where they were dropped, their list spread out again',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;

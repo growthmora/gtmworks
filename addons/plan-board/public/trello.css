@@ -26,7 +26,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .top-bar { height: var(--pb-topbar-h); padding: 8px; margin: 0; display: flex; align-items: center; gap: 8px; flex: none;
   background: var(--pb-topbar-bg); color: var(--pb-topbar-fg); position: relative; z-index: 1; }
 /* The outer clusters keep their own width; the search takes what is left and never runs over them. */
-.tb-start, .tb-end { flex: 1 1 auto; display: flex; align-items: center; min-width: max-content; }
+.tb-start, .tb-end { flex: 1 1 0; display: flex; align-items: center; min-width: max-content; }
 .tb-start { gap: 8px; }
 .tb-end { flex-basis: 21px; justify-content: flex-end; gap: 4px; }
 .tb-mid { flex: 0 1 857px; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -38,16 +38,16 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .tb-logo:hover { background: var(--pb-topbar-hover); }
 .tb-logo .mark { width: 20px; height: 20px; flex: none; }
 .tb-word { font-size: var(--pb-fs-17); line-height: var(--pb-lh-24); font-weight: 700; letter-spacing: -.4px; }
-.top-bar .search-box { position: relative; flex: 1 1 780px; max-width: 780px; width: auto; margin: 0; height: 32px; padding: 1px 0 1px 6px;
+.top-bar .search-box { position: relative; flex: 1 1 780px; min-width: 0; max-width: 780px; width: auto; margin: 0; height: 32px; padding: 1px 0 1px 6px;
   display: flex; align-items: center; border: 1px solid var(--pb-search-border); border-radius: var(--pb-r-6); background: var(--pb-search-bg); color: var(--pb-search-fg); }
 .top-bar .search-icon { flex: none; margin-inline-start: 4px; }
 .top-bar .search-box input { flex: 1; min-width: 0; height: 28px; width: auto; border: 0; background: transparent; color: inherit; padding: 0 12px 0 8px; font: inherit; outline: none; }
 .top-bar .search-box input::placeholder { color: var(--pb-search-fg); opacity: 1; }
 .top-bar .search-box:focus-within { background: var(--pb-input-bg); color: var(--pb-list-fg); border-color: var(--pb-focus); box-shadow: inset 0 0 0 1px var(--pb-focus); }
 .top-bar .search-box:focus-within input::placeholder { color: var(--pb-text-3); }
-.tb-create { height: 32px; padding: 6px 12px; border-radius: var(--pb-r-6); font-weight: 500; background: var(--pb-create-bg); color: var(--pb-create-fg);
-  display: inline-flex; align-items: center; text-decoration: none; flex: none; }
-.tb-create:hover { background: var(--pb-create-hover); }
+.tb-create { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); background: var(--pb-create-bg); color: var(--pb-create-fg);
+  display: inline-flex; align-items: center; text-decoration: none; flex: none; cursor: pointer; }
+.tb-create:hover, .tb-create[aria-expanded="true"] { background: var(--pb-create-hover); }
 .tb-create-plus { display: none; }
 .bell-place { position: relative; display: flex; }
 .bell { width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); color: inherit; background: none; }
@@ -55,7 +55,8 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .bell[aria-expanded="true"] { background: var(--pb-topbar-pressed); }
 .bell-count { position: absolute; inset-block-start: -2px; inset-inline-end: 0; min-width: 16px; height: 14px; padding: 0 3px; border-radius: 3px; background: var(--pb-notif-bg); color: var(--pb-notif-fg);
   font-size: 11px; line-height: 14px; font-weight: 500; text-align: center; }
-.tb-avatar { border-radius: var(--pb-r-full); }
+.tb-avatar { padding: 4px; border-radius: var(--pb-r-full); }
+.tb-avatar svg { width: 24px; height: 24px; }
 
 /* ───────── the board header: 56 px, 12 px padding, Trello's translucent band ───────── */
 /* The shortcut sheet sits under the top bar, over the board, so the bar's own controls stay in reach. */
@@ -111,6 +112,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .list-name-input { flex: 1; min-width: 0; height: 32px; padding: 6px 8px 6px 12px; border: 0; border-radius: var(--pb-r-8); background: var(--pb-input-bg); color: var(--pb-list-fg);
   font: 600 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); box-shadow: inset 0 0 0 2px var(--pb-focus); }
 .board .count { flex: none; height: 32px; line-height: 32px; padding: 0 6px; font-size: var(--pb-fs-14); color: var(--pb-list-fg-subtle); font-variant-numeric: tabular-nums; }
+.board .counts { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .board .list-menu-button { flex: none; width: 32px; height: 32px; padding: 8px; border: 0; border-radius: var(--pb-r-8); background: none; color: var(--pb-list-fg-subtle); font-size: 18px; line-height: 1; }
 .board .list-menu-button:hover, .board .list-menu-button[aria-expanded="true"] { background: var(--pb-hover); color: var(--pb-list-fg); }
 .board .cards { margin: 4px 4px 0; padding: 4px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 0 1 auto;

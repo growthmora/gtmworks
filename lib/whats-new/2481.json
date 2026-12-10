@@ -1,0 +1,6 @@
+{
+ "issue": 2481,
+ "date": "2026-12-10",
+ "en": { "title": "Images and videos your agent makes show in the chat itself", "body": "An image or video an agent makes, in its own folder or the company’s shared folder, now shows in the conversation: images whole, videos and sounds as players you can play and skip through." },
+ "ar": { "title": "الصور والفيديوهات اللي وكيلك بيعملها بتظهر في الشات نفسه", "body": "الصورة أو الفيديو اللي الوكيل بيعمله، في فولدره أو في فولدر الشركة المشترك، بقى بيظهر في المحادثة نفسها: الصور كاملة، والفيديو والصوت بمشغّل تشغّله وتقدّم فيه." }
+}

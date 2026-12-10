@@ -38,6 +38,32 @@ const boardRow = board => el('li', { class: 'search-board', 'data-board': board.
   el('a', { href: boardHref(board.id) }, el('bdi', { text: board.name })), board.starred ? el('span', { class: 'star', 'aria-label': t('searchStarred'), text: '★' }) : null,
   board.updated ? el('span', { class: 'note search-updated', text: t('searchUpdated', ago(board.updated)) }) : null,
   board.closed ? el('span', { class: 'badge search-closed', text: t('searchClosedBadge') }) : null);
+/** A 16 px mark at the start of a result, as Trello's search drop has. */
+const searchIcon = name => {
+  const drawn = document.createElement('span');
+  drawn.className = 'search-icon';
+  drawn.setAttribute('aria-hidden', 'true');
+  drawn.innerHTML = name === 'board'
+    ? '<svg viewBox="0 0 20 20" width="16" height="16"><rect x="2.5" y="4" width="15" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 8h15" stroke="currentColor" stroke-width="1.5"/></svg>'
+    : name === 'search'
+      ? '<svg viewBox="0 0 20 20" width="16" height="16"><circle cx="8.5" cy="8.5" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m12.4 12.4 3.6 3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 20 20" width="16" height="16"><rect x="3.5" y="3" width="13" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 7h6M7 10h6M7 13h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  return drawn;
+};
+/** What was typed, marked in the name it was found in, as Trello's search drop does. */
+const highlighted = (text, keyword) => {
+  const at = keyword ? text.toLowerCase().indexOf(keyword.toLowerCase()) : -1;
+  if (at < 0) return el('bdi', { text });
+  return el('bdi', {}, text.slice(0, at), el('mark', { text: text.slice(at, at + keyword.length) }), text.slice(at + keyword.length));
+};
+/** A card as the search drop offers it: its mark, its name with what was typed marked, and where it is. */
+const suggestCard = (card, keyword) => el('li', { class: 'search-card', 'data-card': card.id },
+  el('a', { class: 'search-card-name', href: cardHref(card.id) }, searchIcon('card'), highlighted(card.name, keyword)),
+  el('span', { class: 'note search-where', text: t('searchWhere', '⁨' + card.list.name + '⁩', '⁨' + boardName(card.board) + '⁩') }));
+/** A board as the search drop offers it. */
+const suggestBoard = board => el('li', { class: 'search-board', 'data-board': board.id },
+  el('a', { class: 'search-board-name', href: boardHref(board.id) }, searchIcon('board'), el('bdi', { text: board.name })),
+  board.updated ? el('span', { class: 'note search-where', text: t('searchUpdated', ago(board.updated)) }) : null);
 
 // ---------- the box at the top ----------
 let boxTurn = 0, typing = 0, dismissed = false, offeredFor = null;
@@ -46,7 +72,20 @@ let boxTurn = 0, typing = 0, dismissed = false, offeredFor = null;
 function closeSuggestions(escaped = false) { clearTimeout(typing); boxTurn++; if (escaped) dismissed = true; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
 async function suggest() {
   const q = box.value.trim(), turn = ++boxTurn;
-  if (!q) { closeSuggestions(); suggestions.replaceChildren(); return; }
+  if (!q) {
+    // Trello shows the boards opened lately before anything is typed (#2353).
+    let recent;
+    try { recent = await api('GET', 'boards?recent=1'); } catch { recent = []; }
+    if (turn !== boxTurn) return;
+    offeredFor = '';
+    suggestions.replaceChildren(...recent.slice(0, 6).length
+      ? [el('h2', { text: t('searchRecentBoards') }), el('ul', { class: 'search-boards' }, recent.slice(0, 6).map(suggestBoard))]
+      : [el('p', { class: 'note', text: t('searchHint') })],
+    el('a', { href: searchHref(''), class: 'search-all' }, searchIcon('search'), el('span', { text: t('advancedSearch') })));
+    suggestions.hidden = false;
+    box.setAttribute('aria-expanded', 'true');
+    return;
+  }
   let found;
   try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(offered) })}`); }
   catch (error) { found = { error }; }
@@ -54,8 +93,10 @@ async function suggest() {
   offeredFor = q;
   const all = el('a', { href: searchHref(q), class: 'search-all', text: t('searchAll') });
   suggestions.replaceChildren(...(found.error ? [el('p', { class: 'note', text: failure(found.error) })] : [
-    found.cards.length ? el('section', {}, el('h2', { text: t('searchCardsHeading') }), el('ul', { class: 'search-cards' }, found.cards.map(cardRow))) : null,
-    found.boards.length ? el('section', {}, el('h2', { text: t('searchBoardsHeading') }), el('ul', { class: 'search-boards' }, found.boards.map(boardRow))) : null,
+    found.cards.length ? el('h2', { text: t('searchCardsHeading') }) : null,
+    found.cards.length ? el('ul', { class: 'search-cards' }, found.cards.map(card => suggestCard(card, q))) : null,
+    found.boards.length ? el('h2', { text: t('searchBoardsHeading') }) : null,
+    found.boards.length ? el('ul', { class: 'search-boards' }, found.boards.map(suggestBoard)) : null,
     !found.cards.length && !found.boards.length ? el('p', { class: 'note', text: t('noResults') }) : null].filter(Boolean)), all);
   suggestions.hidden = false;
   box.setAttribute('aria-expanded', 'true');
@@ -67,7 +108,7 @@ if (box && suggestions) {
   box.addEventListener('input', () => { dismissed = false; clearTimeout(typing); typing = setTimeout(suggest, 200); });
   // Back in the box, what it offered is shown again when it was offered for what the box holds; else it is looked up (#1888).
   box.addEventListener('focus', () => {
-    if (dismissed || !box.value.trim()) return;
+    if (dismissed) return;
     if (offeredFor === box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); }
     else suggest();
   });
