@@ -81,7 +81,7 @@ export function areaProblems(directory='lib/messages/areas', listed=areas, share
  const files=readdirSync(directory),onDisk=new Set();
  for(const file of files) { const match=file.match(/^(.+)\.(?:en|ar)\.json$/); if(match) onDisk.add(match[1]); else problems.push(`${directory}/${file}: an area's words are <area>.en.json and <area>.ar.json, both`); }
  for(const name of [...onDisk].sort()) if(!Object.hasOwn(listed,name)) problems.push(`${name}: its files have no line in lib/messages/areas.mjs, so no screen shows its words`);
- const owners=new Map();
+ const owners={};
  for(const name of Object.keys(listed).sort()) {
   if(!onDisk.has(name)) { problems.push(`${name}: lib/messages/areas.mjs lists an area with no files in ${directory}`); continue; }
   for(const language of ['en','ar']) {
@@ -89,12 +89,12 @@ export function areaProblems(directory='lib/messages/areas', listed=areas, share
    if(!existsSync(file)) continue;
    if(!isDeepStrictEqual(JSON.parse(readFileSync(file,'utf8')),listed[name][language])) { problems.push(`${name}: lib/messages/areas.mjs loads another file than ${file} as its ${language} words`); continue; }
    for(const key of Object.keys(listed[name][language])) {
-    const id=`${language}:${key}`;
-    owners.set(id,[...(owners.get(id)??[]),name]);
+    const byKey=owners[language]??(owners[language]=new Map());
+    byKey.set(key,[...(byKey.get(key)??[]),name]);
    }
   }
  }
- for(const [id,names] of owners) if(names.length>1) problems.push(`${id.slice(id.indexOf(':')+1)}: defined in more than one area (${names.join(', ')}) in ${id.slice(0,id.indexOf(':'))}; a key lives in the one area that shows it`);
+ for(const [language,byKey] of Object.entries(owners)) for(const [key,names] of byKey) if(names.length>1) problems.push(`${key}: defined in more than one area (${names.join(', ')}) in ${language}; a key lives in the one area that shows it`);
  for(const language of ['en','ar']) for(const key of Object.keys(listed.common?.[language]??{})) if(!shared.includes(key)) problems.push(`common: ${key} is not a word every screen says; put it in the area of the screen that shows it, or start that area's files (lib/messages/areas.mjs). Only a word every screen says joins scripts/i18n-common-keys.json`);
  return [...new Set(problems)];
 }

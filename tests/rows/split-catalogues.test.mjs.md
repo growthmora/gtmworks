@@ -1,1 +1,1 @@
-| `split-catalogues.test.mjs` | Every key a split catalogue owner asks for exists in both languages. | 0.2 s | — | keep |
+| `split-catalogues.test.mjs` | Every key a split catalogue owner asks for exists in both languages; the area check finds a key two areas define, a key one language lacks, an area with no line in `areas.mjs` and a stray word in `common`; `add-messages` writes an area's pair and its lines. | 0.3 s | — | keep |

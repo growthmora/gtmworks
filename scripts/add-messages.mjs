@@ -14,6 +14,7 @@ for (const [key, values] of Object.entries(added)) if (typeof values?.en !== 'st
 if (!existsSync(`${directory}/${area}.en.json`)) {
   const camel = area.replace(/-([a-z0-9])/g, (_, letter) => letter.toUpperCase());
   let manifest = readFileSync('lib/messages/areas.mjs', 'utf8');
+  if (!manifest.includes('export const areas = {') || !/\n};\n$/.test(manifest)) throw new Error('lib/messages/areas.mjs no longer has the shape this script writes into: add the area by hand');
   manifest = manifest.replace('export const areas = {', `import ${camel}En from './areas/${area}.en.json' with { type: 'json' };\nimport ${camel}Ar from './areas/${area}.ar.json' with { type: 'json' };\nexport const areas = {`);
   manifest = manifest.replace(/\n};\n$/, `\n ${/-/.test(area) ? `'${area}'` : area}: { en: ${camel}En, ar: ${camel}Ar },\n};\n`);
   writeFileSync('lib/messages/areas.mjs', manifest);
