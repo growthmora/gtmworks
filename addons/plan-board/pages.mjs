@@ -8,6 +8,7 @@ import { assetsPath } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
+import { shortcuts as shortcutRows } from './shortcuts.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
 // light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
@@ -94,6 +95,19 @@ const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<button type="button" class="tb-icon" id="tb-info" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
  +`<button type="button" class="tb-icon tb-avatar" id="tb-account" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</button></div></div>`;
 /**
+ * The account pages' and the shortcuts dialog's icons (#2362), our own 16 px line drawings as the reference draws them:
+ * the person, their activity, a card, a gear, the collapse chevron, close and the keyboard.
+ */
+const accountIcons={
+ user:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.75"/><path d="M3 13.5a5 5 0 0 1 10 0"/></svg>',
+ history:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.8"/><path d="M2.5 2.75v2.5H5"/><path d="M8 5.25V8l2 1.25"/></svg>',
+ card:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M4.5 6.5h5M4.5 9h3"/></svg>',
+ gear:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 1.75v1.6M8 12.65v1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M1.75 8h1.6M12.65 8h1.6M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>',
+ chevLeft:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 4.5 6.25 8l3.5 3.5"/></svg>',
+ close:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
+ keyboard:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="4" width="12.5" height="8" rx="1.5"/><path d="M4 6.5h.1M6.5 6.5h.1M9 6.5h.1M11.5 6.5h.1M4.5 9.5h7"/></svg>',
+};
+/**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
  * (#1701): app.js on every page, and before it the page's own (`script`). The Company's
  * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
@@ -123,49 +137,17 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null,short
   +(split?`<script type="application/json" id="layout">${JSON.stringify(split.layout??null).replace(/</g,'\\u003c')}</script>`:'')
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
-  +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
-  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2>`
-  // The reading's shortcuts page has its "Shortcuts enabled" box at the top (#1841), the person's own setting.
-  +`${at.role===visitor?'':`<label class="switch"><input type="checkbox" id="shortcuts-enabled" data-setting="shortcuts"${shortcuts?' checked':''}> ${escape(t('shortcutsEnabled'))}</label>`}<dl>`
-  +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
-  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
-  +`<dt><kbd>←</kbd> <kbd>K</kbd> <kbd>→</kbd> <kbd>J</kbd></dt><dd>${escape(t('shortcutCardBacks'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCopy'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>X</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCut'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteText'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteLink'))}</dd>`
-  +`<dt><kbd>]</kbd></dt><dd>${escape(t('shortcutBoardMenu'))}</dd>`
-  +`<dt><kbd>B</kbd></dt><dd>${escape(t('shortcutBoards'))}</dd>`
-  +`<dt><kbd>/</kbd></dt><dd>${escape(t('shortcutSearch'))}</dd>`
-  +`<dt><kbd>C</kbd></dt><dd>${escape(t('shortcutArchive'))}</dd>`
-  +`<dt><kbd>D</kbd></dt><dd>${escape(t('shortcutDates'))}</dd>`
-  +`<dt><kbd>-</kbd></dt><dd>${escape(t('shortcutChecklist'))}</dd>`
-  +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
-  +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
-  +`<dt><kbd>Enter</kbd>, <kbd>Shift</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutOpen'))}</dd>`
-  +`<dt><kbd>F</kbd></dt><dd>${escape(t('shortcutFilter'))}</dd>`
-  +`<dt><kbd>L</kbd></dt><dd>${escape(t('shortcutLabels'))}</dd>`
-  +`<dt><kbd>1</kbd> … <kbd>9</kbd> <kbd>0</kbd></dt><dd>${escape(t('shortcutLabelNumber'))}</dd>`
-  +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
-  +`<dt><kbd>M</kbd></dt><dd>${escape(t('shortcutMembers'))}</dd>`
-  +`<dt><kbd>N</kbd></dt><dd>${escape(t('shortcutNewCard'))}</dd>`
-  +`<dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>${escape(t('shortcutMoveBeside'))}</dd>`
-  +`<dt><kbd>&lt;</kbd> <kbd>&gt;</kbd></dt><dd>${escape(t('shortcutMoveTop'))}</dd>`
-  +`<dt><kbd>Q</kbd></dt><dd>${escape(t('shortcutMine'))}</dd>`
-  +`<dt><kbd>S</kbd></dt><dd>${escape(t('shortcutWatch'))}</dd>`
-  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
-  +`<dt><kbd>T</kbd></dt><dd>${escape(t('shortcutTitle'))}</dd>`
-  +`<dt><kbd>V</kbd></dt><dd>${escape(t('shortcutVote'))}</dd>`
-  +`<dt><kbd>X</kbd></dt><dd>${escape(t('shortcutClearFilters'))}</dd>`
-  +`<dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
-  +`<dt><kbd>@</kbd></dt><dd>${escape(t('shortcutMention'))}</dd>`
-  +`<dt><kbd>Z</kbd></dt><dd>${escape(t('shortcutUndo'))}</dd>`
-  +`<dt><kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>${escape(t('shortcutRedo'))}</dd>`
-  +`<dt><kbd>R</kbd></dt><dd>${escape(t('shortcutRepeat'))}</dd>`
-  +`<dt><kbd>Shift</kbd> + <kbd>Scroll</kbd></dt><dd>${escape(t('shortcutScroll'))}</dd>`
-  +`</dl>`
-  +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
+  // The keyboard shortcuts dialog (#1391), as design-reference-plan-board draws it (#2362): Trello's rows, the person's
+  // "Shortcuts enabled" setting, and a close button. `?` opens it on every page, and Escape or a press outside closes it.
+  +`<div class="shortcut-blanket" id="shortcut-blanket" hidden></div>`
+  +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>`
+  +`<div class="sc-head"><h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2>`
+  +`${at.role===visitor?'':`<label class="sc-toggle"><span>${escape(t('shortcutsEnabled'))}</span><input type="checkbox" class="sc-toggle-input" id="shortcuts-enabled" data-setting="shortcuts"${shortcuts?' checked':''}></label>`}`
+  +`<button type="button" class="sc-close" id="shortcuts-close" aria-label="${escape(t('close'))}">${accountIcons.close}</button></div><div class="sc-body">`
+  +shortcutRows.map(row=>`<section class="sc-row"><div class="sc-row-h"><h3>${escape(t(row.title))}</h3><span class="sc-keys" dir="ltr">`
+   +row.keys.map(key=>`<kbd class="kbd">${escape(key==='@click'?t('keyClick'):key)}</kbd>`).join('')+`</span></div>`
+   +escape(t(row.said)).split('\n').map(line=>`<p>${line}</p>`).join('')+'</section>').join('')
+  +`</div></div></body></html>`;
 }
 /**
  * The Company's boards, the person's starred ones first and marked (#1381), the form that makes one for a Member who may
@@ -310,26 +292,87 @@ function photoCredit(t,photo) {
 const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">`
  +[['home','./','homeTab'],['cards','cards','myCards'],['activity','activity','myActivity'],['views','views','companyViews'],['settings','settings','settingsTab']]
   .map(([name,href,word])=>`<a href="${href}" id="nav-${name}"${name===on?' aria-current="page"':''}>${escape(t(word))}</a>`).join('')+'</nav>';
-/** @typedef {'cards'|'activity'|'settings'} MePage */
+/** @typedef {'profile'|'cards'|'activity'|'settings'} MePage */
+/** The account pages' sidebar (#2362), in Trello's order: each page's address, its icon and its word. */
+const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab']];
+/** The Company Role each standing is said by (#2362), and the theme and language a person reads on their Settings. */
+const companyRoleWords={owner:'companyRoleOwner',manager:'companyRoleManager',contributor:'companyRoleContributor',viewer:'companyRoleViewer',guest:'companyRoleGuest'};
+const themeWords={light:'themeLight',dark:'themeDark',device:'themeSystem'};
+const languageWords={en:'languageEnglish',ar:'languageArabic'};
+/** A person's face, by the initials of their name, as the board draws it. @param {string} name */
+const initialsOf=name=>[...name.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
 /**
- * A person's own pages (#1395): their cards (every open Plan card they are a member of, with its filters and sorts) and
- * their activity (what they did across the boards they read), which page/me.js reads from the API and draws; and their
- * settings: the theme, which is gtmworks's own, and Accessibility, colour-blind friendly mode and keyboard shortcuts,
- * which page/me.js saves. In colour-blind mode when the person turned it on. @param {import('./contract.mjs').GateAt} at
- * @param {MePage} which @param {{colourBlind:boolean,shortcuts:boolean}} settings
+ * One of a person's account pages (#2362), in Trello's settings frame: the Personal Settings sidebar with the page they
+ * are on marked, the way back to the Company's boards, and the page itself. The frame collapses to the page alone, and on
+ * a phone it opens that way. The words are in home.*.json; page/me.js moves the focus and the frame.
+ * @param {import('./contract.mjs').GateAt} at @param {MePage} view @param {string} title @param {string} inner
+ * @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
-export function mePage(at,which,settings) {
+function accountPage(at,view,title,inner,settings) {
  const t=wordsOf(at.language);
- const title=t({cards:'myCards',activity:'myActivity',settings:'settingsTab'}[which]);
- const own=which==='settings'
-  ?`<section class="setting-group" aria-labelledby="appearance-title"><h2 id="appearance-title">${escape(t('appearance'))}</h2><p class="note">${escape(t('themeSaid'))}</p></section>`
-   +`<section class="setting-group" aria-labelledby="accessibility-title"><h2 id="accessibility-title">${escape(t('accessibility'))}</h2>`
-   +`<label class="switch"><input type="checkbox" id="colour-blind-setting" aria-describedby="colour-blind-said"${settings.colourBlind?' checked':''}> ${escape(t('colourBlind'))}</label>`
-   +`<p class="note" id="colour-blind-said">${escape(t('colourBlindSaid'))}</p>`
-   +`<label class="switch"><input type="checkbox" id="shortcuts-setting" data-setting="shortcuts"${settings.shortcuts?' checked':''}> ${escape(t('enableShortcuts'))}</label></section>`
-  :'<p class="empty">…</p>';
- return page(at,title,`${meNav(t,which)}<main class="home mine${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${which}"><header><h1>${escape(title)}</h1></header>`
-  +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me',null,settings.shortcuts);
+ return page(at,title,`<div class="st-page"><div class="st-app" id="st-app">`
+  +`<a class="st-skip visually-hidden" href="${view}#mine">${escape(t('skipToContent'))}</a>`
+  +`<aside class="st-side" id="st-side"><h2 class="st-h">${escape(t('personalSettings'))}</h2>`
+  +`<nav class="st-nav" aria-label="${escape(t('personalSettings'))}">`
+  +accountPages.map(([name,icon,word])=>`<a href="${name}"${name===view?' aria-current="page"':''} id="nav-${name}">${accountIcons[icon]}<span>${escape(t(word))}</span></a>`).join('')
+  +`</nav></aside>`
+  +`<button type="button" class="st-collapse" id="st-collapse" aria-expanded="true" aria-controls="st-side" aria-label="${escape(t('collapseSidebar'))}" data-collapse="${escape(t('collapseSidebar'))}" data-expand="${escape(t('expandSidebar'))}">${accountIcons.chevLeft}</button>`
+  +`<main class="st-main${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${view}" tabindex="-1"><div class="st-in">${inner}</div></main>`
+  +`<a class="st-close" href="./" aria-label="${escape(t('close'))}" title="${escape(t('close'))}">${accountIcons.close}</a>`
+  +`</div></div>`,writes(at.role),'me',null,settings.shortcuts);
+}
+/**
+ * Profile and Visibility (#2362), as Trello draws it: the person's face and name, what people on their boards see, and
+ * the name and Role gtmworks keeps. The username and bio Trello edits here are gtmworks's own account facts, with no
+ * code behind them yet: the page draws what exists (#2350's rule).
+ * @param {import('./contract.mjs').GateAt} at @param {string} name
+ */
+function profileBody(at,name) {
+ const t=wordsOf(at.language);
+ const role=t(companyRoleWords[/** @type {keyof typeof companyRoleWords} */(at.role)]??'companyRoleGuest');
+ return `<h1 class="visually-hidden">${escape(t('profileTab'))}</h1>`
+  +`<section class="prof-banner" aria-label="${escape(t('profileTab'))}">${name?`<span class="face" aria-hidden="true">${escape(initialsOf(name))}</span>`:''}`
+  +`<span class="who"><strong>${escape(name)}</strong><span>${escape(role)}</span></span></section>`
+  +`<p class="st-lede">${escape(t('profileSaid'))}</p>`
+  +`<h2 class="prof-h">${escape(t('manageInfo'))}</h2><p>${escape(t('profileNote'))}</p>`
+  +`<h2 class="prof-h">${escape(t('aboutYou'))}</h2><dl class="prof-list"><div><dt>${escape(t('profileName'))}</dt><dd>${escape(name)}</dd></div><div><dt>${escape(t('role'))}</dt><dd>${escape(role)}</dd></div></dl>`;
+}
+/**
+ * Settings (#2362), as Trello draws them: Notifications, the theme and language gtmworks keeps (said here, changed in
+ * gtmworks's account menu), and Accessibility's colour-blind friendly mode and keyboard shortcuts. page/me.js reads the
+ * email notifications into Notifications and saves the colour-blind choice; the shortcuts button opens the dialog.
+ * @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean,shortcuts:boolean}} settings
+ */
+function settingsBody(at,settings) {
+ const t=wordsOf(at.language);
+ return `<h1 class="st-title">${escape(t('settingsTab'))}</h1>`
+  +`<section class="set-sec" id="settings-notifications" aria-labelledby="settings-notifications-title" hidden><h2 id="settings-notifications-title">${escape(t('notificationsTitle'))}</h2><div class="bell-email" id="settings-email"></div></section>`
+  +`<section class="set-sec" aria-labelledby="appearance-title"><h2 id="appearance-title">${escape(t('theme'))}</h2>`
+  +`<div class="set-row"><span class="set-field"><span class="set-helper" id="theme-said">${escape(t('themeSaid'))}</span></span>`
+  +`<span class="set-value" aria-describedby="theme-said">${escape(t(themeWords[/** @type {keyof typeof themeWords} */(at.theme)]??'themeSystem'))}</span></div></section>`
+  +`<section class="set-sec" aria-labelledby="language-title"><h2 id="language-title">${escape(t('language'))}</h2>`
+  +`<div class="set-row"><span class="set-field"><span>${escape(t('languageSaid'))}</span></span><span class="set-value">${escape(t(languageWords[at.language]))}</span></div></section>`
+  +`<section class="set-sec" aria-labelledby="accessibility-title"><h2 id="accessibility-title">${escape(t('accessibility'))}</h2>`
+  +`<div class="set-row"><span class="set-field"><label for="colour-blind-setting">${escape(t('colourBlind'))}</label><span class="set-helper" id="colour-blind-said">${escape(t('colourBlindSaid'))}</span></span>`
+  +`<input type="checkbox" class="st-toggle" id="colour-blind-setting" aria-describedby="colour-blind-said"${settings.colourBlind?' checked':''}></div>`
+  +`<div class="set-row"><span class="set-field"><span>${escape(t('shortcutsTitle'))}</span><span class="set-helper">${escape(t('shortcutsSaid'))}</span></span>`
+  +`<button type="button" class="st-btn" id="shortcuts-setting" data-open-shortcuts>${accountIcons.keyboard}${escape(t('shortcutsTitle'))}</button></div></section>`;
+}
+/**
+ * A person's own pages (#1395, #2362): Profile and Visibility, their cards (every open Plan card they are a member of,
+ * with its filters and sorts), their activity (what they did across the boards they read) and their settings. Their cards
+ * and activity are read from the API and drawn by page/me.js; their settings save the colour-blind friendly mode for them
+ * alone. Drawn in the Trello settings frame, in colour-blind mode when the person turned it on.
+ * @param {import('./contract.mjs').GateAt} at @param {MePage} which
+ * @param {{colourBlind:boolean,shortcuts:boolean}} settings @param {{name?:string}} [more] the person's name, for Profile
+ */
+export function mePage(at,which,settings,{name=''}={}) {
+ const t=wordsOf(at.language);
+ const title=t({profile:'profileTab',cards:'myCards',activity:'myActivity',settings:'settingsTab'}[which]);
+ const inner=which==='profile'?profileBody(at,name)
+  :which==='settings'?settingsBody(at,settings)
+  :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body"><p class="empty">…</p></div>`;
+ return accountPage(at,which,title,inner,settings);
 }
 /**
  * Company views (#1389): a table or a calendar of the Plan cards across the boards the person picks, which

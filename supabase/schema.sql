@@ -7014,10 +7014,10 @@ $$;
 ALTER FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) OWNER TO postgres;
 
 --
--- Name: log_kanban_card_made(uuid, uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: log_kanban_card_made(uuid, uuid, text, text, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) RETURNS void
+CREATE FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -7027,19 +7027,21 @@ begin
    and m.role in ('owner','manager','contributor')) then raise exception 'cardNotAllowed' using errcode='42501'; end if;
  if task is null or task !~ '^[A-Za-z0-9_-]{1,64}$' or named='' or char_length(named)>500
   or placed is null or placed !~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$' then raise exception 'cardInvalid' using errcode='22023'; end if;
+ if assistant is not null and (assistant<>btrim(assistant) or char_length(assistant) not between 1 and 100 or assistant ~ '[[:cntrl:]]')
+  then raise exception 'cardInvalid' using errcode='22023'; end if;
  if agent is not null and not exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c) then
   raise exception 'cardInvalid' using errcode='22023';
  end if;
  if not exists(select 1 from public.kanban_cards k where k.company_id=c and k.task_id=task and k.made_by=maker) then
   raise exception 'cardNotAllowed' using errcode='42501';
  end if;
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
   values (c,maker,'person',(select name from public.people where id=maker),'company',agent,'kanban_card_made',
-   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now())
+   jsonb_build_object('task_id',task,'title',named,'column',placed),'kanban_cards',nextval('public.kanban_card_log_seq'),now(),assistant)
   on conflict do nothing;
 end $_$;
 
-ALTER FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) OWNER TO postgres;
+ALTER FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text) OWNER TO postgres;
 
 --
 -- Name: log_library_change(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7239,6 +7241,41 @@ ALTER FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act t
 --
 
 COMMENT ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) IS 'An act an Outside assistant made in a private Conversation (a message, a steer, a stop, an answer to a question or to a Permission request): its person, Agent and registered assistant in the Activity log, a Permission request''s choice, never words (#2136).';
+
+--
+-- Name: log_outside_assistant_card(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_outside_assistant_card(c uuid, card text, act text, agent uuid DEFAULT NULL::uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare me uuid:=auth.uid(); mine text; named text; agent_name text;
+begin
+ select m.role into mine from public.members m where m.company_id=c and m.person_id=me and m.removed_at is null;
+ if mine is null or mine='viewer' then raise exception 'cardNotAllowed' using errcode='42501'; end if;
+ if act is null or act not in ('moved','changed','commented','stopped','continued','passed','sent_back')
+  or card is null or card !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'cardLineUnknown' using errcode='22023'; end if;
+ if act in ('passed','sent_back') and mine not in ('owner','manager') then raise exception 'cardNotAllowed' using errcode='42501'; end if;
+ if agent is not null then
+  select a.name into agent_name from public.hermes_agents a where a.id=agent and a.company_id=c and public.agent_visible_to(c,me,a.id);
+  if agent_name is null then raise exception 'cardAgentNotFound' using errcode='P0002'; end if;
+ end if;
+ named:=public.outside_assistant_name();
+ if named is null then raise exception 'outsideAssistantRequired' using errcode='42501'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at,via)
+  values(c,me,public.log_actor_kind(c,me),(select p.name from public.people p where p.id=me),'company',agent,'kanban_card_'||act,
+   jsonb_strip_nulls(jsonb_build_object('card',card,'agent_name',agent_name)),
+   'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
+end $_$;
+
+ALTER FUNCTION public.log_outside_assistant_card(c uuid, card text, act text, agent uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_outside_assistant_card(c uuid, card text, act text, agent uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_outside_assistant_card(c uuid, card text, act text, agent uuid) IS 'An act an Outside assistant made on a Card of the Kanban board: its person, the Card''s id, its Agent and the registered assistant in the Activity log, never a title or a comment (#2138).';
 
 --
 -- Name: log_outside_assistant_message(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8234,6 +8271,34 @@ begin
 end $_$;
 
 ALTER FUNCTION public.order_providers(c uuid, entries jsonb) OWNER TO postgres;
+
+--
+-- Name: outside_assistant_name(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.outside_assistant_name() RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare client text; named text;
+begin
+ client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
+ if client is null or auth.uid() is null then return null; end if;
+ select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(o.client_name,''),'[][[:cntrl:]]',' ','g'),'\s+',' ','g')),100))
+  into named
+  from auth.oauth_clients o
+  where o.id=client::uuid and o.deleted_at is null
+   and exists(select 1 from auth.oauth_consents s where s.user_id=auth.uid() and s.client_id=o.id and s.revoked_at is null);
+ return nullif(named,'');
+end $$;
+
+ALTER FUNCTION public.outside_assistant_name() OWNER TO postgres;
+
+--
+-- Name: FUNCTION outside_assistant_name(); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.outside_assistant_name() IS 'The registered name of the OAuth client the request''s token was issued to, while the person''s consent stands; null for anything else (#2138).';
 
 --
 -- Name: outside_assistant_started(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21131,11 +21196,11 @@ GRANT ALL ON FUNCTION public.log_engine_setting(c uuid, agent uuid, setting text
 REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, confirmed boolean) FROM PUBLIC;
 
 --
--- Name: FUNCTION log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_kanban_card_made(c uuid, maker uuid, task text, title text, placed text, agent uuid, assistant text) TO service_role;
 
 --
 -- Name: FUNCTION log_library_change(c uuid, agent uuid, act text, root text, path text); Type: ACL; Schema: public; Owner: postgres
@@ -21202,6 +21267,13 @@ GRANT ALL ON FUNCTION public.log_memory_reset(c uuid, agent uuid) TO authenticat
 
 REVOKE ALL ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_outside_assistant_act(c uuid, conversation uuid, act text, choice text) TO authenticated;
+
+--
+-- Name: FUNCTION log_outside_assistant_card(c uuid, card text, act text, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_outside_assistant_card(c uuid, card text, act text, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_outside_assistant_card(c uuid, card text, act text, agent uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_outside_assistant_message(c uuid, conversation uuid); Type: ACL; Schema: public; Owner: postgres
@@ -21517,6 +21589,12 @@ GRANT ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp w
 
 REVOKE ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION outside_assistant_name(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.outside_assistant_name() FROM PUBLIC;
 
 --
 -- Name: FUNCTION outside_assistant_started(); Type: ACL; Schema: public; Owner: postgres

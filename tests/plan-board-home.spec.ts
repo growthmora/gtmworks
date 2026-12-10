@@ -178,9 +178,9 @@ test('a visitor has no pages of their own, and a Member has theirs (#1395)',asyn
  try {
   // Without a person the gate passes nothing of these to the Add-on; the Add-on answers its own missing page too.
   const outside=await browser.newContext();
-  for(const path of ['cards','activity','settings','api/me/cards','api/me/activity']) expect((await outside.request.get(`${addon}/${path}`,{maxRedirects:0})).status(),path).not.toBe(200);
+  for(const path of ['cards','activity','settings','profile','api/me/cards','api/me/activity']) expect((await outside.request.get(`${addon}/${path}`,{maxRedirects:0})).status(),path).not.toBe(200);
   await outside.close();
-  for(const path of ['cards','activity','settings']) expect((await member.request.get(`${addon}/${path}`)).status(),path).toBe(200);
+  for(const path of ['cards','activity','settings','profile']) expect((await member.request.get(`${addon}/${path}`)).status(),path).toBe(200);
  } finally { await member.context.close(); }
 });
 
@@ -258,6 +258,11 @@ for(const language of ['en','ar'] as const) {
    // Their cards: a table with the reading's columns, the soonest due first and the undated last.
    await pagesNav.getByRole('link',{name:t.myCards}).click();
    await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
+   // A person's own pages are drawn in Trello's settings frame (#2362): the Personal Settings sidebar, with the page
+   // they are on marked, beside the page.
+   const personal=inner.getByRole('navigation',{name:t.personalSettings});
+   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab]);
+   await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
    const table=inner.locator('#my-cards');
    await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);
    await expect(table.locator('tbody th')).toHaveText([`Late post ${language}`,`Reel ${language}`,`Podcast ${language}`]);
@@ -285,8 +290,8 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`cards-${language}.png`)});
 
    // Settings: the theme is gtmworks's; colour-blind friendly mode is turned on in Accessibility, for every board.
-   await pagesNav.getByRole('link',{name:t.settingsTab}).click();
-   await expect(inner.getByRole('heading',{name:t.appearance})).toBeVisible();
+   await personal.getByRole('link',{name:t.settingsTab}).click();
+   await expect(inner.getByRole('heading',{name:t.theme})).toBeVisible();
    await expect(inner.getByText(t.themeSaid)).toBeVisible();
    await expect(inner.getByRole('heading',{name:t.accessibility})).toBeVisible();
    const box=inner.getByRole('checkbox',{name:t.colourBlind});
@@ -295,16 +300,18 @@ for(const language of ['en','ar'] as const) {
    await box.check();
    await expect(inner.locator('#status')).toHaveText(t.settingSaved);
    expect(laneRows(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`)).toEqual([{on:true}]);
-   await pagesNav.getByRole('link',{name:t.myCards}).click();
+   await personal.getByRole('link',{name:t.myCards}).click();
    await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
    await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
    await page.goto(`${frame}/b/${board}`);
    await expect(inner.locator('main.board')).toHaveClass(/colour-blind/);
 
-   // Their activity: what they did, the newest first, each ending with its board; Load more activity is offered past 50.
+   // Their activity: what they did, the newest first, each ending with its board, under the day it happened; Load more
+   // activity is offered past 50.
    await page.goto(`${frame}/activity`);
    await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
-   const entries=inner.locator('#my-activity > li');
+   const entries=inner.locator('#my-activity > li[data-kind]');
+   await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
    await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
    await expect(entries.first()).toContainText(`Late post ${language}`);
    await expect(entries.first().getByRole('link',{name:`Launch ${language}`})).toHaveAttribute('href',`b/${board}`);

@@ -111,6 +111,8 @@ const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002
 const planBoardHome = '/c/rs-learning/plan/addon/';
 // The workspace's Table and Calendar (#2360): its own page, not a board's.
 const planBoardWorkspace = '/c/rs-learning/plan/addon/views';
+// The account pages (#2362) are the Add-on's own, signed in as the same Member.
+const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
@@ -164,6 +166,17 @@ export const placements: Record<string, Placement> = {
   'plan-board-workspace-calendar-card': { path: planBoardWorkspace, selector: '.cal .cal-card', open: async page => {
     if (await page.locator('#view-calendar').getAttribute('aria-pressed') !== 'true') await page.locator('#view-calendar').click();
     await page.locator('.cal .cal-card').first().waitFor();
+  // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
+  // the dialog ? opens with its keys.
+  'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },
+  'plan-board-settings-title': { path: planBoardAccount, selector: '.st-main h1.st-title' },
+  'plan-board-shortcuts-dialog': { path: planBoardAccount, selector: '#shortcuts', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
+  } },
+  'plan-board-shortcuts-key': { path: planBoardAccount, selector: '.sc-row .kbd', open: async page => {
+    await page.keyboard.press('?');
+    await page.locator('#shortcuts:not([hidden])').waitFor();
   } },
   // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
   // and icon.

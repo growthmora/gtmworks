@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { visibleSections } from '@/lib/settings-overlay.mjs';
-import { companyEngine } from '@/lib/engine/handle.mjs';
+import { companyEngine, inReadScope } from '@/lib/engine/handle.mjs';
 import { readCompanySignIns } from '@/lib/company-sign-in.mjs';
 import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyKeys } from '@/lib/provider-keys.mjs';
@@ -93,6 +93,7 @@ export async function GET(request:NextRequest) {
   const role=String(member?.role??'');
   if(!visibleSections(role).some(([key])=>key===part.section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
   const readAt=Date.now();
-  return reply({data:await part.read({db,company,role,person:user.id,agent,skill,days:query.get('period')==='30'?30:7}),readAt});
+  // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
+  return reply({data:await inReadScope(()=>part.read({db,company,role,person:user.id,agent,skill,days:query.get('period')==='30'?30:7})),readAt});
  } catch { return reply({error:'settingFailed'},502); }
 }
