@@ -1,0 +1,6 @@
+{
+ "issue": 2498,
+ "date": "2026-12-11",
+ "en": { "title": "Settings › Apps shows your apps at once", "body": "The list of your company’s apps now shows what it last read as soon as it is asked for, while it reads again behind it and shows anything new when it lands, so a reload no longer waits for every agent to answer." },
+ "ar": { "title": "التطبيقات في الإعدادات بتظهر على طول", "body": "قايمة تطبيقات شركتك بقت بتعرض آخر اللي قرأته أول ما تتطلب، وبتقرأ تاني من ورا وبتعرض أي جديد أول ما يوصل، فإعادة التحميل ما بقتش بتستنى كل وكيل يرد." }
+}

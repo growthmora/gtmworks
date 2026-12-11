@@ -521,14 +521,13 @@ test('the sheet opened for an Agent picks that Agent on the app\'s page, not the
 test('a list the web process kept is shown at once while the Engine\'s read is held, and the read replaces it', async () => {
  const read: AppItem[] = items.map(entry => entry.key === 'canva' ? { ...entry, state: 'connected' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'connected' as const })) } : entry);
  const seen = engine('hang', undefined, items);
- const screen = await render(shell(true, 'c-kept-web'));
+ await render(shell(true, 'c-kept-web'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  expect([seen.keptAsked, seen.reads], 'asked what was kept first, then the Engine\'s read, which never answers').toEqual([1, 1]);
  // The Engine answers: the new read replaces what was kept.
  seen.read = read;
  await appsChanged({ company: 'c-kept-web', person: 'p-owner', language: 'en' });
  await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected · 1 to reconnect');
- expect(screen).toBeTruthy();
 });
 
 test('a list the web process kept, with the read behind it failing, is tested as if it were the read', async () => {
