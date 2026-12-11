@@ -111,9 +111,9 @@ test('only messages drawn below the first one the reader had count, never their 
  expect(newBelow(new Set([1, 2]), [m(1, true), m(5, true), m(6)], live), 'failed, then a new prompt and its reply').toBe(1);
 });
 
+const seen = (scrollTop: number, scrollHeight: number, clientHeight: number) => ({ scrollTop, scrollHeight, clientHeight });
 // #2325: the page put the reader at the end, the answer folded as it was measured, the browser clamped the scroll it
 // asked for to the shorter content, and the composer grew before that scroll's event came.
-const seen = (scrollTop: number, scrollHeight: number, clientHeight: number) => ({ scrollTop, scrollHeight, clientHeight });
 test('a scroll the browser clamped from the page\'s own end keeps it, though a frame took 300px before its event came', () => {
  expect(keepsEnd({ top: 1863, client: 711 }, null, seen(295, 1006, 411), true), 'clamped under a folded answer, then the composer grew').toBe(true);
  expect(keepsEnd({ top: 595, client: 411 }, null, seen(595, 1006, 211), true), 'a frame that shrank after the page put it at the end').toBe(true);
@@ -412,7 +412,7 @@ test('a scroll event a size change made is not the person scrolling, and the end
  await expect.poll(() => transcript().querySelectorAll('.turns > li').length).toBe(4);
  await expect.poll(fromEnd, { timeout: 3000 }).toBeLessThan(2);
  // Its own ask's scroll event has come and been consumed.
- await new Promise(resolve => setTimeout(resolve, 200));
+ await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
  // The composer grows, and the fold's scroll event is looked at before the page has seen the new size: nothing moved.
  screen.container.querySelector<HTMLElement>('.gw')!.style.height = '500px';
  transcript().dispatchEvent(new Event('scroll'));
