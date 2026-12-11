@@ -129,11 +129,13 @@ export const homeStore=({inCompany})=>({
    [by.company,person(by),before??null,activityPage,adminsAlone]),{snapshot:true}),
 
   /**
-   * The person's own name (#2362), for Profile and Visibility: gtmworks's people view keeps it, and nothing else of their
-   * account is read here. A name the view does not have is ''. @param {Asker} by
+   * The person's own name, username and bio (#2362, #2582), for Profile and Visibility: gtmworks's people view keeps them,
+   * and nothing else of their account is read here. What the view does not have is '' (the name) or null. Their username and
+   * bio are saved through gtmworks's account route, never here. @param {Asker} by
+   * @returns {Promise<{name:string,username:string|null,bio:string|null}>}
    */
-  myName:(by)=>inCompany(by,async db=>{
-   const [row]=await db.query('select name from plan_board.people where person_id=$1',[person(by)]);
-   return row?.name??'';
+  myProfile:(by)=>inCompany(by,async db=>{
+   const [row]=await db.query('select name,username,bio from plan_board.people where person_id=$1',[person(by)]);
+   return {name:row?.name??'',username:row?.username??null,bio:row?.bio??null};
   },{snapshot:true}),
 });

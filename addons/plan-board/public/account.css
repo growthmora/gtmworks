@@ -43,6 +43,32 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .prof-list dt { font-weight: var(--pb-fw-600); }
 .prof-list dd { margin: 0; }
 
+.st-para { margin: 0 0 16px; max-width: 75ch; color: var(--pb-list-fg); }
+.st-link { color: var(--pb-link); }
+.st-btn-primary { background: var(--pb-primary-bg); color: var(--pb-on-primary); text-decoration: none; }
+.st-btn-primary:hover { background: var(--pb-primary-bg-hover); }
+.st-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* Profile and Visibility's About form (#2582): Trello's stacked fields, a username, a bio and Save, each error under its field */
+.prof-form { display: grid; gap: 16px; margin-block-start: 24px; max-width: 530px; }
+.prof-field { display: grid; gap: 4px; }
+.prof-field label { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
+.prof-field input, .prof-field textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.prof-field input { height: 40px; }
+.prof-field textarea { resize: vertical; min-height: 96px; }
+.prof-field input:hover, .prof-field textarea:hover { background: var(--pb-input-hover); }
+.prof-field [aria-invalid="true"] { border-color: var(--pb-danger); }
+.field-error, .prof-error { margin: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-text-danger); }
+.prof-error { padding: 8px 12px; border-radius: var(--pb-r-6); background: var(--pb-danger-bg); font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
+.field-error[hidden], .prof-error[hidden] { display: none; }
+.prof-actions { display: flex; gap: 8px; }
+
+/* Help's getting-started steps */
+.help-steps { margin: 0 0 8px; padding-inline-start: 24px; display: grid; gap: 12px; max-width: 75ch; }
+.help-steps li { padding-inline-start: 4px; }
+.help-steps strong { display: block; font-weight: var(--pb-fw-600); }
+.help-steps span { color: var(--pb-list-fg-subtle); }
+
 /* Settings */
 .set-sec { margin-block-end: 32px; max-width: 760px; }
 .set-sec h2 { margin: 0 0 12px; padding-block-end: 8px; border-block-end: 1px solid var(--pb-divider); font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
@@ -92,6 +118,25 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-main .my-activity p { margin: 0; line-height: var(--pb-lh-20); }
 .st-main .my-activity time { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
 .st-main #activity-more { margin-block-start: 16px; }
+
+/* Search in the settings frame (#2582): the box, then the filters as Trello's narrow filter bar lays them out, each a labelled
+   control above its choices, over the results and the operators' help. */
+.st-main .search-page { max-width: none; }
+.st-main .search-form { display: grid; gap: 16px; margin: 0 0 24px; }
+.st-main .search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-main .search-row input[type="search"] { flex: 1 1 250px; width: auto; height: 40px; padding: 6px 12px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.st-main .search-row button, .st-main .search-filters button, .st-main #search-more { height: 40px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-background-neutral); color: var(--pb-list-fg-subtle); font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.st-main .search-row button.primary { background: var(--pb-primary-bg); color: var(--pb-on-primary); }
+.st-main .search-row button.primary:hover { background: var(--pb-primary-bg-hover); }
+.st-main .search-row button:hover:not(.primary), .st-main .search-filters button:hover, .st-main #search-more:hover { background: var(--pb-background-neutral-hovered); }
+.st-main .search-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; }
+.st-main .search-filters .search-choice { display: grid; gap: 4px; align-items: start; font-size: var(--pb-fs-14); }
+.st-main .search-filters label.search-choice { display: flex; align-items: center; height: 40px; gap: 8px; }
+.st-main .search-filters .search-choice > label { padding-block-end: 3px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); }
+.st-main .search-filters select, .st-main #search-board-find { height: 40px; padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.st-main .search-form .note { margin: 0; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); }
+.st-main .search-section h2, .st-main .saved-searches h2 { margin: 0 0 8px; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
+.st-main .search-help { border-color: var(--pb-divider); border-radius: var(--pb-r-8); }
 
 @media (max-width: 1023px) {
   .st-in { padding-inline: 32px 72px; }

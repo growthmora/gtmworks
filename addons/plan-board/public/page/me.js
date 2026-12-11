@@ -156,7 +156,52 @@ function startSettings() {
   if (box.checked !== box.defaultChecked) box.dispatchEvent(new Event('change'));
 }
 
-if (which === 'cards') readCards();
+// ---------- their profile ----------
+/**
+ * The About form (#2582): the username and bio go to gtmworks's own account route, never to the Add-on's API, which holds
+ * the rules and answers with the word of what is wrong. A broken username or bio is said under its field; any other
+ * failure (the network, the server, a person signed out) is the profile error above Save, and the form keeps what was typed.
+ */
+function startProfile() {
+  const form = document.getElementById('profile-form');
+  if (!form) return;
+  const fields = { username: form.elements.username, bio: form.elements.bio };
+  const where = { usernameRequired: 'username', usernameInvalid: 'username', usernameTaken: 'username', bioTooLong: 'bio', bioInvalid: 'bio' };
+  const save = document.getElementById('profile-save'), failure = document.getElementById('profile-error');
+  const show = (place, word) => {
+    const note = document.getElementById(`profile-${place}-error`);
+    note.textContent = word ? t(word) : '';
+    note.hidden = !word;
+    if (word) fields[place].setAttribute('aria-invalid', 'true'); else fields[place].removeAttribute('aria-invalid');
+  };
+  const clear = () => { show('username', ''); show('bio', ''); failure.hidden = true; failure.textContent = ''; };
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    clear();
+    save.disabled = true;
+    try {
+      const answer = await fetch('/api/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ username: fields.username.value, bio: fields.bio.value }) });
+      const sent = await answer.json().catch(() => ({}));
+      if (answer.ok) {
+        fields.username.value = sent.username ?? fields.username.value;
+        fields.bio.value = sent.bio ?? '';
+        say(t('profileSaved'));
+        return;
+      }
+      const place = where[sent.error];
+      if (place) { show(place, sent.error); fields[place].focus(); return; }
+      throw new Error(String(answer.status));
+    } catch {
+      failure.textContent = t('profileSaveFailed');
+      failure.hidden = false;
+    } finally { save.disabled = false; }
+  });
+}
+
+if (which === 'profile') startProfile();
+else if (which === 'search') await import('./saved-searches.js');
+else if (which === 'cards') readCards();
 else if (which === 'activity') readMine();
 else if (which === 'settings') {
   startSettings();

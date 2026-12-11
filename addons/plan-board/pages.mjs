@@ -33,7 +33,7 @@ export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} 
 // unchanged.
 const styleParts=['base','board','card','share','attachments','guests','board-menu','aging','checklists','card-actions','comments','templates'];
 const stylesheets=['tokens.css',...styleParts.map(area=>`styles/${area}.css`),...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','bell.css'].includes(name)).sort()];
-const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
+export const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
 // A Company Viewer reads the boards and makes none (spec #1365: a Viewer is at most an Observer); a visitor only reads a
@@ -98,13 +98,16 @@ const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  * The account pages' and the shortcuts dialog's icons (#2362), our own 16 px line drawings as the reference draws them:
  * the person, their activity, a card, a gear, the collapse chevron, close and the keyboard.
  */
-const accountIcons={
+export const accountIcons={
  user:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.75"/><path d="M3 13.5a5 5 0 0 1 10 0"/></svg>',
  history:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.8"/><path d="M2.5 2.75v2.5H5"/><path d="M8 5.25V8l2 1.25"/></svg>',
  card:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M4.5 6.5h5M4.5 9h3"/></svg>',
  gear:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 1.75v1.6M8 12.65v1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M1.75 8h1.6M12.65 8h1.6M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>',
  chevLeft:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.75 4.5 6.25 8l3.5 3.5"/></svg>',
  close:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
+ search:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/></svg>',
+ help:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M6.25 6.25a1.75 1.75 0 1 1 2.5 1.6c-.5.25-.75.65-.75 1.15M8 11.4h.01"/></svg>',
+ lock:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="6.5" rx="1.5"/><path d="M5.25 7V5.25a2.75 2.75 0 0 1 5.5 0V7"/></svg>',
  keyboard:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="4" width="12.5" height="8" rx="1.5"/><path d="M4 6.5h.1M6.5 6.5h.1M9 6.5h.1M11.5 6.5h.1M4.5 9.5h7"/></svg>',
 };
 /**
@@ -117,7 +120,7 @@ const accountIcons={
  * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  */
-function page(at,title,body,canChange=writes(at.role),script='',split=null,shortcuts=true) {
+export function page(at,title,body,canChange=writes(at.role),script='',split=null,shortcuts=true) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
@@ -286,95 +289,6 @@ function photoCredit(t,photo) {
  return `<p class="photo-credit">${escape(t('photoBy','{0}','{1}')).replace(/\{([01])\}/g,(_,at)=>parts[Number(at)])}</p>`;
 }
 /**
- * The way between a person's own pages (#1395): Home (the Company's boards), their cards, their activity and their
- * settings, the one they are on marked, and their Company views (#1389); on the search page (#1390), none. @param {(name:string,...values:string[])=>string} t @param {'home'|'search'|'views'|MePage} on
- */
-const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">`
- +[['home','./','homeTab'],['cards','cards','myCards'],['activity','activity','myActivity'],['views','views','companyViews'],['settings','settings','settingsTab']]
-  .map(([name,href,word])=>`<a href="${href}" id="nav-${name}"${name===on?' aria-current="page"':''}>${escape(t(word))}</a>`).join('')+'</nav>';
-/** @typedef {'profile'|'cards'|'activity'|'settings'} MePage */
-/** The account pages' sidebar (#2362), in Trello's order: each page's address, its icon and its word. */
-const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab']];
-/** The Company Role each standing is said by (#2362), and the theme and language a person reads on their Settings. */
-const companyRoleWords={owner:'companyRoleOwner',manager:'companyRoleManager',contributor:'companyRoleContributor',viewer:'companyRoleViewer',guest:'companyRoleGuest'};
-const themeWords={light:'themeLight',dark:'themeDark',device:'themeSystem'};
-const languageWords={en:'languageEnglish',ar:'languageArabic'};
-/** A person's face, by the initials of their name, as the board draws it. @param {string} name */
-const initialsOf=name=>[...name.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
-/**
- * One of a person's account pages (#2362), in Trello's settings frame: the Personal Settings sidebar with the page they
- * are on marked, the way back to the Company's boards, and the page itself. The frame collapses to the page alone, and on
- * a phone it opens that way. The words are in home.*.json; page/me.js moves the focus and the frame.
- * @param {import('./contract.mjs').GateAt} at @param {MePage} view @param {string} title @param {string} inner
- * @param {{colourBlind:boolean,shortcuts:boolean}} settings
- */
-function accountPage(at,view,title,inner,settings) {
- const t=wordsOf(at.language);
- return page(at,title,`<div class="st-page"><div class="st-app" id="st-app">`
-  +`<a class="st-skip visually-hidden" href="${view}#mine">${escape(t('skipToContent'))}</a>`
-  +`<aside class="st-side" id="st-side"><h2 class="st-h">${escape(t('personalSettings'))}</h2>`
-  +`<nav class="st-nav" aria-label="${escape(t('personalSettings'))}">`
-  +accountPages.map(([name,icon,word])=>`<a href="${name}"${name===view?' aria-current="page"':''} id="nav-${name}">${accountIcons[icon]}<span>${escape(t(word))}</span></a>`).join('')
-  +`</nav></aside>`
-  +`<button type="button" class="st-collapse" id="st-collapse" aria-expanded="true" aria-controls="st-side" aria-label="${escape(t('collapseSidebar'))}" data-collapse="${escape(t('collapseSidebar'))}" data-expand="${escape(t('expandSidebar'))}">${accountIcons.chevLeft}</button>`
-  +`<main class="st-main${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${view}" tabindex="-1"><div class="st-in">${inner}</div></main>`
-  +`<a class="st-close" href="./" aria-label="${escape(t('close'))}" title="${escape(t('close'))}">${accountIcons.close}</a>`
-  +`</div></div>`,writes(at.role),'me',null,settings.shortcuts);
-}
-/**
- * Profile and Visibility (#2362), as Trello draws it: the person's face and name, what people on their boards see, and
- * the name and Role gtmworks keeps. The username and bio Trello edits here are gtmworks's own account facts, with no
- * code behind them yet: the page draws what exists (#2350's rule).
- * @param {import('./contract.mjs').GateAt} at @param {string} name
- */
-function profileBody(at,name) {
- const t=wordsOf(at.language);
- const role=t(companyRoleWords[/** @type {keyof typeof companyRoleWords} */(at.role)]??'companyRoleGuest');
- return `<h1 class="visually-hidden">${escape(t('profileTab'))}</h1>`
-  +`<section class="prof-banner" aria-label="${escape(t('profileTab'))}">${name?`<span class="face" aria-hidden="true">${escape(initialsOf(name))}</span>`:''}`
-  +`<span class="who"><strong>${escape(name)}</strong><span>${escape(role)}</span></span></section>`
-  +`<p class="st-lede">${escape(t('profileSaid'))}</p>`
-  +`<h2 class="prof-h">${escape(t('manageInfo'))}</h2><p>${escape(t('profileNote'))}</p>`
-  +`<h2 class="prof-h">${escape(t('aboutYou'))}</h2><dl class="prof-list"><div><dt>${escape(t('profileName'))}</dt><dd>${escape(name)}</dd></div><div><dt>${escape(t('role'))}</dt><dd>${escape(role)}</dd></div></dl>`;
-}
-/**
- * Settings (#2362), as Trello draws them: Notifications, the theme and language gtmworks keeps (said here, changed in
- * gtmworks's account menu), and Accessibility's colour-blind friendly mode and keyboard shortcuts. page/me.js reads the
- * email notifications into Notifications and saves the colour-blind choice; the shortcuts button opens the dialog.
- * @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean,shortcuts:boolean}} settings
- */
-function settingsBody(at,settings) {
- const t=wordsOf(at.language);
- return `<h1 class="st-title">${escape(t('settingsTab'))}</h1>`
-  +`<section class="set-sec" id="settings-notifications" aria-labelledby="settings-notifications-title" hidden><h2 id="settings-notifications-title">${escape(t('notificationsTitle'))}</h2><div class="bell-email" id="settings-email"></div></section>`
-  +`<section class="set-sec" aria-labelledby="appearance-title"><h2 id="appearance-title">${escape(t('theme'))}</h2>`
-  +`<div class="set-row"><span class="set-field"><span class="set-helper" id="theme-said">${escape(t('themeSaid'))}</span></span>`
-  +`<span class="set-value" aria-describedby="theme-said">${escape(t(themeWords[/** @type {keyof typeof themeWords} */(at.theme)]??'themeSystem'))}</span></div></section>`
-  +`<section class="set-sec" aria-labelledby="language-title"><h2 id="language-title">${escape(t('language'))}</h2>`
-  +`<div class="set-row"><span class="set-field"><span>${escape(t('languageSaid'))}</span></span><span class="set-value">${escape(t(languageWords[at.language]))}</span></div></section>`
-  +`<section class="set-sec" aria-labelledby="accessibility-title"><h2 id="accessibility-title">${escape(t('accessibility'))}</h2>`
-  +`<div class="set-row"><span class="set-field"><label for="colour-blind-setting">${escape(t('colourBlind'))}</label><span class="set-helper" id="colour-blind-said">${escape(t('colourBlindSaid'))}</span></span>`
-  +`<input type="checkbox" class="st-toggle" id="colour-blind-setting" aria-describedby="colour-blind-said"${settings.colourBlind?' checked':''}></div>`
-  +`<div class="set-row"><span class="set-field"><span>${escape(t('shortcutsTitle'))}</span><span class="set-helper">${escape(t('shortcutsSaid'))}</span></span>`
-  +`<button type="button" class="st-btn" id="shortcuts-setting" data-open-shortcuts>${accountIcons.keyboard}${escape(t('shortcutsTitle'))}</button></div></section>`;
-}
-/**
- * A person's own pages (#1395, #2362): Profile and Visibility, their cards (every open Plan card they are a member of,
- * with its filters and sorts), their activity (what they did across the boards they read) and their settings. Their cards
- * and activity are read from the API and drawn by page/me.js; their settings save the colour-blind friendly mode for them
- * alone. Drawn in the Trello settings frame, in colour-blind mode when the person turned it on.
- * @param {import('./contract.mjs').GateAt} at @param {MePage} which
- * @param {{colourBlind:boolean,shortcuts:boolean}} settings @param {{name?:string}} [more] the person's name, for Profile
- */
-export function mePage(at,which,settings,{name=''}={}) {
- const t=wordsOf(at.language);
- const title=t({profile:'profileTab',cards:'myCards',activity:'myActivity',settings:'settingsTab'}[which]);
- const inner=which==='profile'?profileBody(at,name)
-  :which==='settings'?settingsBody(at,settings)
-  :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body"><p class="empty">…</p></div>`;
- return accountPage(at,which,title,inner,settings);
-}
-/**
  * Company views (#1389): a table or a calendar of the Plan cards across the boards the person picks, which
  * page/company-views.js reads from the API and draws, with the boards to pick and the view to show. In colour-blind
  * mode when the person turned it on. @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean,shortcuts:boolean}} settings
@@ -384,48 +298,6 @@ export function companyViewsPage(at,settings) {
  // Trello's workspace Table and Calendar (#2360): full width, under its own head with the filter and the way back, drawn by
  // page/company-views.js from the API (store/company-views.mjs).
  return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',null,settings.shortcuts);
-}
-/**
- * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is
- * written, what pressing it adds to the search, and its words. The last two lines are about every operator.
- */
-const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#labelname','#','searchOpLabel'],['board:id','board:','searchOpBoard'],['list:name','list:','searchOpList'],
- ['has:attachments','has:attachments','searchOpHas'],['has:checklists','has:checklists','searchOpHasMore'],['due:day','due:day','searchOpDue'],['created:day','created:day','searchOpCreated'],['edited:day','edited:day','searchOpEdited'],
- ['description:','description:','searchOpParts'],['is:open','is:open','searchOpOpen'],['is:complete','is:complete','searchOpComplete'],['is:incomplete','is:incomplete','searchOpIncomplete'],
- ['is:archived','is:archived','searchOpArchived'],['is:starred','is:starred','searchOpStarred'],['sort:created','sort:created','searchOpSort'],['-has:members','-has:members','searchOpNot'],['"…"','"','searchOpQuotes']]);
-/**
- * The search page (#1390): what was searched, in a box to search again, the page's own filters as the reading records
- * them (last updated, a board, closed boards and archived cards, starred boards only, card descriptions, the sort) in
- * the same form, so the page's address holds them; the cards and boards found, which page/search.js reads from the API
- * and draws; the person's saved searches and the button that saves the one the page is on (#1865), which
- * page/saved-searches.js reads from the API and draws; and the operators' help, each pressed to add it to the search. In
- * colour-blind mode when the person turned it on.
- * @param {import('./contract.mjs').GateAt} at @param {string} q @param {{colourBlind:boolean,shortcuts:boolean}} settings
- */
-export function searchPage(at,q,settings) {
- const t=wordsOf(at.language);
- const choice=(/** @type {string} */ name,/** @type {string} */ label,/** @type {Array<[string,string]>} */ options)=>`<span class="search-choice"><label for="search-${name}">${escape(t(label))}</label> <select id="search-${name}" name="${name}">`
-  +options.map(([value,word])=>`<option value="${value}">${escape(t(word))}</option>`).join('')+'</select></span>';
- const box=(/** @type {string} */ name,/** @type {string} */ label,checked=false)=>`<label class="search-choice"><input type="checkbox" id="search-${name}" name="${name}" value="1"${checked?' checked':''}> ${escape(t(label))}</label>`;
- return page(at,t('searchTitle'),`${meNav(t,'search')}<main class="home search-page${settings.colourBlind?' colour-blind':''}" id="search-page"><header><h1>${escape(t('searchTitle'))}</h1></header>`
-  +`<form class="search-form" id="search-form" role="search" method="get" action="search"><div class="search-row"><label class="visually-hidden" for="search-page-q">${escape(t('search'))}</label>`
-  +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPagePlaceholder'))}">`
-  +`<button type="submit" class="primary">${escape(t('search'))}</button>`
-  // Saved searches (#1865): page/saved-searches.js shows the one that fits the search the page is on.
-  +`<button type="button" id="search-save" hidden>${escape(t('savedSearchSave'))}</button><span class="note search-is-saved" id="search-is-saved" tabindex="-1" hidden>${escape(t('savedSearchIsSaved'))}</span></div>`
-  +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
-  // A board picked by its name, its recently opened ones first (#1866): page/search.js fills the choices it reads.
-  +`<span class="search-choice search-board-choice"><label for="search-board">${escape(t('searchByBoard'))}</label> <input type="search" id="search-board-find" dir="auto" maxlength="200" autocomplete="off" placeholder="${escape(t('searchFindBoard'))}" aria-label="${escape(t('searchFindBoard'))}">`
-  +` <select id="search-board" name="board"><option value="">${escape(t('searchFindBoard'))}</option></select></span>${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
-  // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
-  +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
-  +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
-  +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
-  +`<section class="saved-searches" id="saved-searches" aria-labelledby="saved-searches-title" hidden><h2 id="saved-searches-title">${escape(t('savedSearches'))}</h2><ul id="saved-searches-list"></ul></section>`
-  +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results"></div>`
-  +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
-  +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')
-  +'</dl></details></main>',writes(at.role),'saved-searches',null,settings.shortcuts);
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**

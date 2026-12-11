@@ -12,7 +12,7 @@ import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 // settings frame with the Personal Settings sidebar, its collapse chevron, the way back and the blue home top bar. The
 // shortcuts dialog opens with ? on any page and lists every shortcut with its keys. English and Arabic, light and dark,
 // and no billing, Premium or Upgrade anywhere.
-const manager='20000000-0000-0000-0000-000000000002';
+const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const inside=(page:Page)=>page.frameLocator('iframe');
@@ -59,7 +59,7 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    expect(Math.round(sidebar.width)).toBe(296);
    expect(Math.round(sidebar.x)).toBe(language==='ar'?frameWidth-296:0);
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab]);
+   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab]);
    await expect(personal.getByRole('link',{name:t.settingsTab})).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('heading',{level:1,name:t.settingsTab})).toHaveCSS('font-size','24px');
    // The way back sits at the frame's top end, and the collapse chevron folds the sidebar to the page alone.
@@ -110,6 +110,78 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await expect(inner.getByText(t.profileSaid)).toBeVisible();
    await expect(inner.getByText(t.profileNote)).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`account-profile-${language}-${theme}.png`)});
+
+   // The About form (#2582): a username is required, and lowercase letters, numbers and underscores only; a bio has its
+   // own limit; a save keeps both on public.people alone, and a reload shows them.
+   const username=inner.getByLabel(t.profileUsername), bio=inner.getByLabel(t.profileBio);
+   await expect(username).toHaveValue('');
+   await inner.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(inner.getByText(t.usernameRequired)).toBeVisible();
+   await expect(username).toHaveAttribute('aria-invalid','true');
+   await username.fill('Not Valid');
+   await inner.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(inner.getByText(t.usernameInvalid)).toBeVisible();
+   await expect(inner.getByText(t.usernameRequired)).toBeHidden();
+   await page.screenshot({path:test.info().outputPath(`account-profile-errors-${language}-${theme}.png`)});
+   await username.fill('manager_one');
+   await bio.fill('Plans the content calendar');
+   await inner.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(inner.locator('#status')).toHaveText(t.profileSaved);
+   await expect(inner.getByText(t.usernameInvalid)).toBeHidden();
+   expect(query(`select username||'|'||bio from public.people where id='${manager}'`)).toContain('manager_one|Plans the content calendar');
+   await page.reload();
+   await expect(inner.getByLabel(t.profileUsername)).toHaveValue('manager_one');
+   await expect(inner.getByLabel(t.profileBio)).toHaveValue('Plans the content calendar');
+   // A name already taken by another person is refused, and the plan_board schema keeps neither field.
+   query(`update public.people set username='taken_name' where id='${omar}'`);
+   await inner.getByLabel(t.profileUsername).fill('taken_name');
+   await inner.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(inner.getByText(t.usernameTaken)).toBeVisible();
+   expect(query(`select username from public.people where id='${manager}'`)).toContain('manager_one');
+   expect(query(`select count(*) from information_schema.columns where table_schema='plan_board' and table_name<>'people' and column_name in ('username','bio')`)).toContain(' 0');
+   // The profile error: the route fails, the form keeps what was typed and says so above Save.
+   await page.route('**/api/profile',route=>route.abort());
+   await inner.getByLabel(t.profileUsername).fill('manager_two');
+   await inner.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(inner.getByRole('alert').filter({hasText:t.profileSaveFailed})).toBeVisible();
+   await expect(inner.getByLabel(t.profileUsername)).toHaveValue('manager_two');
+   await page.screenshot({path:test.info().outputPath(`account-profile-error-${language}-${theme}.png`)});
+   await page.unroute('**/api/profile');
+   query(`update public.people set username=null,bio=null where id in ('${manager}','${omar}')`);
+
+   // Privacy: its two paragraphs and the way back to Profile and Visibility.
+   await personal.getByRole('link',{name:t.privacyTab}).click();
+   await expect(personal.getByRole('link',{name:t.privacyTab})).toHaveAttribute('aria-current','page');
+   await expect(inner.getByRole('heading',{level:1,name:t.privacyTab})).toBeVisible();
+   await expect(inner.getByText(t.privacyOne)).toBeVisible();
+   await expect(inner.getByText(t.privacyTwo)).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`account-privacy-${language}-${theme}.png`)});
+   await inner.getByRole('link',{name:t.privacyBack}).click();
+   await expect(personal.getByRole('link',{name:t.profileTab})).toHaveAttribute('aria-current','page');
+
+   // Help: the getting-started guide, and Contact support, which opens gtmworks's own place to ask in a new tab.
+   await personal.getByRole('link',{name:t.helpTab}).click();
+   await expect(inner.getByRole('heading',{level:1,name:t.helpTab})).toBeVisible();
+   await expect(inner.getByRole('heading',{name:t.helpGuideTitle})).toBeVisible();
+   await expect(inner.locator('.help-steps li')).toHaveCount(4);
+   await expect(inner.getByText(t.helpStep1)).toBeVisible();
+   const support=inner.getByRole('link',{name:t.helpSupport});
+   await expect(support).toHaveAttribute('href','https://github.com/growthmora/gtmworks/issues/new');
+   await expect(support).toHaveAttribute('target','_blank');
+   await expect(support).toHaveAttribute('rel',/noopener/);
+   await page.screenshot({path:test.info().outputPath(`account-help-${language}-${theme}.png`)});
+
+   // Search, drawn in the settings frame: the sidebar marks it, the box and the narrow filters are the frame's own.
+   await personal.getByRole('link',{name:t.searchTitle}).click();
+   await expect(personal.getByRole('link',{name:t.searchTitle})).toHaveAttribute('aria-current','page');
+   await expect(inner.locator('#st-app #search-page')).toBeVisible();
+   await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
+   await expect(inner.locator('#search-page-q')).toBeVisible();
+   await expect(inner.locator('.search-filters select').first()).toHaveCSS('height','40px');
+   await inner.locator('#search-page-q').fill('A card');
+   await inner.locator('#search-page-q').press('Enter');
+   await expect(inner.locator('#search-cards .search-card-name')).not.toHaveCount(0);
+   await page.screenshot({path:test.info().outputPath(`account-search-${language}-${theme}.png`)});
 
    // Activity: under the day it happened, each entry ending with its board.
    await personal.getByRole('link',{name:t.myActivity}).click();
