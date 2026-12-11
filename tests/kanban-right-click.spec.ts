@@ -137,7 +137,8 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await dialog.getByRole('button',{name:'Complete the task'}).click();
  await expect(inColumn(page,'done',cards.email)).toBeVisible();
  expect([task(cards.email).status,task(cards.email).result]).toEqual(['done','Sent to 1,200 people.']);
- await expect.poll(()=>commentsOn(cards.email)).toContain(`Moved to Done by ${name}`);
+ // The Engine's own record of the completion names the person, as the window's does.
+ expect(JSON.stringify(fake.settings.managementRequests.filter(request=>String(request.path).includes(cards.email)).map(request=>request.body))).toContain(`Moved to Done by ${name}`);
  kanban.status(cards.email,'ready'); await page.reload(); await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  // Cancel keeps it where it was.
  await rightClick(page,cards.email);
