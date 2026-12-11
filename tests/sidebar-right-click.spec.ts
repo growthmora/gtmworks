@@ -109,6 +109,14 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await expect(menu).toHaveCount(1);
  await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 3');
  expect((await menu.boundingBox())!.y).not.toBe(first.y);
+ // The row's own ⋯ button moves a menu opened at the pointer under itself.
+ await chatRow(page,1).click({button:'right',position:{x:20,y:6}});
+ const atPointer=(await menu.boundingBox())!;
+ await chatRow(page,1).locator('.thread-more').click();
+ await expect(menu).toHaveCount(1);
+ expect(Math.abs((await menu.boundingBox())!.x-atPointer.x)).toBeGreaterThan(20);
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
  // A project's row too: only one menu is open.
  await projectRow(page,'launch').click({button:'right'});
  await expect(page.getByRole('menu')).toHaveCount(1);
@@ -204,6 +212,9 @@ test('a menu at the window\'s edge stays inside it',async({page})=>{
  const place=(await page.getByRole('menu').boundingBox())!;
  expect(place.x).toBeGreaterThanOrEqual(0); expect(place.y).toBeGreaterThanOrEqual(0);
  expect(place.x+place.width).toBeLessThanOrEqual(1100); expect(place.y+place.height).toBeLessThanOrEqual(460);
+ // A window made smaller since keeps it inside the window.
+ await page.setViewportSize({width:1100,height:330});
+ await expect.poll(async()=>{ const now=(await page.getByRole('menu').boundingBox())!; return now.y>=0&&now.y+now.height<=330; }).toBe(true);
 });
 
 test('a Viewer\'s right-click menu holds what the Viewer\'s ⋯ menu holds',async({page})=>{
@@ -272,8 +283,9 @@ test.describe('on a phone',()=>{
   await openNavigation(page);
   const {x,y}=await centre(row);
   const hand=await finger(page);
-  // The page's timers are the test's to run, so a half second passes at once and by no machine's speed.
+  // The page's clock stands still and its timers are the test's to run, so a half second passes at once and by no machine's speed.
   await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+60000));
   return {x,y,hand,expected};
  };
  test('a finger that moves is a scroll and opens nothing',async({page})=>{

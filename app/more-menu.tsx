@@ -124,12 +124,18 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
  },[open,opens]);
  // Opened at a point or at the row: held inside the window, as every popover (lib/menu-place.mjs), whatever it sits in.
  useLayoutEffect(()=>{
-  const element=pop.current; if(!open||!at||!element) return;
+  const element=pop.current; if(!open||!element) return;
+  // Moved from the pointer to the ⋯ button: the menu is the stylesheet's again, under its button.
+  if(!at) { for(const name of ['position','inset','top','left','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)); return; }
   const place=()=>{
    Object.assign(element.style,{position:'fixed',inset:'auto',maxHeight:'none',animation:'none'});
    const rtl=getComputedStyle(element).direction==='rtl';
    const size={width:element.offsetWidth,height:element.scrollHeight+element.offsetHeight-element.clientHeight};
-   const placed=menuPlace(at,size,{width:window.innerWidth,height:window.innerHeight},{rtl});
+   // The anchor is where the pointer was: a window made smaller since keeps it inside the window.
+   const edge=8; const view={width:window.innerWidth,height:window.innerHeight};
+   const within=(value:number,most:number)=>Math.max(edge,Math.min(value,most-edge));
+   const anchor={top:within(at.top,view.height),bottom:within(at.bottom,view.height),left:within(at.left,view.width),right:within(at.right,view.width)};
+   const placed=menuPlace(anchor,size,view,{rtl});
    Object.assign(element.style,{top:`${placed.top}px`,left:`${placed.left}px`,maxHeight:`${placed.height}px`});
    // Inside a transformed ancestor (a phone's sliding sidebar) fixed is not the window's: move by what it missed.
    const seen=element.getBoundingClientRect();

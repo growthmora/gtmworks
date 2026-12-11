@@ -13,8 +13,8 @@ export function useConversationAddress(slug:string) {
  return (chat:{id:string}):MoreMenuItem[]=>{
   const path=`/c/${slug}/conversations/${chat.id}`;
   return [
-   {key:'tab',icon:'external',label:t('conversationOpenNewTab'),apart:true,run:()=>{ window.open(path,'_blank','noopener'); }},
-   {key:'link',icon:'link',label:t('conversationCopyLink'),run:()=>void writeClipboard(new URL(path,window.location.origin).href).then(done=>toast(t(done?'conversationLinkCopied':'conversationLinkNotCopied'),{icon:done?'check':'x'}))},
+   {key:'new-tab',icon:'external',label:t('conversationOpenNewTab'),apart:true,run:()=>{ window.open(path,'_blank','noopener'); }},
+   {key:'copy-link',icon:'link',label:t('conversationCopyLink'),run:()=>void writeClipboard(new URL(path,window.location.origin).href).then(done=>toast(t(done?'conversationLinkCopied':'conversationLinkNotCopied'),{icon:done?'check':'x'}))},
   ];
  };
 }
