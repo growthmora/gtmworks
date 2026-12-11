@@ -39,7 +39,7 @@ test.beforeEach(async()=>{
  const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
  chat=(await made.json()).session.id;
  fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
- fake.settings.chat.watch.trim(chat,false);
+ fake.settings.chat.watch.trim(chat,false); fake.settings.chat.watch.keep(chat,false);
 });
 test.after(()=>forgetWatches());
 
@@ -198,4 +198,28 @@ test('a Turn of the watched Team chat is an open Turn of its Agent and marked as
  await until(ended,'the Turn to end');
  assert.deepEqual(openTurnsOf(company),[],'nothing open once the Turn ended');
  reader.leave();
+});
+
+// The Engine numbers a session's stream on across its Turns, so a Member who comes mid-Turn is sent the stream from its start
+// by `session.events.since`: only the running Turn's own frames are told, never an earlier Turn's as a Turn of its own.
+test('a Member who comes mid-Turn on a stream that holds an earlier Turn is told the running Turn only',async()=>{
+ fake.settings.chat.watch.keep(chat,true);
+ fake.settings.liveSteps=()=>[{tool:'web_search'}];
+ const first=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: earlier.\nREPLY done earlier');
+ await until(ended,'the earlier Turn to end');
+ first.leave();
+ await until(()=>!watchingTeamChat(agent),'the watch to end');
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ fake.settings.writingHold=true;
+ const run=await start('Message from Mona: now.\nREPLY done now');
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0&&fake.settings.runs.some(each=>each.id===run),'the Turn to run with nobody on the chat');
+ const second=watchTeamChat(connection,{agent,company});
+ await until(()=>steps().includes('skills_list done'),'the running Turn\'s Step to be told');
+ assert.deepEqual(steps(),['skills_list started','skills_list done'],'no Step of the earlier Turn');
+ assert.equal(reading().filter(event=>event.kind==='turn').length,1,'one Turn');
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run);
+ await until(ended,'the Turn to end');
+ second.leave();
 });

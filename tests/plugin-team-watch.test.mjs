@@ -57,8 +57,11 @@ def gateway(client, log):
             log.append('closed')
     return lambda profile: Connected()
 
-def frame(type_, session=CHAT, **payload):
-    return {'jsonrpc': '2.0', 'method': 'event', 'params': {'type': type_, 'session_id': session, 'payload': payload, 'seq': 1}}
+def frame(type_, session=CHAT, generation=None, **payload):
+    one = {'jsonrpc': '2.0', 'method': 'event', 'params': {'type': type_, 'session_id': session, 'payload': payload, 'seq': 1}}
+    if generation is not None:
+        one['params']['execution_generation'] = generation
+    return one
 
 async def run(socket, profile, client, chats=None, beat=0.05, wait=0.3):
     log = []
@@ -99,6 +102,15 @@ async def main():
     socket = Socket()
     await run(socket, 'alpha', client)
     out['joined'] = {'asked': client.asked, 'types': [one['params']['type'] for one in socket.sent][:4], 'replayed': socket.sent[0]['params']['payload']['replayed']}
+
+    # The stream numbers on across turns, so it can hold earlier turns: only the running turn's own frames are replayed.
+    stream = [frame('message.start', generation=3)['params'], frame('message.complete', generation=3)['params'],
+              frame('message.start', generation=4)['params'], frame('tool.start', generation=4, name='skills_list')['params'],
+              frame('session.info')['params']]
+    client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 40, 'prompts': []}, since={'events': stream, 'snapshot_required': False})
+    socket = Socket()
+    await run(socket, 'alpha', client)
+    out['earlier_turn'] = [[one['params']['type'], one['params'].get('execution_generation')] for one in socket.sent][:4]
 
     # A stream that no longer holds the turn's start is not replayed, and the caller is told so.
     client = Client({'running': True, 'execution_generation': 4, 'last_sequence': 900, 'prompts': []}, since={'events': [], 'snapshot_required': True})
@@ -163,6 +175,10 @@ test('a turn already running sends its earlier frames from the stream\'s start b
  assert.deepEqual(out.joined.types,['watch.attached','message.start','tool.start','tool.complete']);
  assert.equal(out.joined.replayed,true);
  assert.equal(out.trimmed,false,'a stream that no longer holds the turn\'s start says it was not replayed');
+});
+
+test('a stream that holds earlier turns replays only the running turn\'s own frames',()=>{
+ assert.deepEqual(out.earlier_turn,[['watch.attached',null],['message.start',4],['tool.start',4],['session.info',null]]);
 });
 
 test('a profile the Engine does not hold, one with no chat and a name that is no profile id are refused before any attach',()=>{

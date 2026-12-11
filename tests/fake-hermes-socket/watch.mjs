@@ -60,13 +60,16 @@ export function watchOf(ctx) {
    frames:(/** @type {string} */ id)=>chatFor(id).ring.map((/** @type {any} */ event)=>structuredClone(event)),
    // A test says the stream no longer holds the turn's earlier frames.
    trim:(/** @type {string} */ id,on=true)=>{ chatFor(id).trimmed=on; },
+  keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
    trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
   },
   // The turn a Run of the Bot Chat is, played by the fake's Run fake (tests/fake-hermes.mjs playTurn): each step of it
   // sends the frame the Engine does, to the viewers attached then. The turn's own generation and admission are new.
   turn(/** @type {any} */ run) {
    const chat=chatFor(run.sessionId);
-   chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run; chat.ring=[]; chat.seq=0;
+   chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run;
+   // The Engine numbers a session's stream on across its turns; the fake starts each turn's afresh unless asked (`keep`).
+   if(!chat.keep) { chat.ring=[]; chat.seq=0; }
    let tools=0;
    publish(chat,'session.info',{running:true});
    publish(chat,'message.start',{});

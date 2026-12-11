@@ -3511,7 +3511,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   let snapshot=null;
   chat.call(ws,'session.resume',{session_id:bot.id,omit_messages:true},result=>{ snapshot=result; return true; },()=>true);
   if(!snapshot) return refuse('no_chat');
-  const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence):[];
+  const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence&&[undefined,snapshot.execution_generation].includes(event.execution_generation)):[];
   ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id)}}}));
   for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event}));
   ws.on('message',raw=>{

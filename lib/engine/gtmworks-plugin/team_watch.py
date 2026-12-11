@@ -75,12 +75,15 @@ async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None
         except Exception:  # noqa: BLE001 - a turn read from here on is still watched
             since = None
         if isinstance(since, dict) and since.get("snapshot_required") is not True and isinstance(since.get("events"), list):
-            earlier = since["events"]
+            # The Engine numbers a session's stream on across its turns, so the stream from 0 can hold the turns before this
+            # one: only the running turn's own frames (its execution generation) are replayed, never an earlier turn's, which
+            # the caller would read as a turn of its own.
+            generation = held["execution_generation"]
+            earlier = [one for one in since["events"] if isinstance(one, dict) and one.get("execution_generation") in (None, generation)]
             replayed = True
     await send(event("watch.attached", {**held, "replayed": replayed}))
     for frame in earlier:
-        if isinstance(frame, dict):
-            await send(json.dumps({"method": "event", "params": frame}))
+        await send(json.dumps({"method": "event", "params": frame}))
     return held
 
 

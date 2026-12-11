@@ -182,11 +182,25 @@ await main(async()=>{
   say(`question 5: its tool.start carries ${JSON.stringify({tool_call_id:startFrame?.payload?.tool_call_id,name:startFrame?.payload?.name,seq:typeof startFrame?.seq,generation:typeof startFrame?.execution_generation})}; its message.complete ${JSON.stringify({text:endFrame?.payload?.text,outcome:endFrame?.payload?.outcome})}; the Run ended ${done.status}`);
   say(`question 5: a call to session.interrupt was answered ${JSON.stringify(refused[0])} and one to session.resume of another session ${JSON.stringify(refused[1])}`);
   const alone=route.seen.frames.filter(frame=>frame?.params&&frame.params.session_id&&frame.params.session_id!==chat).length;
+  // A Member who comes mid-turn: the route attaches while a turn runs and replays the stream from its start, which already holds
+  // the earlier turns of the chat, so only the running turn's own frames (its execution generation) may be sent.
+  const slow=await startRun(ALPHA,`Message from Mona: a slow list ${tag}.\nDELAY 6\nCALL skills_list {}\nREPLY listed late ${tag}`,{session_id:chat});
+  await sleep(2500);
+  const late=dial(ALPHA);
+  const lateState=await until('the route attaches to a running turn',async()=>late.seen.frames.find(frame=>frame?.params?.type==='watch.attached')??null,{timeout:60000,every:100});
+  const slowDone=await waitRun(ALPHA,slow.run_id,{timeout:60000});
+  await until('the route relays the running turn\'s end',async()=>late.seen.frames.some(frame=>frame?.params?.type==='message.complete'),{timeout:60000,every:100});
+  late.socket.close(); await late.closed;
+  const lateTypes=late.types();
+  const generations=[...new Set(late.seen.frames.map(frame=>frame?.params?.execution_generation).filter(one=>one!==undefined&&one!==null))];
+  say(`question 5: a route attaching 2.5 s into a turn was told ${JSON.stringify(lateState.params.payload)}, then ${late.seen.frames.length-1} frames: ${kinds(late.seen.frames.filter(frame=>frame?.params).map(frame=>({frame})))}; the generations of its frames: ${JSON.stringify(generations)}; the Run ended ${slowDone.status}`);
+  const joined=lateState.params.payload.running===true&&lateState.params.payload.replayed===true&&generations.length===1&&generations[0]===lateState.params.payload.execution_generation
+   &&['message.start','tool.start','tool.complete','message.complete'].every(type=>lateTypes.includes(type))&&slowDone.status==='completed';
   record('5-route',!refusedKey.seen.opened&&!refusedProfile.seen.opened&&!refusedName.seen.opened&&noChat.seen.code===4004&&noChat.seen.reason==='no_chat'&&noChat.seen.frames.length===0
    &&attached.params.payload.running===false&&['tool.start','tool.complete','message.delta','message.complete'].every(type=>types.includes(type))
    &&typeof startFrame?.payload?.tool_call_id==='string'&&endFrame?.payload?.text===`the skills are listed ${tag}`&&endFrame?.payload?.outcome==='completed'
-   &&refused.every(one=>one==='method_not_named')&&alone===0&&done.status==='completed',
-   'gtmworks\'s plugin route attaches to a profile\'s Bot Chat as the Engine\'s own viewer: it never accepts a wrong key, a profile the Engine does not hold or a name that is no profile id (the Engine\'s own gate answers those before the route), closes a profile with no Bot Chat with 4004 no_chat and no frame, sends watch.attached and then the chat\'s own frames (tool.start with its call id, tool.complete, message.delta, message.complete with its outcome) and no other session\'s, and answers any method a caller sends, and a session a caller names, with method_not_named');
+   &&refused.every(one=>one==='method_not_named')&&alone===0&&done.status==='completed'&&joined,
+   'gtmworks\'s plugin route attaches to a profile\'s Bot Chat as the Engine\'s own viewer: it never accepts a wrong key, a profile the Engine does not hold or a name that is no profile id (the Engine\'s own gate answers those before the route), closes a profile with no Bot Chat with 4004 no_chat and no frame, sends watch.attached and then the chat\'s own frames (tool.start with its call id, tool.complete, message.delta, message.complete with its outcome) and no other session\'s, and answers any method a caller sends, and a session a caller names, with method_not_named; attached mid-turn it replays the running turn from its first frame and no earlier turn\'s');
  }
 
  // 4. The way in from outside the Engine's container. The gateway's own listener is private by default; Hermes's own
