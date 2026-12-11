@@ -57,8 +57,8 @@ per entry. This is the design system's share of that.
 ## Consequences
 
 - A ticket on a screen with no part of its own still edits `DESIGN.md`. When a screen gets enough tickets to conflict,
-  its tokens move to a part of its own the way the Plan board's did: a file, an entry in `lib/design-parts.mjs`, its
-  line in `DESIGN.md`'s "Parts", its prefix in `tests/design-values.test.mjs`.
+  its tokens move to a part of its own the way the Plan board's did: a file, an entry in `lib/design-parts.mjs` with its
+  name prefixes, and its line in `DESIGN.md`'s "Parts".
 - Tickets on the Plan board's own screens still share `scripts/plan-board-tokens.mjs`, which lists every `--pb-` property
   in one array, and the generated `tokens.css`; the dispatcher's one live ticket per area (decision 0166) is what keeps
   those apart. Splitting that list by area is a later step if that stops being enough.

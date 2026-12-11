@@ -188,13 +188,14 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
 // button opens the menu with the keyboard on the first item. Arrow Down and Up move through the items and wrap, Home and End go
 // to the ends, Escape closes it back to the button without closing the Card, Tab closes it and moves on, and a press
 // outside closes it. Choosing an item closes it, gives the button the keyboard back, then runs the item. `area` is the
-// row's right-click, long press and key door to the same menu (useMoreMenu). `menuLabel` names the menu itself where it
+// row's right-click, long press and key door to the same menu (useMoreMenu). `door` draws no ⋯ button: the row has none
+// now (a selection's rows, #2533), and its menu opens only through `area`. `menuLabel` names the menu itself where it
 // has a name of its own, apart from its button's (a queued message's), and `popClass` is a class of the menu.
-export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string}) {
+export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area,door=false}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string,door?:boolean}) {
  const id=useId(); const named=label;
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area});
- return <div ref={box} className={className}>
-  <button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>
+ return <div ref={box} className={door?`${className} more-menu--door`:className}>
+  {!door&&<button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>}
   {open&&<div ref={pop} className={`menu more-menu__pop${popClass?` ${popClass}`:''}`} id={id} role="menu" aria-label={menuLabel} onKeyDown={keys}>
    {items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className={`menu__item${item.danger?' is-danger':''}`} role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}
   </div>}

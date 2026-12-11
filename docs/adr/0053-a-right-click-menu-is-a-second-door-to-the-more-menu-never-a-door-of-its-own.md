@@ -45,6 +45,10 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
    place of the browser's own long press to select; Copy stays on the reply's row for the words.
 8. **An act chosen from the right-click menu is the ⋯ item's own:** the same confirmation, the same Undo, the same Activity
    log line. The door changes nothing.
+7. **While rows are selected, a selected row's menu holds the acts on the selection, and an unselected row's keeps its own
+   ⋯ items** (#2533). The selection's acts are its bar's (Archive or Restore, over every Conversation chosen), so the
+   door holds exactly what the bar holds; a row outside the selection leaves the selection as it is. The row has no ⋯
+   button then, so its menu is a door only (`MoreMenu`'s `door`), opened by the same right-click, long press and key.
 
 ## Consequences
 
