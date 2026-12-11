@@ -34,7 +34,7 @@ const runState=async run=>(await (await fetch(`${fake.address}/p/${PROFILE}/v1/r
 test.beforeEach(async()=>{
  forgetWatches();
  watchGrace.ms=30; watchRetry.most=40;
- Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,ending:'completed',liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
+ Object.assign(fake.settings,{reply:input=>/^REPLY (.*)$/m.exec(input)?.[1]??'fake reply',liveHold:false,livePace:1,writingHold:false,chatRefused:false,watchFailure:undefined,ending:'completed',liveSteps:()=>[],questions:()=>[],approvals:()=>[]});
  fake.settings.botChats.clear(); fake.settings.teamWatches.length=0;
  const made=await fetch(`${fake.address}/p/${PROFILE}/api/sessions`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({title:'Bot Chat'})});
  chat=(await made.json()).session.id;
@@ -224,4 +224,83 @@ test('a Member who comes mid-Turn on a stream that holds an earlier Turn is told
  fake.settings.writingHold=false; fake.settings.releaseWriting(run);
  await until(ended,'the Turn to end');
  second.leave();
+});
+
+// Review findings of #2679 (#2691): what a watch does with a Turn it followed when its connection comes back.
+const outcomes=()=>reading().filter(event=>event.kind==='turn'||event.kind==='end').map(event=>event.kind==='turn'?'turn':event.outcome);
+
+// Node's WebSocket tells a refused handshake (the Engine down, restarting or answering 503) by an error alone, with no close
+// after it: the watch must ask again then, as it does after a close.
+test('a watch whose attach the Engine refused asks again and attaches once it answers',async()=>{
+ fake.settings.chatRefused=true;
+ const reader=watchTeamChat(connection,{agent,company});
+ await new Promise(resolve=>setTimeout(resolve,200));
+ assert.equal(fake.settings.teamWatches.length,0,'nothing attached while the Engine refuses');
+ fake.settings.chatRefused=false;
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach once the Engine answers');
+ await start('Message from Mona: back.\nREPLY here');
+ await until(ended,'the Turn to end');
+ reader.leave();
+});
+
+test('a watch that attaches again to a Turn that replaced the one it followed tells the first ended and follows the second',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const first=await start('Message from Mona: first.\nREPLY one');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the first Turn to begin');
+ // The connection is gone while the first Turn ends and the second begins, and only the second is replayed on return.
+ fake.settings.chatRefused=true;
+ fake.settings.teamWatches[0].socket.close();
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the connection to be gone');
+ fake.settings.release(first);
+ await until(async()=>(await runState(first))==='completed','the first Run to end');
+ const second=await start('Message from Mona: second.\nREPLY two');
+ await until(()=>fake.settings.chat.watch.frames(chat).some(frame=>frame.type==='message.start'&&frame.execution_generation===2),'the second Turn to run');
+ const attached=fake.settings.teamWatches.length;
+ fake.settings.chatRefused=false;
+ await until(()=>fake.settings.teamWatches.length>attached,'the watch to attach again');
+ await until(()=>outcomes().length>=3,'the second Turn to be followed');
+ assert.deepEqual(outcomes(),['turn','failed','turn'],'the first told ended before the second began');
+ assert.equal(reading().find(event=>event.kind==='end').cause,'unfollowed');
+ fake.settings.release(second);
+ await until(()=>outcomes().length===4,'the second Turn to end');
+ assert.deepEqual(outcomes(),['turn','failed','turn','done']);
+ reader.leave();
+});
+
+test('a Turn the reconnect limit let go is followed again when the same Turn is replayed, from its start',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const run=await start('Message from Mona: long.\nREPLY done long');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the Turn to begin');
+ fake.settings.chatRefused=true;
+ fake.settings.teamWatches[0].socket.close();
+ await until(()=>outcomes().includes('failed'),'the Turn to be told ended after the tries');
+ // The Engine is reachable again with the same Turn still running: it is replayed and followed as a Turn of its own.
+ fake.settings.chatRefused=false;
+ await until(()=>outcomes().filter(each=>each==='turn').length===2,'the running Turn to be followed again');
+ fake.settings.release(run);
+ await until(()=>outcomes().includes('done'),'the Turn to end');
+ assert.deepEqual(outcomes(),['turn','failed','turn','done']);
+ reader.leave();
+});
+
+test('a watched Turn that ends on a provider rate limit is told failed with its limit and schedules no retry',async()=>{
+ fake.settings.ending='failed';
+ fake.settings.watchFailure={error_surface:{code:'rate_limit',resets_at:Date.now()/1000+30},persisted_turn:{user_row_id:7}};
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ await start('Message from Mona: limited.\nREPLY never');
+ await until(ended,'the Turn to end');
+ const end=reading().find(event=>event.kind==='end');
+ assert.equal(end.outcome,'failed');
+ assert.equal(end.cause,'rateLimit');
+ assert.ok(end.resetsAt>Date.now(),'its reset is told');
+ assert.equal('retry' in end,false,'no retry is scheduled on the watch\'s link');
+ assert.equal('armable' in end,false,'none is held for a press either');
+ reader.leave();
 });
