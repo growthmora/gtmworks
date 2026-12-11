@@ -436,7 +436,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   // Each push is read once the worker's own showNotification has settled, as the bell test does (#1833, #2370): a read
   // before Chrome has displayed the notification makes Chrome delete it, and then no read finds it.
   const watching=await watchingShown(reader.context,addon);
-  const delivered=async(endpoint=row.endpoint)=>{
+  const deliverAndAwaitShown=async(endpoint=row.endpoint)=>{
    const before=(await watching()).count;
    await deliver(endpoint);
    await expect.poll(async()=>{ const {count,error}=await watching(); if(error) throw new Error(`The service worker could not show the notification: ${error}`); return count; },{timeout:10000}).toBeGreaterThan(before);
@@ -453,19 +453,19 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const seen=async()=>{ let got:string[][]=[]; await expect.poll(async()=>(got=await shown()).length,{timeout:10000}).toBeGreaterThan(0); return got; };
 
   // The same person signed in: the board's name and the sentence, as before.
-  await delivered();
+  await deliverAndAwaitShown();
   expect(await seen()).toEqual([['Launch plan','Sara mentioned you on Brief',`card-${card}`]]);
 
   // Their session ended (its cookies gone): the neutral line alone, and the browser stays theirs for when they are back.
   await reader.context.clearCookies();
-  await delivered();
+  await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
 
   // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
   await signIn(reader.page,'reviewer@example.com',frame);
   await expect(inside(reader.page).getByRole('button',{name:en.notifications,exact:true})).toBeVisible();
-  await delivered();
+  await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   await expect.poll(()=>laneRows('select count(*)::int as n from plan_board.push_subscriptions'),{timeout:10000}).toEqual([{n:0}]);
 
@@ -477,7 +477,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
   const [theirs]=laneRows(`select endpoint,person_id from plan_board.push_subscriptions`);
   expect(theirs.person_id).toBe(people.reviewer);
-  await delivered(theirs.endpoint);
+  await deliverAndAwaitShown(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([theirs]);
  } finally { await reader.context.close(); }
