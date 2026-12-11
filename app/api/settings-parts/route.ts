@@ -22,6 +22,7 @@ import { knowledgePagesOf } from '@/lib/company-knowledge.mjs';
 import { readBusinessLines } from '@/lib/business-lines.mjs';
 import { readAgentAbout, readAgentAbouts } from '@/lib/agent-about.mjs';
 import { readAgentSkills } from '@/lib/company-skills.mjs';
+import { readAppSkills } from '@/lib/app-skills.mjs';
 import { readAgentToolsets } from '@/lib/agent-engine-tools.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
@@ -77,6 +78,9 @@ const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boole
  knowledgePages:{section:'knowledge',read:({db,company})=>readKnowledge(db,company).catch(()=>({state:'failed',parts:null})).then(read=>({state:read.state,pages:read.parts?knowledgePagesOf(read.parts):[]}))},
  // The Company's Business lines (#1157), from the business-lines Skill of its shared space, for every Role.
  lines:{section:'lines',read:({db,company})=>readBusinessLines(db,company).catch(()=>({state:'failed',lines:null}))},
+ // The Skills of every Agent the reader sees, for the Connect apps search when no App matches (#2515): every Role that
+ // sees Agents reads it, a Viewer too, as every Role reads the apps.
+ appSkills:{section:'agents',read:({db,company})=>readAppSkills(db,{company})},
  about:{section:'agents',agent:true,read:({db,company,agent})=>readAgentAbout(db,{company,agent})},
  skills:{section:'agents',agent:true,read:({db,company,agent})=>readAgentSkills(db,{company,agent})},
  // The Engine's own tools the Agent's profile has On and Off (#2514), a view only.

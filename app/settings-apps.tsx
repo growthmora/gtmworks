@@ -18,6 +18,6 @@ export default function AppsSection({slug,company,owner,app,failed}:{slug:string
  const place:AppsPlace={kind:'address',slug};
  const item=items?.find(entry=>entry.key===app);
  if(item) return <div className="sov-apps"><AppDetail place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={failed}/></div>;
- return <div className="sov-apps"><AppsList place={place} owner={owner} items={items} text={text}/>
+ return <div className="sov-apps"><AppsList place={place} company={company} owner={owner} items={items} text={text}/>
   {failed&&<p className="set-err" role="alert">{text.signInFailed}</p>}</div>;
 }

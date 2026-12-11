@@ -55,6 +55,7 @@ running full run holds such an edit.
 | `Release` (`release.yml`) | the commit's provenance, the image for both architectures, an install from the two release files alone | never | never | the main build, after CI's green push run | | a `vX.Y.Z` tag (`release-tag.yml`) |
 | `Design compare` | a screen beside its design reference, as an artifact; judges nothing | when the tool or the reference changes | | | | |
 | `Flaky watch` (`flaky-watch.yml`, #2544) | a `flaky` issue closed as completed by a person is reopened in `needs-info` for a 7-day watch; judges nothing | never | never | never | | `issues: closed`, from the default branch |
+| `Spec auto-close` (`spec-auto-close.yml`, #2548) | a spec closes when its last ticket closes, and reopens when one of its tickets reopens, climbing to a map above it in the same run; judges nothing | never | never | never | | `issues: closed, reopened`, from the default branch |
 
 A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list below says; with `-f full=true` it runs the whole suite, as the merge queue does.
 
@@ -79,7 +80,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   that is not skipped fails it, so an edit can never turn a code failure green. A result still running when the edit
   arrives is waited for, bounded (#2443): GitHub judges a workflow's newest check suite on the commit, so this edit's
   verdict is the final one and it must not be red while the code run it raced is still working; a wait that runs out
-  fails, naming the result still running. The required `check` reads that job's answer, so its own ceiling stays short.
+  fails, naming the result still running. A code run that has registered no judged job yet is waited for the same way
+  (#2567), and only a commit still empty when the bound runs out fails, as having no finished code result. The required
+  `check` reads that job's answer, so its own ceiling stays short.
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,

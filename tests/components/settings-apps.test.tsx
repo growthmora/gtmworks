@@ -28,6 +28,7 @@ const items: AppItem[] = apps.map(app => {
 });
 const item = (key: string) => items.find(entry => entry.key === key)!;
 const settings: AppsPlace = { kind: 'address', slug: 'rs-learning' };
+const company = '10000000-0000-0000-0000-000000000001';
 // The answers /api/company-apps gives to the Owner's steps, in order, and every step sent to it; the apps read again
 // for the sidebar's count (a GET) are answered apart and counted in `reads`.
 let reads = 0;
@@ -42,7 +43,7 @@ function answers(...bodies: [number, object][]) {
 }
 
 test('the list groups connected apps, apps waiting for the Owner and the rest apart, and searches in either language', async () => {
-  const screen = await render(<AppsList place={settings} owner items={items} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={items} text={text}/>);
   // #1362: the count is the connected apps only; the one needing attention is told beside it.
   await expect.element(screen.getByText('1 connected')).toBeVisible();
   await expect.element(screen.getByText('1 needing attention')).toBeVisible();
@@ -63,8 +64,104 @@ test('the list groups connected apps, apps waiting for the Owner and the rest ap
   expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Amplitude', 'Better Stack', 'Datadog', 'Grafana', 'Mixpanel', 'Plaid', 'Sentry', 'Twelve Data', 'Semrush', 'Ahrefs', 'Supermetrics', 'Similarweb', 'Hootsuite listening', 'Google Analytics']);
 });
 
+// #2515: a search no App answers says what else reaches the service. The Skills come from GET /api/settings-parts
+// (appSkills), asked only once the search is empty, and nothing of them is kept by the screen.
+const workspace = 'Gmail, Calendar, Drive, Docs, Sheets via gws CLI or Python';
+function skillsRead(agents: { id: string, name: string, skills: { name: string, description: string, shared?: boolean }[] | null }[], asked: string[] = []) {
+  vi.stubGlobal('fetch', (url: string) => {
+    asked.push(url);
+    if (url.includes('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ data: { state: 'found', agents }, readAt: 1 }), { status: 200 }));
+  });
+  return asked;
+}
+const googleSkill = [{ name: 'google-workspace', description: workspace, shared: false }];
+
+test('an empty search lists the Skills that reach it with their Agents, and offers Your own tool (MCP)', async () => {
+  const asked = skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }, { id: writer, name: 'Writer', skills: googleSkill }, { id: helper, name: 'Helper', skills: [] }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a1" place={settings} owner items={items} text={text}/>);
+  expect(asked).toEqual([]);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('gmail');
+  await expect.element(screen.getByText('No app matches “gmail”')).toBeVisible();
+  await expect.element(screen.getByText('These Skills your Agents already have may reach it:')).toBeVisible();
+  await expect.element(screen.getByText('google-workspace')).toBeVisible();
+  await expect.element(screen.getByText(workspace)).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${writer}#set-h-skills`);
+  expect(screen.getByRole('link', { name: 'Helper' }).elements()).toHaveLength(0);
+  await expect.element(screen.getByText('If it has an MCP server, it can be added as “Your own tool (MCP)”.', { exact: false })).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: 'Add your own tool' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=own');
+  expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
+  expect(asked.every(url => url.startsWith('/api/settings-parts?') && url.includes('part=appSkills'))).toBe(true);
+});
+
+test('a search no App and no Skill answers says nothing reaches it today, and still offers Your own tool (MCP)', async () => {
+  skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a2" place={settings} owner items={items} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
+  await expect.element(screen.getByText('Nothing in gtmworks reaches “zzz” today.')).toBeVisible();
+  await expect.element(screen.getByRole('link', { name: 'Add your own tool' })).toBeVisible();
+  expect(screen.getByText('google-workspace').elements()).toHaveLength(0);
+});
+
+test('a Member who is not the Owner is told an Administrator adds it, with no button; an Agent that cannot be read never makes nothing reach it', async () => {
+  skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }, { id: writer, name: 'Writer', skills: null }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a3" place={settings} owner={false} items={items} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
+  await expect.element(screen.getByText('Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.')).toBeVisible();
+  expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
+  await expect.element(screen.getByText('An Administrator adds it.', { exact: false })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Add your own tool' }).elements()).toHaveLength(0);
+});
+
+test('a shared Skill links to the Skills page, and its Agents are not links', async () => {
+  const shared = [{ name: 'company-knowledge', description: 'What the whole team shares.', shared: true }];
+  skillsRead([{ id: lead, name: 'Lead', skills: shared }, { id: writer, name: 'Writer', skills: shared }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a5" place={settings} owner items={items} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('team shares');
+  await expect.element(screen.getByRole('link', { name: 'company-knowledge' })).toHaveAttribute('href', '/c/rs-learning/skills');
+  await expect.element(screen.getByText('Writer')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Writer' }).elements()).toHaveLength(0);
+});
+
+test('an App hidden by the open category is not a search no App answers: no Skills are offered', async () => {
+  const asked = skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a6" place={settings} owner items={items} text={text}/>);
+  const other = (['ads', 'content', 'communication', 'analytics', 'sales'] as const).find(kind => kind !== item('klaviyo').category && items.some(entry => entry.category === kind))!;
+  await screen.getByRole('button', { name: new RegExp(`^${text[`category.${other}`]}`) }).click();
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('klaviyo');
+  await expect.element(screen.getByText('No app matches “klaviyo”')).toBeVisible();
+  expect(document.getElementById('apps-reach')).toBeNull();
+  expect(asked).toEqual([]);
+});
+
+test('a read that failed after a good one says the Skills cannot be read, not that nothing reaches it', async () => {
+  skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a7" place={settings} owner items={items} text={text}/>);
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
+  await expect.element(screen.getByText('Nothing in gtmworks reaches “zzz” today.')).toBeVisible();
+  await screen.getByRole('button', { name: 'Clear search' }).click();
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}', { status: 502 })));
+  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('qqq');
+  await expect.element(screen.getByText('Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.')).toBeVisible();
+});
+
+test('the empty search says the same in Egyptian Arabic', async () => {
+  skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
+  const arabic: Record<string, string> = ar;
+  const arItems = items.map(entry => ({ ...entry, name: entry.key === 'own' ? arabic.ownName : entry.name }));
+  const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a4" place={settings} owner items={arItems} text={arabic}/>);
+  await screen.getByRole('searchbox', { name: arabic.search }).fill('sheets');
+  await expect.element(screen.getByText(arabic.reachSkills)).toBeVisible();
+  await expect.element(screen.getByText('google-workspace')).toBeVisible();
+  await expect.element(screen.getByText(arabic.reachOwn.replace('{0}', arabic.ownName), { exact: false })).toBeVisible();
+  await screen.getByRole('searchbox', { name: arabic.search }).fill('zzz');
+  await expect.element(screen.getByText(arabic.reachNothing.replace('{0}', 'zzz'))).toBeVisible();
+});
+
 test('a Member who is not the Owner reads the states with no button', async () => {
-  const screen = await render(<AppsList place={settings} owner={false} items={items} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner={false} items={items} text={text}/>);
   // In Settings the line is the title's help (#614), behind its "i".
   const help = document.getElementById('apps-sub')!;
   expect(help.textContent).toBe(text.subOther);
@@ -117,7 +214,7 @@ test('Disconnect asks first, naming the Agents that lose it, then turns the app 
 });
 
 test('a connected app\'s card shows the faces of the Agents that use it', async () => {
-  const screen = await render(<AppsList place={settings} owner items={items} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={items} text={text}/>);
   const card = screen.getByRole('article', { name: 'Klaviyo' });
   expect(card.element().querySelector('.app__state .fstack')?.getAttribute('aria-hidden')).toBe('true');
   expect([...card.element().querySelectorAll<HTMLElement>('.fstack .face')].map(face => face.dataset.agent)).toEqual([lead, helper]);
@@ -173,7 +270,7 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
 const waitingMeta = (): AppItem => { const meta = item('meta-ads'); const agents = meta.agents.map(each => ({ ...each, state: each.own ? 'waiting' as const : each.state })); return { ...meta, agents, state: mergedState(agents) }; };
 test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and is not counted connected', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'klaviyo' || entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
-  const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
   await expect.element(screen.getByText('0 connected')).toBeVisible();
   await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
   // #2513: the App that waits for its sign-in is under "Waiting for you", and nothing is under "Connected".
@@ -186,12 +283,12 @@ test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and
 });
 test('a server the Owner added that nobody signed in to asks for its sign-in, not Manage', async () => {
   const custom: AppItem = { ...waitingMeta(), key: 'my-crm', name: 'My CRM', source: 'custom', use: '', can: '', words: 'My CRM' };
-  const screen = await render(<AppsList place={settings} owner items={[custom]} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={[custom]} text={text}/>);
   await expect.element(screen.getByRole('link', { name: 'Sign in to My CRM' })).toHaveTextContent('Sign in');
 });
 test('with one App connected and one waiting, the count says 1 connected', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
-  const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
   await expect.element(screen.getByText('1 connected')).toBeVisible();
   await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
 });
@@ -262,11 +359,11 @@ test('no page of an app names the engine or shows a path, in either language', a
 });
 
 test('an Engine that cannot be read shows only that it cannot, and one that offers no app says only that', async () => {
-  const unreadable = await render(<AppsList place={settings} owner items={null} text={text}/>);
+  const unreadable = await render(<AppsList company={company} place={settings} owner items={null} text={text}/>);
   await expect.element(unreadable.getByText(text.unreadable)).toBeVisible();
   expect(document.querySelectorAll('.tpl-empty, .app-card')).toHaveLength(0);
   await unreadable.unmount();
-  const none = await render(<AppsList place={settings} owner items={[]} text={text}/>);
+  const none = await render(<AppsList company={company} place={settings} owner items={[]} text={text}/>);
   await expect.element(none.getByText(text.noneOffered)).toBeVisible();
   expect(document.querySelectorAll('.tpl-empty, .app-card')).toHaveLength(0);
   expect(document.body.textContent).not.toContain(text.unreadable);
@@ -303,7 +400,7 @@ test('a blocked sign-in window starts no sign-in, stays on the page and says how
 // #424, #577: in the All tab every connectable app's tile shows its company's logo, a file of this install that loads;
 // only the Owner's own server, which names no company, keeps a letter: the first of its name.
 test('every app card in the All tab shows its company\'s logo', async () => {
-  await render(<AppsList place={settings} owner items={items} text={text}/>);
+  await render(<AppsList company={company} place={settings} owner items={items} text={text}/>);
   const tile = (key: string) => document.getElementById(`app-t-${key}`)?.closest('.app-card')?.querySelector('.tool-tile');
   for (const app of apps.filter(app => app.source !== 'own')) {
     const image = tile(app.key)?.querySelector<HTMLImageElement>('img.tool-logo');
@@ -840,12 +937,12 @@ test('a sign-in the vendor refused says its reason, naming the app, and closes t
 test('Connected holds only a working App, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
   const settle = (keys: string[], state: AppItem['state']) => items.map(entry => keys.includes(entry.key) ? { ...entry, state, agents: entry.agents.map(each => ({ ...each, state: each.own ? state as AppAgent['state'] : each.state })) } : entry);
   const list = settle(['notion'], 'waiting');
-  const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
   expect(screen.getByRole('region', { name: /^Connected/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo']);
   expect(screen.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
   await expect.element(screen.getByText('1 connected')).toBeVisible();
   await screen.unmount();
-  const running = await render(<AppsList place={settings} owner items={settle(['klaviyo'], 'checking')} text={text}/>);
+  const running = await render(<AppsList company={company} place={settings} owner items={settle(['klaviyo'], 'checking')} text={text}/>);
   expect(running.container.querySelector('.apps-count')?.textContent).toBe('Checking…');
   expect(running.container.querySelector('.apps-count .num')).toBeNull();
   expect(running.container.textContent).not.toMatch(/\d+ connected/);
@@ -856,19 +953,19 @@ test('Connected holds only a working App, Waiting for you the App that waits, an
 // test answers keeps the keyboard it had.
 test('the Connected heading names no number while an app is checked, and a card moved by its test keeps the keyboard', async () => {
   const settle = (klaviyo: AppItem['state']) => items.map(entry => entry.key === 'klaviyo' ? { ...entry, state: klaviyo, agents: entry.agents.map(each => ({ ...each, state: each.own ? klaviyo as AppAgent['state'] : each.state })) } : entry.key === 'notion' ? { ...entry, state: 'checking' as const } : entry);
-  const screen = await render(<AppsList place={settings} owner items={settle('checking')} text={text}/>);
+  const screen = await render(<AppsList company={company} place={settings} owner items={settle('checking')} text={text}/>);
   const heading = screen.getByRole('heading', { level: 4, name: /^Waiting for you/ });
   await expect.element(heading).toBeVisible();
   const button = document.getElementById('app-btn-klaviyo') as HTMLElement;
   button.focus();
   expect(document.activeElement).toBe(button);
-  await screen.rerender(<AppsList place={settings} owner items={settle('connected')} text={text}/>);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('connected')} text={text}/>);
   expect(screen.getByRole('region', { name: /^Connected/ }).element().querySelector('.apps-sec__h .num'), 'Notion is still checked').toBeNull();
   await expect.poll(() => document.activeElement?.id).toBe('app-btn-klaviyo');
   expect(document.getElementById('app-btn-klaviyo')?.closest('section')?.getAttribute('aria-labelledby')).toBe('apps-h-on');
   // A person who clicked elsewhere keeps the keyboard where it is.
   await userEvent.click(screen.getByRole('searchbox', { name: 'Search apps' }));
-  await screen.rerender(<AppsList place={settings} owner items={settle('attention')} text={text}/>);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={settle('attention')} text={text}/>);
   expect(document.activeElement?.id).toBe('apps-q');
   // Nor does a click on the sheet's line under its title, which holds no focus of its own, send it back to a card.
   await screen.unmount();

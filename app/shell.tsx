@@ -51,7 +51,7 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   id?recentChats(db,id):[],
   id?db.from('companies').select('work_mode').eq('id',id).maybeSingle().then(({data})=>data?.work_mode as string|null|undefined):undefined,
   companyLooks(db,id),
-  // The team chats with something new for this reader (#1028), from the same session-list reads as the recent chats.
+  // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
   // The Add-ons on for this Company (#1367): each has its navigation entry while it is on, and none otherwise.
   id?db.rpc('addons_on',{c:id}).then(({data})=>Array.isArray(data)?data as string[]:[]):[] as string[],
@@ -101,14 +101,14 @@ export default async function Shell({company,companies,personId,personName,role,
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
    <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
-    <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
+    <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
    </div>)}
    {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
    </div>)}</div>
-   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} team={team??{}}/>
-   {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the team chats and their
+   <SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>
+   {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the Agents and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
    {writer&&<SidebarProjects slug={slug} chats={chats}/>}
   <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
@@ -135,7 +135,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
  // The apps sheet sits around the whole frame, so the sidebar, the account menu and every composer's "+" open it (#202).
- const framed=company?.id?<AppsSheetProvider company={company.id} person={personId} owner={owner} rtl={language==='ar'}>{frame}</AppsSheetProvider>:frame;
+ const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner} rtl={language==='ar'}>{frame}</AppsSheetProvider>:frame;
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;
  // The composer's "+" menu calls the Agents this Member sees, as the sidebar lists them (#153); the "@" list offers the
  // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).

@@ -4,10 +4,12 @@ promise, leaves out its own run, skips the suite jobs an edit run skipped, and p
 promise, because GitHub judges the newest check suite on the commit and the edit's is the newest (#2443): the edit that raced its own code run reads the check runs again and passes on that run's finished green, a failed suite fails at once, and a wait that runs out fails naming the result still running, while a bound that is not a number judges at once; the command's own exit status is proved through the real process with a `gh` stub (green 0, failed/cancelled/running 1, named)
 promise; the code run's own title/body failure is no evidence (that is what an edit re-reads)
 promise, and the jobs `check` does not judge (`supabase-images`, `flaky-record`, `install-measure`, `budgets`, the dispatcher's `review`, other workflows) are not read; the wait runs in a job of its own on an edit alone, before the verdict, and the required `check` reads that job's answer and keeps its short ceiling.
+promise, and a commit whose code run has registered no judged job yet is waited for the same bounded way: the empty read, then a running suite, then green passes, and only an empty commit when the bound runs out fails with the "no finished code result" line (#2567)
 promise: (#2407, #2443)
 promise; the flaky repeat (#2545) is not one of the judged jobs: every edit runs it again on the new body and `check` judges that run, so an older failed or running repeat on an older body vetoes no edit.
 runtime: 0.2 s
 also guarded by: —
 decision: new (#2407)
 decision, extended (#2443)
+decision, extended (#2567)
 decision, extended (#2600)

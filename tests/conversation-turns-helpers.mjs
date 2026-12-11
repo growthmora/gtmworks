@@ -45,7 +45,7 @@ export async function until(check,what) {
 // What a reader sees of a Turn's Conversation: each of the Turn's own events in its own words, without its number. The
 // person's messages sent from another page are a line of their own (#1589), read where that is proven (the message tests
 // in tests/conversation-turns-send.test.mjs), so a Turn's reading here is its own events.
-export const read=(conversation,since=0)=>turnEvents(conversation,since).filter(event=>event.kind!=='served'&&event.kind!=='sent').map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='thought'?`thought ${event.text}`:event.kind==='end'?`end ${event.outcome}`
+export const read=(conversation,since=0)=>turnEvents(conversation,since).filter(event=>event.kind!=='served'&&event.kind!=='sent'&&event.kind!=='wait').map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='thought'?`thought ${event.text}`:event.kind==='end'?`end ${event.outcome}`
  :event.kind==='steer'?`steer ${event.steer.state}`:event.kind==='asking'?`asks ${event.ask.kind}`:event.kind==='settled'?`settled ${'answers' in event.settled?JSON.stringify(event.settled.answers):'choice' in event.settled?event.settled.choice:'expired' in event.settled?'expired':'closed'}`
  :`${event.step.tool} ${event.step.state}`);
 export const ended=(conversation,count=1)=>until(()=>turnEvents(conversation,0).filter(event=>event.kind==='end').length>=count,'the Turn to end');
