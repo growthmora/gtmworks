@@ -6,8 +6,8 @@ select plan(17);
 -- rows stay while the second still holds them, so the discard names no path and the server removes nothing; the last
 -- attempt that gives them back takes them, and a hold no send let go of lapses. The previous app version's discard, which
 -- names no attempt, keeps its meaning. RS Learning: Omar (1) is Owner.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a7270000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7270000-0000-0000-0000-000000000001','Overlap','General',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a7270000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7270000-0000-0000-0000-000000000001','Overlap',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('c7270000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7270000-0000-0000-0000-000000000001','Overlap');
 create temporary table removed(path text) on commit drop;

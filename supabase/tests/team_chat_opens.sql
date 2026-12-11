@@ -6,9 +6,9 @@ select plan(18);
 -- a Viewer too; an Agent hidden from them is none of theirs. RS Learning: 1 Owner, 2 Manager, 4 Viewer; another
 -- Company's Member (b1028…) opens nothing here. team_chat_writer_names answers the name over a message through its
 -- writer's row, a removed Member's too, and only on an Agent the reader is shown.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1028000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1028000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('a1028000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1028000-0000-0000-0000-000000000002','Nour','Marketing',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1028000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1028000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('a1028000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1028000-0000-0000-0000-000000000002','Nour',false,'co-10000000000000000000000000000001');
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
  ('00000000-0000-0000-0000-000000000000','b1028000-0000-0000-0000-000000000001','authenticated','authenticated','team-chat-opens-other@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
 insert into public.people(id,name) values ('b1028000-0000-0000-0000-000000000001','من شركة تانية');

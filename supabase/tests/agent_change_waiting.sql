@@ -7,9 +7,9 @@ select plan(6);
 -- so the database alone decides who gets one: every Owner all of them; the person whose Conversation it came from theirs,
 -- while they see both Agents; nobody else any.
 -- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer. Ads is shown to the Manager and the Contributor; Lead is main.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('ee000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('ee000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000003','Ads','Ads',false,'waiting-test-ads');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('ee000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('ee000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000003','Ads',false,'waiting-test-ads');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','ee000000-0000-0000-0000-000000000004'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','ee000000-0000-0000-0000-000000000004');

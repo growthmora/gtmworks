@@ -5,8 +5,8 @@ select plan(47);
 -- started nor failed, or holds a Run reservation that is not abandoned: an attempted start, one marked unknown, a retry
 -- of either, or one reserved and not yet started. Once the turn settles in an ordinary way, they are given back as
 -- before. RS Learning: Omar (1) is Owner, 3 a Contributor, 4 a Viewer.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a4650000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f4650000-0000-0000-0000-000000000001','Kept','General',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a4650000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f4650000-0000-0000-0000-000000000001','Kept',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
  select ('c4650000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a4650000-0000-0000-0000-000000000001','Kept'
  from generate_series(1,6) n;

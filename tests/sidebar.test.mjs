@@ -27,7 +27,7 @@ test('the account menu offers Light, Dark and following the Device', () => {
 
 test('the sidebar reads the company’s own real Agents, the main Agent first', async () => {
  const calls = [];
- const rows = [{ id: 'a', connection_id: 'ca', name: 'Ads', speciality: 'Ads', is_default: false }, { id: 'l', connection_id: 'cl', name: 'Lead', speciality: 'General', is_default: true }];
+ const rows = [{ id: 'a', connection_id: 'ca', name: 'Ads', is_default: false }, { id: 'l', connection_id: 'cl', name: 'Lead', is_default: true }];
  const db = { from: table => { calls.push(['from', table]); const chain = {
   select: columns => { calls.push(['select', columns]); return chain; },
   eq: (column, value) => { calls.push(['eq', column, value]); return chain; },

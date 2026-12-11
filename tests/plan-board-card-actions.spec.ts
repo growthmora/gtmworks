@@ -200,8 +200,8 @@ test('through the gate, a copy keeps its attachments and cover, its stickers, it
   query(`insert into plan_board.comments(company_id,board_id,card_id,author_name,body) values ('${company}','${board}','${card.id}','Sara','Copied in from elsewhere')`);
   // An Agent's comment, written for the Member who mentioned it, is named by the Agent it copies.
   const agent='a1384000-0000-4000-8000-000000001788', agentBody='Nour wrote this';
-  query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
-   ('${agent}','${company}','Nour','Writes the posts.',false,'ag-a1384000000040008000000000001788');
+  query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+   ('${agent}','${company}','Nour',false,'ag-a1384000000040008000000000001788');
    with m as (insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id,withdrawn_at,ended_at,outcome)
     values ('${company}','${board}','${card.id}',gen_random_uuid(),'${agent}','${manager}',now(),now(),'refused') returning id)
    insert into plan_board.comments(company_id,board_id,card_id,person_id,body,agent_id,mention_id)

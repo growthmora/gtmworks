@@ -5,9 +5,9 @@ select plan(54);
 -- The database keeps what would change, the reason and the state; a change that is not on the list is kept as refused
 -- and waits on nobody. Only an active Owner approves or declines, and both answers are logged.
 -- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Ads is shown to the Manager and the Viewer.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('ec000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ec000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('ec000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ec000000-0000-0000-0000-000000000003','Ads','Ads',false,'change-test-ads');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('ec000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ec000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('ec000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ec000000-0000-0000-0000-000000000003','Ads',false,'change-test-ads');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','ec000000-0000-0000-0000-000000000004'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','ec000000-0000-0000-0000-000000000004');

@@ -6,9 +6,9 @@ select plan(22);
 -- hidden from the Contributor (…03). Before Ads is removed: the Owner talked to Ads in a Conversation; Lead handed Ads a
 -- job in the Owner's Conversation with Lead (done) and another that still waits; in the general channel the Owner called
 -- Ads, Ads answered, and Lead handed Ads a job there (done). Karim belongs to Aleem only.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a7020000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('a7020000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000002','Ads','Ads',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a7020000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('a7020000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000002','Ads',false,'default');
 insert into auth.users(id,email) values ('e7020000-0000-0000-0000-000000000001','karim.removed@example.test');
 insert into public.people(id,name) values ('e7020000-0000-0000-0000-000000000001','Karim');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','e7020000-0000-0000-0000-000000000001','manager');

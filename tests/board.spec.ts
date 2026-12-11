@@ -78,7 +78,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   query(`do $$ begin
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
-   insert into public.hermes_agents(id,company_id,name,speciality,profile,is_default) select '${attachedAgent.id}','${rs}','Lead ${stamp}','Marketing','${own}',not exists(select 1 from public.hermes_agents where company_id='${rs}' and is_default);
+   insert into public.hermes_agents(id,company_id,name,profile,is_default) select '${attachedAgent.id}','${rs}','Lead ${stamp}','${own}',not exists(select 1 from public.hermes_agents where company_id='${rs}' and is_default);
   end $$;`);
   await page.context().clearCookies();
   await signIn(page,'manager@example.com','/c/rs-learning/approvals');

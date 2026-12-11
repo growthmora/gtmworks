@@ -23,7 +23,7 @@ test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('${ads}','${company}','${randomUUID()}','Ads','Runs the ads.','stored-cards-off');
+  insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${ads}','${company}','${randomUUID()}','Ads','stored-cards-off');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
    ('${conversations.question}','${company}','${omar}','${ads}','Ads'),

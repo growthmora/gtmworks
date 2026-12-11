@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(10);
 -- #648. A question where several choices may be picked: its person picks two of four, sent as one answer the Engine
 -- takes, or answers in words. Ads in RS Learning, one Conversation with the Contributor (3), one run asking.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('f1000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1000000-0000-0000-0000-000000000001','Ads','Ads','picks-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f1000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1000000-0000-0000-0000-000000000001','Ads','picks-test');
 insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','f1000000-0000-0000-0000-000000000002');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
  select ('f2000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','f1000000-0000-0000-0000-000000000002','Ads' from generate_series(1,3) n;

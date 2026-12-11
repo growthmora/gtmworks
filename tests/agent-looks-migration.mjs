@@ -16,14 +16,14 @@ create extension if not exists pgtap with schema extensions;
 select plan(5);
 alter table public.hermes_agents disable trigger agent_look_given;
 -- R&S Consultations (2): nine Agents made in turn before its Lead, the second from the ready-made writer role.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,template,created_at)
- select ${agent(1)}::uuid,'${company}'::uuid,gen_random_uuid(),'Lead','General',true,'co-10000000000000000000000000000002',null,now()
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,template,created_at)
+ select ${agent(1)}::uuid,'${company}'::uuid,gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000002',null,now()
  union all
- select ('d6970000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'${company}',gen_random_uuid(),'Agent '||n,'Helps',false,'co-10000000000000000000000000000002',
+ select ('d6970000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'${company}',gen_random_uuid(),'Agent '||n,false,'co-10000000000000000000000000000002',
   case when n=3 then 'writer' end,now()-interval '1 day'+n*interval '1 minute' from generate_series(2,10) n;
 -- Aleem's Lead already has its look, an Owner's pick on it.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- (${agent(99)},'10000000-0000-0000-0000-000000000003',gen_random_uuid(),'Lead','General',true,'co-10000000000000000000000000000003');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ (${agent(99)},'10000000-0000-0000-0000-000000000003',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000003');
 insert into public.agent_looks(agent_id,company_id,auto_shape,auto_colour,auto_temperament,picked_colour) values (${agent(99)},'10000000-0000-0000-0000-000000000003','circle','indigo','calm','rose');
 alter table public.hermes_agents enable trigger agent_look_given;
 select is((select count(*)::int from public.agent_looks where company_id='${company}'),0,'the Agents made before the update have no look');

@@ -38,9 +38,9 @@ test.beforeAll(async({},testInfo)=>{
  // Two Agents, each on its own Engine profile, the main one shown to every Member and Reach shown to the Owner.
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${mona}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(mona)}'),
-   ('${reach}','${company}','${randomUUID()}','Reach','Meta ads',false,'${profileOf(reach)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${mona}','${company}','${randomUUID()}','Mona',true,'${profileOf(mona)}'),
+   ('${reach}','${company}','${randomUUID()}','Reach',false,'${profileOf(reach)}');
  end $$;`);
  for(const agent of [mona,reach]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.livePace=10;

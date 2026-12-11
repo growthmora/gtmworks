@@ -46,9 +46,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.configSchema=schema;
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','e9110000-0000-0000-0000-000000000011','Lead','General',true,'${co}'),
-   ('${writer}','${company}','e9110000-0000-0000-0000-000000000012','Writer','Writing',false,'${writerProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','e9110000-0000-0000-0000-000000000011','Lead',true,'${co}'),
+   ('${writer}','${company}','e9110000-0000-0000-0000-000000000012','Writer',false,'${writerProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}');

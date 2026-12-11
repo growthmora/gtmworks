@@ -29,7 +29,7 @@ test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'co-${company.replaceAll('-','')}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'co-${company.replaceAll('-','')}');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${lead}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
  end $$;`);
 });

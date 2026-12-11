@@ -5,9 +5,9 @@ select plan(21);
 -- #708, ADR 0028: an Agent's reply hands its person files. The close stores the reply with them: rows of the place's
 -- files table on the Agent's message, at paths the database builds itself, and the names of the files it could not hand
 -- over. A reply of files alone is a whole reply; a close that stores no message stores no file.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a7080000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7080000-0000-0000-0000-000000000001','Trainer','Training',false,'default'),
- ('a7080000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7080000-0000-0000-0000-000000000002','Deckmaker','Decks',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a7080000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7080000-0000-0000-0000-000000000001','Trainer',false,'default'),
+ ('a7080000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7080000-0000-0000-0000-000000000002','Deckmaker',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('c7080000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7080000-0000-0000-0000-000000000001','Trainer');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values

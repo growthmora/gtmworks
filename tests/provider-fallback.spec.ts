@@ -63,9 +63,9 @@ test.beforeAll(async({},testInfo)=>{
  query(`insert into public.provider_order(company_id,provider,account,ordered,name) values ('${company}','openai-codex','c0dex2',false,'Omar’s ChatGPT') on conflict do nothing`);
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${critic}','${company}',true,true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic','Reviews',false,'${criticProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;

@@ -10,10 +10,10 @@ insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_sha
  ('a4760000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),
  ('a4760000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true),
  ('a4760000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000003',true,true);
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,instructions) values('a4760000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f4760000-0000-0000-0000-000000000011','Lead','Runs the team',true,'co-10000000000000000000000000000001','Lead the team.'),
- ('a4760000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f4760000-0000-0000-0000-000000000012','Ads','Meta ads and their numbers',false,'ag-a4760000000000000000000000000012','Run the Meta ads.'),
- ('a4760000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001','f4760000-0000-0000-0000-000000000013','Writer','Posts and articles',false,'ag-a4760000000000000000000000000013','Write the posts.'),
- ('a4760000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000003','f4760000-0000-0000-0000-000000000031','Critic','Reviews',false,'ag-a4760000000000000000000000000031','Review.');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,instructions) values('a4760000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f4760000-0000-0000-0000-000000000011','Lead',true,'co-10000000000000000000000000000001','Lead the team.'),
+ ('a4760000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f4760000-0000-0000-0000-000000000012','Ads',false,'ag-a4760000000000000000000000000012','Run the Meta ads.'),
+ ('a4760000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001','f4760000-0000-0000-0000-000000000013','Writer',false,'ag-a4760000000000000000000000000013','Write the posts.'),
+ ('a4760000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000003','f4760000-0000-0000-0000-000000000031','Critic',false,'ag-a4760000000000000000000000000031','Review.');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
@@ -46,9 +46,9 @@ select is(public.channel_can_hand_over('c4760000-0000-0000-0000-000000000001','2
 select is(public.channel_can_hand_over('c4760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a4760000-0000-0000-0000-000000000013'),false,'a Viewer may not');
 select is(public.channel_can_hand_over('c4760000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a4760000-0000-0000-0000-000000000013'),false,'nor the Owner, who is not in the channel');
 
--- The tool's targets for Writer's Run: the Company's other two Agents with their jobs, though neither is in the channel.
-select is((select string_agg(name||': '||job,' | ') from public.channel_handover_targets(current_setting('test.writer')::bigint)),
- 'Ads: Meta ads and their numbers | Lead: Runs the team','Writer''s Run is told the Company''s other Agents, outside the channel, with their jobs, never itself nor another Company''s');
+-- The tool's targets for Writer's Run: the Company's other two Agents by name, though neither is in the channel.
+select is((select string_agg(name,' | ' order by name) from public.channel_handover_targets(current_setting('test.writer')::bigint)),
+ 'Ads | Lead','Writer''s Run is told the Company''s other Agents, outside the channel, by name, never itself nor another Company''s');
 select is(public.channel_handover_agents(current_setting('test.writer')::bigint),array['Ads','Lead'],'and the previous app version''s list names the same');
 select is((select count(*)::int from public.channel_handover_targets(current_setting('test.viewer')::bigint)),0,'a Viewer''s Run is told none');
 set local role service_role;

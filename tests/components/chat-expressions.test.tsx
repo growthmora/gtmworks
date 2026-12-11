@@ -154,7 +154,7 @@ const big = () => document.querySelector<HTMLElement>('.empty-chat__faces .face'
 
 test('an empty chat\'s big face shows the state the sidebar does, and listens as the person types', async () => {
  server({ shared: { ads: 'asleep' } });
- await render(<Sidebar states={{ ads: 'asleep' }}><AgentChat slug="rs" company="co-1" agent={{ id: 'ads', connection_id: 'c-ads', name: 'Ads', speciality: 'Runs the ads', main: false } as never} details={null} writer empty={{ state: 'known', example: null }}/></Sidebar>);
+ await render(<Sidebar states={{ ads: 'asleep' }}><AgentChat slug="rs" company="co-1" agent={{ id: 'ads', connection_id: 'c-ads', name: 'Ads', main: false } as never} details={null} writer empty={{ state: 'known', example: null }}/></Sidebar>);
  expect({ big: big(), head: head(), tile: tile() }).toEqual({ big: 'asleep', head: 'asleep', tile: 'asleep' });
  await userEvent.type(field(), 'Plan');
  await expect.poll(() => ({ big: big(), head: head(), tile: tile() })).toEqual({ big: 'listening', head: 'listening', tile: 'listening' });

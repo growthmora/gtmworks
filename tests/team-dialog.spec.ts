@@ -25,9 +25,9 @@ test.beforeAll(({},testInfo)=>{
   update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004');
   delete from public.member_agent_access where company_id='${company}';
   delete from public.member_invitations where company_id='${company}';
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${id(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${id(2)}','Meta Ads','Runs the Meta ads.',false,'team-ads')
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${id(1)}','Lead',true,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${id(2)}','Meta Ads',false,'team-ads')
   on conflict (id) do nothing;
   insert into public.company_engines(id,address,key_encrypted) values ('${id(90)}','http://127.0.0.1:8642','seed');
   insert into public.companies(id,slug,name,engine_id) values ('19000000-0000-0000-0000-000000000952','elsewhere-952','Elsewhere','${id(90)}');

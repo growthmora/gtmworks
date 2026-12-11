@@ -23,9 +23,9 @@ test.beforeAll(async ({}, testInfo) => {
  // own profile on the bundled Hermes, as every Agent does (#342).
  query(`do $$ begin
   update public.people set language='en' where id in ('${contributor}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
-   ('${seen}','${company}','${id(11)}','Visible Agent','Plans the work','mention-seen'),
-   ('${hidden}','${company}','${id(12)}','Hidden Agent','Stays out','mention-hidden');
+  insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
+   ('${seen}','${company}','${id(11)}','Visible Agent','mention-seen'),
+   ('${hidden}','${company}','${id(12)}','Hidden Agent','mention-hidden');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${seen}');
  end $$;`);
  // The Engine holds each Agent's About, which the "@" list shows under its name (#2104).

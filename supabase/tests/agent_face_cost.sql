@@ -11,9 +11,9 @@ select plan(6);
 --  Scout    it handed work on in the general channel and its follow-up failed: no failure
 --  Lead     its last leg there completed, and its Conversation was written in five minutes ago: idle by the database's
 --           read (its Turn is the server's to add, #1511), and no failure
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
  select ('a7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'10000000-0000-0000-0000-000000000001',
-  ('f7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,name,name,n=1,'co-10000000000000000000000000000001'
+  ('f7540000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,name,n=1,'co-10000000000000000000000000000001'
  from unnest(array['Lead','Maker','Helper','Planner','Scout','Hidden']) with ordinality x(name,n);
 create temp table named(name text primary key, agent uuid) on commit drop;
 insert into named select name,id from public.hermes_agents where id::text like 'a7540000-%';

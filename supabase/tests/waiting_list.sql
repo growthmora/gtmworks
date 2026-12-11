@@ -7,7 +7,7 @@ select plan(11);
 -- rule record, a Channel's item and a note's mention are no rows of it, also where an install holds them. Two Members of
 -- RS Learning: Omar (Owner) and the Manager, each with a Conversation. The test brings its own Agent and both
 -- Conversations, so it needs no fixture.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('61000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-0000000000f1','Lead','Marketing lead',false,'waiting') on conflict do nothing;
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('61000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-0000000000f1','Lead',false,'waiting') on conflict do nothing;
 insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'61000000-0000-0000-0000-000000000001' from public.members where company_id='10000000-0000-0000-0000-000000000001' and removed_at is null and role<>'owner' on conflict do nothing;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('62000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000001','Lead') on conflict do nothing;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('62000000-0000-0000-0000-0000000000f2','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','61000000-0000-0000-0000-000000000001','Lead') on conflict do nothing;

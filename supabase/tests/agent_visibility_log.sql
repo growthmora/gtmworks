@@ -4,10 +4,10 @@ select plan(15);
 -- #1354: showing an Agent to a Member, or hiding it, writes one line in the Members change log (member_audit) and one in
 -- the Activity log (company_log): who changed it, for whom, which Agent, when. RS Learning has Lead (main), Ads and SEO;
 -- the Manager (…02) sees Ads only, the Contributor (…03) is the one changed.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1354000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('a1354000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000002','Ads','Ads',false,'default'),
- ('a1354000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000003','SEO','SEO',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1354000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('a1354000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000002','Ads',false,'default'),
+ ('a1354000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000003','SEO',false,'default');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1354000-0000-0000-0000-000000000002');
 set local role authenticated;

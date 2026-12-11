@@ -35,9 +35,9 @@ test.beforeAll(async({},testInfo)=>{
  lead=randomUUID(); hidden=randomUUID();
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${hidden}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(lead)}'),
-   ('${hidden}','${company}','${randomUUID()}','Sami','Sales',false,'${profileOf(hidden)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${randomUUID()}','Mona',true,'${profileOf(lead)}'),
+   ('${hidden}','${company}','${randomUUID()}','Sami',false,'${profileOf(hidden)}');
  end $$;`);
  for(const id of [lead,hidden]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.reply=(input:string)=>{ const said=/^Message from ([^:]+): ([\s\S]*)$/.exec(input); return said?`Got it, ${said[1]}: ${said[2]}`:'Got it.'; };

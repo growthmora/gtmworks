@@ -24,10 +24,10 @@ insert into public.company_profiles(company_id,profile,skills_shared) values ('$
  on conflict (company_id) do update set skills_shared=excluded.skills_shared;
 insert into public.company_shared_spaces(company_id,folder) values ('${one}','/opt/data/profiles/cs-${one.replaceAll('-','')}/skills')
  on conflict (company_id) do nothing;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('${unshared}','${one}',gen_random_uuid(),'Mona','Writer',false,'${profileOf(unshared)}'),
- ('${shared}','${one}',gen_random_uuid(),'Sara','Writer',false,'${profileOf(shared)}'),
- ('${unmade}','${one}',gen_random_uuid(),'Hany','Writer',false,'${profileOf(unmade)}');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('${unshared}','${one}',gen_random_uuid(),'Mona',false,'${profileOf(unshared)}'),
+ ('${shared}','${one}',gen_random_uuid(),'Sara',false,'${profileOf(shared)}'),
+ ('${unmade}','${one}',gen_random_uuid(),'Hany',false,'${profileOf(unmade)}');
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,tools_pending,skills_shared) values
  ('${unshared}','${one}',true,false,false),('${shared}','${one}',true,false,true),('${unmade}','${one}',false,false,false),('${removed}','${one}',false,true,false);
 set local session_replication_role=origin;

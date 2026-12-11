@@ -5,14 +5,14 @@ select plan(7);
 -- the update. The worker lists each Company still to switch with its main Agent on its own profile, records each once,
 -- and a Company with no row (made after the update) is never listed. The running Routines read every Agent on a profile
 -- of its own. RS Learning is seeded after the migrations, so its row is added here as the update would have made it.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000001030','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001030','Mona','Marketing',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000001030','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001030','Mona',false,'co-10000000000000000000000000000001');
 update public.hermes_agents set is_default=false where company_id='10000000-0000-0000-0000-000000000001' and id<>'e1000000-0000-0000-0000-000000001030';
 update public.hermes_agents set is_default=true where id='e1000000-0000-0000-0000-000000001030';
 delete from public.good_morning_switches;
 insert into public.good_morning_switches(company_id) values ('10000000-0000-0000-0000-000000000001');
 
-select is((select jsonb_agg(jsonb_build_array(company_id,agent_id,profile,name,speciality)) from public.good_morning_switch_work()),
- jsonb_build_array(jsonb_build_array('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000001030','co-10000000000000000000000000000001','Mona','Marketing')),
+select is((select jsonb_agg(jsonb_build_array(company_id,agent_id,profile,name)) from public.good_morning_switch_work()),
+ jsonb_build_array(jsonb_build_array('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000001030','co-10000000000000000000000000000001','Mona')),
  'the Company with its main Agent, on its own profile, is listed to switch');
 select ok(public.record_good_morning_switch('10000000-0000-0000-0000-000000000001'),'its switch is recorded once');
 select ok(not public.record_good_morning_switch('10000000-0000-0000-0000-000000000001'),'and not twice');

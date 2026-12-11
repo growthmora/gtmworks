@@ -461,7 +461,7 @@ test('the Engine gives a company one main agent named Lead, never the Engine nam
  const latest=readdirSync('supabase/migrations').filter(file=>file.endsWith('.sql')&&!file.endsWith('.verify.sql')).sort()
   .map(file=>readFileSync(`supabase/migrations/${file}`,'utf8')).filter(sql=>/function public\.attach_company_profile\(/.test(sql)).at(-1);
  const body=latest.slice(latest.search(/function public\.attach_company_profile\(/));
- assert.match(body.slice(0,body.indexOf('$function$;')),/insert into public\.hermes_agents\(company_id,profile,name,speciality,is_default\) values\(c,public\.company_engine_profile\(c\),'Lead','General',true\)/);
+ assert.match(body.slice(0,body.indexOf('$function$;')),/insert into public\.hermes_agents\(company_id,profile,name,is_default\) values\(c,public\.company_engine_profile\(c\),'Lead',true\)/);
 });
 
 test('every Run goes to its Company\'s Engine on the profile it was pinned to, and a Company profile serves its own Company only', async () => {

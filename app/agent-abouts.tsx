@@ -34,8 +34,11 @@ export function AgentAboutsProvider({company,children}:{company:string,children:
    .catch(()=>{ if(live) setHeld({key:askedFor,abouts:none}); });
   return ()=>{ live=false; stop.abort(); };
  },[company,pathname,search,asked]);
- return <Abouts.Provider value={abouts}>{children}</Abouts.Provider>;
+ return <AgentAboutsValue abouts={abouts}>{children}</AgentAboutsValue>;
 }
+
+/** The Abouts a screen holds, given as they are: the provider above puts what it read here, and a test the Engine's own descriptions. */
+export function AgentAboutsValue({abouts,children}:{abouts:Record<string,string>,children:ReactNode}) { return <Abouts.Provider value={abouts}>{children}</Abouts.Provider>; }
 
 /** Every Agent's About this screen read, by Agent id. */
 export const useAgentAbouts=()=>useContext(Abouts);

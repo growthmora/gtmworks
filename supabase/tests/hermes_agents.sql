@@ -4,10 +4,10 @@ select plan(20);
 -- #1096: the main Agent is the Company's own Agent. An Owner removes another Agent; the main Agent is refused, and no
 -- function moves the mark or names a replacement. Since #1099 the removal is remove_agent_for_good, once the Engine let
 -- the profile go.
-insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values
- ('10000000-0000-0000-0000-000000000001','Mona','Writing',true,'co-10000000000000000000000000000001'),
- ('10000000-0000-0000-0000-000000000001','Nour','Design',false,'nour'),
- ('10000000-0000-0000-0000-000000000002','Shared','Writing',true,'co-10000000000000000000000000000002');
+insert into public.hermes_agents(company_id,name,is_default,profile) values
+ ('10000000-0000-0000-0000-000000000001','Mona',true,'co-10000000000000000000000000000001'),
+ ('10000000-0000-0000-0000-000000000001','Nour',false,'nour'),
+ ('10000000-0000-0000-0000-000000000002','Shared',true,'co-10000000000000000000000000000002');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Nour'))$$,'42501','hermesNotAllowed','a Manager cannot remove an Agent');
@@ -27,12 +27,12 @@ select throws_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select throws_ok($$update public.hermes_agents set is_default=false$$,'42501',null,'direct writes cannot bypass default rules');
 reset role;
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design',true,'co-10000000000000000000000000000001')$$,'23505',null,'unique index independently forbids a second default');
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design',true,'elsewhere')$$,'42501','hermesMainNotOwn','a main Agent that is not on the Company''s own profile is refused');
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design','co-10000000000000000000000000000002')$$,'42501','hermesProfileNotShared','an Agent never runs on another Company''s profile');
-insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Other','Design','elsewhere');
+select throws_ok($$insert into public.hermes_agents(company_id,name,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other',true,'co-10000000000000000000000000000001')$$,'23505',null,'unique index independently forbids a second default');
+select throws_ok($$insert into public.hermes_agents(company_id,name,is_default,profile) values ('10000000-0000-0000-0000-000000000001','Other',true,'elsewhere')$$,'42501','hermesMainNotOwn','a main Agent that is not on the Company''s own profile is refused');
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) values ('10000000-0000-0000-0000-000000000001','Other','co-10000000000000000000000000000002')$$,'42501','hermesProfileNotShared','an Agent never runs on another Company''s profile');
+insert into public.hermes_agents(company_id,name,profile) values ('10000000-0000-0000-0000-000000000001','Other','elsewhere');
 select throws_ok($$update public.hermes_agents set is_default=true where name='Other'$$,'42501','hermesMainNotOwn','and the mark cannot be moved onto it either');
-insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Own','Writing','co-10000000000000000000000000000001');
+insert into public.hermes_agents(company_id,name,profile) values ('10000000-0000-0000-0000-000000000001','Own','co-10000000000000000000000000000001');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.remove_agent_for_good('10000000-0000-0000-0000-000000000001',(select id from public.hermes_agents where name='Own'))$$,'an Agent sharing the Company''s profile but not the mark can still be removed');
 reset role;

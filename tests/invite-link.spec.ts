@@ -29,10 +29,10 @@ test.beforeAll(({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   delete from public.member_agent_access where company_id='${company}';
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${id(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${id(2)}','Meta Ads','Runs the Meta ads.',false,'team-ads'),
-   ('${seo}','${company}','${id(3)}','SEO','Writes for search.',false,'team-seo')
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${id(1)}','Lead',true,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${id(2)}','Meta Ads',false,'team-ads'),
+   ('${seo}','${company}','${id(3)}','SEO',false,'team-seo')
   on conflict (id) do nothing;
   insert into auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
    ('00000000-0000-0000-0000-000000000000','${existing.id}','authenticated','authenticated','${existing.email}',extensions.crypt('${existing.password}',extensions.gen_salt('bf')),now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
@@ -272,8 +272,8 @@ test('a Company worked alone lists its pending Invite link in the Team dialog an
  query(`insert into public.member_invitations(company_id,email,role,created_at,ended_at) values ('${soloCompany}','ended-953@example.test','viewer',now()-interval '2 days',now()-interval '1 day')`);
  query(`do $$ begin
    update public.companies set work_mode='alone' where id='${soloCompany}';
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
-    values ('${id(20)}','${soloCompany}','${id(21)}','SEO','Writes for search.',false,'team-seo') on conflict (id) do nothing;
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+    values ('${id(20)}','${soloCompany}','${id(21)}','SEO',false,'team-seo') on conflict (id) do nothing;
   end $$;`);
  await signIn(page,'omar@example.com',`/c/${solo}/home`);
  const dialog=await openTeam(page);

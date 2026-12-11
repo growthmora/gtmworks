@@ -158,7 +158,7 @@ test('with reduced motion a birth shows its still frames and nothing moves', asy
 });
 
 // --- Perk: in the @ list, each time an Agent's name is written after @.
-const agents: CallableAgent[] = [{ id: 'p1', connection_id: 'p1', name: 'Reach', speciality: 'Runs Meta ads' }, { id: 'p2', connection_id: 'p2', name: 'Meta Ads', speciality: 'Ads' }];
+const agents: CallableAgent[] = [{ id: 'p1', connection_id: 'p1', name: 'Reach' }, { id: 'p2', connection_id: 'p2', name: 'Meta Ads' }];
 const rowFace = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.textContent?.includes(name))?.querySelector<HTMLElement>('.face--live') ?? null;
 const composer = () => render(<Company><CallableAgentsProvider agents={agents}>
  <MessageBox placeholder="Write" send={async () => null}/>

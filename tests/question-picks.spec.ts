@@ -27,7 +27,7 @@ test('a several-pick question draws its choices: two of four picked are sent as 
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${rs}',true);
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values ('${agent}','${rs}','${randomUUID()}','Ads ${stamp}','Ads','${profile}',false);
+   insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default) values ('${agent}','${rs}','${randomUUID()}','Ads ${stamp}','${profile}',false);
   end $$;`);
   query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${rs}','${omar}','${agent}','Ads ${stamp}','${session}')`);
   fake.settings.sessions.set(session,{profile,messages:[]});

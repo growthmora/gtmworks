@@ -4,8 +4,8 @@ select plan(22);
 -- #876: a send is checked before any Run starts. The person is an active Member and not a Viewer, the Conversation is
 -- theirs, and they may talk to its Agent; a new Conversation's row is written first, on the session id gtmworks chose.
 -- RS Learning's Owner (…01), Manager (…02), Contributor (…03) and Viewer (…04).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a8760000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f8760000-0000-0000-0000-000000000001', 'Lead', 'General', true, 'co-10000000000000000000000000000001'),
- ('a8760000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f8760000-0000-0000-0000-000000000002','Faye','Marketing',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a8760000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f8760000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
+ ('a8760000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f8760000-0000-0000-0000-000000000002','Faye',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c8760000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a8760000-0000-0000-0000-000000000001','Lead','gtmworks-c8760000-0000-0000-0000-000000000009');
 insert into public.member_notes(company_id,person_id,note) values

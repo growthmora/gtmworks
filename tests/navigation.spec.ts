@@ -221,7 +221,7 @@ test('with many recent chats the drawer list scrolls above a footer that stays p
   const lead = randomUUID(), profile = `co-${company.replaceAll('-', '')}`;
   const chats = Array.from({ length: 16 }, (_, index) => `63000000-0000-4000-8000-${String(stamp + index).slice(-12).padStart(12, '0')}`);
   query(`do $$ begin
-    insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${lead}','${company}','Lead','General',true,'${profile}');
+    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${lead}','${company}','Lead',true,'${profile}');
     insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ${chats.map(id => `('${id}','${company}','${manager}','${lead}','Lead')`).join(',')};
   end $$;`);
   await page.setViewportSize({ width: 390, height: 900 });

@@ -35,9 +35,9 @@ const standing = (n: number) => `69400000-0000-0000-0000-00000000000${n}`;
 const screenStates: Record<string, { set: string, unset: string, engine?: (fake: Awaited<ReturnType<typeof laneHermes>>) => void }> = {
   // Recurring tasks (#31): Lead's morning brief and two of Meta Ads's Routines, one switched off, on their own profiles.
   routines: {
-    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-       ('${routine(1)}','${rsLearning}','${routine(3)}','Lead','General',true,'${companyProfile}'),
-       ('${routine(2)}','${rsLearning}','${routine(4)}','Meta Ads','Runs the Meta ads.',false,'${ownProfile(routine(2))}');
+    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+       ('${routine(1)}','${rsLearning}','${routine(3)}','Lead',true,'${companyProfile}'),
+       ('${routine(2)}','${rsLearning}','${routine(4)}','Meta Ads',false,'${ownProfile(routine(2))}');
       insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${rsLearning}'
        on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
       insert into public.company_profile_keepers(company_id,agent_id) values ('${rsLearning}','${routine(1)}') on conflict (company_id) do update set agent_id=excluded.agent_id;
@@ -54,9 +54,9 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
   },
   // Omar's chat with Meta Ads, the Agent Lead made for him (#21), with its details open beside it.
   'agent-details': {
-    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,created_at,requested_by,apps,requester_opened_at,profile) values
-       ('${busy(4)}','${rsLearning}','${busy(1)}','Lead','General',true,null,null,null,null,'visual-busy-lead'),
-       ('${busy(5)}','${rsLearning}','${busy(2)}','Meta Ads','Runs the Meta ads and asks before it publishes or spends.',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager'],'2026-06-10T09:05:00Z','visual-busy-ads');
+    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,apps,requester_opened_at,profile) values
+       ('${busy(4)}','${rsLearning}','${busy(1)}','Lead',true,null,null,null,null,'visual-busy-lead'),
+       ('${busy(5)}','${rsLearning}','${busy(2)}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager'],'2026-06-10T09:05:00Z','visual-busy-ads');
       insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values ('${busy(8)}','${rsLearning}','${omar}','${busy(4)}','Lead','2026-06-10T09:00:00Z');
       insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at,hermes_session_id,last_message_at) values
        ('${busy(6)}','${rsLearning}','${omar}','${busy(5)}','Meta Ads','2026-06-12T09:00:00Z','gtmworks-${busy(6)}','2026-06-15T11:55:00Z');
@@ -71,9 +71,9 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
   // app's create_campaign, kept in Meta Ads's own profile in the Engine. No Conversation has a Turn open, so both Agents
   // are idle (#572, #641). The proposal that waited here left with the request queues (#930).
   'settings-standing': {
-    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-       ('${standing(1)}','${rsLearning}','${standing(5)}','Lead','General',true,'visual-standing-lead'),
-       ('${standing(2)}','${rsLearning}','${standing(6)}','Meta Ads','Runs the Meta ads and asks before it publishes or spends.',false,'ag-${standing(2).replaceAll('-', '')}');
+    set: `      insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+       ('${standing(1)}','${rsLearning}','${standing(5)}','Lead',true,'visual-standing-lead'),
+       ('${standing(2)}','${rsLearning}','${standing(6)}','Meta Ads',false,'ag-${standing(2).replaceAll('-', '')}');
       insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${standing(2)}','${rsLearning}',true);
       insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rsLearning}','co-${rsLearning.replaceAll('-', '')}',true)
        on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

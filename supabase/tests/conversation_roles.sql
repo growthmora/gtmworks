@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(26);
 -- RS Learning: Omar is Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer. Omar speaks as the company's Owner.
 update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000005';
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000011', 'Mona', 'Writing', true, 'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000011', 'Mona', true, 'co-10000000000000000000000000000001');
 set local role authenticated;
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

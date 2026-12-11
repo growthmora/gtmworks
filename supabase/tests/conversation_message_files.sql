@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(30);
 -- #155: an image a person attaches to a message in their Conversation is kept under the send key, linked to the message
 -- it was sent with, and only its sender writes it. A message may carry images alone, so its text may be empty.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a2200000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2200000-0000-0000-0000-000000000001', 'Lead', 'General', true, 'co-10000000000000000000000000000001'),
- ('a2200000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'f2200000-0000-0000-0000-000000000003', 'Lead', 'General', true, 'co-10000000000000000000000000000003');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a2200000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2200000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
+ ('a2200000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'f2200000-0000-0000-0000-000000000003', 'Lead', true, 'co-10000000000000000000000000000003');
 insert into public.company_profiles(company_id,profile,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true),
  ('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003',true);

@@ -5,10 +5,10 @@ select plan(15);
 -- 1 to 64 characters, nothing like a secret and no other Agent's of the Company (without case); one row of the Company log
 -- names the person, the old name and the new one; a name the Agent has already writes nothing.
 -- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000c1','FAQ Tuesday','Answers',false,'ab-faq'),
- ('e1000000-0000-0000-0000-0000000000c2','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000c2','Writer','Writes',false,'ab-writer'),
- ('e1000000-0000-0000-0000-0000000000c3','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-0000000000c3','Elsewhere','Writes',false,'ab-elsewhere');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e1000000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000c1','FAQ Tuesday',false,'ab-faq'),
+ ('e1000000-0000-0000-0000-0000000000c2','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000c2','Writer',false,'ab-writer'),
+ ('e1000000-0000-0000-0000-0000000000c3','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-0000000000c3','Elsewhere',false,'ab-elsewhere');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e1000000-0000-0000-0000-0000000000c1' from generate_series(2,4) n;
 create function pg_temp.rename_rows() returns jsonb language sql security definer as $$

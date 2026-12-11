@@ -7,3 +7,4 @@ also guarded by, fresh-install-journey.spec.ts and agent-details.spec.ts (the me
 also guarded by; conversation-socket.spec.ts (the tile section and its links on a Conversation)
 also guarded by; frame.spec.ts (Home's section labels stay "Agents", "Work figures", "Latest updates")
 decision: new
+decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)

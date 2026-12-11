@@ -30,7 +30,7 @@ test.beforeAll(async({},testInfo)=>{
  lead=randomUUID(); const profile=mainProfile;
  // The Agent on its own Engine profile, confirmed, as the worker leaves one it made (#121), and the Company's default so
  // every Member sees it.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profile}')`);
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona',true,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The Agent answers each turn with the sender's name, so the reply is seen to follow the right message.
  fake.settings.reply=(input:string)=>{ const name=/^Message from ([^:]+):/.exec(input)?.[1]; return name?`Got it, ${name}.`:'Got it.'; };

@@ -7,3 +7,4 @@ runtime: 1.2 s
 also guarded by: agent-details.test.mjs (whom a new Agent works with)
 also guarded by, ready-made.test.mjs (every role's sentence)
 decision: new
+decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)

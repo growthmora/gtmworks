@@ -30,8 +30,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.bundledPlugin=true;
  // The Company's main Agent, made as first run makes it when the seed has none yet.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
-  select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','General',true,'co-10000000000000000000000000000001'
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+  select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'
   where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default)`);
  profile=String(laneRows(`select profile from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`)[0].profile);
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});

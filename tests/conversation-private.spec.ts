@@ -28,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'co-'||replace(id::text,'-',''),true from public.companies where id in ('${rsLearning}','${rsConsultations}')
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${ads}','${rsLearning}',true),('${alone}','${rsConsultations}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('${ads}','${rsLearning}','${connection}','Ads','Runs the ads.','${profileOf(ads)}'),('${alone}','${rsConsultations}','${elsewhere}','Ads','Runs the ads.','${profileOf(alone)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${ads}','${rsLearning}','${connection}','Ads','${profileOf(ads)}'),('${alone}','${rsConsultations}','${elsewhere}','Ads','${profileOf(alone)}');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rsLearning}' and removed_at is null and role<>'owner';
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${rsLearning}','${reviewer}','${ads}','Ads','gtmworks-${theirs}'),('${omars}','${rsConsultations}','${omar}','${alone}','Ads','gtmworks-${omars}');
  end $$;`);

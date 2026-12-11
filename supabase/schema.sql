@@ -205,8 +205,8 @@ begin
   job:=left(btrim(coalesce(nullif(btrim(coalesce(entry->>'speciality','')),''),agent_name)),200);
   continue when agent_name='' or exists(select 1 from public.hermes_agents a where a.id=agent)
    or exists(select 1 from public.company_log g where g.company_id=c and g.agent_id=agent and g.action='agent_removed');
-  insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by)
-   values(agent,c,public.agent_engine_profile(agent),agent_name,job,asker);
+  insert into public.hermes_agents(id,company_id,profile,name,requested_by)
+   values(agent,c,public.agent_engine_profile(agent),agent_name,asker);
   if holds_key then insert into public.agent_key_waits(agent_id,company_id) values(agent,c); end if;
   perform public.log_agent_event(c,asker,null,agent,case when asker is null then 'FOUND_HERMES_AGENT' else 'MAIN_MADE_HERMES_AGENT' end,
    jsonb_build_object('job',job));
@@ -298,7 +298,7 @@ begin
   or not public.may_ask_to_open_agents(talk.company_id,talk.agent_id,talk.person_id) then return jsonb_build_object('state','refused'); end if;
  if nullif(btrim(coalesce(job,'')),'') is null or length(job)>200 then return jsonb_build_object('state','invalid'); end if;
  select * into target from public.agents_hidden_from(talk.company_id,talk.person_id) a
-  where lower(btrim(a.speciality))=lower(btrim(job)) order by a.id limit 1;
+  where lower(btrim(a.name))=lower(btrim(job)) order by a.id limit 1;
  if not found then return jsonb_build_object('state','ignored'); end if;
  named:=public.agent_access_named(talk.company_id,talk.person_id,target.id);
  if named is null then return jsonb_build_object('state','ignored'); end if;
@@ -1033,7 +1033,6 @@ CREATE TABLE public.hermes_agents (
     company_id uuid NOT NULL,
     connection_id uuid DEFAULT gen_random_uuid() NOT NULL,
     name text NOT NULL,
-    speciality text NOT NULL,
     is_default boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now(),
     requested_by uuid,
@@ -1045,8 +1044,7 @@ CREATE TABLE public.hermes_agents (
     requester_toasted_at timestamp with time zone,
     requester_born_at timestamp with time zone,
     CONSTRAINT hermes_agents_name_check CHECK (((length(TRIM(BOTH FROM name)) >= 1) AND (length(TRIM(BOTH FROM name)) <= 100))),
-    CONSTRAINT hermes_agents_profile_name CHECK ((profile ~ '^[a-zA-Z0-9_-]{1,100}$'::text)),
-    CONSTRAINT hermes_agents_speciality_check CHECK (((length(TRIM(BOTH FROM speciality)) >= 1) AND (length(TRIM(BOTH FROM speciality)) <= 200)))
+    CONSTRAINT hermes_agents_profile_name CHECK ((profile ~ '^[a-zA-Z0-9_-]{1,100}$'::text))
 );
 
 ALTER TABLE public.hermes_agents OWNER TO postgres;
@@ -1061,7 +1059,7 @@ CREATE FUNCTION public.agents_hidden_from(c uuid, person uuid) RETURNS SETOF pub
     AS $$
  select a.* from public.hermes_agents a where a.company_id=c and not a.is_default and not public.agent_visible_to(c,person,a.id)
   and not exists(select 1 from public.hermes_agents v where v.company_id=c and v.id<>a.id and public.agent_visible_to(c,person,v.id)
-   and lower(btrim(v.speciality))=lower(btrim(a.speciality)));
+   and lower(btrim(v.name))=lower(btrim(a.name)));
 $$;
 
 ALTER FUNCTION public.agents_hidden_from(c uuid, person uuid) OWNER TO postgres;
@@ -1445,7 +1443,7 @@ begin
  if not public.company_profile_ready(c) or exists(select 1 from public.hermes_agents a where a.company_id=c) then return false; end if;
  select m.person_id into first_owner from public.members m where m.company_id=c and m.role='owner' and m.removed_at is null order by m.person_id limit 1;
  if first_owner is null then return false; end if;
- insert into public.hermes_agents(company_id,profile,name,speciality,is_default) values(c,public.company_engine_profile(c),'Lead','General',true) returning id into agent;
+ insert into public.hermes_agents(company_id,profile,name,is_default) values(c,public.company_engine_profile(c),'Lead',true) returning id into agent;
  perform public.log_agent_event(c,first_owner,null,agent,'PROVIDE_BUNDLED_HERMES_AGENT','{}');
  return true;
 end $$;
@@ -1661,7 +1659,7 @@ begin
    case when r.conversation_id is not null then md5(r.conversation_id::text||':'||r.to_agent::text)::uuid
     else md5(chan::text||':'||r.to_agent::text)::uuid end,
    asking, target.instructions,
-   case when not r.answers_person then (select coalesce(jsonb_agg(jsonb_build_object('name',a.name,'job',a.speciality) order by a.name,a.id),'[]'::jsonb)
+   case when not r.answers_person then (select coalesce(jsonb_agg(jsonb_build_object('name',a.name) order by a.name,a.id),'[]'::jsonb)
     from public.hermes_agents a where a.company_id=r.company_id and a.id<>r.to_agent and a.profile is not null and btrim(a.name)<>'') end;
   return;
  end if;
@@ -2082,11 +2080,11 @@ ALTER FUNCTION public.channel_agent(ch uuid, person uuid, agent uuid) OWNER TO p
 -- Name: channel_agent_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.channel_agent_list(ch uuid) RETURNS TABLE(id uuid, connection_id uuid, name text, speciality text, main boolean, here_only boolean)
+CREATE FUNCTION public.channel_agent_list(ch uuid) RETURNS TABLE(id uuid, connection_id uuid, name text, main boolean, here_only boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select h.id, h.connection_id, h.name, h.speciality, h.is_default, not public.agent_visible_to(h.company_id, auth.uid(), h.id)
+ select h.id, h.connection_id, h.name, h.is_default, not public.agent_visible_to(h.company_id, auth.uid(), h.id)
  from public.channels k join public.hermes_agents h on h.company_id=k.company_id
  where k.id=ch and auth.uid() is not null and public.channel_agent(ch, auth.uid(), h.id)
  order by h.is_default desc, h.name, h.id;
@@ -2157,11 +2155,11 @@ ALTER FUNCTION public.channel_handover_agents(message bigint) OWNER TO postgres;
 -- Name: channel_handover_targets(bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.channel_handover_targets(message bigint) RETURNS TABLE(name text, job text)
+CREATE FUNCTION public.channel_handover_targets(message bigint) RETURNS TABLE(name text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select a.name, a.speciality
+ select a.name
  from (select r.* from public.channel_runs r where r.message_id=channel_handover_targets.message and r.outcome is null
    order by r.ordinal limit 1) r
   join public.channel_messages m on m.id=r.message_id and m.author='person'
@@ -4144,11 +4142,11 @@ ALTER FUNCTION public.conversation_drift() OWNER TO postgres;
 -- Name: conversation_handover_agents(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.conversation_handover_agents(conversation uuid, message_key uuid) RETURNS TABLE(name text, job text)
+CREATE FUNCTION public.conversation_handover_agents(conversation uuid, message_key uuid) RETURNS TABLE(name text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select a.name, a.speciality
+ select a.name
  from public.conversation_run_reservations r
   join public.hermes_agents a on a.company_id=r.company_id
  where r.conversation_id=conversation_handover_agents.conversation and r.send_key=message_key and r.agent_id is not null
@@ -5313,11 +5311,11 @@ ALTER FUNCTION public.good_morning_seen(c uuid, sessions text[]) OWNER TO postgr
 -- Name: good_morning_switch_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.good_morning_switch_work() RETURNS TABLE(company_id uuid, agent_id uuid, profile text, name text, speciality text)
+CREATE FUNCTION public.good_morning_switch_work() RETURNS TABLE(company_id uuid, agent_id uuid, profile text, name text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $_$
- select s.company_id,a.id,a.profile,a.name,a.speciality from public.good_morning_switches s
+ select s.company_id,a.id,a.profile,a.name from public.good_morning_switches s
  join public.hermes_agents a on a.company_id=s.company_id and a.is_default and a.profile ~ '^(co|ag)-[0-9a-f]{32}$'
  where s.done_at is null order by s.company_id;
 $_$;
@@ -6378,10 +6376,10 @@ begin
  if own_profile or held then
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,tools_pending) values(agent,talk.company_id,own_profile,not own_profile);
  end if;
- insert into public.hermes_agents(id,company_id,profile,name,speciality,requested_by,apps,template,instructions)
+ insert into public.hermes_agents(id,company_id,profile,name,requested_by,apps,template,instructions)
   values(agent,talk.company_id,
    case when own_profile or held then public.agent_engine_profile(agent) when source ~ '^ag-[0-9a-f]{32}$' then public.company_engine_profile(talk.company_id) else source end,
-   trim(agent_name),trim(job),talk.person_id,array(select trim(app) from unnest(apps) app),template,
+   trim(agent_name),talk.person_id,array(select trim(app) from unnest(apps) app),template,
    replace(instructions,'{company}',(select c.name from public.companies c where c.id=talk.company_id))) returning id into made;
  insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id) values(conversation,run,call,talk.company_id,made);
  if held and (not own_profile or not own_answers) then insert into public.agent_key_waits(agent_id,company_id) values(made,talk.company_id); end if;
@@ -7841,7 +7839,7 @@ CREATE FUNCTION public.may_ask_to_open_agents(c uuid, agent uuid, person uuid) R
     SET search_path TO ''
     AS $$
  select public.may_ask_lead_for_agents(c,agent,person)
-  and exists(select 1 from public.agents_hidden_from(c,person) h where length(btrim(h.speciality))>0);
+  and exists(select 1 from public.agents_hidden_from(c,person) h);
 $$;
 
 ALTER FUNCTION public.may_ask_to_open_agents(c uuid, agent uuid, person uuid) OWNER TO postgres;
@@ -8566,16 +8564,16 @@ begin
    'role',(select m.role from public.members m where m.company_id=held.company_id and m.person_id=held.person_id and m.removed_at is null),
    'owner',(select split_part(p.name,' ',1) from public.members m join public.people p on p.id=m.person_id
      where m.company_id=held.company_id and m.role='owner' and m.removed_at is null order by p.name limit 1),
-   'agents',coalesce((select jsonb_agg(jsonb_build_object('name',a.name,'job',a.speciality) order by a.name,a.id)
+   'agents',coalesce((select jsonb_agg(jsonb_build_object('name',a.name) order by a.name,a.id)
      from public.hermes_agents a
      where a.company_id=held.company_id and a.id<>held.agent_id and public.agent_visible_to(held.company_id,held.person_id,a.id)),'[]'::jsonb),
    'opening',(select m.body from public.conversation_messages m where m.conversation_id=conversation and m.author='agent' and m.run_id='lead-opening'
      and not exists(select 1 from public.conversation_messages p where p.conversation_id=conversation and p.author='person' and public.written_message(p))),
    'hidden',case when public.may_ask_to_open_agents(held.company_id,held.agent_id,held.person_id) then coalesce((
      select jsonb_agg(jsonb_build_object('job',h.job,'asks',split_part(p.name,' ',1),'role',m.role) order by h.job)
-      from (select distinct on (lower(btrim(a.speciality))) btrim(a.speciality) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
-        from public.agents_hidden_from(held.company_id,held.person_id) a where length(btrim(a.speciality))>0
-        order by lower(btrim(a.speciality)),a.id) h
+      from (select distinct on (lower(btrim(a.name))) btrim(a.name) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
+        from public.agents_hidden_from(held.company_id,held.person_id) a
+        order by lower(btrim(a.name)),a.id) h
       join public.people p on p.id=h.named
       join public.members m on m.company_id=held.company_id and m.person_id=h.named),'[]'::jsonb) else '[]'::jsonb end)
    where n.conversation_id=conversation and n.send_key=message_key returning * into kept;
@@ -8631,7 +8629,7 @@ begin
    'role',(select m.role from public.members m where m.company_id=held.company_id and m.person_id=held.person_id and m.removed_at is null),
    'owner',(select split_part(p.name,' ',1) from public.members m join public.people p on p.id=m.person_id
      where m.company_id=held.company_id and m.role='owner' and m.removed_at is null order by p.name limit 1),
-   'agents',coalesce((select jsonb_agg(jsonb_build_object('name',a.name,'job',a.speciality,'role',a.template,
+   'agents',coalesce((select jsonb_agg(jsonb_build_object('name',a.name,'role',a.template,
       'board',case when a.profile is not null and (a.is_default or a.profile=public.agent_engine_profile(a.id)) then a.profile end) order by a.name,a.id)
      from public.hermes_agents a
      where a.company_id=held.company_id and a.id<>held.agent_id and public.agent_visible_to(held.company_id,held.person_id,a.id)),'[]'::jsonb),
@@ -8639,9 +8637,9 @@ begin
      and not exists(select 1 from public.conversation_messages p where p.conversation_id=conversation and p.author='person' and public.written_message(p))) end,
    'hidden',case when main and public.may_ask_to_open_agents(held.company_id,held.agent_id,held.person_id) then coalesce((
      select jsonb_agg(jsonb_build_object('job',h.job,'asks',split_part(p.name,' ',1),'role',m.role) order by h.job)
-      from (select distinct on (lower(btrim(a.speciality))) btrim(a.speciality) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
-        from public.agents_hidden_from(held.company_id,held.person_id) a where length(btrim(a.speciality))>0
-        order by lower(btrim(a.speciality)),a.id) h
+      from (select distinct on (lower(btrim(a.name))) btrim(a.name) job, public.agent_access_named(held.company_id,held.person_id,a.id) named
+        from public.agents_hidden_from(held.company_id,held.person_id) a
+        order by lower(btrim(a.name)),a.id) h
       join public.people p on p.id=h.named
       join public.members m on m.company_id=held.company_id and m.person_id=h.named),'[]'::jsonb) else '[]'::jsonb end)
    where n.conversation_id=conversation and n.send_key=message_key returning * into kept;

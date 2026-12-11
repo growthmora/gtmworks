@@ -50,9 +50,9 @@ test.beforeAll(async({},testInfo)=>{
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  // The previous release's stored choices: the Critic "chose" Opus and "Asks first", which its profile does not hold.
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared,model_choice,learning_mode_choice) values ('${critic}','${company}',true,true,'anthropic/claude-opus-4-6','ask');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic','Reviews',false,'${criticProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;

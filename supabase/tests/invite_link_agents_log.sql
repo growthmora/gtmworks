@@ -5,10 +5,10 @@ select plan(8);
 -- the main Agent: `invite_link_made` when the Administrator makes it, `invite_link_used` when the Person joins. A line
 -- names each Agent by its id only; the log names it for a reader who sees that Agent (lib/activity-log.mjs), so a
 -- Manager or a Member does not learn the name of an Agent hidden from them.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1432000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1432000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('a1432000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1432000-0000-0000-0000-000000000002','SEO','SEO',false,'default'),
- ('a1432000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f1432000-0000-0000-0000-000000000003','Ads','Ads',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1432000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1432000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('a1432000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1432000-0000-0000-0000-000000000002','SEO',false,'default'),
+ ('a1432000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f1432000-0000-0000-0000-000000000003','Ads',false,'default');
 insert into auth.users(id,email) values ('a1432000-0000-0000-0000-000000000011','nour-1432@example.test'),('a1432000-0000-0000-0000-000000000012','sara-1432@example.test');
 
 set local role authenticated;

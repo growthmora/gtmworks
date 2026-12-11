@@ -8,7 +8,7 @@ import AgentGrid from './agent-grid';
 import TeamChatEntries from './team-chat-entries';
 import { useAgentAbouts } from './agent-abouts';
 
-export type SidebarAgent={id:string,name:string,speciality?:string,is_default:boolean,fresh:boolean};
+export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
 
 // The menu's two lists of the same Agents (#1553): the person's own Conversation with each, under "Private chats", and
 // the chat every Member who may talk to the Agent reads, under "Team chats · shared". The heading, and each entry's name
@@ -19,7 +19,7 @@ export default function SidebarChats({slug,company,agents,owner,team}:{slug:stri
   <section className="sb-sec" aria-labelledby="lbl-agents">
    <h2 className="sb-label" id="lbl-agents">{t('privateChats')}</h2>
    {/* A tile that arrives during the visit flashes once (#134). */}
-   <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]??agent.speciality; return <li key={agent.id}>
+   <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]; return <li key={agent.id}>
     <AgentTile agent={agent.id} href={`/c/${slug}/chat/${agent.id}`} named={[t('privateChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
      <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
      {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}

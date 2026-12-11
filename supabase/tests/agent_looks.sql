@@ -4,9 +4,9 @@ select plan(63);
 -- #696 (spec #694, ADR 0027): every Agent's look (shape, colour, temperament), given in the transaction that makes the
 -- Agent and kept by its id. RS Learning (1) has Lead, its main Agent, on the Company's own profile; the Owner (…01) and
 -- the Manager (…02) each talk to it. Aleem (3) has its own Lead.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('d6960000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000c1','Lead','General',true,'co-10000000000000000000000000000001'),
- ('d6960000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','d6960000-0000-0000-0000-0000000000c3','Lead','General',true,'co-10000000000000000000000000000003');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('d6960000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000c1','Lead',true,'co-10000000000000000000000000000001'),
+ ('d6960000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','d6960000-0000-0000-0000-0000000000c3','Lead',true,'co-10000000000000000000000000000003');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
 insert into public.company_shared_spaces(company_id,folder) values ('10000000-0000-0000-0000-000000000001','/opt/data/profiles/cs-10000000000000000000000000000001/skills');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
@@ -58,8 +58,8 @@ select is(pg_temp.look('blog'),'circle dusk calm','the temperament used least, a
 select is(pg_temp.look('plain'),'circle slate energetic','with none given, the temperament used least: calm is used twice and every other once, so energetic, first of those');
 
 -- 5. More than eight: once every colour is taken, the least used again, indigo last.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
- ('d6960000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000c9','Ninth','Helps','co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
+ ('d6960000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000c9','Ninth','co-10000000000000000000000000000001');
 insert into named values ('ninth','d6960000-0000-0000-0000-000000000009'),('tenth','d6960000-0000-0000-0000-000000000010');
 select is((select count(distinct colour)::int from public.agent_looks where company_id='10000000-0000-0000-0000-000000000001'),8,'nine Agents carry all eight colours');
 select is((select colour from public.agent_looks where agent_id='d6960000-0000-0000-0000-000000000009'),'violet','the ninth takes the first colour again, and not indigo');
@@ -69,8 +69,8 @@ select is((select colour from public.agent_looks where agent_id='d6960000-0000-0
 create temporary view held_look_lock as select exists(select 1 from pg_locks where locktype='advisory' and pid=pg_backend_pid() and granted
  and ((classid::bigint<<32)|objid::bigint)=hashtextextended('agent_looks:10000000-0000-0000-0000-000000000002',0)) as held;
 select is((select held from held_look_lock),false,'the other Company''s lock is not held before its Agent is made');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('d6960000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','d6960000-0000-0000-0000-0000000000c2','Lead','General',true,'co-10000000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('d6960000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','d6960000-0000-0000-0000-0000000000c2','Lead',true,'co-10000000000000000000000000000002');
 select is((select held from held_look_lock),true,'making it took its Company''s lock, held to the end of the transaction');
 
 -- 7. A request keeps the look it will be made with: its card's face is the made Agent's.
@@ -81,8 +81,8 @@ reset role;
 select set_config('test.request',(select id::text from public.lead_agent_requests where run_id='rq-1'),true);
 select is((select colour||' '||temperament from public.agent_looks where request_id=current_setting('test.request')::bigint),'sky neat',
  'the request has its look: the temperament Lead gave and the least used colour');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
- ('d6960000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000ca','Tenth','Helps','co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
+ ('d6960000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000ca','Tenth','co-10000000000000000000000000000001');
 -- Since #1097 a face is in use only for an Agent that exists: a request of the old flow (lead_agent_requests, switched off)
 -- holds no colour.
 select is((select colour from public.agent_looks where agent_id='d6960000-0000-0000-0000-000000000010'),'sky','an Agent made while an old request waits takes the colour used least');
@@ -214,8 +214,8 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004'
 select is_empty($$select 1 from public.ready_made_looks('10000000-0000-0000-0000-000000000003',array['meta'])$$,'and a Viewer of RS Learning alone reads nothing of Aleem''s');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 reset role;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,template) values
- ('d6960000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000003','d6960000-0000-0000-0000-0000000000cd','Reach','Runs the ads','co-10000000000000000000000000000003','meta');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,template) values
+ ('d6960000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000003','d6960000-0000-0000-0000-0000000000cd','Reach','co-10000000000000000000000000000003','meta');
 select is((select shape||' '||colour||' '||temperament from public.agent_looks where agent_id='d6960000-0000-0000-0000-000000000013'),'circle violet energetic','the Agent made from it has the face the gallery showed');
 set local role authenticated;
 select results_eq($$select colour from public.ready_made_looks('10000000-0000-0000-0000-000000000003',array['meta'])$$,$$values ('sky')$$,'and the gallery moves on to the next colour');

@@ -28,9 +28,9 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.chat.replyFrom=(reply:string,answers:{responses?:{user_response?:unknown}[]}[])=>answers.some(answer=>answer?.responses?.[0]?.user_response==='Make it')?'Course Writer is on the team now.':reply;
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id in ('${companies.en.id}','${companies.ar.id}') and is_default;
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${companies.en.lead}','${companies.en.id}','e4340000-0000-0000-0000-000000000011','Lead','General',true,'${profilesOf(companies.en.id).co}'),
-   ('${companies.ar.lead}','${companies.ar.id}','e4340000-0000-0000-0000-000000000012','Lead','General',true,'${profilesOf(companies.ar.id).co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${companies.en.lead}','${companies.en.id}','e4340000-0000-0000-0000-000000000011','Lead',true,'${profilesOf(companies.en.id).co}'),
+   ('${companies.ar.lead}','${companies.ar.id}','e4340000-0000-0000-0000-000000000012','Lead',true,'${profilesOf(companies.ar.id).co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared)
    select id,public.company_engine_profile(id),true,true from public.companies where id in ('${companies.en.id}','${companies.ar.id}')
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

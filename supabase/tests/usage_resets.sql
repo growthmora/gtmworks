@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(11);
 select ok((select relrowsecurity from pg_class where oid='public.conversation_run_resets'::regclass),'usage resets keep row-level security');
 
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000000021', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000021', 'Mona', 'Writing', true, 'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000000021', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000021', 'Mona', true, 'co-10000000000000000000000000000001');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select public.send_conversation_message('e2000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000021','Message '||n,('e3000000-0000-0000-0000-00000000002'||n)::uuid,'run_'||n) from generate_series(1,3) n;

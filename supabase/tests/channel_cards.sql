@@ -4,9 +4,9 @@ select plan(40);
 -- #148. Ads in RS Learning's general channel, shown to the Manager (2) and Contributor 3; the Owner (1) sees every
 -- Agent and Viewer 4 neither. SEO is in the "scripts" team channel only and hidden from everyone outside it, where
 -- Contributor 3 calls it and Viewer 4 reads. Karim is a Manager of Aleem only, so he is not in these channels.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
- ('e8148000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e8148000-0000-0000-0000-000000000009','Ads','Ads','channel-cards-test'),
- ('e8148000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e8148000-0000-0000-0000-000000000008','SEO','Articles','channel-cards-seo');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
+ ('e8148000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e8148000-0000-0000-0000-000000000009','Ads','channel-cards-test'),
+ ('e8148000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e8148000-0000-0000-0000-000000000008','SEO','channel-cards-seo');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e8148000-0000-0000-0000-000000000001'
  from generate_series(2,3) n;

@@ -29,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  for(const one of [main,profile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Social',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira',false,'${profile}');
   -- The Manager writes to Mira too (#1692): a project is the Agent's, shared by every Member who writes to it.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)

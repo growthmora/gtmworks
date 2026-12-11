@@ -7,6 +7,7 @@ import { renderToString } from 'react-dom/server';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
 import NewChatKey from '@/app/new-chat-key';
 import { detailsTabs } from '@/app/agent-details-tabs';
+import { AgentAboutsValue } from '@/app/agent-abouts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
@@ -14,12 +15,12 @@ import '@/app/shell.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
-const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', speciality: 'Marketing', main: true };
+const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
 const panel = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('complementary', { includeHidden: true, name: 'Details: Mona' });
-const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
+const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
  <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
-</LanguageProvider></div>));
+</AgentAboutsValue></LanguageProvider></div>));
 
 test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and Close gives the focus back to it', async () => {
  const screen = await chat(1440);
@@ -104,7 +105,7 @@ test('another page\'s return focus is left for that page', async () => {
 });
 
 // An Agent with no run, Card, file or log row yet, drawn with the tabs the server builds.
-const seo = { id: 'ag-2', connection_id: 'c-2', name: 'SEO', speciality: 'Writes the blog.', main: false };
+const seo = { id: 'ag-2', connection_id: 'c-2', name: 'SEO', main: false };
 test('the arrow keys move from the tab that has the focus, so a press that lands as the tabs change still moves on from it', async () => {
  const screen = await chat(1440);
  const details = panel(screen);
@@ -136,9 +137,9 @@ test('below 1024px "N" pressed in the details over the new chat closes them and 
  } finally { history.replaceState(history.state, '', start); }
 });
 
-const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en">
+const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={{ 'ag-2': 'Writes the blog.' }}>
  <AgentChat slug="rs-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
-</LanguageProvider></div>));
+</AgentAboutsValue></LanguageProvider></div>));
 
 test('the Activity tab starts with the Agent\'s screen, asleep: the engine shows none, and nothing on it can be pressed', async () => {
  const screen = await nothingYet();

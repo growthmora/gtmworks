@@ -8,8 +8,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
 
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000000714','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000714','Ads','Ads',false,'ag-ads-714');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e1000000-0000-0000-0000-000000000714','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000714','Ads',false,'ag-ads-714');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e1000000-0000-0000-0000-000000000714' from generate_series(2,4) n;
 -- The Owner's and the Contributor's Conversations with Ads, each with one run.

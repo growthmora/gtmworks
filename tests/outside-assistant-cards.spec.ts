@@ -34,9 +34,9 @@ test.beforeAll(async ({ browser }, testInfo) => {
  freshSeed(testInfo);
  fake = await laneHermes();
  query(`insert into public.agent_profiles(agent_id,company_id) values ('${nour}','${company}'),('${hidden}','${company}');
-  insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
-   ('${nour}','${company}','Nour','Writes the posts.',false,'${profileOf(nour)}'),
-   ('${hidden}','${company}','Hidden','Kept from every Member but the Administrator.',false,'${profileOf(hidden)}');
+  insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+   ('${nour}','${company}','Nour',false,'${profileOf(nour)}'),
+   ('${hidden}','${company}','Hidden',false,'${profileOf(hidden)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${leadProfile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id)

@@ -6,8 +6,8 @@ select plan(28);
 -- outside the channel, never an invited person without a person, and never a name an Agent of the Company carries
 -- (ADR 0015). A mention starts no Run and writes no log row. Only the mentioned Member reads the item, and only while
 -- they are in the channel and the Company.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a2000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000001','Sara Adel','Copy',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a2000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000001','Sara Adel',false,'default');
 insert into auth.users(id,email) values ('a2000000-0000-0000-0000-000000000010','sara@example.test');
 insert into public.people(id,name) values ('a2000000-0000-0000-0000-000000000010','Sara Adel');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000010','contributor');

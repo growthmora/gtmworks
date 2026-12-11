@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import SidebarChats, { type SidebarAgent } from '@/app/sidebar-chats';
+import { AgentAboutsValue } from '@/app/agent-abouts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -14,12 +15,12 @@ afterEach(async () => { Object.assign(document.documentElement, { lang: 'en', di
 // #1553: the menu lists the same Agents twice, so each heading says which chat its entries open: the person's own
 // ("Private chats", each tile to /chat/<agent>) and the one the team shares ("Team chats · shared", each row to
 // /team/<agent>). The menu the Shell draws is app/sidebar-chats.tsx.
-const agents: SidebarAgent[] = [{ id: 'reach', name: 'Reach', speciality: 'Runs the ads.', is_default: false, fresh: false }];
+const agents: SidebarAgent[] = [{ id: 'reach', name: 'Reach', is_default: false, fresh: false }];
 const menu = async (language: 'en' | 'ar' = 'en', team: Record<string, string> = {}) => {
  Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><div className="gw"><aside className="sidebar is-open">
+ return render(<LanguageProvider language={language}><AgentAboutsValue abouts={{ reach: 'Runs the ads.' }}><div className="gw"><aside className="sidebar is-open">
   <SidebarChats slug="rs" company="co-1" agents={agents} owner={false} team={team}/>
- </aside></div></LanguageProvider>);
+ </aside></div></AgentAboutsValue></LanguageProvider>);
 };
 
 // The heading says who reads each chat, in both languages, at a phone's width and a desktop's.
