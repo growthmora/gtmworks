@@ -154,12 +154,14 @@ test('the flaky repeat is a job of its own: asked for by `changes` on a pull req
   assert.match(step.run, /\.\/ci\.sh flaky-repeat "\$RUNNER_TEMP\/flaky-tests\.json"/);
   assert.doesNotMatch(JSON.stringify(job), /\$\{\{\s*needs\.changes\.outputs\.flaky-tests\s*\}\}[^"]*"run"/);
   assert.ok(job['timeout-minutes'] >= 30, 'a ceiling for a hang, well clear of its slowest green run');
+  // `edit-code-result` waits 5400 s for a code run: this job's ceiling is that bound, never shorter than the wait.
+  assert.equal(jobs['edit-code-result'].steps.find(entry => entry.env?.EDIT_WAIT_SECONDS).env.EDIT_WAIT_SECONDS, String(job['timeout-minutes'] * 60));
   // `changes` reads the closed issues once each, from the event's own payload, and answers both outputs.
   const read = jobs.changes.steps.find(entry => entry.id === 'flaky');
   assert.equal(read.run, 'node scripts/flaky-repeat.mjs plan');
   assert.equal(read.env.PR_BODY, '${{ github.event.pull_request.body }}');
-  assert.equal(read.env.BODY_CHANGED, '${{ github.event.changes.body != null }}');
-  assert.equal(read.env.PR_BODY_FROM, '${{ github.event.changes.body.from }}');
+  // Every event of the pull request reads the body, an edit's too: a later edit cancels an earlier one's run (#2545).
+  assert.equal(read.env.EVENT_ACTION, undefined);
   assert.equal(jobs.changes.outputs['flaky-repeat'], '${{ steps.flaky.outputs.flaky-repeat }}');
   assert.equal(jobs.changes.outputs['flaky-tests'], '${{ steps.flaky.outputs.flaky-tests }}');
   assert.equal(jobs.changes.permissions.issues, 'read');

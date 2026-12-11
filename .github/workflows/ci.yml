@@ -68,21 +68,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # #2545: a pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times (the `flaky-repeat`
-      # job). The body is read from the event, each closed issue once, for its title, labels and body. A body edited
-      # alone re-runs the job when the edit gains a closing line, and only then; an edit that gains none leaves the
-      # verdict of the run it follows, which `edit-code-result` judges. A read that fails fails this job, so `check` is red.
+      # #2545: a pull request that closes an issue labelled `flaky` repeats that issue's tests (the `flaky-repeat` job). The
+      # body is read from the event, each closed issue once, for its title, labels and body, on every event of the pull
+      # request, an edit included. A read that fails fails this job, so `check` is red.
       - name: the flaky issues this pull request closes
         id: flaky
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_ACTION: ${{ github.event.action }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          BODY_CHANGED: ${{ github.event.changes.body != null }}
-          PR_BODY_FROM: ${{ github.event.changes.body.from }}
-          BASE_FROM: ${{ github.event.changes.base.ref.from }}
         run: node scripts/flaky-repeat.mjs plan
       - name: decide which suites run (unknown history runs everything)
         id: classify
@@ -740,21 +735,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry (#2545): the issue's
-  # title without `Flaky browser test: `, and every line of its `## Also records` list (#2544), each as its file and an
-  # exact-title --grep. `specs` repeats only the spec files a pull request changes, so a fix made in the app's code or in a
-  # helper ran its test once and the test came back (#2225 closed #2178 and #2106, and both failed again that day), and
-  # ten repeats prove little: a test that fails 1 run in 24 passes ten clean 65% of the time ((23/24)^10), fifty 12%, and
-  # a 1-in-10 fault 0.5%. The `changes` job reads the closed issues and answers `flaky-repeat`; a pull request that closes
-  # no flaky issue skips this job. A body edited to gain a closing line runs it on the edit (the event is `edited`), where
-  # `check` waits for it. It is a job of its own because `specs` already runs into its limit (#2530).
+  # A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry (#2545), why and
+  # how in docs/testing.md. The `changes` job reads the closed issues and answers `flaky-repeat`; a pull request that closes
+  # no flaky issue skips this job. It runs on every event of the pull request, an edit included, so a closing line added
+  # later gets its verdict from the edit's own run. It is a job of its own because `specs` already runs into its limit (#2530).
   flaky-repeat:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.flaky-repeat == 'true' }}
     runs-on: ubuntu-latest
-    # Each test repeats 50 times on four lanes, one test after another: a test of about 30 s takes about 6 minutes, and a
-    # flaky issue that merged many tests takes many of those. The ceiling is for a hang, as the full check's are (#1558).
-    timeout-minutes: 120
+    # The bound `edit-code-result` waits for a code run (5400 s) is this job's own ceiling: a repeat it still waits for is
+    # never one it already gave up on. The ceiling is for a hang, as the full check's are (#1558).
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:

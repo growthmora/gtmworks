@@ -17,16 +17,16 @@ test('every closing keyword GitHub reads closes the issue after it, in any case,
     assert.deepEqual(closedIssues(`${keyword} #12`), [12], keyword);
   }
   assert.deepEqual(closedIssues('Closes: #7'), [7]);
-  assert.deepEqual(closedIssues('Fixes growthmora/gtmworks#800', { repo: 'growthmora/gtmworks' }), [800]);
-  assert.deepEqual(closedIssues('Fixes https://github.com/growthmora/gtmworks/issues/900', { repo: 'growthmora/gtmworks' }), [900]);
+  assert.deepEqual(closedIssues('Fixes example/app#800', { repo: 'example/app' }), [800]);
+  assert.deepEqual(closedIssues('Fixes https://github.com/example/app/issues/900', { repo: 'example/app' }), [900]);
   assert.deepEqual(closedIssues('Closes #3\nResolves #1, fixes #2 and closes #3'), [1, 2, 3]);
 });
 
 test('what GitHub does not read as a close closes nothing: a bare number, a second number, another repository, code and comments', () => {
   assert.deepEqual(closedIssues('See #5, related to #6. Prefix #7, disclose #8, closer #9, fixing #10'), []);
   assert.deepEqual(closedIssues('Closes #1, #2 and #3'), [1], 'one keyword closes the one reference after it');
-  assert.deepEqual(closedIssues('Closes other/repo#400', { repo: 'growthmora/gtmworks' }), []);
-  assert.deepEqual(closedIssues('Closes https://github.com/other/repo/issues/400', { repo: 'growthmora/gtmworks' }), []);
+  assert.deepEqual(closedIssues('Closes other/repo#400', { repo: 'example/app' }), []);
+  assert.deepEqual(closedIssues('Closes https://github.com/other/repo/issues/400', { repo: 'example/app' }), []);
   assert.deepEqual(closedIssues('Use `Closes #1` in a body.\n\n```\nFixes #2\n```\n\n<!-- Resolves #3 -->\nCloses #4'), [4]);
   assert.deepEqual(closedIssues(''), []);
   assert.deepEqual(closedIssues(undefined), []);
@@ -42,7 +42,7 @@ test('a test title becomes its file and an exact-title grep that ends where the 
     cut: false,
   });
   // A test at the top of its file has no describe, and the title may hold the "(#n)" an "## Also records" line ends with.
-  assert.equal(testOf('Flaky browser test: home.spec.ts › home opens (#1374)').grep, '(?:^|\\s)home opens$');
+  assert.equal(testOf('Flaky browser test: home.spec.ts › home opens (#1374)', { merged: true }).grep, '(?:^|\\s)(?:home opens \\(#1374\\)|home opens)$');
   assert.equal(testOf('home.spec.ts › home opens').grep, '(?:^|\\s)home opens$', 'the prefix is optional on a line of the list');
 });
 
@@ -125,22 +125,29 @@ test("a pull request that closes a pull request's number, not an issue, repeats 
   assert.deepEqual(testsToRepeat('Closes #5', [{ ...flaky(5, title), pull_request: { url: 'x' } }]), { tests: [], unread: [] });
 });
 
-// The body edited after a run (#2545): an edit re-runs the job when it gains a closing line, and only then, so a bot that
-// rewrites a summary in the body repeats nothing again, while a closing line added later cannot merge unproved.
-test('an opened or pushed pull request repeats what its body closes, an edit only what it newly closes', () => {
+// The body edited after a run (#2545): an edit repeats what the body closes, as a push does. A later edit cancels an earlier
+// edit's run, so a rule that read only a gained closing line would let one pass whose run was cancelled.
+test('every event of a pull request repeats what its body closes, an edit too, and nothing else reads an issue', () => {
   const body = 'Closes #5';
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'opened', body }), [5]);
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'synchronize', body }), [5]);
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'reopened', body }), [5]);
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body, before: 'A summary' }), [5], 'a closing line gained');
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body: 'Closes #5\nCloses #6', before: 'Closes #5' }), [5, 6], 'a second one gained: every one closed is repeated');
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body: 'Closes #5\nA summary', before: 'Closes #5' }), [], 'an edit that gains no closing line repeats nothing again');
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body: 'Closes #5', before: 'Closes #5\nCloses #6' }), [], 'a closing line taken off is no gain');
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body, before: undefined, baseChanged: true }), [5], 'an edit that retargets the pull request moves the diff, as a push does');
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body, before: undefined }), [5], 'an edit with no earlier body to compare repeats');
-  assert.deepEqual(issuesToRead({ event: 'pull_request', action: 'edited', body, before: body }), [], 'a title edited alone gains no closing line');
-  // Nothing but a pull request has a body: the queue and main repeat nothing here.
-  for (const event of ['push', 'merge_group', 'workflow_dispatch']) assert.deepEqual(issuesToRead({ event, action: '', body }), [], event);
+  assert.deepEqual(issuesToRead({ event: 'pull_request', body }), [5]);
+  assert.deepEqual(issuesToRead({ event: 'pull_request', body: 'A summary' }), []);
+  // Nothing but a pull request has a body: the queue, main and a manual run repeat nothing here.
+  for (const event of ['push', 'merge_group', 'workflow_dispatch']) assert.deepEqual(issuesToRead({ event, body }), [], event);
+});
+
+test('a test whose own title ends in "(#n)" is repeated as written, and a list line is matched with and without its merge marker', () => {
+  const real = testOf('Flaky browser test: a.spec.ts › holds, with why (#1398)');
+  assert.equal(real.title, 'a.spec.ts › holds, with why (#1398)');
+  assert.ok(new RegExp(real.grep, 'i').test('functional a.spec.ts holds, with why (#1398)'));
+  assert.equal(new RegExp(real.grep, 'i').test('functional a.spec.ts holds, with why'), false);
+  const listed = testOf('Flaky browser test: a.spec.ts › holds, with why (#1398) (#77)', { merged: true });
+  assert.equal(listed.title, 'a.spec.ts › holds, with why (#1398)');
+  assert.ok(new RegExp(listed.grep, 'i').test('functional a.spec.ts holds, with why (#1398)'));
+  assert.ok(new RegExp(listed.grep, 'i').test('functional a.spec.ts holds, with why (#1398) (#77)'));
+  assert.equal(new RegExp(listed.grep, 'i').test('functional a.spec.ts holds, with why (#1398) (#78)'), false);
+  const plain = testOf('Flaky browser test: a.spec.ts › holds (#77)', { merged: true });
+  assert.equal(plain.title, 'a.spec.ts › holds');
+  assert.ok(new RegExp(plain.grep, 'i').test('functional a.spec.ts holds'));
 });
 
 test('Playwright\'s report becomes how many repeats ran and how many failed', () => {
@@ -179,32 +186,30 @@ test('plan reads each closed issue once and answers flaky-repeat and the tests, 
   const plan = (env) => {
     writeFileSync(out, '');
     writeFileSync(reads, '');
-    const result = spawnSync(process.execPath, [script, 'plan'], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: out, READS: reads, REPO: 'growthmora/gtmworks', EVENT_NAME: 'pull_request', EVENT_ACTION: 'opened', ...env } });
+    const result = spawnSync(process.execPath, [script, 'plan'], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: out, READS: reads, REPO: 'example/app', EVENT_NAME: 'pull_request', EVENT_ACTION: 'opened', ...env } });
     return { status: result.status, log: result.stdout + result.stderr, output: readFileSync(out, 'utf8'), reads: readFileSync(reads, 'utf8').split('\n').filter(Boolean) };
   };
   const closing = plan({ PR_BODY: 'Closes #5, closes #6 and closes #404' });
   assert.equal(closing.status, 0, closing.log);
-  assert.deepEqual(closing.reads, ['repos/growthmora/gtmworks/issues/5', 'repos/growthmora/gtmworks/issues/6', 'repos/growthmora/gtmworks/issues/404'], 'one read per closed issue');
+  assert.deepEqual(closing.reads, [5, 6, 404].map(number => `repos/example/app/issues/${number}`), 'one read per closed issue');
   const [flag, tests] = closing.output.trim().split('\n');
   assert.equal(flag, 'flaky-repeat=true');
   assert.deepEqual(JSON.parse(tests.replace('flaky-tests=', '')).map(item => item.title), ['board.spec.ts › archive › a card is archived', 'board.spec.ts › archive › a card is archived in Arabic']);
   assert.match(closing.log, /#5 is labelled flaky: 2 test\(s\) to repeat 50 times/);
   const none = plan({ PR_BODY: 'Closes #6' });
   assert.equal(none.output, 'flaky-repeat=false\nflaky-tests=[]\n');
-  assert.deepEqual(none.reads, ['repos/growthmora/gtmworks/issues/6']);
+  assert.deepEqual(none.reads, [`repos/example/app/issues/${6}`]);
   // A pull request with no closing line, the queue and main read nothing at all.
   assert.deepEqual(plan({ PR_BODY: 'A summary' }).reads, []);
   const queue = plan({ EVENT_NAME: 'merge_group', EVENT_ACTION: '', PR_BODY: '' });
   assert.deepEqual([queue.output, queue.reads], ['flaky-repeat=false\nflaky-tests=[]\n', []]);
-  // A body edited alone: a summary rewritten gains no closing line, and a closing line gained is repeated.
-  assert.equal(plan({ EVENT_ACTION: 'edited', BODY_CHANGED: 'true', PR_BODY_FROM: 'Closes #5', PR_BODY: 'Closes #5\nSummary' }).output.startsWith('flaky-repeat=false'), true);
-  assert.equal(plan({ EVENT_ACTION: 'edited', BODY_CHANGED: 'true', PR_BODY_FROM: 'Summary', PR_BODY: 'Closes #5\nSummary' }).output.startsWith('flaky-repeat=true'), true);
-  assert.equal(plan({ EVENT_ACTION: 'edited', BODY_CHANGED: 'false', PR_BODY_FROM: '', PR_BODY: 'Closes #5' }).output.startsWith('flaky-repeat=false'), true, 'a title edited alone');
+  // An edit repeats what the body closes, as every other event of the pull request does.
+  assert.equal(plan({ EVENT_ACTION: 'edited', PR_BODY: 'Closes #5\nSummary' }).output.startsWith('flaky-repeat=true'), true);
 });
 
 test('plan fails when an issue cannot be read, so a flaky issue is never passed over unread', () => {
   const dir = stubbed('gh', "console.error('gh: HTTP 502'); process.exit(1);");
-  const result = spawnSync(process.execPath, [script, 'plan'], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, REPO: 'growthmora/gtmworks', EVENT_NAME: 'pull_request', EVENT_ACTION: 'opened', PR_BODY: 'Closes #5' } });
+  const result = spawnSync(process.execPath, [script, 'plan'], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, REPO: 'example/app', EVENT_NAME: 'pull_request', EVENT_ACTION: 'opened', PR_BODY: 'Closes #5' } });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /reading #5 failed/);
 });

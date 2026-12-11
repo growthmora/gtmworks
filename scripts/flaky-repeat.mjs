@@ -1,13 +1,11 @@
 // A pull request that closes a `flaky` issue repeats that issue's tests 50 times, with no retry, before it can merge
-// (#2545, docs/testing.md "Recording an unstable test"). The `specs` stage repeats only the spec files a pull request
-// changes, so a fix made in the app's code or in a shared helper ran its test once, like every other test, and the test
-// came back; and ten repeats prove little of a fault that fails one run in 24 (65% clean), where 50 pass clean 12% of the
-// time. A test is named by the issue: its title without `Flaky browser test: `, and every line of the body's
-// `## Also records` list (#2544), each `<file> › <describe …> › <name>`.
+// (#2545). Why 50, why not `specs`, and the edit rule: docs/testing.md "Recording an unstable test". A test is named by the
+// issue: its title without `Flaky browser test: `, and every line of the body's `## Also records` list (#2544), each
+// `<file> › <describe …> › <name>`.
 //
 //   node scripts/flaky-repeat.mjs plan
-//       reads PR_BODY, EVENT_NAME, EVENT_ACTION, BODY_CHANGED, PR_BODY_FROM and BASE_FROM (the event's payload) and REPO; reads each issue
-//       the body closes once, through `gh api`; writes `flaky-repeat=true|false` and `flaky-tests=<json>` to GITHUB_OUTPUT
+//       reads PR_BODY, EVENT_NAME and REPO; reads each issue the body closes once, through `gh api`; writes
+//       `flaky-repeat=true|false` and `flaky-tests=<json>` to GITHUB_OUTPUT
 //   node scripts/flaky-repeat.mjs run <tests.json>
 //       repeats each test (ci.sh flaky-repeat, with the lanes up): says how many repeats ran and how many failed; exits 1
 //       when one failed
@@ -18,13 +16,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alsoRecordItems } from './flaky-record.mjs';
 
-/** The repeats of each test. A test that fails 1 run in 24 passes 10 clean runs 65% of the time ((23/24)^10) and 50 runs
- * 12% of the time; a fault of 1 in 10 passes 50 runs 0.5% of the time. */
+/** The repeats of each test (the reasoning is in docs/testing.md). */
 export const REPEATS = 50;
 
 const PREFIX = 'Flaky browser test: ';
 const SEPARATOR = ' › ';
-const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The issue numbers a pull request body closes, as GitHub reads it: a keyword (close, fix, resolve, each in its three
  * forms, case apart, with an optional colon) and then one reference, `#n`, `owner/repo#n` or an issue's link. A second
@@ -48,25 +45,32 @@ export function closedIssues(body, { repo } = {}) {
 /** A test's title as an issue holds it, as the file and the grep Playwright is given, or null when it names no test. The
  * grep is matched against the project, the file and every describe title and the test's title, joined by spaces, so it
  * starts at a space and ends where the title ends, with its regex characters escaped. A title GitHub cut at 256 characters
- * ends in `…` and is matched by its leading part. */
-export function testOf(line) {
+ * ends in `…` and is matched by its leading part. The title is exact as written, so a test whose own title ends in `(#n)`
+ * is found; a line of an "## Also records" list (`merged`) also ends in the merged-in issue's `(#n)`, so the grep takes
+ * the line with and without it. */
+export function testOf(line, { merged = false } = {}) {
   let text = String(line ?? '').trim();
   if (text.startsWith(PREFIX)) text = text.slice(PREFIX.length);
-  text = text.replace(/\s+\(#\d+\)$/, '');
   const cut = text.endsWith('…');
   if (cut) text = text.slice(0, -1).trimEnd().replace(/ ›$/, '');
   const [file, ...path] = text.split(SEPARATOR);
   if (!/^[\w./@-]+\.spec\.ts$/.test(file) || path.length === 0 || !path.join('')) return null;
+  const names = [path.join(' ')];
+  const marker = /\s+\(#\d+\)$/;
+  if (merged && !cut && marker.test(names[0])) names.push(names[0].replace(marker, ''));
+  const matched = names.map(escapeRegex).join('|');
   return {
-    title: text,
+    title: merged ? text.replace(marker, '') : text,
     file,
-    fileFilter: `(?:^|/)${escape(file)}$`,
-    grep: `(?:^|\\s)${escape(path.join(' '))}${cut ? '' : '$'}`,
+    fileFilter: `(?:^|/)${escapeRegex(file)}$`,
+    grep: `(?:^|\\s)${names.length > 1 ? `(?:${matched})` : matched}${cut ? '' : '$'}`,
     cut,
   };
 }
 
 const labelNames = labels => (labels ?? []).map(label => (typeof label === 'string' ? label : label?.name));
+/** An issue (a pull request's number is none) that carries the `flaky` label. */
+const isFlaky = issue => !issue.pull_request && labelNames(issue.labels).includes('flaky');
 
 /** The tests a pull request body asks to repeat, from the issues it closes (each as read: number, title, labels, body):
  * for each one labelled `flaky`, the test its title names and every line of its body's `## Also records` list, once each.
@@ -77,10 +81,10 @@ export function testsToRepeat(body, issues, options) {
   const unread = [];
   const seen = new Set();
   for (const issue of [...issues].sort((a, b) => a.number - b.number)) {
-    if (!closed.has(issue.number) || issue.pull_request || !labelNames(issue.labels).includes('flaky')) continue;
+    if (!closed.has(issue.number) || !isFlaky(issue)) continue;
     const own = testOf(issue.title);
     if (!own) unread.push({ issue: issue.number, title: issue.title });
-    for (const found of [own, ...alsoRecordItems(issue.body).map(testOf)]) {
+    for (const found of [own, ...alsoRecordItems(issue.body).map(line => testOf(line, { merged: true }))]) {
       if (!found || seen.has(found.title)) continue;
       seen.add(found.title);
       tests.push({ issue: issue.number, ...found });
@@ -89,45 +93,37 @@ export function testsToRepeat(body, issues, options) {
   return { tests, unread };
 }
 
-/** The issues whose tests this event's run repeats. A pull request that is opened, pushed to or reopened repeats what its
- * body closes. A body edited alone repeats only when the edit gains a closing line (the edit's own run is where a line
- * added after a run gets its verdict), so a bot rewriting a summary in the body repeats nothing again, and a closing line
- * taken off is no gain. An edit that retargets the pull request moves the diff and counts as a push; an edit with no
- * earlier body to compare repeats. Only a pull request has a body: the queue, main and a manual run repeat nothing here. */
-export function issuesToRead({ event, action, body, before, baseChanged }) {
-  if (event !== 'pull_request') return [];
-  const now = closedIssues(body);
-  if (action !== 'edited' || baseChanged || before === undefined || before === null) return now;
-  const was = new Set(closedIssues(before));
-  return now.some(number => !was.has(number)) ? now : [];
+/** The issues whose tests this event's run repeats: what a pull request's body closes, on every event of the pull request
+ * (opened, pushed to, reopened or edited), so a closing line added after a run gets its verdict from the edit's own run and
+ * no earlier edit's cancelled run can leave it without one. Only a pull request has a body: the queue, main and a manual
+ * run repeat nothing here. */
+export function issuesToRead({ event, body }) {
+  return event === 'pull_request' ? closedIssues(body) : [];
+}
+
+/** Every test entry of a Playwright JSON report: one per repeat, per project. */
+function* testsOf(report) {
+  const walk = function* (suite) {
+    for (const spec of suite?.specs ?? []) yield* spec.tests ?? [];
+    for (const child of suite?.suites ?? []) yield* walk(child);
+  };
+  for (const suite of report?.suites ?? []) yield* walk(suite);
 }
 
 /** How many repeats ran and how many failed in one Playwright JSON report. A repeat is one test entry of a spec; one that
  * passed only on a retry is flaky and counts as failed (the stage allows no retry), and a skipped one ran nothing. */
 export function repeatCounts(report) {
   const counts = { ran: 0, failed: 0 };
-  const walk = suite => {
-    for (const spec of suite?.specs ?? []) for (const test of spec.tests ?? []) {
-      if (test.status === 'skipped' || (test.results ?? []).length === 0) continue;
-      counts.ran += 1;
-      if (test.status !== 'expected') counts.failed += 1;
-    }
-    for (const child of suite?.suites ?? []) walk(child);
-  };
-  for (const suite of report?.suites ?? []) walk(suite);
+  for (const test of testsOf(report)) {
+    if (test.status === 'skipped' || (test.results ?? []).length === 0) continue;
+    counts.ran += 1;
+    if (test.status !== 'expected') counts.failed += 1;
+  }
   return counts;
 }
 
 /** How many tests of a `--list` report: each project a test is in counts. */
-export function listedCount(report) {
-  let count = 0;
-  const walk = suite => {
-    for (const spec of suite?.specs ?? []) count += (spec.tests ?? []).length;
-    for (const child of suite?.suites ?? []) walk(child);
-  };
-  for (const suite of report?.suites ?? []) walk(suite);
-  return count;
-}
+export const listedCount = report => [...testsOf(report)].length;
 
 const output = (name, value) => {
   console.log(`${name}=${value}`);
@@ -144,12 +140,10 @@ function readIssue(repo, number) {
 
 function plan(env) {
   const repo = env.REPO;
-  // An edit that did not touch the body (a title, a label) carries no earlier body: it gains no closing line.
-  const before = env.BODY_CHANGED === 'true' ? env.PR_BODY_FROM ?? '' : env.PR_BODY;
-  const numbers = issuesToRead({ event: env.EVENT_NAME, action: env.EVENT_ACTION, body: env.PR_BODY, before, baseChanged: Boolean(env.BASE_FROM) });
+  const numbers = issuesToRead({ event: env.EVENT_NAME, body: env.PR_BODY });
   const issues = numbers.map(number => readIssue(repo, number)).filter(Boolean);
   const { tests, unread } = testsToRepeat(env.PR_BODY, issues, { repo });
-  for (const issue of issues.filter(item => !item.pull_request && labelNames(item.labels).includes('flaky'))) {
+  for (const issue of issues.filter(isFlaky)) {
     console.log(`#${issue.number} is labelled flaky: ${tests.filter(item => item.issue === issue.number).length} test(s) to repeat ${REPEATS} times.`);
   }
   for (const { issue, title } of unread) console.log(`::warning::#${issue} is labelled flaky but its title names no test (${title}); only its "## Also records" list is repeated.`);
@@ -164,7 +158,7 @@ function run(file, env) {
   const playwright = (args, extra = {}) => spawnSync('npx', ['playwright', 'test', ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...extra });
   const lines = [];
   let failed = 0;
-  let broken = 0;
+  let unlisted = 0;
   tests.forEach((item, index) => {
     const filters = [item.fileFilter, '--grep', item.grep];
     const listed = playwright([...filters, '--list', '--reporter=json']);
@@ -177,7 +171,7 @@ function run(file, env) {
     if (count < 0) {
       console.log(`::error::#${item.issue}: Playwright could not list "${item.title}": ${(listed.stderr || '').trim().split('\n')[0]}`);
       lines.push(`| #${item.issue} | ${item.title} | could not be listed | 0 | 0 |`);
-      broken += 1;
+      unlisted += 1;
       return;
     }
     const json = join(dir, `${index}.json`);
@@ -192,10 +186,10 @@ function run(file, env) {
     const wanted = count * REPEATS;
     // A repeat that did not run (a worker that died, a run cut off) is no pass; Playwright's own exit status counts too.
     const unrun = Math.max(0, wanted - counts.ran);
-    const bad = counts.failed + unrun > 0 || result.status !== 0;
+    const red = counts.failed + unrun > 0 || result.status !== 0;
     console.log(`#${item.issue}: ${item.title}: ${counts.ran} of ${wanted} repeats ran, ${counts.failed} failed${unrun ? `, ${unrun} did not run` : ''}.`);
-    lines.push(`| #${item.issue} | ${item.title} | ${bad ? 'failed' : 'passed'} | ${counts.ran} | ${counts.failed + unrun} |`);
-    if (bad) failed += 1;
+    lines.push(`| #${item.issue} | ${item.title} | ${red ? 'failed' : 'passed'} | ${counts.ran} | ${counts.failed + unrun} |`);
+    if (red) failed += 1;
   });
   const summary = [
     `### Flaky tests repeated ${REPEATS} times with no retry (#2545)`,
@@ -206,8 +200,8 @@ function run(file, env) {
   ].join('\n');
   console.log(`\n${summary}`);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`);
-  if (failed + broken > 0) {
-    console.error(`${failed} test(s) failed a repeat and ${broken} could not be run: a fix that closes a flaky issue passes all ${REPEATS} repeats of each of its tests.`);
+  if (failed + unlisted > 0) {
+    console.error(`${failed} test(s) failed a repeat and ${unlisted} could not be run: a fix that closes a flaky issue passes all ${REPEATS} repeats of each of its tests.`);
     process.exitCode = 1;
   }
 }

@@ -220,11 +220,10 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
   ;;
  flaky-repeat)
-  # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545): a test that fails one
-  # run in 24 passes ten repeats 65% of the time and fifty 12% of the time, and a fix made in the app's code or in a helper
-  # changes no spec, so `specs` never repeated its test. The workflow's `changes` job reads the closed issues and writes the
-  # tests as a JSON file (scripts/flaky-repeat.mjs plan); each is Playwright's file filter and an exact-title --grep.
-  # --retries=0 makes every failed repeat count; the script says how many repeats ran and how many failed, and exits 1 on one.
+  # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
+  # workflow's `changes` job reads the closed issues and writes the tests as a JSON file (scripts/flaky-repeat.mjs plan);
+  # each is Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed,
+  # and exits 1 on one.
   shift
   tests=${1:-}
   [[ -n $tests && -s $tests ]] || { echo 'the flaky-repeat stage takes the file of tests to repeat' >&2; exit 2; }
