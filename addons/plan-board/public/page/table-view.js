@@ -1,15 +1,17 @@
-import { canChange, el, locale, say, t } from './shared.js';
+import { canChange, canvas, el, locale, say, t } from './shared.js';
 import { idle, write } from './board.js';
 import { draw, toggleComplete, warnPast } from './lists.js';
 import { saved } from './changes.js';
 import { cardOf, initials, openCard, personOf } from './card.js';
+import { openCell } from './table-cells.js';
+import { addList } from './list-menu.js';
 import { moveCardTo } from './drag.js';
 import { shown } from './filter.js';
 import { chip, datesBadge } from './front-parts.js';
 import { fieldsShown } from './custom-fields.js';
-import { valueWords } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { focusNext, viewClose, viewFab, viewIcon } from './views.js';
+import { day, labelText, valueWords, when } from './activity-words.js';
 import { held } from './state.js';
 
 // The Table view (#1387, spec #1365 story 69; Trello's look from spec #2350): a row per open Plan card of the board the
@@ -19,9 +21,11 @@ import { held } from './state.js';
 // row by dragging it or with the arrow keys on its handle: the card moves on the board as it does when dragged there,
 // within its list or into the list of the rows it lands among. A Member marks a card complete from its row, opens it by
 // its name, and adds a card from the Add row at the table's foot. The screen is Trello's: its panel, header, cells and
-// floating Add and close.
+// floating Add and close. A Member changes a card from its row's cells: its List, Labels, Members and Due date each open a
+// popover under the cell (#2453, table-cells.js), the card's own labels, members and Dates popovers, and the board's lists to
+// put it at the end of one; the Add menu offers a Card, the Add row, and a List, made at the board's end.
 /** The column the rows are sorted by, and whether down (Z to A, the latest first); null in the board's order. */
-Object.assign(held, { tableSort: null, tableAdding: false, tableAddList: null, tableDraft: '' });
+Object.assign(held, { tableSort: null, tableAdding: null, tableMenu: false, tableAddList: null, tableDraft: '', tableListDraft: '' });
 
 /** What a mirror shows (#1379), as its front reads it: its card, or that it is hidden; null for any other card. */
 const mirrorOf = card => card.mirrorOf ? card.mirror ?? { hidden: true } : null;
@@ -94,6 +98,13 @@ function stepRow(card, by) {
   const place = !beside ? (by < 0 ? others.length : 0) : others.indexOf(beside) + (by < 0 ? 0 : 1);
   if (moveCardTo(card, target, place)) say(t('rowMoved', nameOf(card), target.name, String(place + 1)));
 }
+/** A card put at the end of a list by its row's List cell: as it moves on the board, with its undo and its refusal (moveCardTo). */
+function moveRowToEnd(card, target) {
+  const from = held.board.lists.find(list => list.cards.includes(card));
+  if (!from || !held.board.lists.includes(target)) return;
+  const index = target === from ? target.cards.length - 1 : target.cards.length;
+  if (moveCardTo(card, target, index)) say(t('rowMoved', nameOf(card), target.name, String(index + 1)));
+}
 /** A row dragged by its handle: carried under the pointer among the rows, and moved where it is let go. */
 function dragRow(event, card, row) {
   // Another finger carrying something owns the drag (#1397): this press moves nothing.
@@ -157,13 +168,13 @@ function addFromRow(name) {
     if (made) { saved(card, made, 'card'); if (!held.dragging) draw(); }
   });
 }
-/** The Add row: a card's name, its list, Add and Cancel, as Trello's add row in the table. */
-function addRow(columns) {
+/** The Add row of a Card: a card's name, its list, Add and Cancel, as Trello's add row in the table. */
+function addCardRow(columns) {
   const name = el('input', { type: 'text', class: 'table-add-name', 'data-key': 'table-add-name', dir: 'auto', maxlength: '16384', placeholder: t('enterCardName'), 'aria-label': t('cardName'), value: held.tableDraft });
   name.addEventListener('input', () => { held.tableDraft = name.value; });
   const list = el('select', { 'aria-label': t('list'), 'data-key': 'table-add-list', onchange: event => { held.tableAddList = event.target.value; } },
     held.board.lists.map(one => el('option', { value: one.id, selected: one.id === held.tableAddList, dir: 'auto', text: one.name })));
-  const close = () => { held.tableAdding = false; held.tableDraft = ''; focusNext('table-add'); draw(); };
+  const close = () => { held.tableAdding = null; held.tableDraft = ''; focusNext('table-add'); draw(); };
   const add = () => {
     const typed = name.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
     if (!typed) { name.focus(); return; }
@@ -178,6 +189,61 @@ function addRow(columns) {
       el('button', { type: 'submit', class: 'view-button-ob primary', text: t('addCardButton') }),
       el('button', { type: 'button', class: 'view-close inline', 'aria-label': t('cancel'), title: t('cancel'), onclick: close }, viewIcon('close')))));
 }
+/** The Add row of a List (#2453): a list's name, Add list and Cancel; the list is made at the board's end, and the row stays open for the next. */
+function addListRow(columns) {
+  const name = el('input', { type: 'text', class: 'table-add-name', 'data-key': 'table-list-name', dir: 'auto', maxlength: '512', placeholder: t('enterListName'), 'aria-label': t('listName'), value: held.tableListDraft });
+  name.addEventListener('input', () => { held.tableListDraft = name.value; });
+  const close = () => { held.tableAdding = null; held.tableListDraft = ''; focusNext('table-add'); draw(); };
+  const add = () => {
+    const typed = name.value.trim();
+    if (!typed) { name.focus(); return; }
+    held.tableListDraft = '';
+    addList(typed);
+    say(t('listAdded', typed));
+    focusNext('table-list-name');
+    draw();
+  };
+  name.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add(); }
+    else if (event.key === 'Escape') { event.preventDefault(); close(); }
+  });
+  return el('tr', { class: 'table-add-row' }, el('td'), el('td', { colspan: String(columns) },
+    el('form', { class: 'table-add-form', onsubmit: event => { event.preventDefault(); add(); } }, name,
+      el('button', { type: 'submit', class: 'view-button-ob primary', text: t('addListButton') }),
+      el('button', { type: 'button', class: 'view-close inline', 'aria-label': t('cancel'), title: t('cancel'), onclick: close }, viewIcon('close')))));
+}
+
+/**
+ * The floating Add and its menu (#2453), as Trello's Add menu of the table: a Card, which opens the Add row of a card, and a List,
+ * which opens the Add row of a list (a board with no list offers the List alone).
+ */
+function addMenu() {
+  const open = held.tableMenu;
+  const pick = kind => { held.tableMenu = false; held.tableAdding = kind; focusNext(kind === 'card' ? 'table-add-name' : 'table-list-name'); draw(); };
+  const fab = viewFab(t('viewAdd'), () => { held.tableMenu = !held.tableMenu; focusNext(held.tableMenu ? 'table-add-first' : 'table-add'); draw(); }, 'table-add');
+  fab.setAttribute('aria-haspopup', 'menu');
+  fab.setAttribute('aria-expanded', String(open));
+  const kinds = [...held.board.lists.length ? [['card', 'card', 'columnCard']] : [], ['list', 'list', 'list']];
+  const menu = open ? el('div', { class: 'views-menu table-add-menu', role: 'menu', 'aria-label': t('viewAdd') },
+    kinds.map(([kind, icon, word], at) => el('button', { type: 'button', role: 'menuitem', class: 'views-item', 'data-key': at ? `table-add-${kind}` : 'table-add-first', 'data-add': kind,
+      onclick: () => pick(kind) }, viewIcon(icon), el('span', { class: 'fill', text: t(word) })))) : null;
+  return el('span', { class: 'table-add-place', onkeydown: event => {
+    if (!open) return;
+    const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')], at = items.indexOf(document.activeElement);
+    if (event.key === 'Escape') { event.preventDefault(); held.tableMenu = false; focusNext('table-add'); draw(); }
+    else if (at >= 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+  } }, fab, menu);
+}
+/** A press outside the Add menu puts it away, without drawing the table again: the control pressed still gets its click. */
+document.addEventListener('pointerdown', event => {
+  if (!held.tableMenu || event.target.closest?.('.table-add-place')) return;
+  held.tableMenu = false;
+  const place = canvas.querySelector('.table-add-place');
+  place?.querySelector('.table-add-menu')?.remove();
+  place?.querySelector('.view-fab')?.setAttribute('aria-expanded', 'false');
+});
+/** The Table left for another view: its Add menu is put away. */
+export function leaveTable() { held.tableMenu = false; }
 
 /** The board as a table. */
 export function drawTable() {
@@ -185,7 +251,7 @@ export function drawTable() {
   const fields = fieldsShown();
   const sort = held.tableSort;
   const movable = canChange && !sort;
-  const adding = held.tableAdding && canChange;
+  const adding = canChange ? held.tableAdding : null;
   if (!held.tableAddList || !held.board.lists.some(one => one.id === held.tableAddList)) held.tableAddList = held.board.lists[0]?.id ?? null;
   const columns = 5 + fields.length;
   const head = (column, word) => el('th', { scope: 'col', 'aria-sort': sort?.column === column ? (sort.descending ? 'descending' : 'ascending') : 'none' },
@@ -199,13 +265,13 @@ export function drawTable() {
       el('td', { class: 'row-handle-cell' }, el('span', { class: 'visually-hidden', text: t('moveRowHint') })),
       head('name', 'columnCard'), head('list', 'list'), head('labels', 'labels'), head('members', 'members'), head('due', 'dueDate'),
       fields.map(field => el('th', { scope: 'col' }, el('bdi', { text: field.name }))))),
-    el('tbody', {}, rows.map(({ card, list }) => drawRow(card, list, fields, movable)), adding ? addRow(columns) : null)) : null;
+    el('tbody', {}, rows.map(({ card, list }) => drawRow(card, list, fields, movable)), adding ? (adding === 'list' ? addListRow(columns) : addCardRow(columns)) : null)) : null;
   return el('div', { class: 'table-view' },
     viewClose(),
     table ? el('div', { class: 'table-scroll' }, table) : el('p', { class: 'empty table-empty', text: t('tableEmpty') }),
     el('div', { class: 'table-tools' },
       sort ? el('button', { type: 'button', class: 'view-button-ob', text: t('boardOrder'), onclick: () => { held.tableSort = null; draw(); } }) : null,
-      canChange && !adding && held.board.lists.length ? viewFab(t('viewAdd'), () => { held.tableAdding = true; focusNext('table-add-name'); draw(); }, 'table-add') : null));
+      canChange && !adding ? addMenu() : null));
 }
 
 function drawRow(card, list, fields, movable) {
@@ -216,6 +282,15 @@ function drawRow(card, list, fields, movable) {
   const complete = !shown && card.complete;
   const labels = labelsOf(card), members = membersOf(card), due = dueOf(card);
   const empty = () => el('span', { class: 'empty-dot', role: 'img', 'aria-label': t('emptyCell'), text: '·' });
+  // A Member changes a saved card from its row's cells (#2453): a button that opens the cell's popover (table-cells.js). Its List
+  // is a mirror's too, which moves as on the board; its Labels, Members and Due date are of the cards of their own. A Viewer, or a
+  // card not yet saved, has the cell as it is drawn.
+  const cell = (kind, popover, word, said, classes, content) => {
+    if (!canChange || !onStore || (kind !== 'list' && card.mirrorOf)) return el('td', {}, el('span', { class: classes }, content));
+    const key = `cell-${kind}-${card.id}`;
+    return el('td', {}, el('button', { type: 'button', class: `${classes} table-cell-button`, 'data-key': key, 'aria-haspopup': 'dialog', 'aria-label': `${t(word, name)}: ${said}`,
+      onclick: () => { if (!held.dragged) openCell(card, popover, key, kind === 'list' ? target => moveRowToEnd(card, target) : null); } }, content));
+  };
   const row = el('tr', { class: complete ? 'complete' : undefined, 'data-row': card.id },
     el('td', { class: 'row-handle-cell' }, movable && onStore && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,
       'aria-label': t('moveRow', name), title: t('moveRowHint'), onpointerdown: event => dragRow(event, card, row),
@@ -229,13 +304,14 @@ function drawRow(card, list, fields, movable) {
         'aria-label': t('markComplete', name), title: t(complete ? 'markIncomplete' : 'markCompleteShort'), onclick: () => { if (mine) toggleComplete(card); } }, viewIcon(complete ? 'checkCircle' : 'circle')),
       el('button', { type: 'button', class: 'row-name', 'data-key': `open-${card.id}`, dir: 'auto', text: name, disabled: shown?.hidden,
         onclick: () => { if (!held.dragged) open(card); } }))),
-    el('td', {}, el('span', { class: 'table-cell', dir: 'auto' }, el('bdi', { text: list.name }))),
-    el('td', {}, el('span', { class: 'table-cell labels-cell' }, labels.length ? labels.map(label => chip(label)) : empty())),
-    el('td', {}, el('span', { class: 'table-cell faces row-faces' }, members.length ? members.map(id => {
+    cell('list', 'rowList', 'cellList', list.name, 'table-cell', el('bdi', { text: list.name })),
+    cell('labels', 'labels', 'cellLabels', labels.length ? labels.map(labelText).join(', ') : t('emptyCell'), 'table-cell labels-cell', labels.length ? labels.map(label => chip(label)) : empty()),
+    cell('members', 'members', 'cellMembers', members.length ? members.map(id => personOf(id).name).join(', ') : t('emptyCell'), 'table-cell faces row-faces', members.length ? members.map(id => {
       const person = personOf(id);
       return el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) });
-    }) : empty())),
-    el('td', {}, el('span', { class: 'table-cell due-cell' }, due || card.start ? datesBadge({ start: shown ? null : card.start, due, complete: shown ? shown.complete : card.complete }) : empty())),
+    }) : empty()),
+    cell('due', 'dates', 'cellDue', due ? when(due) : card.start ? day(card.start) : t('emptyCell'), 'table-cell due-cell',
+      due || card.start ? datesBadge({ start: shown ? null : card.start, due, complete: shown ? shown.complete : card.complete }) : empty()),
     fields.map(field => {
       const value = card.fields?.[field.id];
       if (value === undefined) return el('td', {}, el('span', { class: 'table-cell' }, empty()));

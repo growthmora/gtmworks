@@ -23,6 +23,7 @@ import { icon } from '../card-icons.js';
 import { placePopover, popoverTrigger, sideOf } from './popover-place.js';
 import { popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+import { drawCell, endCell } from './table-cells.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
 
@@ -75,6 +76,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
   // A card opened whole from its own quick editor (Back) starts its history as one opened anew does.
   const another = held.opened !== id || held.quick;
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
+  held.cell = null; cardWindow.classList.remove('is-cell');
   held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);
   forgetChecklists();
@@ -84,6 +86,8 @@ export function openCard(id, { push = true, replace = false } = {}) {
 }
 export function closeCard(push = true) {
   if (!held.opened) return;
+  // A popover of the Table's cells (table-cells.js) has no card behind it to close: it is put away, no address changes.
+  if (held.cell) { endCell(); return; }
   const was = held.opened;
   // The quick editor has no address of its own (#1378): closing it leaves the address as it is.
   if (held.quick) { push = false; held.quick = false; held.quickDraft = null; }
@@ -210,12 +214,14 @@ export let hovered = null;
 export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
 
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
-const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
+export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
   const { card, list } = found;
+  // A Table cell's popover (table-cells.js) is drawn alone, under its cell, the card behind it shut.
+  if (held.cell) return drawCell(card, list);
   // Focus inside the card stays on the control drawn in its place, or else on the card itself.
   const hadFocus = cardWindow.contains(document.activeElement);
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
@@ -234,6 +240,7 @@ export function drawCard() {
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     cardWindow.replaceChildren(box);
+    cardWindow.classList.remove('is-cell');
     cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
     boardInert(true);

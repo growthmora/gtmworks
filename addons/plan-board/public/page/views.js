@@ -2,7 +2,7 @@ import { api, boardPage, canvas, el, say, t, visitor } from './shared.js';
 import { boardId } from './board.js';
 import { tools } from './sharing.js';
 import { heads } from './board-menu.js';
-import { drawTable } from './table-view.js';
+import { drawTable, leaveTable } from './table-view.js';
 import { drawCalendar } from './calendar-view.js';
 import { drawMap, leaveMap, mapShown } from './map-view.js';
 import { drawTimeline, leaveTimeline } from './timeline.js';
@@ -22,7 +22,7 @@ export const starts = { when: 'after-menu', after: ['filter'] };
 // board has the Map on (`offered`); off, a board left in it shows the Board view.
 const views = [
   { name: 'board', word: 'viewBoard', icon: 'board' },
-  { name: 'table', word: 'viewTable', icon: 'table', draw: drawTable },
+  { name: 'table', word: 'viewTable', icon: 'table', draw: drawTable, leave: leaveTable },
   { name: 'calendar', word: 'viewCalendar', icon: 'calendar', draw: drawCalendar },
   { name: 'timeline', word: 'viewTimeline', icon: 'timeline', draw: drawTimeline, leave: leaveTimeline },
   { name: 'dashboard', word: 'viewDashboard', icon: 'dashboard', draw: drawDashboard, leave: leaveDashboard },
@@ -56,6 +56,7 @@ const ICONS = {
   more: '<path d="M4 8h.01M8 8h.01M12 8h.01"/>',
   fullscreen: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
   card: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11"/>',
+  list: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 6h6M5 10h4"/>',
 };
 /**
  * An icon of the views, in a span of its own so a caller can keep it: `name` is a key of ICONS, `extra` a class.
