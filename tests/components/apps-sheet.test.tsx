@@ -331,6 +331,8 @@ test('an app whose test never reached the Engine says it could not be checked, a
    return Promise.resolve(new Response(JSON.stringify({ state: 'attention', agents: [{ id: '3a000000-0000-0000-0000-000000000011', state: 'attention', reason: 'Invalid key' }] }), { status: 200 }));
   }
   if (url.endsWith('&kept=1')) return Promise.resolve(new Response('{"kept":false}', { status: 200 }));
+  // The page's read of who added the app (#2519) is not the list's.
+  if (url.includes('&history=')) return Promise.resolve(new Response('{"history":{"added":null,"signedIn":null}}', { status: 200 }));
   lists++;
   return Promise.resolve(new Response(JSON.stringify({ apps: unchecked }), { status: 200 }));
  });

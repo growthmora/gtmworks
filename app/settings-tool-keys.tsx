@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { send } from './settings-saved';
 import { useSettingsPart } from './settings-part-read';
 import { toast } from './toast';
+import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
 // Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
@@ -11,11 +12,15 @@ import { toast } from './toast';
 // uses. gtmworks holds no list of their names. An Administrator enters, replaces or removes one; its value is never
 // drawn back, and each change reaches every Agent of the Company. Whether a tool can run now is not drawn: the Engine
 // has no answer for it (docs/engine-probes/tool-keys.md).
+// The keys are grouped by what the Agents can do with them (#2518), from the tools the Engine says each one is used by
+// (lib/tool-key-groups.mjs): each group says how many of its keys are set, and each key reads as what it is for, in the
+// Engine's words (a keyless tier included, as the Engine writes it), with its variable name smaller under it.
 type Named={agent:string|null,name:string|null};
 type ToolKey={name:string,description:string,url:string|null,tools:string[],set:boolean,waiting:Named[],leftover:Named[]};
 export type ToolKeysData={keys:ToolKey[]|null,unknown:Named[]|null};
 const good=(data:ToolKeysData)=>Array.isArray(data?.keys);
 // A failure the Engine may have applied part of (or a lost answer) is not said to be refused: the list is read again.
+const groupTitles:Record<ToolKeyGroup,string>={web:'toolKeysGroupWeb',browser:'toolKeysGroupBrowser',media:'toolKeysGroupMedia',voice:'toolKeysGroupVoice',memory:'toolKeysGroupMemory',other:'toolKeysGroupOther'};
 const reasons:Record<string,string>={toolKeyInvalid:'toolKeysInvalid',toolKeyNotAllowed:'toolKeysOwnerOnly',toolKeyNoSpace:'toolKeysNoEngine',toolKeyUnknown:'toolKeysInvalid',toolKeyFailed:'toolKeysUnconfirmed'};
 
 export function ToolKeys({company,asked}:{company:string,asked:number}) {
@@ -28,7 +33,11 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
  if(!keys&&read.state==='reading') body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
  else if(!keys) body=<div className="panel-card"><p className="panel-empty" id="tk-unread">{t('toolKeysUnread')}</p></div>;
  else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="tk-none">{t('toolKeysNone')}</p></div>;
- else body=<ul className="panel-card" id="tk-list">{keys.map(key=><ToolKeyRow key={key.name} company={company} row={key} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>;
+ else body=<div className="tk-groups" id="tk-list">{groupToolKeys(keys).map(({group,keys:held,set})=><section key={group} className="set-group" id={`tk-group-${group}`} aria-labelledby={`tk-group-${group}-h`}>
+  <div className="set-group__row"><h4 className="set-group__h" id={`tk-group-${group}-h`}>{t(groupTitles[group])}</h4>
+   <span className="set-hint" id={`tk-group-${group}-set`}>{t('toolKeysGroupSet',String(set),String(held.length))}</span></div>
+  <ul className="panel-card">{held.map(key=><ToolKeyRow key={key.name} company={company} row={key} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>
+ </section>)}</div>;
  const unknown=read.data?.unknown;
  return <section className="dp-sec" aria-labelledby="sov-h">
   {body}
@@ -64,8 +73,9 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
  };
  return <li className="panel-row" id={id}>
   <span className="panel-row__text">
-   <span className="panel-row__t"><bdi dir="ltr"><code>{row.name}</code></bdi></span>
-   {row.description&&<span className="panel-row__d" dir="ltr" lang="en">{row.description}</span>}
+   {/* What the key is for is its title, in the Engine's words; a key the Engine says nothing of is named by its name. */}
+   {row.description?<span className="panel-row__t" dir="ltr" lang="en">{row.description}</span>:<span className="panel-row__t"><bdi dir="ltr"><code>{row.name}</code></bdi></span>}
+   {row.description&&<span className="panel-row__d"><bdi dir="ltr"><code className="tk-name">{row.name}</code></bdi></span>}
    {row.tools.length>0&&<span className="panel-row__d">{t('toolKeysTools')} <bdi dir="ltr">{row.tools.join(', ')}</bdi></span>}
    {row.url&&<span className="panel-row__d"><a className="link-btn" href={row.url} target="_blank" rel="noopener noreferrer" id={`${id}-get`}>{t('toolKeysGet')}</a></span>}
    <span className="panel-row__d" id={`${id}-state`}>{t(row.set?'settingsModelsKeySet':'settingsModelsKeyUnset')}</span>

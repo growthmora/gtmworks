@@ -44,6 +44,33 @@ test('each key reads as the Engine lists it, with its tools, where to get it and
  await expect.element(document.querySelector('#tk-exa-api-key-waiting') as HTMLElement).toHaveTextContent('Not on Writer yet. Save the key again.');
 });
 
+// #2518: the keys are grouped by what the Agents can do, from the tools the Engine says each one is used by.
+test('the keys are grouped by what the Agents can do, each group counting its keys set, with the key\'s purpose first and its name under it', async () => {
+ const keenable = { name: 'KEENABLE_API_KEY', description: 'Keenable API key for fast independent-index web search and page fetch (optional — keyless free tier works without it)', url: 'https://keenable.ai', tools: ['web_search', 'web_extract'], set: false, waiting: [], leftover: [] };
+ const github = { name: 'GITHUB_TOKEN', description: 'GitHub token for Skills Hub (higher API rate limits, skill publish)', url: 'https://github.com/settings/tokens', tools: [], set: false, waiting: [], leftover: [] };
+ engine({ keys: [fal, exa, keenable, github], unknown: [] });
+ const screen = await page();
+ await expect.element(screen.getByRole('heading', { name: 'Web search' })).toBeVisible();
+ const headings = [...document.querySelectorAll('#tk-list h4')].map(one => one.textContent);
+ expect(headings).toEqual(['Web search', 'Images and video', 'Other']);
+ await expect.element(document.querySelector('#tk-group-web-set') as HTMLElement).toHaveTextContent('1 of 2 set');
+ await expect.element(document.querySelector('#tk-group-media-set') as HTMLElement).toHaveTextContent('0 of 1 set');
+ const inWeb = [...document.querySelectorAll('#tk-group-web li')].map(one => one.id);
+ expect(inWeb).toEqual(['tk-exa-api-key', 'tk-keenable-api-key']);
+ expect(document.querySelector('#tk-group-other #tk-github-token')).not.toBeNull();
+ // A keyless tier is said in the key's own row, in the Engine's words.
+ expect(document.querySelector('#tk-keenable-api-key .panel-row__t')?.textContent).toBe(keenable.description);
+ await expect.element(document.querySelector('#tk-keenable-api-key code') as HTMLElement).toHaveTextContent('KEENABLE_API_KEY');
+});
+
+test('the groups are named in Arabic in Arabic', async () => {
+ engine({ keys: [fal, exa], unknown: [] });
+ const screen = await page('ar');
+ await expect.element(screen.getByRole('heading', { name: 'البحث في النت' })).toBeVisible();
+ await expect.element(screen.getByRole('heading', { name: 'الصور والفيديو' })).toBeVisible();
+ await expect.element(document.querySelector('#tk-group-web-set') as HTMLElement).toHaveTextContent('1 من 1 متحطوط');
+});
+
 test('an Administrator enters a key, the field is emptied as it is sent and never filled again, and the row reads as set', async () => {
  const sent = engine({ keys: [fal], unknown: [] });
  const screen = await page();

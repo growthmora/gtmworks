@@ -523,6 +523,12 @@
 /* DESIGN.md Typography: Section title, 600 at 16px / 24px. */
 .gw .sov :is(.set-group__h, .set-advanced__h) { margin: 0; padding-inline: 2px; font-size: 16px; line-height: 24px; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .sov .set-group > .set-hint { padding-inline: 2px; }
+/* Tools' keys by what the Agents can do (#2518): each group a section of its own, further apart than its rows; beside its
+   name, how many of its keys are set; under each key's purpose, its variable name, quieter. */
+.gw .sov .tk-groups { display: flex; flex-direction: column; gap: var(--s6); }
+.gw .sov .tk-groups .set-group__row { justify-content: space-between; flex-wrap: wrap; gap: var(--s2); }
+.gw .sov .tk-groups .set-group__row .set-hint { margin: 0; }
+.gw .sov .tk-name { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .sov .set-advanced { border-top: 0.5px solid var(--gw-border-2); padding-top: var(--s3); }
 .gw .sov .set-advanced__s { display: flex; align-items: center; gap: var(--s2); min-height: 32px; padding-inline: 2px; list-style: none; cursor: pointer;
   border-radius: var(--gw-r-sm); --od-icon-size: 16px; }

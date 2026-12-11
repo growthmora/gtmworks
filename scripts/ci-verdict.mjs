@@ -24,8 +24,10 @@
 // what a ready one runs (#405, replacing the draft rule
 // of #333), so there is no draft state to read: a suite a draft's files need must succeed like any other. A failed or
 // cancelled stage is always red.
-// The fast gate (#2800, decision 0175): a group of the merge queue asks for the smoke set and the boot proof, and for no
-// browser shard, image, chat's open time, cloud walk or install area, which run after the merge, on the push to main.
+// The fast gate (#2800, decision 0175, ADR 0055): the merge queue and a push to main ask for the smoke set and the boot
+// proof, and for no browser shard, image, chat's open time, cloud walk or install area, which run after the merge in
+// `Full suite after merge` and block nothing; that workflow runs this one with `full` and its `check` reads every stage
+// the same way.
 const env = process.env;
 // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
 const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];

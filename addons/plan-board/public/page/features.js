@@ -260,10 +260,22 @@ const plugButton = el('button', { type: 'button', class: 'board-menu-button', id
   'aria-expanded': 'false', 'aria-label': t('powerUps'), title: t('powerUps') }, icon('plug'));
 plugButton.addEventListener('click', () => openPowerUps(plugButton));
 
+/**
+ * Whether the board's address asked for the directory (#2584): Applications' Power-Up admin portal opens `b/<board>?power-ups`.
+ * It opens once the board is first drawn, and the request leaves the address, so a reload does not open it again.
+ */
+let directoryAsked = new URLSearchParams(location.search).has('power-ups');
+
 /** The plug in the board's head, before Automation (the reference's order). */
 heads.push(() => {
   const menu = document.getElementById('board-menu-button');
   if (!menu) return;
+  if (directoryAsked && held.board) {
+    directoryAsked = false;
+    const query = new URLSearchParams(location.search); query.delete('power-ups');
+    history.replaceState(history.state, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
+    queueMicrotask(openDirectory);
+  }
   if (!plugButton.isConnected) menu.before(plugButton);
   const automation = document.getElementById('automation-button');
   if (automation && plugButton.nextElementSibling !== automation) automation.before(plugButton);

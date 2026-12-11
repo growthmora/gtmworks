@@ -17,6 +17,7 @@ import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
+import { useSaidWhen } from './agent-made';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
@@ -188,6 +189,33 @@ const Why=({said}:{said:string})=>said?<><br/><span dir="auto">{said}</span></>:
 type Run={queue:string[],following:string|null,done:string[],one:boolean};
 const idle:Run={queue:[],following:null,done:[],one:false};
 
+// Who added the App to the Company and when, and who last signed it in (#2519), from the Activity log's own rows
+// (lib/app-history.mjs), read again whenever the App's state for its Agents changes. An App with no row reads as unknown;
+// a log that cannot be read now leaves the lines out.
+type AppEvent={by:string|null,at:string,given?:{agent:string|null}};
+type AppHistory={added:AppEvent|null,signedIn:AppEvent|null};
+function useAppHistory(company:string,app:string,changed:string) {
+ const [history,setHistory]=useState<AppHistory|null>(null);
+ useEffect(()=>{
+  let stopped=false;
+  void fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store'}).then(async answer=>{
+   const body=answer.ok?await answer.json() as {history?:AppHistory}:null;
+   if(!stopped&&body?.history) setHistory(body.history);
+  }).catch(()=>{});
+  return ()=>{ stopped=true; };
+ },[company,app,changed]);
+ return history;
+}
+// What a change of the App for its Agents reads as, so the history is read again after a sign-in or a turn-off; a test
+// that is still running is no change.
+const agentStatesKey=(agents:AppAgent[])=>agents.map(agent=>`${agent.id}:${agent.state==='checking'||agent.state==='unchecked'?'on':agent.state}`).join();
+function SaidAt({at}:{at:string}) { const {zone,when}=useSaidWhen(at); return <time dateTime={at} data-utc={zone}>{when}</time>; }
+function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,none?:string}) {
+ if(!event) return <dd id={id}>{none??say('historyUnknown')}</dd>;
+ const by=event.by??say('historySomeone');
+ return <dd id={id}>{event.given?named(say('historyGiven'),by,event.given.agent??say('historyAnAgent')):<bdi>{by}</bdi>} · <SaidAt at={event.at}/></dd>;
+}
+
 export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,rtl:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
  // The card that adds a server is a form, not a connection: it has no Agent state yet. Each view keeps its own hooks.
  return props.item.source==='own'?<OwnTool place={props.place} company={props.company} owner={props.owner} rtl={props.rtl} item={props.item} text={props.text}/>:<CatalogueDetail {...props}/>;
@@ -207,6 +235,7 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
  const [pending,startTransition]=useTransition();
  const focusNext=useRef<string|null>(null);
  const state=item.state; const on=state!=='off'; const waiting=run.following!==null;
+ const history=useAppHistory(company,item.key,agentStatesKey(item.agents));
  // A server with no sign-in, a token or a command in the work sandbox is turned on at the click: no vendor window opens.
  const direct=item.auth==='none'||item.auth==='header'||item.auth==='command';
  const custom=item.source==='custom';
@@ -400,6 +429,9 @@ function CatalogueDetail({place,company,owner,rtl,item,text,failed,agent:askedFo
     {item.auth==='command'&&item.command&&<div className="kv__row"><dt>{say('command')}</dt><dd><code dir="ltr" id="app-command">{[item.command,...item.args??[]].map(word=>word===''||/\s|'/.test(word)?`'${word.replaceAll("'","'\\''")}'`:word).join(' ')}</code></dd></div>}
     {item.auth==='command'&&item.keys&&item.keys.length>0&&<div className="kv__row"><dt>{say('keys')}</dt><dd id="app-keys">{item.keys.map((name,at)=><Fragment key={name}>{at>0&&' '}<code dir="ltr">{name}</code>{item.files?.includes(name)&&<span className="muted"> ({say('keyFileTag')})</span>}</Fragment>)}</dd></div>}
     {item.auth==='oauth'&&<div className="kv__row"><dt>{say('signIn')}</dt><dd>{named(say('signInLine'),item.name)}</dd></div>}
+    {on&&history&&<div className="kv__row"><dt>{say('historyAdded')}</dt><HistoryLine event={history.added} say={say} id="app-added"/></div>}
+    {on&&history&&item.auth==='oauth'&&<div className="kv__row"><dt>{say('historySignedIn')}</dt>
+     <HistoryLine event={history.signedIn} say={say} id="app-signed-in" none={state==='waiting'&&!history.signedIn?say('historyNotSignedIn'):undefined}/></div>}
    </dl>
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
     <div className="panel-card">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileNote[name]&&<span className="muted"> ({fileNote[name]})</span>}</span>

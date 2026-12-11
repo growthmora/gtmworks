@@ -14,9 +14,14 @@ export const starts = { when: 'after-menu', after: ['templates'] };
 // change, saved under their name and reaching everyone on the board as any change does; dismissing it changes nothing.
 // While one works the page reads the person's acts again every few seconds, until each has its answer.
 
-/** Whether the main Agent acts for this person: a Member who may change cards, never a Guest or a visitor (ADR 0033 item 5). */
+/**
+ * Whether the main Agent acts for this person: a Member who may change cards, never a Guest or a visitor (ADR 0033 item 5).
+ * Their acts already asked are read and can be dismissed whatever their AI Settings say (#2584).
+ */
 const role = document.body.dataset.role;
-export const actsOffered = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor;
+const actsAllowed = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor;
+/** Whether new acts are offered: the person has not turned the card's AI acts off in their AI Settings, which the board's page says. */
+export const actsOffered = actsAllowed && document.getElementById('board')?.dataset.aiActs !== 'false';
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
 const mine = { acts: [], administrator: false, read: '', timer: 0, reading: false, changed: 0 };
 /** How often the person's acts are read while one is still working. */
@@ -178,4 +183,4 @@ export function drawListActs(list) {
   return asked.length ? el('ul', { class: 'acts list-acts', 'aria-label': t('actsHeading') }, asked.map(drawAct)) : null;
 }
 
-export function start() { if (actsOffered) readActs(); }
+export function start() { if (actsAllowed) readActs(); }
