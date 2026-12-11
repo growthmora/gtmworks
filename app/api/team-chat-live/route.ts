@@ -47,7 +47,7 @@ export async function GET(request:NextRequest) {
     const again=await agentEngine(db,{company,agent});
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
-   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may)[Symbol.asyncIterator]();
+   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may,{refused:finish})[Symbol.asyncIterator]();
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    async pull(controller) {

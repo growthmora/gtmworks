@@ -271,6 +271,31 @@ test('a watch that attaches again to a Turn that replaced the one it followed te
  reader.leave();
 });
 
+test('a Turn that replaced the one followed, whose start the stream no longer holds, is followed from the attach',async()=>{
+ fake.settings.liveHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ const reader=watchTeamChat(connection,{agent,company});
+ await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+ const first=await start('Message from Mona: first.\nREPLY one');
+ await until(()=>reading().some(event=>event.kind==='turn'),'the first Turn to begin');
+ fake.settings.chatRefused=true;
+ fake.settings.teamWatches[0].socket.close();
+ await until(()=>fake.settings.chat.watch.watchers(chat)===0,'the connection to be gone');
+ fake.settings.release(first);
+ await until(async()=>(await runState(first))==='completed','the first Run to end');
+ const second=await start('Message from Mona: second.\nREPLY two');
+ await until(()=>fake.settings.chat.watch.frames(chat).some(frame=>frame.type==='message.start'&&frame.execution_generation===2),'the second Turn to run');
+ fake.settings.chat.watch.trim(chat);
+ const attached=fake.settings.teamWatches.length;
+ fake.settings.chatRefused=false;
+ await until(()=>fake.settings.teamWatches.length>attached,'the watch to attach again');
+ await until(()=>outcomes().length>=3,'the second Turn to be followed');
+ fake.settings.release(second);
+ await until(()=>outcomes().length===4,'the second Turn to end');
+ assert.deepEqual(outcomes(),['turn','failed','turn','done'],'the second Turn is followed to its end though its start was not replayed');
+ reader.leave();
+});
+
 test('a Turn the reconnect limit let go is followed again when the same Turn is replayed, from its start',async()=>{
  fake.settings.liveHold=true;
  fake.settings.liveSteps=()=>[{tool:'skills_list'}];
