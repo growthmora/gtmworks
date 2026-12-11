@@ -112,6 +112,41 @@ function putSeedBack() {
 // console); next.config.mjs keeps them compiled while the server runs. A Conversation nobody has is enough to compile
 // its page.
 const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/kanban`,`/c/${slug}/settings?section=apps`,`/c/${slug}/settings?section=routines`,`/c/${slug}/routines/${randomUUID()}/runs/${randomUUID()}`];
+// The routes a Conversation asks for the first time as it opens, is sent a message and follows its Turn (step 3). `next dev`
+// compiles an API route the first time it is asked for, one after another, and on a slow runner those compiles kept the
+// page from drawing the reply for the 30 s the journey waits (#2738: the message was drawn 25 s after the page opened and
+// the live read answered after 11 s). A Conversation nobody has makes none of these requests, so the pages above never
+// compile them; each is asked once here, as the Owner, for a Conversation that does not exist, so it refuses and writes
+// nothing. A step that asks the app for a route of its own adds it here.
+const journeyRequests=company=>{
+ const conversation=randomUUID(), agent=randomUUID();
+ const get=(route,params)=>({route,method:'GET',params:{company,...params}});
+ const post=(route,data)=>({route,method:'POST',data});
+ return [
+  get('conversations',{conversation,intent:'read',offset:'0',limit:'50'}),
+  get('conversations',{conversation,intent:'usage'}),
+  get('conversations',{conversation,intent:'branches'}),
+  get('conversation-shelf',{conversation}),
+  get('conversation-live',{conversation}),
+  get('agent-screen',{agent}),
+  get('agent-routines',{agent}),
+  get('agent-permissions',{agent}),
+  get('company-apps',{agent}),
+  post('conversations',{company,conversation,intent:'stop'}),
+  post('agent-face',{company,agent}),
+  post('waits',{}),
+ ];
+};
+async function compileJourneyRoutes(page) {
+ // The seeded Company, so a route goes as far as it would for a person's own; the Conversation and Agent are ones nobody has.
+ const [{id}]=query(`select id from public.companies where slug=${quote(seeded.company)}`);
+ for(const {route,method,params,data} of journeyRequests(id)) {
+  const url=new URL(`${origin}/api/${route}`);
+  for(const [key,value] of Object.entries(params||{})) url.searchParams.set(key,value);
+  // Any answer, a refusal included, means the route is compiled; a request that never answers fails the journey.
+  await page.request.fetch(url.href,{method,timeout:120000,...(method==='POST'?{headers:{'content-type':'application/json'},data:JSON.stringify(data)}:{})});
+ }
+}
 async function compileJourneyPages(browser) {
  const context=await browser.newContext();
  try {
@@ -124,6 +159,7 @@ async function compileJourneyPages(browser) {
   });
   page.on('load',()=>{ building=false; last=Date.now(); });
   await signIn(page,seeded.email,seeded.password);
+  await compileJourneyRoutes(page);
   for(const path of journeyPages(seeded.company)) {
    // The compile this asks for can reload the page under the navigation; the page is asked for again until it answers.
    await expect(async()=>{

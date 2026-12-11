@@ -1,0 +1,6 @@
+{
+ "issue": 2517,
+ "date": "2026-12-11",
+ "en": { "title": "You see which Apps a new Agent starts with", "body": "When Lead makes an Agent, its card names the Apps it starts with and their state, and you can take any one away from that Agent with Undo." },
+ "ar": { "title": "بتشوف التطبيقات اللي الوكيل الجديد بيبدأ بيها", "body": "لما ليد يعمل وكيل، كارته بتقول التطبيقات اللي بيبدأ بيها وحالة كل واحد، وتقدر تشيل أي واحد منه من عند الوكيل ده بس بزرار «تراجع»." }
+}

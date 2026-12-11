@@ -9,6 +9,8 @@ if (!process.env.TEST_WORKER_INDEX && !ownsLog()) freshLog();
 import { appOrigin, lanes, mailHostOf, originOf, photosHostOf, planBoardKey, receivingDomain, receivingSecret, serverLogOf } from './tests/lane.mjs';
 // One log of the routes every fake Engine of the run was asked for (#842), which the teardown reads for a Card deleted.
 import { routesLog } from './tests/engine-routes.mjs';
+// The merge queue's run leaves out the tests of tests/quarantine.json (#2747); every other run runs them.
+import { queueGrepInvert } from './scripts/quarantine-list.mjs';
 routesLog();
 // First run opens only with the install's setup code (issue #50). The web server and the test workers inherit this one.
 process.env.SETUP_CODE ||= randomBytes(32).toString('hex');
@@ -20,6 +22,9 @@ export default defineConfig({
   testMatch: '*.spec.ts',
   // By its own address: tests/playwright-projects.test.mjs loads this config from a folder of its own.
   globalTeardown: join(__dirname, 'tests/offline-teardown.ts'),
+  // A test whose failure fails the queue's groups of 2 pull requests is skipped in the queue's run only, until its fix merges
+  // (#2747): GTMWORKS_QUARANTINE=true is set by ci.yml for a group of the merge queue, and by no other run.
+  grepInvert: queueGrepInvert(),
   testIgnore: '**/proxy/**', // the production-shaped suite has its own config (playwright.proxy.config.ts)
   timeout: 60000,
   // One worker per lane, each on a whole stack of its own (tests/lane.mjs, #69): spec files run side by side and never
