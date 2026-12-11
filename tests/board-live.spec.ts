@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { lane } from './lane.mjs';
 import { signIn } from './sign-in';
+import { moveServerClockOn } from './server-time';
 
 // Spec #831 (#840): an open board follows its Company's Engine live. A Card an Agent or another Member moves on the fake
 // Engine moves on the open board within a second, and a comment shows on it, with no reload; the board's changes come
@@ -105,9 +106,11 @@ test('with the Engine\'s stream cut the board still updates on its slow timer, a
  fake.settings.kanbanStreamDown=true;
  try {
   await expect.poll(()=>said(seen.frames(),message=>message.stream==='down')).toBe(true);
+  const refused=fake.settings.kanbanRefused;
   kanban.move(card.id,'blocked');
-  // No change comes while the stream is down; the slow timer reads the board again.
-  await page.waitForTimeout(1500);
+  // No change comes while the stream is down: the server tries the Engine's stream again and is refused, and the page
+  // still draws the card where it was; the slow timer reads the board again.
+  await expect.poll(()=>fake.settings.kanbanRefused,{timeout:30_000}).toBeGreaterThan(refused);
   await expect(inColumn(page,'ready',card.id)).toBeVisible();
   const read=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board');
   await page.clock.fastForward(31_000);
@@ -132,8 +135,8 @@ test('a person whose membership ended stops receiving the board\'s changes witho
  await expect(inColumn(page,'running',card.id)).toBeVisible({timeout:1000});
  query(`update public.members set removed_at=now() where company_id='${rs}' and person_id='${viewer}';`);
  try {
-  // Membership is asked again at most every two seconds before a change is sent.
-  await page.waitForTimeout(2500);
+  // Membership is asked again before a change is sent once two seconds passed on the server's clock.
+  await moveServerClockOn(2500);
   const after=seen.frames().length;
   kanban.move(card.id,'done');
   await expect.poll(()=>seen.boards().every(one=>one.closed)).toBe(true);

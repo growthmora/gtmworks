@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { signIn, openNavigation, seededPassword } from './sign-in';
 import { createClient } from '@supabase/supabase-js';
-import { totp, wrongCode } from './totp';
+import { totp, wrongCode, codeAfter } from './totp';
 
 // #954, ADR 0019: a Member who forgot their password gets back in through a password link an Administrator or a
 // Manager of their Company makes from the Team page. Opening the link, as a chat app's preview does, uses nothing; its
@@ -212,11 +212,10 @@ test('a password link for an account with a verified authenticator sets the pass
  expect(await signsIn('new-password-954')).toBe(false);
  expect(await signsIn('old-password-954')).toBe(true);
  expect(unused()).toBeNull();
- // A code is used once: wait for the next one after the code that verified the authenticator.
- if(Math.floor(Date.now()/30000)===window) await person.waitForTimeout(30000-Date.now()%30000+500);
+ // A code is used once: the code after the one that verified the authenticator.
  await person.getByLabel('New password').fill('new-password-954');
  await person.getByLabel('Confirm password').fill('new-password-954');
- await person.getByLabel('Verification code').fill(totp(factor!.totp.secret));
+ await person.getByLabel('Verification code').fill(codeAfter(factor!.totp.secret,window));
  await person.getByRole('button',{name:'Save and sign in'}).click();
  await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
  expect(await signsIn('new-password-954')).toBe(true);

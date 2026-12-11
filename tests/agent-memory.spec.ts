@@ -184,6 +184,10 @@ test('the Owner forgets a note, and Undo puts it back without removing it from t
  const details=await openDetails(page,'omar@example.com',ads,'Ads');
  await details.getByRole('tab',{name:'Memory',exact:true}).click();
  const panel=memoryTab(details);
+ // The toast's six seconds are the page's own clock, which the test moves (#2753).
+ await page.clock.install();
+ const removals:string[]=[];
+ page.on('request',request=>{ if(new URL(request.url()).pathname==='/api/agent-memory'&&request.method()!=='GET') removals.push(request.method()); });
  await panel.getByRole('button',{name:/^Forget this: Runs the June campaign/}).click();
  await expect(panel.locator('.mem-note__t')).toHaveCount(0);
  await expect(page.locator('.toast')).toContainText('Ads forgot this note');
@@ -191,7 +195,11 @@ test('the Owner forgets a note, and Undo puts it back without removing it from t
  await expect(page.locator('.toast')).toContainText('Note restored');
  await expect(panel.locator('.mem-note__t')).toHaveText([adsNote]);
  await expect(panel.getByRole('button',{name:/^Forget this: Runs the June campaign/})).toBeFocused();
- await page.waitForTimeout(6500);
+ // Past the toast's end, the removal it was going to send is not sent.
+ await page.clock.runFor(6500);
+ // A round trip to the page after the timers ran, so a request they sent has been seen.
+ await page.evaluate(()=>document.readyState);
+ expect(removals).toEqual([]);
  expect(fake.settings.memory.get(own(ads))?.memory).toEqual([adsNote]);
  await page.reload();
  const reloaded=page.getByRole('complementary',{name:'Details: Ads',exact:true});

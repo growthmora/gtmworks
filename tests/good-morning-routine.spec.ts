@@ -7,6 +7,7 @@ import { laneEngineRecords } from './spec-engine-records';
 import { signIn } from './sign-in';
 import { lane, workdirOf } from './lane.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
+import { workerPasses } from './server-time';
 
 // #1030 (spec #1017): Good morning is a Routine of the main Agent with "send the result to the team chat" on, and its own
 // machinery is gone. An install the release before made holds the job on the main Agent's profile, marked at the head
@@ -91,8 +92,9 @@ test('its run lands in the main Agent\'s team chat with the Agent\'s answer, and
  await expect(result.locator('.sender')).toContainText('Result of “Good morning”');
  await expect(result.locator('.bubble')).toHaveText('Good morning, team. Two leads wait on a reply today.');
  await expect(page.locator('.msg[data-author=agent]').last().locator('.bubble')).toHaveText('Thanks, I will follow the two leads first.');
- // The worker has no Good morning loop any more: a while later still no Conversation was made, and nothing was copied.
- await page.waitForTimeout(5000);
+ // The worker has no Good morning loop any more: two passes of each of its loops later still no Conversation was made,
+ // and nothing was copied.
+ await workerPasses();
  expect(conversations()).toBe(before);
 });
 

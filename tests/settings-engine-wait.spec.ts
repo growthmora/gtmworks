@@ -48,7 +48,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 // the Engine pass (#971).
 async function firstByte(page:Page,address:string) {
  let quickest=Infinity, began=Date.now();
- for(let load=0;load<3&&quickest>=500;load++) {
+ for(let load=0;load<3;load++) {
   await settled(page);
   began=Date.now();
   const response=await page.goto(address);
@@ -72,8 +72,8 @@ async function settled(page:Page) {
  const seen=lastActivity.get(page)!;
  await expect.poll(()=>Date.now()-seen.at,{timeout:15000,intervals:[50]}).toBeGreaterThanOrEqual(500);
 }
-// Every management read held until `release` (#971), and never past `drawnWithin` from when it reached the Engine; a
-// read after the release answers at once. `count` is how many reads the hold has taken.
+// Every management read held until `release` (#971); a read after the release answers at once. `count` is how many reads
+// the hold has taken.
 function holdReads() {
  let release=()=>{};
  const gate=new Promise<void>(resolve=>{ release=resolve; });
@@ -81,7 +81,7 @@ function holdReads() {
  fake.settings.managedDelay=method=>{
   if(method!=='GET') return null;
   held.count++;
-  return Promise.race([gate,new Promise(resolve=>setTimeout(resolve,drawnWithin))]);
+  return gate;
  };
  return held;
 }

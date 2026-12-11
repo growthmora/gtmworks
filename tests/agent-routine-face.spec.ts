@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveServerClockOn, workerPasses } from './server-time';
 
 // #1035 (spec #1032): a running Routine is still its Agent's work, but the worker no longer copies it into a table every
 // 15 seconds. The web server reads which Routines each Agent's profile of a Company runs now from the fake Engine when
@@ -71,8 +72,8 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
  let held=false, heldAt=0;
  fake.settings.managedDelay=(method,path)=>{ if(method==='GET'&&String(path).startsWith('/api/cron/jobs')) { held=true; heldAt=Date.now(); return 5000; } return null; };
  try {
-  // No sidebar request has reached the server for 16 seconds, so the held answer is due for a read.
-  await new Promise(resolve=>setTimeout(resolve,16000));
+  // The server's clock moves past the held answer's 15 seconds, so it is due for a read.
+  await moveServerClockOn(16000);
   const started=Date.now();
   const response=await page.request.get(`/api/sidebar?company=${company}&person=20000000-0000-0000-0000-000000000001`);
   const respondedAt=Date.now();
@@ -91,9 +92,12 @@ test('with no browser polling, the fake Engine is asked for no Routine',async({p
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await page.close();
- // The worker has no "Running Routines" loop, and no page is left to poll: two full 15-second refresh windows ask nothing.
- await new Promise(resolve=>setTimeout(resolve,20000));
+ // The worker has no "Running Routines" loop, and no page is left to poll: past the 15-second refresh window, two passes
+ // of each of the worker's loops ask nothing.
+ await moveServerClockOn(16000);
+ await workerPasses();
  const before=cronReads();
- await new Promise(resolve=>setTimeout(resolve,20000));
+ await moveServerClockOn(16000);
+ await workerPasses();
  expect(cronReads(),'a Routine read with nobody polling').toBe(before);
 });

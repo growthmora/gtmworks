@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { moveServerClockOn } from './server-time';
 
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -150,8 +151,8 @@ test('A person archives several Conversations from All conversations and one fro
  await expect(titled(mark)).toHaveCount(3);
  const counted=async(name:'Current'|'Archived')=>Number((await page.getByRole('button',{name:new RegExp(`^${name} \\d+$`)}).getAttribute('aria-label'))!.split(' ')[1]);
  // The lists draw the Engine's last read, fresh for 15 seconds (lib/conversation-list.ts): the counts are read once a
- // read began after the test before this one changed its own Conversation's mark.
- await page.waitForTimeout(16000); await page.reload(); await expect(titled(mark)).toHaveCount(3);
+ // read began after the test before this one changed its own Conversation's mark, past that window on the server's clock.
+ await moveServerClockOn(16000); await page.reload(); await expect(titled(mark)).toHaveCount(3);
  await expect.poll(async()=>(await counted('Current'))+(await counted('Archived'))).toBeGreaterThan(0);
  const count=await counted('Current'); const before=await counted('Archived');
 

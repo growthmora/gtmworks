@@ -6,6 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
+import { workerPasses } from './server-time';
 
 // #938 (spec #935), on the app: the default model is applied to every Agent, and no Agent follows the Company. RS
 // Learning was updated from a release that stored each Agent's choice: the database still says the Critic chose Claude
@@ -92,7 +93,7 @@ async function apply(page:Page,{choice,button,over}:{choice:string,button:string
 test('after the update every Agent\'s page shows the model its profile holds, and nothing was written', async({page},testInfo)=>{
  const from=fake.settings.managementRequests.length;
  // The worker keeps running its passes meanwhile; none of them writes a stored choice back.
- await page.waitForTimeout(12000);
+ await workerPasses();
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect(page.locator('#md-default-held')).toHaveText(`Every agent runs on ${gpt}.`,{timeout:30000});
  for(const agent of [lead,critic]) {
@@ -145,8 +146,8 @@ test('an Agent set alone to another model is counted as differing and keeps it u
   await models.getByRole('radio',{name:/^gpt-5\.5/}).click();
   await expect.poll(()=>modelAt(criticProfile),{timeout:3000}).toBe(gpt);
  }).toPass({timeout:30000});
- // It stays as set: a while later, and after a read of the page, nothing wrote it back.
- await page.waitForTimeout(12000);
+ // It stays as set: two passes of the worker later, and after a read of the page, nothing wrote it back.
+ await workerPasses();
  expect(modelAt(criticProfile)).toBe(gpt);
  expect(modelAt(co)).toBe(sonnet);
  await page.goto('/c/rs-learning/settings?section=models');

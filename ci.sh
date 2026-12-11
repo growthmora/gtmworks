@@ -253,6 +253,23 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes node scripts/flaky-repeat.mjs run "$tests"
   ;;
+ disorder)
+  # The disorderly fake Engine (#2756, tests/fake-hermes-disorder.mjs): the Conversation and Settings › Apps specs
+  # (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
+  # Its Playwright report is playwright-report/disorder-<seed>/report.json, which the nightly workflow turns into issues.
+  shift
+  seed=${1:-}
+  [[ $seed =~ ^[A-Za-z0-9-]+$ ]] || { echo 'the disorder stage takes a seed: letters, digits and dashes' >&2; exit 2; }
+  mapfile -t files < <(node scripts/disorder.mjs files)
+  ((${#files[@]})) || { echo 'scripts/disorder.mjs names no spec file' >&2; exit 1; }
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  mkdir -p "playwright-report/disorder-$seed"
+  FAKE_ENGINE_DISORDER=$seed PLAYWRIGHT_JSON_OUTPUT_FILE="playwright-report/disorder-$seed/report.json" GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${files[@]}" --retries=0
+  ;;
  smoke)
   # The fast gate's browser smoke set (#2800, decision 0175): the spec files tests/smoke.json names
   # (scripts/smoke.mjs reads and checks the list), on as many lanes as GTMWORKS_TEST_LANES, with no image and no proxy
@@ -437,5 +454,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

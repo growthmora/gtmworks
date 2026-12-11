@@ -23,6 +23,9 @@ if (standalone) {
 }
 const port = Number.parseInt(process.env.PORT ?? '', 10) || 3000;
 const host = standalone ? process.env.HOSTNAME || '0.0.0.0' : undefined;
+// The browser suite's movable clock (#2753, lib/test-hooks.mjs), before anything reads the time; null on an install.
+const { testClock } = await import('../lib/test-hooks.mjs');
+const clock = testClock();
 const { default: next } = await import('next');
 const { screenStreams, screenStreamPath } = await import('../lib/screen-stream.mjs');
 const { boardStreams, boardStreamPath } = await import('../lib/board-stream.mjs');
@@ -38,7 +41,7 @@ await app.prepare();
 const handle = app.getRequestHandler();
 // Each request carries its own connection's address, over anything a client sent under that name (lib/client-address.mjs),
 // and every response refuses to be framed by another site but a Plan card's embed view (lib/frame-ancestors.mjs, #1954, #1789).
-const server = createServer((request, response) => { markPeer(request); refuseForeignFrames(response, request.url); void handle(request, response); });
+const server = createServer((request, response) => { if (clock?.(request, response)) return; markPeer(request); refuseForeignFrames(response, request.url); void handle(request, response); });
 const upgrade = webUpgrades({ dev, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).

@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
+import { disorderFromEnvironment } from './fake-hermes-disorder.mjs';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
@@ -671,6 +672,9 @@ function dashboardAnswer(settings,request,response) {
 // (the driver's default beside the Hermes address) takes an address of its own, so lanes never share that port. `port`
 // fixes the gateway's (tests/lane.mjs laneHermes: the address the app under test is given).
 export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) {
+ // The disorderly mode (#2756, tests/fake-hermes-disorder.mjs): off unless FAKE_ENGINE_DISORDER holds a seed.
+ const disorderly=disorderFromEnvironment();
+ if(disorderly) console.log(`fake Engine in disorder, seed ${process.env.FAKE_ENGINE_DISORDER}`);
  // Run ids are unique across fakes, as Hermes's are: the database refuses a Member's run already used elsewhere (#287).
  const instance=randomUUID().slice(0,8);
  // Every route this fake is asked for, on either listener, once each, in the run's log (tests/engine-routes.mjs, #842).
@@ -979,7 +983,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The board's event socket (#840; plugin_api.py stream_events): the one-use tickets POST /api/auth/ws-ticket minted, the
   // address of each socket opened (`kanbanSockets`, its query included) and how many are open now (`kanbanStreams`).
   // `kanbanStreamDown` cuts the stream, as an Engine whose dashboard went away: every open socket ends and none opens.
-  socketTickets:/** @type {Map<string,number>} */(new Map()),kanbanSockets:/** @type {string[]} */([]),kanbanStreams:0,kanbanStreamDown:false,
+  socketTickets:/** @type {Map<string,number>} */(new Map()),kanbanSockets:/** @type {string[]} */([]),kanbanStreams:0,kanbanStreamDown:false,kanbanRefused:0,
   // What a Routine's run now answers (#182): each run is a cron session of the job's profile, `cron_<id>_<time>`, holding
   // the prompt and this reply, listed newest first by the job's runs route.
   // A function of the job answers each job its own way (#183: the night's results beside the morning's greeting).
@@ -1723,6 +1727,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  };
  const memoryTitle=text=>{ const first=text.split('\n')[0].trim().replace(/^#+\s*/,''); return first.length>80?`${first.slice(0,80)}…`:first; };
  const server=createServer((request,response)=>{
+  disorderly?.answer(request,response);
   if(request.method==='POST'&&/^\/p\/[^/]+\/v1\/runs$/.test(request.url||'')) inFlight(response);
   // How many requests are open on this listener at once, and the most ever (#781), and a wait before each is read.
   settings.openNow++; settings.openAtMost=Math.max(settings.openAtMost,settings.openNow);
@@ -3434,6 +3439,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  };
  // `sessionDelay` holds a session's read that long (#766), and Infinity never answers it, as a busy Engine does.
  const management=createServer((request,response)=>{
+  disorderly?.answer(request,response);
   if(dashboardAnswer(settings,request,response)) return;
   // What the management listener was asked (#782), as `requests` keeps the API listener's.
   // A request the batch route made of this listener itself (#2478) is no call to the Engine: it is not held by `managedDelay`
@@ -3584,6 +3590,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A test stops the chat socket's side of the listener (#1473: a Conversation opens with no socket to hold).
   if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
   sockets.handleUpgrade(request,socket,head,ws=>{
+   disorderly?.socket(ws);
    chat.opened(ws);
    // The Engine lets the wake listener go when the connection that armed it goes.
    ws.on('close',()=>{ if(settings.wake.owner===ws) settings.wake.owner=null; });
@@ -3696,7 +3703,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  /** @param {((ws:import('ws').WebSocket)=>void)|null} [opened] a socket the dashboard's gate opened is kept with the dashboard's */
  function boardEvents(request,socket,head,url,opened=null) {
   const ticket=url.searchParams.get('ticket')??''; const expires=settings.socketTickets.get(ticket); settings.socketTickets.delete(ticket);
-  if(settings.kanbanStreamDown) { socket.destroy(); return; }
+  // A stream refused while it is cut is counted (#2753): a test waits for the server's next try, not for a time.
+  if(settings.kanbanStreamDown) { settings.kanbanRefused++; socket.destroy(); return; }
   if(!expires||expires<Date.now()) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
   sockets.handleUpgrade(request,socket,head,ws=>{
    opened?.(ws);

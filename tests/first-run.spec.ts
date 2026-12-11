@@ -382,7 +382,8 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  await dialog.getByRole('radio',{name:'Alone'}).check();
  await dialog.getByRole('button',{name:'Open the workspace'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('Your answer wasn’t saved. Try again.');
- await page.waitForTimeout(400);
+ // A leave would begin as the answer's failure is drawn: two frames on, none began.
+ await page.evaluate(()=>new Promise(drawn=>requestAnimationFrame(()=>requestAnimationFrame(drawn))));
  await expect(page.locator('.fr.is-closing')).toHaveCount(0);
  expect(await dialogRecords(page)).toEqual([]);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`));

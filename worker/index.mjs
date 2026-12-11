@@ -16,6 +16,7 @@ import { keepPlanBoardFiles } from '../lib/plan-board-files.mjs';
 import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
 import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
 import { startErrorReporting, reportWorkerError, clearWorkerError } from '../lib/error-reporting.mjs';
+import { workerPassLine } from '../lib/test-hooks.mjs';
 // Opt-in (ADR 0052): without SENTRY_DSN nothing of the reporter is imported or called.
 await startErrorReporting({ defaultEvent: 'worker_error' });
 checkSettings();
@@ -32,7 +33,9 @@ const pause=every=>new Promise(resolve=>{ const end=Date.now()+every; const tick
 // yet: wait up to a minute for one answer before the first pass. A database that never answers still fails every pass.
 for(let tries=60;tries>0&&!stopping;tries--) { const {error}=await db.rpc('setup_is_open').then(answer=>answer,error=>({error})); if(!error) break; await pause(1000); }
 // Each pass reads a Company's Engine record once (lib/company-engine.mjs enginePass, #781).
-const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await enginePass(work); clearWorkerError(name); } catch(error) { console.error(`${name} worker:`,error.message); reportWorkerError(name,error); } await pause(every); } };
+// Each pass ended is a line in the browser suite's lane log, which its tests wait on (#2753, lib/test-hooks.mjs); nothing on an install.
+const passed=workerPassLine();
+const loop=async(name,work,every=1000)=>{ while(!stopping) { try { await enginePass(work); clearWorkerError(name); } catch(error) { console.error(`${name} worker:`,error.message); reportWorkerError(name,error); } passed(name); await pause(every); } };
 // A self-hosted install gives each Company its own profile in the bundled Hermes and one shared Skills folder, holding its
 // Company knowledge (#122, #344), each made once with what is the main Agent's own (its Run key, its start folder, the
 // line that reads the shared folder and its lock on the shared Skill) and nothing in either checked again (#1057, ADR

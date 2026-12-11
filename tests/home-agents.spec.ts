@@ -2,6 +2,7 @@ import { test, expect, freshSeed } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
+import { tabUntil } from './keyboard';
 
 // #460: Home lists the Company's real Agents, the same ones in the same order the sidebar shows this reader, each with
 // the Card it is working on now on the Company's Engine board (spec #831, #846). The seed makes no Agent, so this file
@@ -90,7 +91,7 @@ test("an Agent's card is reached by keyboard as its face and name, named Chat wi
  await expect(open).toHaveAttribute('href',`/c/rs-learning/chat/${ads}`);
  await expect(tile.getByRole('heading')).toHaveAccessibleName('Meta Ads');
  await expect(tile.locator('a a')).toHaveCount(0);
- for(let press=0;press<40&&!await open.evaluate(node=>node===document.activeElement);press++) await page.keyboard.press('Tab');
+ await tabUntil(page,()=>open.evaluate(node=>node===document.activeElement),'the tile\'s chat link');
  await expect(open).toBeFocused();
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);

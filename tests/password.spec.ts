@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { signIn, emailLink, seededPassword } from './sign-in';
 import { inbox } from './lane.mjs';
-import { totp } from './totp';
+import { totp, codeAfter } from './totp';
 
 // Signing in with an email and a password (#41). Passwords go only to the auth service (GoTrue).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -82,9 +82,8 @@ test('with a verified authenticator the password changes only after the second s
  await panel.getByRole('button',{name:'Save password'}).click();
  await expect(alertWith(page,'Incorrect code. Try again.')).toBeVisible();
  expect((await direct.auth.signInWithPassword({email,password:'new-password-aal2'})).error?.code).toBe('invalid_credentials');
- // A code is used once: wait for the next one after the code that verified the authenticator.
- if(Math.floor(Date.now()/30000)===window) await page.waitForTimeout(30000-Date.now()%30000+500);
- await panel.getByLabel('Verification code').fill(totp(factor!.totp.secret));
+ // A code is used once: the code after the one that verified the authenticator.
+ await panel.getByLabel('Verification code').fill(codeAfter(factor!.totp.secret,window));
  await panel.getByRole('button',{name:'Save password'}).click();
  await expect(panel.getByRole('status')).toHaveText('Password saved.');
  expect((await direct.auth.signInWithPassword({email,password:'new-password-aal2'})).error).toBeNull();

@@ -5,6 +5,7 @@ import { signIn, openNavigation } from './sign-in';
 import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
+import { tabUntil } from './keyboard';
 
 // The settings overlay (#26): opened from the account menu over the page, closed back to it, one address per state,
 // the company's real Agents (the main one first), and the Owner's agent controls checked again on the server.
@@ -187,7 +188,7 @@ test('the keyboard alone opens Settings from the account menu, moves between sec
  const agents=overlay.locator('#sov-nav-agents');
  // The close button, Find a setting (#613), then Company, Members, Company knowledge, Business lines and Add-ons come
  // before Agents (#612, #1157, #1367).
- for(let presses=0;presses<8&&!await agents.evaluate(node=>node===document.activeElement);presses++) await page.keyboard.press('Tab');
+ expect(await tabUntil(page,()=>agents.evaluate(node=>node===document.activeElement),'Agents in the Settings menu'),'presses before Agents').toBeLessThanOrEqual(8);
  await expect(agents).toBeFocused();
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);

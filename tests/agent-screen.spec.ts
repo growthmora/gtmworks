@@ -217,6 +217,10 @@ async function stream(page:Page,{agent=ads,origin}:{agent?:string,origin?:string
  socket.on('error',()=>{});
  return {socket,said,closed,refused,heard:(match:Record<string,unknown>)=>expect.poll(()=>said.some(message=>Object.entries(match).every(([key,value])=>message[key]===value)),{timeout:10000}).toBe(true)};
 }
+// The fake Engine's open sockets: each viewer of a Screen holds one, closed when gtmworks is done with that viewer.
+const engineSockets=()=>fake.settings.chat.sockets.size;
+// Two frames drawn: what the page does on a socket's word or a read's answer is drawn by then.
+const framesDrawn=(page:Page)=>page.evaluate(()=>new Promise(drawn=>requestAnimationFrame(()=>requestAnimationFrame(drawn))));
 const released=()=>fake.settings.screenCalls.filter(call=>call.method==='display.lease.release'&&call.params.profile===adsProfile).length;
 const controlRows=(action:string)=>rows(`select actor_id from public.company_log where agent_id='${ads}' and action='${action}' order by created_at,source_id`).map(row=>row.actor_id);
 const owner='20000000-0000-0000-0000-000000000001';
@@ -312,11 +316,14 @@ test('a page that loses its connection while in control has it again on reconnec
  // that drops before the server knows, or on both sides, as the server finding the dead socket. A side the test cuts is
  // cut alone: Playwright otherwise hands a close on to the other side, so the page would read the server's close at once
  // and reconnect before the test cuts its side, and the toast it then shows could be gone before the test looks.
- const sockets:{page:WebSocketRoute,server:ReturnType<WebSocketRoute['connectToServer']>}[]=[];
+ // Each socket keeps the words the server sent the page, passed on as they come.
+ const sockets:{page:WebSocketRoute,server:ReturnType<WebSocketRoute['connectToServer']>,heard:string[]}[]=[];
  await page.routeWebSocket(/\/api\/display\/ws/,socket=>{
   const server=socket.connectToServer();
+  const heard:string[]=[];
+  server.onMessage(message=>{ if(typeof message==='string') heard.push(message); socket.send(message); });
   socket.onClose(()=>{}); server.onClose(()=>{});
-  sockets.push({page:socket,server});
+  sockets.push({page:socket,server,heard});
  });
  const taken=controlRows('agent_screen_taken').length, given=controlRows('agent_screen_given_back').length;
  const {card}=await openScreen(page,'omar@example.com');
@@ -336,9 +343,11 @@ test('a page that loses its connection while in control has it again on reconnec
  await expect(done).toBeVisible();
  await expect(view.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
  await expect(view.getByText('You have control').first()).toBeVisible();
- // The heartbeat ends the old socket: control stays on the new one.
+ // The heartbeat ends the old socket: control stays on the new one. The server is done with it once its viewer's own
+ // connection to the Engine is closed.
+ const viewers=engineSockets();
  await sockets.at(-2)?.server.close();
- await page.waitForTimeout(500);
+ await expect.poll(engineSockets).toBe(viewers-1);
  await expect(done).toBeVisible();
  expect(fake.settings.screens.get(adsProfile)?.holder).toBe('human');
  await expect(page.locator('.toast').filter({hasText:'Control went back'})).toHaveCount(0);
@@ -357,7 +366,9 @@ test('a page that loses its connection while in control has it again on reconnec
  // The person closed nothing: the toast names no cause (#1288).
  const wentBack=page.locator('.toast').filter({hasText:'Control went back'});
  await expect(wentBack).toHaveText('Control went back to Ads');
- await page.waitForTimeout(500);
+ // The page reconnects, and its next socket tells it who has control: it says so no second time.
+ await expect.poll(()=>sockets.at(-1)!==last&&sockets.at(-1)!.heard.some(word=>word.includes('"control"'))).toBe(true);
+ await framesDrawn(page);
  await expect(wentBack).toHaveCount(1);
  await expect(view.getByRole('button',{name:'Take control'})).toBeVisible();
 });
@@ -399,7 +410,8 @@ test(`a view torn down while its page is regaining control says control went bac
  await page.route(stateRead,route=>route.fulfill(answer));
  await expect(wentBack).toHaveText('Control went back to Ads',{timeout:15000});
  await expect(done).toBeHidden();
- await page.waitForTimeout(500);
+ // The view's teardown has run its course once the page drew past it.
+ await framesDrawn(page);
  expect(await page.evaluate(()=>(window as unknown as {wentBack:number}).wentBack)).toBe(1);
  await page.unroute(stateRead);
 });
@@ -422,7 +434,8 @@ test('a state read that fails while the view is open keeps the view and the cont
  const stateRead=/\/api\/agent-screen\?/;
  await page.route(stateRead,route=>route.fulfill({status:503,json:{error:'agentScreenUnreachable'}}));
  await page.waitForResponse(response=>stateRead.test(response.url())&&response.status()===503,{timeout:15000});
- await page.waitForTimeout(500);
+ // The failed read is taken once the page drew past it.
+ await framesDrawn(page);
  await expect(done).toBeVisible();
  await expect(view.getByText('You have control').first()).toBeVisible();
  await expect(card.getByRole('heading',{level:3})).toHaveText('Agent’s screenAwake');

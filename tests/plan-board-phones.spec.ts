@@ -67,10 +67,14 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
  const touch=(type:'touchStart'|'touchMove'|'touchEnd',x=0,y=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
  let at={x:0,y:0};
  const glide=async(to:{x:number,y:number},steps=8)=>{ const from=at; for(let step=1;step<=steps;step++) { at={x:from.x+(to.x-from.x)*step/steps,y:from.y+(to.y-from.y)*step/steps}; await touch('touchMove',at.x,at.y); await nextFrame(page); } };
- /** Where `where` says, once the board has stopped scrolling under it (the same point two frames running). */
+ /**
+  * Where `where` says, once the board has stopped scrolling under it (the same point two frames running), or where it is
+  * when two seconds passed with the board still moving: the limit is real time, never a count of frames (#2753).
+  */
  const steady=async(where:()=>Promise<{x:number,y:number}|null>)=>{
   let last=await where();
-  for(let frames=0;frames<120;frames++) {
+  const until=Date.now()+2000;
+  while(Date.now()<until) {
    await nextFrame(page);
    const now=await where();
    if(now&&last&&Math.abs(now.x-last.x)<1&&Math.abs(now.y-last.y)<1) return now;
@@ -95,7 +99,9 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    const {width,height}=page.viewportSize()!;
    // The side the finger waits at, and how far in: the board scrolls faster the nearer the finger is to its side.
    let toward:'left'|'right'|'down'|'up'|undefined=side, inset=6;
-   for(let tries=0;tries<600;tries++) {
+   // The finger keeps on, a frame at a time, for at most twenty seconds of real time.
+   const until=Date.now()+20000;
+   while(Date.now()<until) {
     const point=await where();
     // Found: off the edge at once, so the board stops, then onto it where it now is.
     if(point) {
@@ -201,7 +207,7 @@ for(const language of ['en','ar'] as const) {
    const canvas=inner.locator('.canvas');
    const scrolled=()=>canvas.evaluate(element=>Math.abs(element.scrollLeft));
    // Back at the board's start, once a swipe's glide has ended.
-   const toStart=()=>expect.poll(async()=>{ await canvas.evaluate(element=>{ element.scrollLeft=0; }); for(let frames=0;frames<10;frames++) await nextFrame(page); return scrolled(); }).toBe(0);
+   const toStart=()=>expect.poll(async()=>{ await canvas.evaluate(element=>{ element.scrollLeft=0; }); await nextFrame(page); await nextFrame(page); return scrolled(); }).toBe(0);
    // A swipe across a card scrolls the board toward its end and moves nothing.
    const before=await order();
    const oneBox=(await lists.nth(0).locator('.card',{hasText:'One'}).boundingBox())!;
