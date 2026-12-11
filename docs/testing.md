@@ -87,7 +87,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
 - `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the `temporary` check (a line of `ci.sh` or
-  `ci.yml` marked `TEMPORARY` fails it, so a hack that proves something on CI never reaches `main`, #2566), a `node --check` of every `.mjs` under
+  `ci.yml` marked `TEMPORARY` fails it, so a proof hack never reaches `main`, #2566), a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
   Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). The files share one
   browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
@@ -528,7 +528,7 @@ and no retry was added. The Agent page's rows (#1567 to #1723, #1949) were repea
 `ci.sh` commit on #2030's branch that was reverted before its pull request. The #1948 rows (#1597, #1239, #1560) were repeated the same way on #1957's branch, and #1594's on its own pull request's branch. The #1945
 rows (#1438 to #1880) were repeated the same way on #2041's branch, each listed test alone (`--grep`) 20 times on every shard. The #1310 and #1593 rows (#1951) were repeated the same way, by a temporary `ci.sh` commit on #1951's branch that was reverted before its pull request. The #1947 rows (#1563, #1294, #1763, #1750) were repeated the same way on #1947's branch; #1750 stays open. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #1952 rows (#1564, #1755, #1937, #1758) were repeated the same way on #1952's branch. The #2216 rows (#2114, #2056, #2058) were repeated the same way on #2216's branch, by a temporary `ci.sh` commit that the pull request then reverted: one test 20 times on each of shards 1, 2 and 3, with no retry. The #2215 rows were repeated the same way on its own branch, each listed test 20 times on every shard. #1907's row was repeated the same way on its own branch, by a temporary `ci.sh` commit that its pull request then reverted: the whole file 20 times on shard 9, with no retry. #2325's row (a component test) was repeated on its own branch, by a temporary commit to `scripts/ci-fast.mjs` that the pull request then reverted: the file 20 times in a row in CI's `fast` job, with no retry. #2302's row was repeated on its own branch by a temporary `ci.sh` commit that its pull request then reverted: shard 4 ran its own files and the test 12 times with no retry. The #2070 row was repeated the same way on its own branch, by a temporary `ci.sh` commit that the pull request then reverted: the test 20 times on each of the ten browser shards, with no retry.
 
-A fix is proved from now on with one command and no change to a CI file (#2566): `gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f repeat_each=<n>`, which repeats each named test `n` times with no retry on a shard of its own, in the merge queue's image (how, under "Recording an unstable test"). A temporary commit to `ci.sh` is not needed, and `./ci.sh static` fails on a line marked `TEMPORARY`.
+A fix is proved from now on by a manual run that repeats the named tests, and no change to a CI file (#2566): the command is under "Recording an unstable test".
 
 Each row lives in a file of its own, `docs/testing/flaky/<issue>.md`, named after the row's first issue (#2095), in
 the columns below. Two pull requests that add different rows never edit one file, so neither puts the other in
@@ -572,7 +572,8 @@ gh workflow run ci.yml --ref <branch> -f repeat='<spec file>[:<grep>] ...' -f re
 Each entry of `repeat` is a spec file and, after a colon, a Playwright `--grep` pattern that narrows it to some of its tests
 (a grep may hold spaces; a word that is no spec file belongs to the grep before it). Each entry runs on a shard of its own, so
 a list names no more entries than the browser suite has shards, and the run fails at its first job, naming the limit, when it
-does. A shard runs its entry `repeat_each` times (20 when the input is left out) with `--retries=0` and
+does. A spec the chat's open time or the budgets measure (`chat-steps`, `message-drawn`, `face-frames`,
+`settings-engine-fanout`, `navigation`) matches no test on a shard, so naming one fails the same way. A shard runs its entry `repeat_each` times (20 when the input is left out) with `--retries=0` and
 `--trace retain-on-failure`, in the same image, with the same four lanes, as the merge queue's shards; Playwright's own report
 names how many repeats failed, and the report and the traces of the failed ones are uploaded with the run. The fast job and the
 image run beside them; the database, the chat's open time, the cloud walk, the install proof and the budgets do not. A run with

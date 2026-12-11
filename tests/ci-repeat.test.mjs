@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
-import { DEFAULT_EACH, SHARDS, parseEach, parseRepeat, playwrightArgs } from '../scripts/ci-repeat.mjs';
+import { DEFAULT_EACH, SHARDS, UNSHARDED, parseEach, parseRepeat, playwrightArgs } from '../scripts/ci-repeat.mjs';
 
 // A manual CI run repeats chosen browser tests (#2566): `gh workflow run ci.yml --ref <branch> -f repeat='<file>[:<grep>] ...'
 // -f repeat_each=<n>` proves a flaky fix with no change to a CI file. The script turns the input into each shard's
@@ -24,7 +24,7 @@ test('an entry is a spec file, with a grep after a colon that may hold spaces', 
 });
 
 test('a shard gets its file as an escaped path filter, its grep, and the repeats with no retry and a trace on failure', () => {
-  assert.deepEqual(playwrightArgs({ file: 'tests/chat-steps.spec.ts', grep: '' }, 20), ['tests/chat-steps\\.spec\\.ts', '--repeat-each=20', '--retries=0', '--trace=retain-on-failure']);
+  assert.deepEqual(playwrightArgs({ file: 'tests/agent-archive.spec.ts', grep: '' }, 20), ['tests/agent-archive\\.spec\\.ts', '--repeat-each=20', '--retries=0', '--trace=retain-on-failure']);
   assert.deepEqual(playwrightArgs({ file: 'tests/a.spec.ts', grep: 'opens a chat' }, 50), ['tests/a\\.spec\\.ts', '--grep=opens a chat', '--repeat-each=50', '--retries=0', '--trace=retain-on-failure']);
 });
 
@@ -48,6 +48,10 @@ test('an input that cannot be placed fails with what to change', () => {
   assert.throws(() => parseRepeat('tests/a.spec.ts tests/b.spec.ts extra'), /"extra" follows tests\/b\.spec\.ts, which has no :<grep>/);
   assert.throws(() => parseRepeat('tests/a.spec.ts:'), /empty grep/);
   assert.throws(() => parseRepeat('tests/proxy/a.spec.ts'), /proxy spec/);
+  assert.throws(() => parseRepeat('tests/chat-steps.spec.ts'), /matches no test on a shard/);
+  // The files a shard cannot run are the ones the config leaves to the jobs of their own.
+  const config = readFileSync('playwright.config.ts', 'utf8');
+  for (const name of UNSHARDED) assert.ok(config.includes(`'${name}'`), name);
 });
 
 test('the repeats default to 20 and are a whole number of 1 or more', () => {

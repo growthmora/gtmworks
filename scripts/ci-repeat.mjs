@@ -21,6 +21,10 @@ export const SHARDS = 10;
 /** The repeats of each entry when the run names none. */
 export const DEFAULT_EACH = 20;
 
+/** Specs that match no test on a browser shard (playwright.config.ts leaves them to the jobs of their own: `chat-open` and
+ * `budgets`, which measure with a machine to themselves; the empty-install journeys are not on a shard either). */
+export const UNSHARDED = ['navigation.spec.ts', 'chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts'];
+
 const SPEC = /^(?<file>[^\s:]+\.spec\.ts)(?::(?<grep>.*))?$/;
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -44,6 +48,7 @@ export function parseRepeat(text) {
   return entries.map(({ file, grep, colon }) => {
     if (colon && !grep) throw new Error(`repeat: ${file}: has an empty grep; leave the colon out to repeat the whole file`);
     if (file.startsWith('tests/proxy/')) throw new Error(`repeat: ${file} is a proxy spec, which runs on the proxy stack and not on a shard`);
+    if (UNSHARDED.includes(file.replace(/^.*\//, ''))) throw new Error(`repeat: ${file} is measured by the chat-open or budgets job with a machine to itself, and matches no test on a shard`);
     return { file, grep };
   });
 }
