@@ -33,7 +33,7 @@ export function drain() {
   if (!held.board || held.loading || behind || busy()) return;
   let changed = false, ownChanged = false;
   // A change of the open card, anyone's, is in its history: read again once the changes waiting are taken (#1376).
-  if (held.opened && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
+  if (held.opened && !held.cell && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
   while (inbox.length) {
     const message = inbox.shift();
     if (!(message.id > held.lastChange)) continue;
