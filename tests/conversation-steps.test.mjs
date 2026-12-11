@@ -42,9 +42,9 @@ test('a Step\'s made Agent is the reply\'s card, once, from the row the reader s
  const row={id:'a-reels',connection_id:'c-reels',name:'Reels Ideas',job:'Ideas for Reels.',fresh:true,created_at:'2026-12-07T10:00:00Z'};
  const step=(profile,apps)=>({tool:'gtmworks_make_agent',preview:'Reels Ideas',state:'done',made:{profile,apps}});
  const message=list=>({id:1,author:'agent',author_name:'Lead',body:'Made it.',created_at:'2026-12-07T10:00:00Z',steps:{seconds:1,list}});
- const made=new Map([['ag-reels',row]]);
- const [named]=namedMessages([message([step('ag-reels',['meta-ads']),step('ag-reels',['meta-ads'])])],[],['ag-reels'],made);
- assert.deepEqual(named.cards,[{kind:'made',agent:{...row,apps:['meta-ads']}}]);
+ const made=new Map([['ag-reels',row]]); const ads={app:'meta-ads',state:'sign_in'};
+ const [named]=namedMessages([message([step('ag-reels',[ads]),step('ag-reels',[ads])])],[],['ag-reels'],made);
+ assert.deepEqual(named.cards,[{kind:'made',agent:{...row,apps:[ads]}}]);
  assert.deepEqual(named.steps.list.map(one=>Object.keys(one)),[['tool','preview','state'],['tool','preview','state']]);
  assert.ok(!JSON.stringify(named).includes('ag-'),'no profile leaves the server');
  const [hidden]=namedMessages([message([step('ag-hidden',[])])],[],['ag-hidden'],made);

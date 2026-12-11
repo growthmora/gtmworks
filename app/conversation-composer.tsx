@@ -115,6 +115,8 @@ export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[]
 // keeps, #1478).
 export type ComposerPlace={company:string,owner:boolean,person?:string};
 const Place=createContext<ComposerPlace|null>(null);
+// Read by a made Agent's card too (#2517): its Apps are read for the Company, and taken away only by its Owner.
+export const useComposerPlace=()=>useContext(Place);
 export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
  return <Place value={place}>{children}</Place>;
 }
