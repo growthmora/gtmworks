@@ -227,6 +227,21 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
   ;;
+ flaky-repeat)
+  # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
+  # workflow's `changes` job reads the closed issues and writes the tests as a JSON file (scripts/flaky-repeat.mjs plan);
+  # each is Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed,
+  # and exits 1 on one.
+  shift
+  tests=${1:-}
+  [[ -n $tests && -s $tests ]] || { echo 'the flaky-repeat stage takes the file of tests to repeat' >&2; exit 2; }
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes node scripts/flaky-repeat.mjs run "$tests"
+  ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
   # stack, one build of the app and the one test, whose budget is one second (decision 0042).
@@ -373,5 +388,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | flaky-repeat | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

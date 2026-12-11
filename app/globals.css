@@ -168,6 +168,13 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .agent-row-main { min-width:0; flex:1; }
 .company-hermes-agents .member-picker bdi { min-width:0; overflow-wrap:anywhere; }
 .agent-row-main strong { display:block; }
+/* An Agent's row in the Agents list opens its Team chat (#2080): its name is the link, stretched over the whole row, and
+   what else the row holds (a state line's controls, the removal) stays above it and keeps its own press. */
+.company-hermes-agents .detail-row { position:relative; }
+.agent-row-link { color:inherit; text-decoration:none; }
+.agent-row-link::after { content:''; position:absolute; inset:0; }
+.agent-row-link:hover { text-decoration:underline; }
+.company-hermes-agents .detail-row :is(button,form,a:not(.agent-row-link),input,select) { position:relative; z-index:1; }
 .agent-row-main p { overflow-wrap:anywhere; }
 .login { width:calc(100% - 32px); max-width:430px; margin:12vh auto; }
 a:has(.link-pending) { background:var(--sidebar-accent)!important; color:var(--sidebar-accent-foreground)!important; }

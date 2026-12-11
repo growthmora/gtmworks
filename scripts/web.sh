@@ -53,11 +53,40 @@ if [[ -z $plan_board_database ]]; then
  [[ -n $db_authority ]] || { echo 'supabase status printed no DB_URL: the Plan board cannot reach the database' >&2; exit 1; }
  plan_board_database=postgresql://plan_board:plan-board-local@$db_authority/postgres
 fi
-PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
+# A stack that does not come up stops here, with one line naming what did not and where (#2555): a server left from an
+# earlier run holds the Add-on's port, the new one dies on it, and the old one answers every request it is not meant for,
+# so a browser run would go on against an app whose Add-on routes all answer 503. GTMWORKS_START_WAIT_SECONDS bounds the wait.
+start_wait=${GTMWORKS_START_WAIT_SECONDS:-10}
+plan_board_host=${plan_board_url%:*}
+plan_board_port=${plan_board_url##*:}
+answers() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
+# The PID that listens on the Add-on's address, as ` (held by PID n)`, when `ss` or `lsof` can name it: the lanes' Add-ons
+# share a port on addresses of their own, so only a listener bound to this address or to every address counts (a PID of
+# another lane's is never named, #2555).
+holder() {
+ local pid
+ pid=$(ss -ltnpH "sport = :$2" 2>/dev/null | awk -v want="$1:$2" -v port=":$2" '$4 == want || $4 == "0.0.0.0" port || $4 == "*" port || $4 == "[::]" port { if (match($0, /pid=[0-9]+/)) { print substr($0, RSTART + 4, RLENGTH - 4); exit } }') || true
+ [[ -n $pid ]] || pid=$(lsof -nP -iTCP:"$2" -sTCP:LISTEN -Fpn 2>/dev/null | awk -v want="$1:$2" -v port=":$2" '/^p/ { owner = substr($0, 2) } /^n/ { at = substr($0, 2); if (at == want || at == "*" port || at == "0.0.0.0" port || at == "[::]" port) { print owner; exit } }') || true
+ if [[ -n $pid ]]; then printf ' (held by PID %s)' "$pid"; fi
+}
+worker_failed() { echo 'the worker did not start (worker/index.mjs exited)' >&2; exit 1; }
+plan_board_failed() { echo "the Plan board Add-on did not start on $PLAN_BOARD_ADDRESS$(holder "$plan_board_host" "$plan_board_port")" >&2; exit 1; }
+if answers "$plan_board_host" "$plan_board_port"; then plan_board_failed; fi
+PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=$plan_board_host PORT=$plan_board_port node addons/plan-board/server.mjs &
 plan_board_pid=$!
 GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &
 worker_pid=$!
 trap 'kill "$worker_pid" "$plan_board_pid" 2>/dev/null || true' EXIT INT TERM
+# The Add-on answers on its address while its own process lives (a dead one has left the port to whoever else holds it),
+# and the worker's process is still alive, before the web server starts.
+for ((waited = 0; waited < start_wait * 10; waited++)); do
+ kill -0 "$worker_pid" 2>/dev/null || worker_failed
+ kill -0 "$plan_board_pid" 2>/dev/null || plan_board_failed
+ if answers "$plan_board_host" "$plan_board_port"; then break; fi
+ sleep 0.1
+done
+kill -0 "$plan_board_pid" 2>/dev/null && answers "$plan_board_host" "$plan_board_port" || plan_board_failed
+kill -0 "$worker_pid" 2>/dev/null || worker_failed
 if [[ "${1:-dev}" == "production" ]]; then
  # The build fetches the Google fonts (app/layout.tsx), so a browser test run builds without its offline guard, which
  # then covers the worker and the server (playwright.config.ts).

@@ -18,6 +18,7 @@ function Harness() {
   <button type="button" onClick={() => { asked.push(engine.more()); }}>Older</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
   <p data-kinds>{engine.page?.messages.map(message => message.kind ?? 'msg').join(' | ') ?? 'none'}</p>
+  <p data-cards>{engine.page?.messages.flatMap(message => (message.cards ?? []).map(card => `${message.stopped ? 'stopped' : 'asked'}:${card.kind === 'reply' ? card.card.id : 'made'}`)).join(' | ') ?? 'none'}</p>
  </div>;
 }
 
@@ -304,4 +305,66 @@ test('a newest page does not take away a question read from an older page of its
  answers.shift()!(found([turnPerson, turnReply]));
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(kinds()).toBe('asked | msg | msg');
+});
+
+// #2373: a Run that stopped while a question it asked sat older than the newest page draws that question in the stopped
+// row, which reads its Turn from the page before as well. The older page the person scrolls back to carries the same
+// question as an asked card of its own: the two are one question, drawn once.
+const question = (id: number, state: 'open' | 'closed' = 'closed') => ({ kind: 'reply' as const, card: { id, kind: 'question' as const, title: 'Which one?', question: 'Which one?', choices: [], multiple: false, state } });
+async function scrolledBack(stopRow: boolean, beside: { missed?: string[] } = {}) {
+ const asking = question(7, stopRow ? 'closed' : 'open');
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const cards = () => document.querySelector('[data-cards]')?.textContent ?? '';
+ const turn = 'turn-1';
+ const newest = stopRow
+  ? [{ ...person, turn }, { ...reply, turn, body: '', stopped: true as const, cards: [question(7)] }]
+  : [{ ...person, turn }, { ...reply, turn }];
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: newest, nextOffset: 2, hasMore: true }));
+ await expect.poll(() => document.querySelector('[data-page]')?.textContent, { timeout: 4000 }).toBe(stopRow ? 'Hello | ' : 'Hello | Hi, Omar.');
+ await screen.getByRole('button', { name: 'Older' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: [{ id: 7, author: 'agent', author_name: 'Mona', body: '', created_at: '2026-06-10T09:40:00Z', turn, kind: 'asked', cards: [asking], ...beside }], nextOffset: 3, hasMore: !!stopRow && !beside.missed }));
+ // The older page lands: a row left with nothing to draw is gone, so the wait is on the read, not on a kind.
+ await new Promise(resolve => setTimeout(resolve, 100));
+ return { cards, answers, screen, asking };
+}
+test('a stopped Turn draws its question once when the page before holds the row that asked it', async () => {
+ const { cards } = await scrolledBack(true);
+ expect(cards()).toBe('stopped:7');
+});
+test('a question of a Turn that was not stopped is drawn once where it was asked, open as before', async () => {
+ const { cards, asking } = await scrolledBack(false);
+ expect(cards()).toBe('asked:7');
+ expect(asking.card.state).toBe('open');
+});
+test('a stopped row a newest read brings after the older page was read does not draw the question twice either', async () => {
+ const { cards, answers, screen } = await scrolledBack(false);
+ const turn = 'turn-1';
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(found([{ ...person, turn }, { ...reply, turn, body: '', stopped: true as const, cards: [question(7)] }]));
+ await expect.poll(() => document.querySelector('[data-page]')?.textContent, { timeout: 4000 }).toContain('Hello | ');
+ await new Promise(resolve => setTimeout(resolve, 50));
+ expect(cards()).toBe('stopped:7');
+});
+test('an asked row that still holds a missing-file note stays when its question is drawn in the stopped row', async () => {
+ const { cards, answers } = await scrolledBack(true, { missed: ['brief.pdf'] });
+ expect(cards()).toBe('stopped:7');
+ expect(document.querySelector('[data-kinds]')?.textContent).toBe('asked | msg | msg');
+ expect(answers.length).toBe(0);
+});
+test('an older page that holds only a copy of a stopped Turn\'s question is followed by the page before it', async () => {
+ const { cards, answers } = await scrolledBack(true);
+ // The copy draws nothing, so the read goes on by itself to the page before it.
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ answers.shift()!(Response.json({ state: 'found', messages: [{ ...person, id: 5, body: 'Before', created_at: '2026-06-10T09:30:00Z' }], nextOffset: 4, hasMore: false }));
+ await expect.poll(() => document.querySelector('[data-page]')?.textContent, { timeout: 4000 }).toBe('Before | Hello | ');
+ expect(cards()).toBe('stopped:7');
 });

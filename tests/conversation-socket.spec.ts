@@ -270,7 +270,7 @@ test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and 
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL gtmworks_make_agent {"name":"Sorter","speciality":"Sorts the new leads"}\nREPLY Sorter is ready.');
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Sorter is ready\./,{timeout:20000});
- await expect(page.getByRole('region',{name:'Private chats'}).getByRole('link',{name:/^Private chat with Sorter/})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Team chat with Sorter/})).toBeVisible({timeout:20000});
  const row=(await list(`select requested_by from public.hermes_agents where company_id='${company}' and profile='${made}'`));
  expect(row).toEqual([{requested_by:omar}]);
  fake.settings.chat.tools.delete('gtmworks_make_agent');
@@ -831,7 +831,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   expect(fake.settings.agentsMade.length).toBe(made+1);
   const stored=(await storedOf(mine));
   expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make','connections']});
-  await expect(page.getByRole('region',{name:'Private chats'}).getByRole('link',{name:/^Private chat with Pricer/})).toBeVisible({timeout:20000});
+  await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Team chat with Pricer/})).toBeVisible({timeout:20000});
   await page.context().clearCookies();
 
   const theirs=await fresh(manager,{id:lead,name:'Lead'});

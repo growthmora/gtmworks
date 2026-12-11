@@ -40,7 +40,7 @@ test('a team\'s sidebar has no Channels group and no New channel button, and the
  for(const email of ['omar@example.com','manager@example.com']) {
   await signIn(page,email,`/c/rs-learning/chat/${lead}`);
   const sidebar=page.locator('.sidebar');
-  await expect(sidebar.getByRole('heading',{name:'Private chats',exact:true})).toBeVisible();
+  await expect(sidebar.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
   await expect(sidebar.getByRole('link',{name:'All conversations'})).toBeVisible();
   await expect(sidebar.getByRole('heading',{name:'Channels',exact:true})).toHaveCount(0);
   await expect(sidebar.getByRole('button',{name:'New channel'})).toHaveCount(0);

@@ -351,6 +351,14 @@ export function drawComposer(list) {
       el('button', { type: 'button', class: 'close', 'aria-label': t('cancelNewCard'), text: '×', onclick: close })), fromImage);
 }
 
+/** A list made at the board's end, on the page at once and saved: the board's own composer and the Table's Add menu make one this way. Answers the store's, once the list on the page has its saved id. */
+export function addList(name) {
+  // The store puts it after every list of the board, and says where.
+  const list = { id: `pending-${++held.pending}`, name, archivedAt: null, colour: null, collapsed: false, pinned: false, cardLimit: null, watching: false, cards: [] };
+  held.board.lists.push(list);
+  return write('POST', `boards/${held.board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); return made; });
+}
+
 export function drawAddList() {
   if (!held.addingList) return el('li', { class: 'add-list' }, el('button', { type: 'button', class: 'add-list-button', text: `+ ${t(held.board.lists.length ? 'addAnotherList' : 'addList')}`,
     onclick: () => { held.addingList = true; held.composer = null; draw('.add-list input'); } }));
@@ -360,11 +368,8 @@ export function drawAddList() {
     const name = input.value.trim();
     if (!name) return input.focus();
     held.listDraft = '';
-    // The store puts it after every list of the board, and says where.
-    const list = { id: `pending-${++held.pending}`, name, archivedAt: null, colour: null, collapsed: false, pinned: false, cardLimit: null, watching: false, cards: [] };
-    held.board.lists.push(list);
+    addList(name);
     draw('.add-list input');
-    write('POST', `boards/${held.board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); });
   };
   const close = () => { held.addingList = false; held.listDraft = ''; draw('.add-list-button'); };
   input.addEventListener('keydown', event => {

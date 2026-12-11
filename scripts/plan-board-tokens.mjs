@@ -6,7 +6,7 @@ import { readDesign } from '../lib/design-parts.mjs';
 
 // The Plan board Add-on's design values (#1366, ADR 0045): its image holds only its own folder, so gtmworks's values are
 // written into its stylesheet here, each read by its token's name (lib/design-css.mjs) from the shared DESIGN.md and from
-// the Add-on's own parts, addons/plan-board/DESIGN.md and design/ (ADR 0053), and no value is the Add-on's own (#808). The Trello look
+// the Add-on's own parts, addons/plan-board/DESIGN.md and design/ (ADR 0054), and no value is the Add-on's own (#808). The Trello look
 // is the part's `pb-` set: #2351's board from
 // design-reference-plan-board/MEASURE.md section 01-board, and #2359's Inbox, Planner and Switch boards popover from
 // design-reference-plan-board/c/inbox-planner.html and shared/views.css.
@@ -116,7 +116,7 @@ export function planBoardTokens() {
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
   ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['shortcuts-w',space('pb-shortcuts-w')],
-  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['inbox-add-h',space('pb-inbox-add-h')],
+  ['inbox-w',space('pb-inbox-w')],['planner-w',space('pb-planner-w')],['switch-w',space('pb-switch-w')],['view-add-menu-w',space('pb-view-add-menu-w')],['inbox-add-h',space('pb-inbox-add-h')],
   ['switch-row-h',space('pb-switch-row-h')],['switch-input-h',space('pb-switch-input-h')],['switch-thumb-w',space('pb-switch-thumb-w')],
   ['switch-thumb-h',space('pb-switch-thumb-h')],['planner-hour-h',space('pb-planner-hour-h')],
   ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],

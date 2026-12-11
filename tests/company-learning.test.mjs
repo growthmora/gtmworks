@@ -88,15 +88,18 @@ test('what an Agent learned is read: its learned Skills, and no mode, rule or le
   profileOn(fake,companyProfile(company),{memory:{write_approval:true},skills:{write_approval:true}});
   profileOn(fake,agentProfile(writer),{memory:{write_approval:true}});
   profileOn(fake,space);
-  fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')],['hub-skill',skillMd('hub-skill')]]));
+  fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')],['hub-skill',skillMd('hub-skill')],['worked-skill',skillMd('worked-skill')],['mine',skillMd('mine')]]));
   fake.settings.skillProvenance.set(`${agentProfile(writer)}:hub-skill`,'hub');
+  // The three `createdBy` cases (#2537): "agent" (the background review), "learn" (written while it worked), and a
+  // Skill a person wrote or installed, which carries neither.
   fake.settings.learnedSkills.set(agentProfile(writer),new Set(['weekly-recap']));
+  fake.settings.workedSkills.set(agentProfile(writer),new Set(['worked-skill']));
   const {db}=database();
   const read=await withDriver(DRIVER,driverAt(fake),()=>readCompanyLearning(db,{company}));
   assert.equal(read.state,'found',JSON.stringify(read));
   assert.deepEqual(read.agents.map(agent=>Object.keys(agent).sort()),[['id','learned','name'],['id','learned','name'],['id','learned','name']],'no Agent has a mode, even one whose profile holds an approval on');
   assert.ok(!fake.settings.managementRequests.some(request=>request.path.startsWith('/api/config')),'no profile\'s settings are read for the section');
-  assert.deepEqual(read.agents.find(agent=>agent.id===writer).learned,[{name:'weekly-recap',description:'Writes the Friday recap.'}],'only the Skill the learning graph marks is learned');
+  assert.deepEqual(read.agents.find(agent=>agent.id===writer).learned,[{name:'weekly-recap',description:'Writes the Friday recap.'},{name:'worked-skill',description:'Writes the Friday recap.'}],'the Skills the learning graph marks "agent" or "learn" are learned, and a person\'s or a hub\'s is not');
   assert.deepEqual(Object.keys(read).sort(),['agents','state'],'no rule and no lesson is read (#929)');
   // An Engine that cannot be read leaves the learned Skills unknown, never empty.
   const unread=await withDriver(DRIVER,{...driverAt(fake),read:async()=>({state:'unreachable',skills:null})},()=>withNoEngine(company,()=>readCompanyLearning(db,{company})));

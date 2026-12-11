@@ -5,6 +5,8 @@ promise; a non-Owner reads it with no button; the count on the button and the me
 promise: The apps are read by the browser (`GET /api/company-apps`)
 promise, kept per Company and language: a read under a minute old serves the next page with no read of its own, another language reads again, and a read that fails after a good one keeps the count and the open app's page; Disconnect reads them again without drawing the page behind; back is marked unavailable while a sign-in is followed, and closing the sheet then cancels the sign-in (sent with keepalive)
 promise, closes the vendor's window and says so in a toast.
+promise: While an app's test has not answered the sidebar's count and the sheet's chip name no connected number (#2513).
 runtime: 4 s
 also guarded by: settings-apps.spec.ts (the sheet through the server, per Role)
 decision: new
+decision, extended (#2513)

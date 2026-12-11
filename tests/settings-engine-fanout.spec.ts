@@ -1,4 +1,5 @@
 import { test, expect, freshSeed } from './fresh-seed';
+import type { Request } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -9,7 +10,8 @@ import { i18n } from '../lib/i18n.mjs';
 // (#2478). The Company has 20 Agents, each with its own profile in the Engine, and every call to the Engine takes 150 ms.
 // A part used to read each Agent's profile with several calls, a few at a time: on the production install 19 Agents made
 // Models 17 s and Apps 18 s. gtmworks's plugin answers every profile's reads in one call (gtmworks-plugin/profile_reads.py),
-// so a part is one call, and each section has no "Reading…" left one second after its page has drawn.
+// so a part is one call, and each section has no "Reading…" left one second after its page has drawn, with each of its
+// reads answered, none in an error (#2521).
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const co=`co-${company.replaceAll('-','')}`;
@@ -58,21 +60,51 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
  const partRoute=/\/api\/(?:settings-parts|company-apps|voice-settings)(?:\?|$)/;
  // Counted per document: a request the page left behind when it navigated away is no read of the next one.
  const pending=new Set<unknown>(); let asked=0;
+ // A read that ended in an error also takes "Reading…" away, fast: done is a read that succeeded (#2521). A part's answer
+ // is a read when its status is 200, it is not `partial` (an Engine call inside it did not answer), and no `state` in its
+ // data, the part's own or an Agent's row (Routines' "unread Agent rows"), is an unread one; the other two routes answer 200
+ // without an `error`. The page's first ask (`kept=1`) reads no Engine and answers `{kept:false}`: it is no read.
+ let failed:string[]=[]; let succeeded=0;
+ const unread=['failed','unreachable','timedOut','refused'];
+ const unreadIn=(value:unknown,depth=0):string|null=>{
+  if(!value||typeof value!=='object'||depth>6) return null;
+  const state=(value as {state?:unknown}).state;
+  if(typeof state==='string'&&unread.includes(state)) return state;
+  for(const inner of Object.values(value)) { const found=unreadIn(inner,depth+1); if(found) return found; }
+  return null;
+ };
+ const judge=async(request:Request)=>{
+  const where=request.url().replace(/^[a-z]+:\/\/[^/]+/,'');
+  try {
+   const response=await request.response();
+   const body=response?await response.json().catch(()=>null):null;
+   if(body?.kept===false) { pending.delete(request); return; }
+   const state=unreadIn(body?.data??(body?.error?null:body));
+   // The Apps route answers 200 with `{apps:null}` (or `{tools:null}`) when its read failed: a list, empty or not, is the read.
+   const list=body&&!('data' in body)&&('apps' in body||'tools' in body)?body.apps??body.tools:[];
+   if(response?.status()!==200||body?.error||body?.partial===true||state||!Array.isArray(list)) failed.push(`${where}: ${response?.status()} ${body?.error??(body?.partial?'partial':state??'no list')}`);
+   else succeeded++;
+  } catch { failed.push(`${where}: no answer`); }
+  pending.delete(request);
+ };
  page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) pending.clear(); });
  page.on('request',request=>{ if(partRoute.test(request.url())) { pending.add(request); asked++; } });
- page.on('requestfinished',request=>{ pending.delete(request); });
- page.on('requestfailed',request=>{ pending.delete(request); });
+ page.on('requestfinished',request=>{ if(pending.has(request)) void judge(request); });
+ page.on('requestfailed',request=>{ if(pending.has(request)&&partRoute.test(request.url())) { failed.push(`${request.url()}: ${request.failure()?.errorText}`); } pending.delete(request); });
  // Each section is drawn once first, with the Engine at its own speed: a lane's server draws a page slower the first time.
  for(const each of sections) { await page.goto(each.address); await expect(page.locator(each.filled).first(),`${each.name}: drawn once before it is measured`).toBeVisible({timeout:60000}); }
  fake.settings.managedDelay=()=>150;
  for(const each of sections) {
-  asked=0;
+  asked=0; failed=[]; succeeded=0;
   await page.goto(each.address);
   await expect(page.locator(each.stored).first(),`${each.name}: what gtmworks stores`).toBeVisible();
   const drawn=Date.now();
   // Done is: its parts have asked, and every request has answered and every "Reading…" is gone.
   await expect.poll(async()=>asked>0?(await reading.count())+pending.size:1,{message:`${each.name}: nothing left to read 1 s after the page drew`,timeout:1000,intervals:[50]}).toBe(0);
   expect(Date.now()-drawn,`${each.name}: time after the page drew`).toBeLessThan(1000);
+  // Every read that was asked ended in an answer, none in an error: a fast failed read is no read done.
+  expect(failed,`${each.name}: every read succeeded`).toEqual([]);
+  expect(succeeded,`${each.name}: a read succeeded`).toBeGreaterThan(0);
   await expect(page.locator(each.filled).first()).toBeVisible();
  }
 });

@@ -82,9 +82,12 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await page.goto('/c/rs-learning/settings?section=apps');
  await expect(page.locator('#sov-h')).toHaveText('Connect apps');
  await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected');
- await expect(page.locator('.apps-tally'),'the rest of the Connected group is told beside it').toHaveText(['1 waiting for a sign-in','1 needing attention']);
+ await expect(page.locator('.apps-tally'),'the rest are told beside it').toHaveText(['1 waiting for a sign-in','1 needing attention']);
+ // #2513: "Connected" holds only the app that works; the two that wait for the Owner sit under "Waiting for you".
  const on=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Connected/})});
- await expect(on.locator('.app__name')).toHaveText(['Airtable','Klaviyo','Notion']);
+ await expect(on.locator('.app__name')).toHaveText(['Klaviyo']);
+ const waits=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Waiting for you/})});
+ await expect(waits.locator('.app__name'),'an app waiting for its sign-in or needing attention is never under Connected').toHaveText(['Airtable','Notion']);
  await expect(card(page,'Klaviyo').locator('.app__state')).toHaveText('Connected');
  await expect(card(page,'Klaviyo').getByRole('link',{name:'Manage Klaviyo'})).toBeVisible();
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');

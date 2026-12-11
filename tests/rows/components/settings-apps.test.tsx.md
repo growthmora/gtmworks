@@ -14,6 +14,8 @@ promise: (#1025)
 promise: An app the Engine never tested reads unchecked with Try again, never Reconnect, and a missing OAuth client hides only sign-in actions, so checking an existing connection stays offered; a refused test shows the Engine's own short reason beside each Agent it refused.
 promise: Each key row has an "as a file" switch that Test sends, and the card marks which keys are files, in both languages; a value input is marked by the picked Agents' own servers, naming them when they differ (#1022).
 promise: Replace values sends only the keys typed, by name, to each Agent that has the server on, says when none is typed and reads whole in Egyptian Arabic (#1023).
+promise: Connected holds only a working App and Waiting for you the App that waits for its sign-in, needs attention or is being checked; the count says Checking… with no number while a test runs (#2513).
 runtime: 15 s
 also guarded by: settings-apps.spec.ts
 decision: new
+decision, extended (#2513)

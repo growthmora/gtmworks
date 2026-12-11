@@ -15,15 +15,18 @@
 // passes skipped there, and the merge queue, main and a manual run with `full=true` ask for them all.
 // The repeated specs stage is one stage too (#2342, #2432): it runs only on a pull request that adds or changes a
 // browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs. A
-// A pull request that changes more browser spec files than the repeat's budget (#2317) is asked for the browser suite once
+// pull request that changes more browser spec files than the repeat's budget (#2317) is asked for the browser suite once
 // instead, in its shards, with the image, the chat's open time and the cloud walk, and for no repeat: those stages are then
-// required like the queue's. A
-// draft pull request runs what a ready one runs (#405, replacing the draft rule
+// required like the queue's.
+// The flaky repeat is one too (#2545): a pull request that closes an issue labelled `flaky` repeats its tests 50 times in a
+// job of its own, which `changes` asks for once it has read the closed issues; it is red when asked for and not green, and
+// passes skipped when nothing asked for it (every event but a pull request answers `false`). A draft pull request runs
+// what a ready one runs (#405, replacing the draft rule
 // of #333), so there is no draft state to read: a suite a draft's files need must succeed like any other. A failed or
 // cancelled stage is always red.
 const env = process.env;
 // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
 console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
 const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

@@ -44,6 +44,15 @@ export const unitWords = { minutes: 'ruleMinutes', hours: 'ruleHours', days: 'ru
 /** What a date a rule sets may be (../../rules.mjs). */
 export const dateChoices = { later: 'ruleOnLater', today: 'ruleOnToday', tomorrow: 'ruleOnTomorrow', yesterday: 'ruleOnYesterday', weekday: 'ruleOnWeekday',
   nextWeek: 'ruleOnNextWeek', nextMonth: 'ruleOnNextMonth', date: 'ruleOnDateChoice' };
+/** What a card trigger hears (../../rules.mjs): the three that read "when a card is added to the list", then the others, each by its words (#2594). */
+export const cardEventWords = { added: 'automationEventAdded', created: 'automationEventCreated', moved: 'automationEventMoved', completed: 'ruleEv_completed',
+  incompleted: 'ruleEv_incompleted', labelAdded: 'ruleEv_labelAdded', labelRemoved: 'ruleEv_labelRemoved', memberJoined: 'ruleEv_memberJoined', memberLeft: 'ruleEv_memberLeft',
+  attachmentAdded: 'ruleEv_attachmentAdded', commentPosted: 'ruleEv_commentPosted', checklistAdded: 'ruleEv_checklistAdded', itemAdded: 'ruleEv_itemAdded',
+  itemChecked: 'ruleEv_itemChecked', itemUnchecked: 'ruleEv_itemUnchecked', fieldSet: 'ruleEv_fieldSet', fieldCleared: 'ruleEv_fieldCleared' };
+/** The events about a Custom Field: offered only while the board has them on. */
+export const fieldEvents = ['fieldSet', 'fieldCleared'];
+/** What each of those that name one thing names: a label, a person or a Custom Field. */
+export const eventOnly = { labelAdded: 'label', labelRemoved: 'label', memberJoined: 'person', memberLeft: 'person', fieldSet: 'field', fieldCleared: 'field' };
 export const ordinals = { 1: 'ruleNth1', 2: 'ruleNth2', 3: 'ruleNth3', 4: 'ruleNth4', last: 'ruleNthLast' };
 /** An amount of a unit in the person's language: "3 days", «٣ أيام». */
 const amountSaid = (amount, unit) => unit === 'workdays'
@@ -55,6 +64,7 @@ export const workdaysSaid = (zoneOf) => { const days = workdays(zoneOf); return 
 const dayOfYear = (month, day) => new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, day)));
 const reasons = { cardGone: 'ruleCardGone', listGone: 'ruleListGone', notFound: 'ruleCardGone', readOnly: 'ruleReadOnly', startAfterDue: 'startAfterDue', leftBoard: 'ruleLeftBoard',
   leftCompany: 'ruleLeftCompany', agentInvalid: 'ruleAgentInvalid', triggerInvalid: 'ruleIncomplete', actionInvalid: 'ruleIncomplete', actionsInvalid: 'ruleIncomplete',
+  closeInvalid: 'ruleIncomplete', nameMissing: 'ruleIncomplete', valueInvalid: 'ruleIncomplete', listRuleActions: 'ruleNotOnList', featureOff: 'customFieldsOff',
   listInvalid: 'ruleIncomplete', labelInvalid: 'ruleIncomplete', personInvalid: 'ruleIncomplete', messageMissing: 'ruleIncomplete', daysInvalid: 'ruleIncomplete',
   dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', zoneInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
   boardInvalid: 'ruleBoardInvalid', fieldInvalid: 'ruleIncomplete', adminOnly: 'rulesAdminsOnly' };
@@ -72,10 +82,22 @@ export const mayChange = () => isAdmin && !closed;
 /** A sort's field in words: a Custom Field by its name. */
 const keySaid = key => key.by === 'field' ? held.board.fields?.find(field => field.id === key.field)?.name ?? '…' : t(sortWords[key.by]);
 const orderSaid = key => t(key.order === 'desc' ? 'ruleDescending' : 'ruleAscending');
+/** A card trigger of the events that are not about a list's cards coming and going, as a sentence: "When a card gets a label in Review, the label Ready". */
+function otherCardSaid(trigger) {
+  let said = t('ruleWhenCardEvent', t(cardEventWords[trigger.event]));
+  if (trigger.list) said = t('ruleEventInList', said, listName(trigger.list));
+  const only = eventOnly[trigger.event], named = only && trigger[only];
+  if (named) {
+    const label = held.board.labels.find(one => one.id === named), person = held.board.people.find(one => one.id === named), field = held.board.fields?.find(one => one.id === named);
+    said = t({ label: 'ruleEventOfLabel', person: 'ruleEventOfPerson', field: 'ruleEventOfField' }[only], said, only === 'label' ? (label ? labelText(label) : '…') : only === 'person' ? person?.name ?? '…' : field?.name ?? '…');
+  }
+  return trigger.by === 'me' ? t('ruleByMaker', said) : said;
+}
 /** A rule's trigger as a sentence. */
 export function triggerSaid(trigger) {
   const more = moreTriggers.find(one => one.of(trigger));
   if (more) return more.said(trigger);
+  if (trigger.kind === 'card' && cardEventWords[trigger.event] && !['added', 'created', 'moved'].includes(trigger.event)) return otherCardSaid(trigger);
   if (trigger.kind === 'card') {
     const said = trigger.list ? t({ added: 'ruleWhenAdded', created: 'ruleWhenCreated', moved: 'ruleWhenMoved' }[trigger.event], listName(trigger.list))
       : t({ added: 'ruleWhenAddedAny', created: 'ruleWhenCreatedAny', moved: 'ruleWhenMovedAny' }[trigger.event]);
@@ -93,7 +115,7 @@ export function triggerSaid(trigger) {
   return t('ruleOnList', when, listName(trigger.list));
 }
 /** The date a rule sets, in words: "2 weeks after the run", "tomorrow at 18:00", "next Monday". */
-function dateSaid(action) {
+export function dateSaid(action) {
   const on = action.on ?? 'later';
   const day = on === 'later' ? (action.amount ? t('ruleAfterRunSaid', amountSaid(action.amount, action.unit)) : t('ruleWhenItRuns'))
     : on === 'weekday' ? t('ruleNextWeekday', weekday(action.weekday))
@@ -336,7 +358,7 @@ function drawList(main) {
   const kind = view === 'scheduled' ? 'schedule' : view === 'due' ? 'due' : view === 'rules' ? 'card' : 'button';
   const title = view === 'rules' ? t('rulesTitle') : view === 'scheduled' ? t('rulesScheduled') : view === 'due' ? t('rulesDue')
     : view === 'cardBtns' ? t('rulesCardButtons') : t('rulesBoardButtons');
-  const items = (held.rules ?? []).filter(rule => kind === 'button' ? rule.trigger.kind === 'button' && rule.trigger.on === (view === 'boardBtns' ? 'board' : 'card') : rule.trigger.kind === kind);
+  const items = (held.rules ?? []).filter(rule => kind === 'button' ? rule.trigger.kind === 'button' && rule.trigger.on === (view === 'boardBtns' ? 'board' : 'card') : rule.trigger.kind === kind || (view === 'rules' && rule.trigger.kind === 'list'));
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: title }), el('div', { class: 'acts' },
     mayChange() && el('button', { type: 'button', class: 'btn btn-primary', id: 'rule-new', text: buttonView ? t('automationCreateButton') : t('automationCreate'),
       onclick: () => editRule(null, view) }))));
@@ -356,7 +378,7 @@ function drawReports(main) {
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('rulesReports') })));
   main.append(el('p', { class: 'st-lede', text: t('automationReportsSaid') }));
   for (const part of directoryParts.filter(one => one.group === 'more')) main.append(part.draw() || '');
-  const reports = (held.rules ?? []).filter(rule => rule.actions.some(action => action.do === 'report' || moreActions.find(one => one.of(action))));
+  const reports = (held.rules ?? []).filter(rule => rule.actions.some(action => action.do === 'report'));
   if (reports.length) main.append(el('section', { class: 'rule-section', 'data-section': 'reports' }, el('ul', { class: 'rules' }, reports.map(ruleItem))));
 }
 /** The directory's Activity: every run of every rule and button, or of one rule picked, each with how it went. */

@@ -25,6 +25,8 @@ test.use({actionTimeout:15000,timezoneId:'Africa/Cairo'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
+ fake.settings.bundledPlugin=true;
  fake.settings.configDefaults={stt:{language:'en'},tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}};
  fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(profile),credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'General'});
