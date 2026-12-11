@@ -41,9 +41,9 @@ const longestPrompt=1000;
 /** The longest summary, card description or checklist item, as a comment's, a description's and an item's are. */
 const longest=16384;
 /** The most lists a proposed board holds, the most cards one of its lists holds, and the most cards in all (#2451). */
-export const mostLists=12;
-export const mostListCards=20;
-export const mostBoardCards=100;
+const mostLists=12;
+const mostListCards=20;
+const mostBoardCards=100;
 
 /** How an act stands, as gtmworks's worker wrote it: waiting for its Run, working, or how its Run ended. */
 const stateSql=`case when n.outcome is not null then n.outcome when n.started_at is not null then 'working' else 'waiting' end`;

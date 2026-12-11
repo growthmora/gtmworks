@@ -73,7 +73,7 @@ export const forgetFilterOpened = () => openedByFilter.clear();
  * A list's card limit as the board shows it: its own while the board has List Limits on (#2449), none while it is off,
  * though the list keeps it for when the feature is turned on again.
  */
-export const limitOf = list => held.board?.features?.listLimits ? list.cardLimit ?? null : null;
+const limitOf = list => held.board?.features?.listLimits ? list.cardLimit ?? null : null;
 function drawList(list) {
   const over = limitOf(list) != null && list.cards.length > limitOf(list);
   const byFilter = collapsedByFilter(list);

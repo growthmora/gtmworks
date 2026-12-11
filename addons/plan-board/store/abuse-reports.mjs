@@ -17,7 +17,7 @@ import { iso } from './rows.mjs';
 /** The reasons a report may give, as the panel offers them. */
 export const abuseReasons=Object.freeze(['spam','harassment','inappropriate','private','other']);
 /** The most characters one report's text has. */
-export const longestReport=2000;
+const longestReport=2000;
 /** How many reports an Administrator reads at a time. */
 const page=50;
 /** Refused to anyone but one of the Company's Administrators. @param {Asker} by */
