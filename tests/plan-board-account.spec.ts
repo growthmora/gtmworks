@@ -156,15 +156,19 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await expect(inner.getByText(t.privacyOne)).toBeVisible();
    await expect(inner.getByText(t.privacyTwo)).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`account-privacy-${language}-${theme}.png`)});
-   await inner.getByRole('link',{name:t.privacyBack}).click();
+   await inner.locator('#privacy-back').click();
    await expect(personal.getByRole('link',{name:t.profileTab})).toHaveAttribute('aria-current','page');
 
    // Help: the getting-started guide, and Contact support, which opens gtmworks's own place to ask in a new tab.
    await personal.getByRole('link',{name:t.helpTab}).click();
    await expect(inner.getByRole('heading',{level:1,name:t.helpTab})).toBeVisible();
-   await expect(inner.getByRole('heading',{name:t.helpGuideTitle})).toBeVisible();
-   await expect(inner.locator('.help-steps li')).toHaveCount(4);
-   await expect(inner.getByText(t.helpStep1)).toBeVisible();
+   // The reference's three rows: the guide (Continue goes to the boards), the shortcuts (their button opens the dialog) and support.
+   await expect(inner.locator('.help-row')).toHaveCount(3);
+   await expect(inner.getByText(t.helpGuideTitle)).toBeVisible();
+   await expect(inner.getByRole('link',{name:t.continue})).toHaveAttribute('href','./');
+   await inner.locator('#help-shortcuts').click();
+   await expect(inner.getByRole('dialog')).toBeVisible();
+   await page.keyboard.press('Escape');
    const support=inner.getByRole('link',{name:t.helpSupport});
    await expect(support).toHaveAttribute('href','/support');
    const sent=await page.request.get('/support',{maxRedirects:0});

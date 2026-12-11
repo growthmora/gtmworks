@@ -7,8 +7,8 @@ promise: The Personal Settings sidebar also lists Search, Help and Privacy (#258
 promise, Profile and Visibility's About form refuses a save with no username ("Username is required") and one with a capital, space or dash ("Use lowercase letters, numbers and underscores only").
 promise, The About form saves a username and bio on public.people through gtmworks's account route and shows them again after a reload, refuses a username another person holds, and keeps neither column in the plan_board schema.
 promise, The About form says "profile not saved" above Save, keeping what was typed, when the route fails.
-promise, Privacy shows its two paragraphs and its way back to Profile and Visibility.
-promise, Help shows the four-step getting-started guide and a Contact support link that opens gtmworks's own place to ask in a new tab.
+promise, Privacy shows the reference's two paragraphs and its way back to Profile and Visibility.
+promise, Help shows the reference's three rows: the getting-started guide (Continue goes to the boards), the keyboard shortcuts (their button opens the dialog) and Contact support, whose button opens gtmworks's own place to ask in a new tab.
 promise, Search is drawn inside the settings frame with its box and narrow filters, and finds a card.
 runtime: 60 s
 also guarded by: plan-board-shortcuts.spec.ts (? and the shortcuts list)

@@ -47,17 +47,17 @@ function accountPage(at,view,title,inner,settings) {
 function profileBody(at,{name='',username=null,bio=null}) {
  const t=wordsOf(at.language);
  const role=t(companyRoleWords[/** @type {keyof typeof companyRoleWords} */(at.role)]??'companyRoleGuest');
- const field=(/** @type {string} */ id,/** @type {string} */ label,/** @type {string} */ control,/** @type {string} */ hint='')=>`<div class="field prof-field"><label for="${id}">${escape(label)}</label>${control}`
-  +`${hint?`<span class="set-helper" id="${id}-hint">${escape(hint)}</span>`:''}<p class="field-error" id="${id}-error" hidden></p></div>`;
+ const field=(/** @type {string} */ id,/** @type {string} */ label,/** @type {string} */ control)=>`<div class="field prof-field"><label for="${id}">${label}</label>${control}`
+  +`<p class="field-error" id="${id}-error" hidden>${accountIcons.warn}<span></span></p></div>`;
  return `<h1 class="visually-hidden">${escape(t('profileTab'))}</h1>`
   +`<section class="prof-banner" aria-label="${escape(t('profileTab'))}">${name?`<span class="face" aria-hidden="true">${escape(initialsOf(name))}</span>`:''}`
-  +`<span class="who"><strong>${escape(name)}</strong><span>${escape(role)}</span></span></section>`
+  +`<span class="who"><strong>${escape(name)}</strong><span>${username?`<bdi dir="ltr">@${escape(username)}</bdi>`:escape(role)}</span></span></section>`
   +`<p class="st-lede">${escape(t('profileSaid'))}</p>`
   +`<h2 class="prof-h">${escape(t('manageInfo'))}</h2><p>${escape(t('profileNote'))}</p>`
   +`<h2 class="prof-h">${escape(t('aboutYou'))}</h2><dl class="prof-list"><div><dt>${escape(t('profileName'))}</dt><dd>${escape(name)}</dd></div><div><dt>${escape(t('role'))}</dt><dd>${escape(role)}</dd></div></dl>`
   +`<form class="prof-form" id="profile-form" method="post" data-person="${escape(at.person)}" novalidate>`
-  +field('profile-username',t('profileUsername'),`<input id="profile-username" name="username" type="text" dir="ltr" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" value="${escape(username??'')}" aria-describedby="profile-username-hint profile-username-error">`,t('profileUsernameHint'))
-  +field('profile-bio',t('profileBio'),`<textarea id="profile-bio" name="bio" dir="auto" rows="4" aria-describedby="profile-bio-hint profile-bio-error">${escape(bio??'')}</textarea>`,t('profileBioHint'))
+  +field('profile-username',`${escape(t('profileUsername'))} <span class="req" aria-hidden="true">*</span>`,`<input id="profile-username" name="username" type="text" dir="ltr" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" aria-required="true" value="${escape(username??'')}" aria-describedby="profile-username-error">`)
+  +field('profile-bio',escape(t('profileBio')),`<textarea id="profile-bio" name="bio" dir="auto" rows="4" placeholder="${escape(t('profileBioPlaceholder'))}" aria-describedby="profile-bio-error">${escape(bio??'')}</textarea>`)
   +`<p class="prof-error" id="profile-error" role="alert" hidden></p>`
   +`<div class="prof-actions"><button type="submit" class="st-btn st-btn-primary" id="profile-save">${escape(t('save'))}</button></div></form>`;
 }
@@ -67,8 +67,8 @@ function profileBody(at,{name='',username=null,bio=null}) {
  */
 function privacyBody(at) {
  const t=wordsOf(at.language);
- return `<h1 class="st-title">${escape(t('privacyTab'))}</h1><p class="st-para">${escape(t('privacyOne'))}</p><p class="st-para">${escape(t('privacyTwo'))}</p>`
-  +`<p class="st-para"><a class="st-link" id="privacy-back" href="profile">${escape(t('privacyBack'))}</a></p>`;
+ return `<h1 class="st-title">${escape(t('privacyTab'))}</h1><div class="set-sec"><p class="st-para">${escape(t('privacyOne'))}</p><p class="st-para">${escape(t('privacyTwo'))}</p>`
+  +`<a class="st-link" id="privacy-back" href="profile">${escape(t('profileTab'))}</a></div>`;
 }
 /**
  * Help (#2582), as Trello's Help draws it: the getting-started guide in steps, and Contact support, which opens gtmworks's
@@ -76,11 +76,12 @@ function privacyBody(at) {
  */
 function helpBody(at) {
  const t=wordsOf(at.language);
- return `<h1 class="st-title">${escape(t('helpTab'))}</h1>`
-  +`<section class="set-sec" aria-labelledby="help-guide-title"><h2 id="help-guide-title">${escape(t('helpGuideTitle'))}</h2><p class="st-para">${escape(t('helpGuideSaid'))}</p>`
-  +`<ol class="help-steps">${[1,2,3,4].map(step=>`<li><strong>${escape(t(`helpStep${step}Title`))}</strong><span>${escape(t(`helpStep${step}`))}</span></li>`).join('')}</ol></section>`
-  +`<section class="set-sec" aria-labelledby="help-support-title"><h2 id="help-support-title">${escape(t('helpSupportTitle'))}</h2><p class="st-para">${escape(t('helpSupportSaid'))}</p>`
-  +`<a class="st-btn st-btn-primary" id="help-support" href="${escape(supportHref)}" target="_blank" rel="noopener noreferrer">${escape(t('helpSupport'))}</a></section>`;
+ const row=(/** @type {string} */ id,/** @type {keyof typeof accountIcons} */ icon,/** @type {string} */ title,/** @type {string} */ said,/** @type {string} */ action)=>`<div class="help-row" id="help-row-${id}"><span class="ico">${accountIcons[icon]}</span>`
+  +`<span class="help-text"><span>${escape(title)}</span><span class="help-said">${escape(said)}</span></span>${action}</div>`;
+ return `<h1 class="st-title">${escape(t('helpTab'))}</h1><p class="st-lede">${escape(t('helpSaid'))}</p>`
+  +row('guide','rocket',t('helpGuideTitle'),t('helpGuideSaid'),`<a class="st-btn" id="help-guide-go" href="./">${escape(t('continue'))}</a>`)
+  +row('shortcuts','keyboard',t('shortcutsTitle'),t('shortcutsSaid'),`<button type="button" class="st-btn" id="help-shortcuts" data-open-shortcuts>${escape(t('shortcutsTitle'))}</button>`)
+  +row('support','feedback',t('helpSupport'),t('helpSupportSaid'),`<a class="st-btn" id="help-support" href="${escape(supportHref)}" target="_blank" rel="noopener noreferrer">${escape(t('helpSupport'))}</a>`);
 }
 /**
  * Settings (#2362), as Trello draws them: Notifications, the theme and language gtmworks keeps (said here, changed in

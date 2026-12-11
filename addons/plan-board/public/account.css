@@ -58,16 +58,20 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .prof-field textarea { resize: vertical; min-height: var(--pb-settings-bio-h); }
 .prof-field input:hover, .prof-field textarea:hover { background: var(--pb-input-hover); }
 .prof-field [aria-invalid="true"] { border-color: var(--pb-danger); }
+.field-error { display: flex; align-items: center; gap: 4px; }
+.prof-field .req { color: var(--pb-text-danger); }
 .field-error, .prof-error { margin: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-text-danger); }
 .prof-error { padding: 8px 12px; border-radius: var(--pb-r-6); background: var(--pb-danger-bg); font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .field-error[hidden], .prof-error[hidden] { display: none; }
+.field-error svg { flex: none; width: 12px; height: 12px; }
 .prof-actions { display: flex; gap: 8px; }
 
-/* Help's getting-started steps */
-.help-steps { margin: 0 0 8px; padding-inline-start: 24px; display: grid; gap: 12px; max-width: 75ch; }
-.help-steps li { padding-inline-start: 4px; }
-.help-steps strong { display: block; font-weight: var(--pb-fw-600); }
-.help-steps span { color: var(--pb-list-fg-subtle); }
+/* Help's three rows (#2582), as the reference draws them: an icon tile, the title and what it does, and its button */
+.help-row { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--pb-divider); border-radius: var(--pb-r-8); margin-block-end: 12px; max-width: var(--pb-settings-form-w); }
+.help-row .ico { flex: none; width: var(--pb-settings-control-h); height: var(--pb-settings-control-h); border-radius: var(--pb-r-8); display: grid; place-items: center; background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
+.help-text { flex: 1; display: grid; }
+.help-text > span:first-child { font-weight: var(--pb-fw-600); }
+.help-said { color: var(--pb-list-fg-subtle); }
 
 /* Settings */
 .set-sec { margin-block-end: 32px; max-width: 760px; }

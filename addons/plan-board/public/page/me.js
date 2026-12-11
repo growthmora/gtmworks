@@ -172,7 +172,7 @@ function startProfile() {
   const save = document.getElementById('profile-save'), failure = document.getElementById('profile-error');
   const show = (place, word) => {
     const note = document.getElementById(`profile-${place}-error`);
-    note.textContent = word ? t(word) : '';
+    note.querySelector('span').textContent = word ? t(word) : '';
     note.hidden = !word;
     if (word) fields[place].setAttribute('aria-invalid', 'true'); else fields[place].removeAttribute('aria-invalid');
   };
