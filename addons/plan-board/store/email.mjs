@@ -252,8 +252,10 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
      [found.board,found.list]);
     if(!list) throw new Refused(422,'noList');
     // The people who may be on its cards, and its labels, as the subject may name them.
-    const people=await db.query(`select p.person_id as id,p.email,p.name from plan_board.members m
-     join plan_board.people p on p.company_id=m.company_id and p.person_id=m.person_id where m.board_id=$1 and ${readsBoardOf('m.board_id')}`,[found.board]);
+    // A Drawer has no members: its one person is its owner (#2596).
+    const people=await db.query(`select p.person_id as id,p.email,p.name from plan_board.people p
+     where (exists(select 1 from plan_board.members m where m.board_id=$1 and m.company_id=p.company_id and m.person_id=p.person_id)
+      or exists(select 1 from plan_board.boards b where b.id=$1 and b.drawer_of=p.person_id)) and ${readsBoardOf('$1')}`,[found.board]);
     const labels=await db.query('select id,name,colour from plan_board.labels where board_id=$1 order by created_at,id',[found.board]);
     const said=subjectWords(message.subject,{people,labels});
     const name=cardName(said.name,message.text);

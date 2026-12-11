@@ -122,6 +122,7 @@ export function planBoardTokens() {
   ['pop-w',space('pb-pop-w')],['info-w',space('pb-info-w')],['filter-w',space('pb-filter-w')],['notif-w',space('pb-notif-w')],['share-w',space('pb-share-w')],['pop-h',space('pb-pop-h')],
   ['pop-btn',space('pb-pop-btn')],['pop-gap',space('pb-pop-gap')],['pop-pad',space('pb-pop-pad')],['pop-dates-w',space('pb-pop-dates-w')],
   ['pop-cal-h',space('pb-pop-cal-h')],['pop-field-w',space('pb-pop-field-w')],['pop-field-h',space('pb-pop-field-h')],['pop-row-h',space('pb-pop-row-h')],
+  ['inbox-source-w',space('pb-inbox-source-w')],['inbox-source-icon',space('pb-inbox-source-icon')],
   ['pop-cell-w',space('pb-pop-cell-w')],['pop-tile-w',space('pb-pop-tile-w')],['pop-tile-h',space('pb-pop-tile-h')],
   // The ten label hues of Trello's palette, subtle, plain, bold and their ink (labels.mjs draws with these).
   ...['green','yellow','orange','red','purple','blue','sky','lime','pink','black'].flatMap(hue=>

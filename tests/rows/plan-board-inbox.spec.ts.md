@@ -4,7 +4,8 @@ promise: At the Add-on's HTTP interface through gtmworks's gate: a person with a
 promise: The Drawer's archived cards are listed to their owner alone, newest archived first, and sent back by the owner alone with the change every Plan card has; another person's change of them is refused.
 promise: In the browser, in English and in Arabic right to left, light and dark: the empty Drawer draws its five sources, email and a web page opening their panel and Slack, Google Chat and the mobile app linking to Connect apps outside the frame; the More menu's Email to your Drawer shows the address left to right, renews it and is closed to the button it opened from; a web page is added as a card named by its address, or by a name the person gives it with the address in its description, and a bad address is refused in words; the archived cards panel sends a card back to the Drawer; Escape closes the menu.
 runtime: 120 s
-also guarded by: plan-board-messages.test.mjs (every new word in both catalogues), plan-board-areas.test.mjs (one route, one store method each)
+also guarded by: plan-board-messages.test.mjs (every new word in both catalogues)
+also guarded by: plan-board-areas.test.mjs (one route, one store method each)
 decision: new (#2596)
 
 ## Cases

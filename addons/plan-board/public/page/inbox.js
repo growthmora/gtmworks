@@ -24,6 +24,8 @@ let address = null, addressFailed = '', archive = null, archiveFailed = false;
 let said = '';
 /** The archived cards being sent back. */
 const sending = new Set();
+/** An address being made again. */
+let renewing = false;
 
 function close(focus = true) {
   mode = null;
@@ -65,13 +67,24 @@ function drawEmail(body) {
     el('p', { class: 'note', id: 'inbox-email-said', text: t('inboxEmailSaid') }),
     el('div', { class: 'row' },
       el('button', { type: 'button', id: 'copy-inbox-email', text: t('inboxEmailCopy'), onclick: async () => {
-        try { await navigator.clipboard.writeText(address); said = t('inboxEmailCopied'); } catch { field.select(); }
+        let copied = true;
+        try { await navigator.clipboard.writeText(address); } catch { copied = false; }
+        if (mode !== 'email') return;
+        if (copied) said = t('inboxEmailCopied');
         draw();
+        // No clipboard: the address is selected for the person to copy, in the field drawn now.
+        if (!copied) box.querySelector('#inbox-email-address')?.select();
       } }),
       el('button', { type: 'button', id: 'renew-inbox-email', text: t('inboxEmailRenew'), onclick: async () => {
-        try { address = (await api('PUT', 'me/inbox/email', { renew: true })).address; said = t('inboxEmailRenewed'); }
-        catch { said = t('inboxEmailFailed'); }
-        draw();
+        // One renewal at a time, and the address shown is the one the last renewal made: a second click while one is on its way is ignored.
+        if (renewing) return;
+        renewing = true;
+        let now = said;
+        try { address = (await api('PUT', 'me/inbox/email', { renew: true })).address; now = t('inboxEmailRenewed'); }
+        catch { now = t('inboxEmailFailed'); }
+        renewing = false;
+        // Drawn only while the person is still at this panel: another panel's form keeps what they typed.
+        if (mode === 'email') { said = now; draw(); }
       } })));
 }
 
@@ -88,15 +101,14 @@ function drawArchived(body) {
         // Not disabled, which would take the focus off it: a card being sent is sent once.
         if (sending.has(card.id)) return;
         sending.add(card.id);
-        try {
-          await api('PATCH', `cards/${card.id}`, { archived: false });
-          archive = archive.filter(one => one.id !== card.id);
-          said = t('inboxArchivedSent', name);
-          say(said);
-          drawer.read();
-        } catch (error) { said = failedWith(error); }
+        try { await api('PATCH', `cards/${card.id}`, { archived: false }); }
+        catch (error) { sending.delete(card.id); if (mode === 'archived') { said = failedWith(error); draw(); } return; }
+        // Sent back: the Drawer shows it whether or not the list of archived cards is at hand (it is read again when the panel is reopened).
         sending.delete(card.id);
-        draw();
+        if (archive) archive = archive.filter(one => one.id !== card.id);
+        say(t('inboxArchivedSent', name));
+        drawer.read();
+        if (mode === 'archived') { said = t('inboxArchivedSent', name); draw(); }
       } }));
   })));
 }
@@ -125,8 +137,8 @@ function drawWeb(body) {
       if (described) said = t('inboxWebAdded', called || url.href);
       say(said);
       await drawer.read();
-      draw();
-      (box.querySelector('#inbox-web-link'))?.focus();
+      // Drawn again only while the person is still at this form.
+      if (mode === 'web') { draw(); box.querySelector('#inbox-web-link')?.focus(); }
     } catch (error) { note.textContent = failedWith(error); submit.disabled = false; }
   } },
   el('label', { for: 'inbox-web-link', text: t('inboxWebLink') }), link,
