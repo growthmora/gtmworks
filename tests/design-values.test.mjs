@@ -376,7 +376,7 @@ test('every component the design names, in DESIGN.md or a part, refers only to v
   }
 });
 
-// The design is kept in parts (ADR 0053, #2524): a screen's tokens and components sit in its own file, so a ticket on one
+// The design is kept in parts (ADR 0054, #2524): a screen's tokens and components sit in its own file, so a ticket on one
 // screen never edits the lines of another's, and the shared file holds none of a part's names.
 test('each part of the design keeps only its own names, and no name is in two parts', () => {
   for (const { name } of designParts) {
