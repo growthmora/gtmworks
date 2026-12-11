@@ -12641,6 +12641,10 @@ begin
  if jsonb_typeof(new.details->'agent_name')='string' and public.secret_like(new.details->>'agent_name') then
   new.details:=(new.details-'agent_name')||jsonb_build_object('withheld_agent_name',true);
  end if;
+ if new.actor_kind='agent' and public.secret_like(new.actor_name) then
+  new.actor_name:=null;
+  new.details:=new.details||jsonb_build_object('withheld_actor_name',true);
+ end if;
  return new;
 end $$;
 
@@ -16401,7 +16405,7 @@ CREATE TRIGGER company_log_append_only BEFORE DELETE OR UPDATE ON public.company
 -- Name: company_log company_log_withhold_agent_name; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER company_log_withhold_agent_name BEFORE INSERT ON public.company_log FOR EACH ROW WHEN ((new.details ? 'agent_name'::text)) EXECUTE FUNCTION public.withhold_agent_name();
+CREATE TRIGGER company_log_withhold_agent_name BEFORE INSERT ON public.company_log FOR EACH ROW WHEN (((new.details ? 'agent_name'::text) OR (new.actor_kind = 'agent'::text))) EXECUTE FUNCTION public.withhold_agent_name();
 
 --
 -- Name: companies company_needs_engine; Type: TRIGGER; Schema: public; Owner: postgres

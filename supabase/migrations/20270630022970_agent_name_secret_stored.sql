@@ -4,8 +4,10 @@
 -- decided applies: text already stored is exempt from the wider check, but it is not copied onward.
 --  - One BEFORE INSERT trigger on the log is the only place that decides it, so no writer (log_agent_event, the journal
 --    readers record_main_agent_*, the rows each Agent act inserts itself, and any later one) can copy a matching name:
---    the row's `agent_name` is left out and `withheld_agent_name` says one was there. A name written new is refused
---    before its row is written (check_agent_rename), so a row never meets it here.
+--    the row's `agent_name` is left out and `withheld_agent_name` says one was there; an Agent that is the row's actor
+--    (an Agent's own save, a change it proposed, a card it showed) has its name in `actor_name` too, which is left out the
+--    same way with `withheld_actor_name`. A name written new is refused before its row is written (check_agent_rename),
+--    so a row never meets it here.
 --  - rename_agent leaves the name before the rename out of `old` when it matches, with the `withheld_old` mark the log
 --    already reads (#2020).
 --  - adopt_engine_agents does not store a name that matches (the cutover that follows this file, because an earlier cutover
@@ -19,12 +21,16 @@ begin
  if jsonb_typeof(new.details->'agent_name')='string' and public.secret_like(new.details->>'agent_name') then
   new.details:=(new.details-'agent_name')||jsonb_build_object('withheld_agent_name',true);
  end if;
+ if new.actor_kind='agent' and public.secret_like(new.actor_name) then
+  new.actor_name:=null;
+  new.details:=new.details||jsonb_build_object('withheld_actor_name',true);
+ end if;
  return new;
 end $$;
 revoke all on function public.withhold_agent_name() from public;
 
 create trigger company_log_withhold_agent_name before insert on public.company_log
- for each row when (new.details ? 'agent_name') execute function public.withhold_agent_name();
+ for each row when (new.details ? 'agent_name' or new.actor_kind='agent') execute function public.withhold_agent_name();
 
 create or replace function public.rename_agent(c uuid, agent uuid, new_name text, actor uuid) returns text
     LANGUAGE plpgsql SECURITY DEFINER

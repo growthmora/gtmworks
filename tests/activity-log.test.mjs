@@ -794,6 +794,10 @@ test('an Agent\'s name a row left out because it matches the secret check reads 
  // A row that names its Agent by its name only for some acts reads as that act with the word, never as unnamed.
  const app = describeEntry({ subject: 'company', action: 'app_connected', agent_id: lead, details: { withheld_agent_name: true } }, names);
  assert.deepEqual(app.act, ['logActAppConnectedFor', { text: 'Withheld' }]);
+ const hub = describeEntry({ subject: 'company', action: 'skill_hub_installed', details: { skill: 'seo', withheld_agent_name: true } }, names);
+ assert.deepEqual(hub.act, ['logActSkillHubInstalledFor', { text: 'Withheld' }]);
+ const keys = describeEntry({ subject: 'company', action: 'app_keys_replaced', details: { app: 'klaviyo', withheld_agent_name: true } }, names);
+ assert.deepEqual(keys.act, ['logActAppKeysReplacedFor', { text: 'Withheld' }]);
  // A row that does not mark it is named as before.
  const plain = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'about' } }, names);
  assert.deepEqual(plain.act, ['logActSettingChanged', { key: 'logFieldAbout' }, { text: 'Ads' }]);

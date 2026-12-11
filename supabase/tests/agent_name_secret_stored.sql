@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(14);
 -- #2297 (#2020): an Agent's name is judged by public.secret_like when it is written new, never when it is stored. A name the
 -- Agent had before the list grew is not copied into a new row of the Activity log: the row leaves it out and says it was
 -- withheld. A name written new is still refused, and the Engine's own list does not store a name that matches.
@@ -30,6 +30,11 @@ select is((select details ? 'agent_name' from public.company_log where details->
  'and its row leaves the name out');
 select is((select details->>'withheld_agent_name' from public.company_log where details->>'act'='2297456789abcdef0123456789ab2297'),'true',
  'and says it was withheld');
+-- An Agent that is the row's actor carries its name in the row's actor_name too: that is left out the same way.
+select public.record_agent_save('10000000-0000-0000-0000-000000000001','2297aaaaaaaaaaaaaaaaaaaaaaaaaaaa','ab-stored-desk','skill_learned','faq-tuesday',extract(epoch from now()));
+select is((select row(actor_name,details->>'withheld_actor_name',details->>'withheld_agent_name',details ? 'agent_name')::text
+ from public.company_log where details->>'act'='2297aaaaaaaaaaaaaaaaaaaaaaaaaaaa'),row(null,'true','true',false)::text,
+ 'an Agent''s own save leaves its name out of the row''s actor too, and says so');
 -- An Agent whose name does not match is named as before.
 select public.log_agent_event('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',null,
  'b2297000-0000-0000-0000-000000000002','ATTACH_HERMES_AGENT',jsonb_build_object('job','Answers.'));
