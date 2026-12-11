@@ -63,8 +63,8 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    // Applications: its lede, the empty state of an Outside assistant list, API tokens and the Power-Up admin portal.
    await expect(personal.getByRole('link',{name:t.appsTab,exact:true})).toHaveAttribute('aria-current','page');
    await expect(inner.getByRole('heading',{level:1,name:t.appsTab})).toHaveCSS('font-size','24px');
-   await expect(inner.getByText(t.appsSaid)).toBeVisible();
-   await expect(inner.locator('#apps-list').getByText(t.appsNone)).toBeVisible();
+   await expect(inner.getByText(t.appsAuthSaid)).toBeVisible();
+   await expect(inner.locator('#apps-list').getByText(t.appsAuthNone)).toBeVisible();
    await expect(inner.getByRole('heading',{name:t.tokensTitle})).toBeVisible();
    await expect(inner.locator('#tokens-list').getByText(t.tokensNone)).toBeVisible();
    // The manager is on no board yet: the portal says so and is not a link.
@@ -155,11 +155,11 @@ test('Applications lists the person\'s Outside assistants and their tokens, Revo
 
   // Revoke on a token's row is the same Revoke: the list reads none again, and Hermes Desk's next call is refused.
   await inner.locator(`#tokens-list [data-assistant="${hermes.clientId}"]`).getByRole('button',{name:fill(en.appsRevokeNamed,'Hermes Desk')}).click();
-  await expect(inner.locator('#apps-list').getByText(en.appsNone)).toBeVisible();
+  await expect(inner.locator('#apps-list').getByText(en.appsAuthNone)).toBeVisible();
   await expect(inner.locator('#tokens-list').getByText(en.tokensNone)).toBeVisible();
   await expect(connectOutsideAssistant(hermes.tokens.access_token)).rejects.toThrow();
   await page.reload();
-  await expect(inner.locator('#apps-list').getByText(en.appsNone)).toBeVisible();
+  await expect(inner.locator('#apps-list').getByText(en.appsAuthNone)).toBeVisible();
   // gtmworks's own routes keep to the person: a signed-out caller is turned away, and a client id that is not an id is refused.
   expect((await request.get('/api/account/assistants')).status()).toBe(401);
   expect((await request.delete(`/api/account/assistants/${hermes.clientId}`)).status()).toBe(401);

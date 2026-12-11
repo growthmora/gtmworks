@@ -74,8 +74,8 @@ function profileBody(at,{name='',username=null,bio=null}) {
  */
 function appsBody(at,{board=null}) {
  const t=wordsOf(at.language);
- return `<h1 class="st-title">${escape(t('appsTab'))}</h1><p class="st-lede">${escape(t('appsSaid'))}</p>`
-  +`<div id="apps-list" class="apps-list" data-none="${escape(t('appsNone'))}"><p class="empty" id="apps-loading">…</p></div>`
+ return `<h1 class="st-title">${escape(t('appsTab'))}</h1><p class="st-lede">${escape(t('appsAuthSaid'))}</p>`
+  +`<div id="apps-list" class="apps-list" data-none="${escape(t('appsAuthNone'))}"><p class="empty" id="apps-loading">…</p></div>`
   +`<p class="prof-error" id="apps-error" role="alert" hidden></p>`
   +`<section class="set-sec" aria-labelledby="tokens-title"><h2 id="tokens-title">${escape(t('tokensTitle'))}</h2><p class="acc-said">${escape(t('tokensSaid'))}</p>`
   +`<div id="tokens-list" class="apps-list" data-none="${escape(t('tokensNone'))}"></div>`
