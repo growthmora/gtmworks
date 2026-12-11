@@ -37,7 +37,9 @@ export async function GET(request:NextRequest) {
   // The reader is let go if the stream cannot be made, so a failure here never leaves a reader on the watch.
   let lines:AsyncIterator<unknown>;
   try {
-   request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
+   // A page gone before the stream was made never fires the event, so it is looked at too: its reader is let go at once.
+   request.signal.addEventListener('abort',finish,{once:true});
+   if(request.signal.aborted) { finish(); return new Response(null,{status:499}); }
    lines=withBeat(teamChatLines(agent,ended.signal))[Symbol.asyncIterator]();
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
