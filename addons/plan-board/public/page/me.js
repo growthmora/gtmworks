@@ -356,8 +356,13 @@ function startApps() {
 // ---------- their AI Settings (#2584) ----------
 /** Whether the card's AI acts are offered to the person, and the Agent their @ list offers first: each saved for them alone. */
 function startAi() {
-  document.getElementById('ai-acts-setting')?.addEventListener('change', event => { void saveSettings({ aiActs: event.target.checked }); });
-  document.getElementById('ai-agent-setting')?.addEventListener('change', event => { void saveSettings({ aiAgent: event.target.value || null }); });
+  const acts = document.getElementById('ai-acts-setting');
+  const agent = document.getElementById('ai-agent-setting');
+  acts?.addEventListener('change', () => { void saveSettings({ aiActs: acts.checked }); });
+  agent?.addEventListener('change', () => { void saveSettings({ aiAgent: agent.value || null }); });
+  // Changed before this script started: saved now.
+  if (acts && acts.checked !== acts.defaultChecked) acts.dispatchEvent(new Event('change'));
+  if (agent && agent.value !== ([...agent.options].find(option => option.defaultSelected)?.value ?? agent.options[0]?.value)) agent.dispatchEvent(new Event('change'));
 }
 
 if (which === 'profile') startProfile();

@@ -235,6 +235,19 @@ test('AI Settings: the Agent the @ list offers first and the card\'s AI acts are
   await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:true}]);
   await manager.page.goto(`${frame}/c/${card}`);
   await expect(open(manager.page).getByRole('region',{name:en.actsHeading})).toBeVisible();
+  // An act already asked stays on the card, to follow and dismiss, after the offers are turned off: only new acts are not offered.
+  const asked=await call(manager.request,'POST',`cards/${card}/acts`,{act:'summary'});
+  expect(asked.status).toBe(201);
+  await manager.page.goto(`${frame}/ai`);
+  await inside(manager.page).getByRole('checkbox',{name:en.aiActs}).uncheck();
+  await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:false}]);
+  await manager.page.goto(`${frame}/c/${card}`);
+  await expect(inside(manager.page).locator('#board')).toHaveAttribute('data-ai-acts','false');
+  await expect(open(manager.page).locator(`[data-act="${asked.body.id}"]`)).toBeVisible();
+  await expect(open(manager.page).getByRole('button',{name:en.actSummary})).toHaveCount(0);
+  await manager.page.goto(`${frame}/ai`);
+  await inside(manager.page).getByRole('checkbox',{name:en.aiActs}).check();
+  await expect.poll(()=>laneRows(`select ai_acts from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{ai_acts:true}]);
   // No Agent first: the select's first choice puts none first, and the @ list is by name again.
   await manager.page.goto(`${frame}/ai`);
   await inside(manager.page).getByRole('combobox',{name:en.aiAgent}).selectOption({label:en.aiAgentAny});

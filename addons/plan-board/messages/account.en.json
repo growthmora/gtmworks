@@ -56,7 +56,7 @@
   "appsRevokeFailed": "Access was not revoked. Try again.",
   "appsReadFailed": "Your applications could not be read. Reload the page to try again.",
   "tokensTitle": "API tokens",
-  "tokensSaid": "An application signs in with a token of its own, kept for 30 days and renewed each time it works. Revoking it ends the token at once.",
+  "tokensSaid": "An application signs in with a token of its own, which lasts 30 days from when you connected it, then it signs in again. Revoking it ends the token at once.",
   "tokensNone": "You have no API tokens.",
   "tokenOf": "Token of {0}",
   "tokenKept": "Kept 30 days",
