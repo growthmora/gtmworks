@@ -1,0 +1,6 @@
+{
+ "issue": 2519,
+ "date": "2026-12-11",
+ "en": { "title": "An App's page says who added it and who signed it in", "body": "Each App's page now names who added it to the Company and when, and who last signed it in, from the Activity log; an App added before the log began says it is unknown." },
+ "ar": { "title": "صفحة التطبيق بتقول مين ضافه ومين سجّل دخوله", "body": "صفحة كل تطبيق بقت بتقول مين ضافه للشركة وإمتى، ومين آخر واحد سجّل دخوله، من سجل النشاط؛ والتطبيق اللي اتضاف قبل ما السجل يبدأ بتقول إنه مش معروف." }
+}
