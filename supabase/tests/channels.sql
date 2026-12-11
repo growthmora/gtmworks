@@ -2,10 +2,10 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(76);
 -- The old board's part of this test left with its tables (#1296).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,instructions,profile) values('a2300000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2300000-0000-0000-0000-000000000001', 'Lead', 'General', true, null, 'co-10000000000000000000000000000001'),
- ('a2300000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000002','Faye','Marketing',false,'Write short.','default'),
- ('a2300000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000003','Lead Writer','Copy',false,null,'default'),
- ('a2300000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000004','Secret','Hidden',false,null,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,instructions,profile) values('a2300000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2300000-0000-0000-0000-000000000001', 'Lead', true, null, 'co-10000000000000000000000000000001'),
+ ('a2300000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000002','Faye',false,'Write short.','default'),
+ ('a2300000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000003','Lead Writer',false,null,'default'),
+ ('a2300000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','f2300000-0000-0000-0000-000000000004','Secret',false,null,'default');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',p,a from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003']::uuid[]) p,
   unnest(array['a2300000-0000-0000-0000-000000000002','a2300000-0000-0000-0000-000000000003']::uuid[]) a;
@@ -176,7 +176,7 @@ set local role service_role;
 reset role;
 -- The previous release's shared `default` profile, staged on purpose: this test proves the move off it (#1096).
 set local session_replication_role=replica;
-insert into public.hermes_agents(company_id,name,speciality,is_default,profile) select c.id,'Lead','General',true,'default' from public.companies c
+insert into public.hermes_agents(company_id,name,is_default,profile) select c.id,'Lead',true,'default' from public.companies c
  where not exists(select 1 from public.hermes_agents a where a.company_id=c.id) and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null);
 set local session_replication_role=origin;
 set local role service_role;

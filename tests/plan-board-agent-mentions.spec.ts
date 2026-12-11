@@ -34,7 +34,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // Nour is picked for the Contributor (مراجع) alone; the Manager (مدير) is not shown her.
- query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${nour}','${company}','Nour','Writes the posts.',false,'${profile}');
+ query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.reviewer}','${nour}');
   update public.agent_looks set picked_colour='slate' where agent_id='${nour}';`);
 });

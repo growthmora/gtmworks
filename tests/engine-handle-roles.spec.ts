@@ -26,9 +26,9 @@ test.beforeAll(async({},testInfo)=>{
  for(const [role,talk] of Object.entries(talks)) fake.settings.sessions.set(`s-${talk}`,{profile,input_tokens:40,output_tokens:4,messages:[
   {role:'user',content:`Plan the week (${role})`,timestamp:at-5},{role:'assistant',content:'Done.',timestamp:at}]});
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}'),
-   ('${quill}','${company}','${randomUUID()}','Quill','Articles',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
+   ('${quill}','${company}','${randomUUID()}','Quill',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values

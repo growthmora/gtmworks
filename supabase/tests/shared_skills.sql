@@ -4,7 +4,7 @@ select plan(51);
 -- #122. RS Learning (1): Lead on the Company's own profile, ready but for its shared folder, and the Writer Lead made on
 -- its own profile. Aleem (3) has its own profile too. The Writer is shown to the Manager (2), the Contributor (3) and
 -- the Viewer (4).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('c5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c5000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('c5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c5000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
 insert into public.company_profiles(company_id,profile,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true),
  ('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003',true);
@@ -29,13 +29,13 @@ insert into public.member_agent_access(company_id,person_id,agent_id)
 select is((select profile from named where name='writer'),public.agent_engine_profile((select agent from named where name='writer')),'the Writer runs on its own profile');
 
 -- No Agent sits on a shared space; a Run is refused on one found from before.
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) values
- ('10000000-0000-0000-0000-000000000001','Spaced','General','cs-10000000000000000000000000000001')$$,
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) values
+ ('10000000-0000-0000-0000-000000000001','Spaced','cs-10000000000000000000000000000001')$$,
  '42501','hermesProfileNotShared','an Agent on the Company''s own shared space is refused');
 set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('c5000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000001','c5000000-0000-0000-0000-000000000009','Stray','Stray','cs-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('c5000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000001','c5000000-0000-0000-0000-000000000009','Stray','cs-10000000000000000000000000000001');
 set local session_replication_role=origin;
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Other','Other','cs-10000000000000000000000000000002')$$,
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) values ('10000000-0000-0000-0000-000000000001','Other','cs-10000000000000000000000000000002')$$,
  '42501','hermesProfileNotShared','an Agent on another Company''s shared space is refused');
 select throws_ok($$update public.hermes_agents set profile='cs-10000000000000000000000000000001' where id='c5000000-0000-0000-0000-000000000002'$$,
  '42501','hermesProfileNotShared','and so is moving one onto it');

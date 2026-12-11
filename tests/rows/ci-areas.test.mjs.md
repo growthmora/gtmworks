@@ -11,3 +11,4 @@ promise: (new, #76; replaces docs-only and install-related)
 runtime: 3.1 s
 also guarded by: —
 decision: new
+decision, extended (#2317): a pull request over the repeat's budget of spec files asks for the browser suite once and no repeat; the budget changes nothing in the queue, on main or for an unknown list.

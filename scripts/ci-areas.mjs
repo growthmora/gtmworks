@@ -75,12 +75,25 @@ const suites = {
     ],
   },
 };
+// The most browser spec files a pull request may change and still have them repeated (#2342): ten files at ten repeats is
+// about a thousand test runs (the Plan board's ten specs, 960 runs, took 55.5 minutes in run 48607156510), which a slow
+// runner still finishes well inside the job's 90 minutes. A change to more spec files than this, a mechanical change
+// to every fixture for one, cannot repeat in any time limit: that pull request runs the whole browser suite once, in the
+// queue's ten shards, and its own `check` waits for them (#2317). `./ci.sh specs` reads this number too.
+export const specFileBudget = 10;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
 export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
 
+/** Whether a pull request changes more browser spec files than the repeated specs stage may repeat. @param {string[]} paths */
+export const overSpecBudget = paths => paths.filter(path => inArea('specs', path)).length > specFileBudget;
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === '--spec-budget') {
+    console.log(specFileBudget);
+    process.exit(0);
+  }
   const main = process.argv[2] === '--main';
   const args = process.argv.slice(main ? 3 : 2);
   let paths = null;
@@ -91,13 +104,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // An unreadable list runs every suite.
   }
   const touches = patterns => paths.some(path => patterns.some(pattern => pattern.test(path)));
+  // A pull request over the repeat's budget (#2317) is asked for the browser suite once, as the queue runs it, and for no
+  // repeat: its own head gets a real verdict from every spec, never a stage that cannot finish.
+  const overBudget = !main && paths !== null && overSpecBudget(paths);
   for (const suite of ['components', 'database', 'integration', 'specs', 'install']) {
     const patterns = Object.values(suites[suite] ?? {}).flat();
     let runs;
     if (suite === 'specs') {
       // The repeated specs stage is a pull request's own, when a browser spec changed (#2342, #2432): a change to the CI
       // definition, `scripts/` or a test helper does not ask for it, and the queue and main never run it.
-      runs = paths === null ? !main : !main && touches(patterns);
+      runs = paths === null ? !main : !main && !overBudget && touches(patterns);
+    } else if (overBudget && suite === 'integration') {
+      runs = true;
     } else if (main) {
       runs = paths === null || !paths.every(isDocument);
     } else {

@@ -36,7 +36,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.subscriptionModels['openai-codex']=['fake-model'];
  await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
  await query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${agent}');
@@ -253,7 +253,7 @@ test('a page names a Conversation and an act, and another Member\'s request for 
 // The Company's main Agent, on the same profile, made once for the tests that talk to it.
 let leadId:string='';
 const leadOf=async()=>{
- if(!leadId) { leadId=randomUUID(); await query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead','General',true,'${profile}')`); }
+ if(!leadId) { leadId=randomUUID(); await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead',true,'${profile}')`); }
  return leadId;
 };
 

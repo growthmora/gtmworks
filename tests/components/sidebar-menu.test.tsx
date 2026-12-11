@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import SidebarChats, { type SidebarAgent } from '@/app/sidebar-chats';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { AgentAboutsValue } from '@/app/agent-abouts';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -14,12 +15,12 @@ afterEach(async () => { Object.assign(document.documentElement, { lang: 'en', di
 // #2080 (ADR 0041 items 1 to 3): the menu lists each Agent once. Pressing its face opens its Team chat (/team/<agent>); a
 // pen on the face opens a new private Conversation (/chat/<agent>) and a Viewer has none; the Team chats' own section is
 // gone, and its new-arrival mark is on the face. The menu the Shell draws is app/sidebar-chats.tsx.
-const agents: SidebarAgent[] = [{ id: 'reach', name: 'Reach', speciality: 'Runs the ads.', is_default: false, fresh: false }, { id: 'lead', name: 'Lead', is_default: true, fresh: false }];
+const agents: SidebarAgent[] = [{ id: 'reach', name: 'Reach', is_default: false, fresh: false }, { id: 'lead', name: 'Lead', is_default: true, fresh: false }];
 const menu = async ({ language = 'en', team = {}, writer = true }: { language?: 'en' | 'ar', team?: Record<string, string>, writer?: boolean } = {}) => {
  Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><div className="gw"><aside className="sidebar is-open">
+ return render(<LanguageProvider language={language}><AgentAboutsValue abouts={{ reach: 'Runs the ads.' }}><div className="gw"><aside className="sidebar is-open">
   <SidebarChats slug="rs" company="co-1" agents={agents} owner={false} writer={writer} team={team}/>
- </aside></div></LanguageProvider>);
+ </aside></div></AgentAboutsValue></LanguageProvider>);
 };
 
 // One list of Agents, headed with the Agents' own word, in both languages, at a phone's width and a desktop's: no second

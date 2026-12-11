@@ -39,13 +39,13 @@ test.beforeAll(async({browser},testInfo)=>{
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select '${writer}',id,true from public.companies where id='${company}';
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select '${editor}',id,true from public.companies where id='${company}';
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${editor}','${company}','${randomUUID()}','Editor','Edits',false,'${editorProfile}');
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${writer}','${company}','${randomUUID()}','Writer','Content',false,'${own}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${editor}','${company}','${randomUUID()}','Editor',false,'${editorProfile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${writer}','${company}','${randomUUID()}','Writer',false,'${own}');
    insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}'),('${company}','20000000-0000-0000-0000-000000000004','${writer}');
   end $$;`);
  } finally { await page.close(); }

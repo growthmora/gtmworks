@@ -5,8 +5,8 @@ select plan(30);
 -- (hold_agent_change), the log writes its row once however often it is retried (finish_agent_change), a refusal drops it
 -- (drop_agent_change), and the worker's pass logs a record the app never came back to (finish_held_agent_changes). No row
 -- carries a note's text. RS Learning: 1 Owner, 2 Manager, 3 Contributor; Aleem is another Company.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000a1', 'Nour', 'Writing', true, 'co-10000000000000000000000000000001'),
- ('e1000000-0000-0000-0000-0000000000a3', '10000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-0000000000a3', 'Sara', 'Writing', true, 'co-10000000000000000000000000000003');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000a1', 'Nour', true, 'co-10000000000000000000000000000001'),
+ ('e1000000-0000-0000-0000-0000000000a3', '10000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-0000000000a3', 'Sara', true, 'co-10000000000000000000000000000003');
 create function pg_temp.rows_for(act text) returns int language sql security definer as $$
  select count(*)::int from public.company_log where agent_id='e1000000-0000-0000-0000-0000000000a1' and action=act;
 $$;

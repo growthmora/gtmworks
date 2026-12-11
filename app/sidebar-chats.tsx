@@ -9,7 +9,7 @@ import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
 import NewPrivateChatLink from './new-private-chat-link';
 
-export type SidebarAgent={id:string,name:string,speciality?:string,is_default:boolean,fresh:boolean};
+export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
 
 // The menu's one list of Agents (ADR 0041 items 1 to 3, #2080). Pressing an Agent's face opens its Team chat, the chat every
 // Member who may talk to the Agent reads; a pen on the face, shown under the pointer or the focus, opens a new private
@@ -26,7 +26,7 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  return <section className="sb-sec" aria-labelledby="lbl-agents">
   <h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
   {/* A tile that arrives during the visit flashes once (#134). */}
-  <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]??agent.speciality; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
+  <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
    <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
     <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
     {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}

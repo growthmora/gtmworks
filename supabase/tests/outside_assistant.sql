@@ -8,9 +8,9 @@ select plan(58);
 -- reach it. The acts on a running Turn (#2136) are the same rule with their act named: a steer, a stop, an answer to a
 -- question and a choice on a Permission request each write one row, the choice alone beside the names, and an act outside
 -- those five or a choice on another act writes nothing.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1384000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-0000000000c1','Lead','General',true,'co-10000000000000000000000000000001'),
- ('a1384000-0000-4000-8000-000000000003','10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-0000000000c3','Hidden','Kept from the Contributor.',false,'ag-outside-hidden');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1384000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-0000000000c1','Lead',true,'co-10000000000000000000000000000001'),
+ ('a1384000-0000-4000-8000-000000000003','10000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-0000000000c3','Hidden',false,'ag-outside-hidden');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c1384000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1384000-0000-4000-8000-000000000001','Lead',null),
  ('c1384000-0000-4000-8000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1384000-0000-4000-8000-000000000001','Lead',null),

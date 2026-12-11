@@ -72,7 +72,7 @@ test('a route\'s too-long refusal reads its own line, never "Could not send the 
 });
 
 test('the Agent\'s empty chat says it before sending, and sends nothing', async () => {
- const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true };
+ const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
  const screen = keep(await render(<div className="gw"><LanguageProvider language="en">
   <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'main', reader: 'owner', owners: [] }}/>
  </LanguageProvider></div>));

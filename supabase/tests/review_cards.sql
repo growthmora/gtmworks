@@ -4,7 +4,7 @@ select plan(12);
 -- The old board's part of this test left with its tables (#1296).
 -- #137. Critic in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Critic each, and in it the message of one run.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('f4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f4000000-0000-0000-0000-000000000001','Critic','Reviews','review-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f4000000-0000-0000-0000-000000000001','Critic','review-test');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'f4000000-0000-0000-0000-000000000002' from generate_series(2,5) n;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name)

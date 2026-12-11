@@ -168,7 +168,7 @@ for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق ال�
  expect(getComputedStyle(screen.getByRole('heading').getByText(body).element()).direction).toBe(own);
 });
 
-const leadAgent = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true };
+const leadAgent = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
 test('Lead\'s sentence to try in a new workspace keeps the text already typed and follows it on the next line', async () => {
  const empty: ConversationRecord = lead;
  const screen = await render(<div className="gw">{view(empty, 'en', { agent: leadAgent, owner: true })}</div>);

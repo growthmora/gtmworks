@@ -32,7 +32,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}','Marketing',${row.main},'${row.profile}')`).join(',')};
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${rows.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}',${row.main},'${row.profile}')`).join(',')};
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${co}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);

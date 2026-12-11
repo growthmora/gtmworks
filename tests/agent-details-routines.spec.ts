@@ -43,10 +43,10 @@ test.beforeAll(async({browser},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
    set local session_replication_role=replica;
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-    ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}'),
-    ('${ads}','${company}','${randomUUID()}','Ads','Runs the Meta ads.',false,'${own(ads)}'),
-    ('${seo}','${company}','${randomUUID()}','SEO','Writes the articles.',false,'${own(seo)}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+    ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
+    ('${ads}','${company}','${randomUUID()}','Ads',false,'${own(ads)}'),
+    ('${seo}','${company}','${randomUUID()}','SEO',false,'${own(seo)}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true;
    insert into public.company_profile_keepers(company_id,agent_id) values ('${company}','${lead}') on conflict (company_id) do update set agent_id=excluded.agent_id;

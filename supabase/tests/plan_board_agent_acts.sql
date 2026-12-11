@@ -5,8 +5,8 @@ select plan(19);
 -- withdraw it, never start or end one; the worker reads the open acts with the main Agent and its profile and whether each
 -- may still go on, and a Run's grant answers by its hash only while its Run goes on, as the person who asked.
 -- The Company's main Agent, as first run makes it, when the seed has none yet.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
- select 'a1385000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1385000-0000-0000-0000-000000000001','Lead','General',true,public.company_engine_profile('10000000-0000-0000-0000-000000000001')
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+ select 'a1385000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1385000-0000-0000-0000-000000000001','Lead',true,public.company_engine_profile('10000000-0000-0000-0000-000000000001')
  where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default);
 insert into public.plan_board_acts(id,company_id,board_id,card_id,list_id,act,person_id) values
  ('b1385000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','b1385100-0000-0000-0000-000000000001','b1385200-0000-0000-0000-000000000001',null,

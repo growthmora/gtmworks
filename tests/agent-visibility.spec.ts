@@ -19,10 +19,10 @@ test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000003');
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${id(1)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${id(2)}','Meta Ads','Runs the Meta ads.',false,'seen-ads'),
-   ('${seo}','${company}','${id(3)}','SEO','Writes the blog.',false,'seen-seo');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${id(1)}','Lead',true,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${id(2)}','Meta Ads',false,'seen-ads'),
+   ('${seo}','${company}','${id(3)}','SEO',false,'seen-seo');
  end $$;`);
 });
 

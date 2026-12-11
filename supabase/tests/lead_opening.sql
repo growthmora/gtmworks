@@ -11,7 +11,7 @@ insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000
 insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000001','owner'),
  ('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000002','manager');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values('f4340000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000434',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000434',true);
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default) values('f4340000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000434',gen_random_uuid(),'Lead','co-10000000000000000000000000000434',true);
 
 set local role service_role;
 select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000002','e4340000-0000-0000-0000-000000000001','Hi'),null::uuid,
@@ -44,7 +44,7 @@ reset role;
 -- First run made the Owner an empty Conversation with Lead: the opening goes into it, not into a new one.
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000435','opening-first-run','First run','e4340000-0000-4000-8000-000000000002');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000435','20000000-0000-0000-0000-000000000001','owner');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values('f4340000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000435',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000435',true);
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default) values('f4340000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000435',gen_random_uuid(),'Lead','co-10000000000000000000000000000435',true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('e4340000-0000-0000-0000-000000000006','10000000-0000-0000-0000-000000000435','20000000-0000-0000-0000-000000000001','f4340000-0000-0000-0000-000000000003','Lead');
 set local role service_role;
@@ -64,7 +64,7 @@ reset role;
 insert into public.company_engines(id,address,key_encrypted) values ('e4340000-0000-4000-8000-000000000003','http://engine-three:8642','cipher');
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000436','opening-no-model','No model','e4340000-0000-4000-8000-000000000003');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000436','20000000-0000-0000-0000-000000000001','owner');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default) values('f4340000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000436',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000436',true);
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default) values('f4340000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000436',gen_random_uuid(),'Lead','co-10000000000000000000000000000436',true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('e4340000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000436','20000000-0000-0000-0000-000000000001','f4340000-0000-0000-0000-000000000004','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
@@ -76,8 +76,8 @@ select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000436','
 reset role;
 
 -- A Company where someone already wrote (RS Learning, a Manager's Conversation with a session) is never opened.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default)
- select 'f4340000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000001',true
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default)
+ select 'f4340000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','co-10000000000000000000000000000001',true
  where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id)
  select 'e4340000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002',id,name,'gtmworks-e4340000-0000-0000-0000-000000000009' from public.hermes_agents

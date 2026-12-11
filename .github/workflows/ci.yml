@@ -112,7 +112,9 @@ jobs:
           REPEAT: ${{ steps.repeat.outputs.repeat }}
         run: |
           # A pull request is the light stage (#2494): the browser suite and the install proof are the queue's, so even an
-          # unknown history asks for neither. The queue, main and a manual run's unknown history ask for every suite.
+          # unknown history asks for neither. The queue, main and a manual run's unknown history ask for every suite. A pull
+          # request that changes more browser spec files than the repeat's budget is the one exception (#2317): the first
+          # job's script asks it for the browser suite once, in its shards, and for no repeat.
           areas=$'components=true\ndatabase=true\nintegration=true\nspecs=true\ninstall=true'
           if [[ "$EVENT_NAME" == pull_request ]]; then
             areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false'
@@ -666,7 +668,9 @@ jobs:
   # --repeat-each=10 and --retries=0 make one failed repeat the pull request's. Only those spec files repeat, never the
   # specs that import a changed helper (#2432): that selection is often the whole suite, whose ten repeats cannot fit the
   # job's hour, and the merge queue runs those specs once. It runs only on a pull request whose files include
-  # a browser spec, and never in the merge queue or on main, where the whole suite already runs.
+  # a browser spec of no more than `scripts/ci-areas.mjs`'s budget of spec files, and never in the merge queue or on main,
+  # where the whole suite already runs: a pull request over the budget (a mechanical change to every fixture, #2317) is
+  # asked for the browser suite once, in its shards, by the first job, and this stage is skipped.
   # It starts no image: the main suite builds the app from the checkout, as `chat-open` does.
   specs:
     needs: [changes]

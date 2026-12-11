@@ -36,11 +36,11 @@ test.beforeAll(async({},testInfo)=>{
   delete from public.conversations v where v.company_id='${company}' and not exists(select 1 from public.conversation_messages m where m.conversation_id=v.id)
    and not exists(select 1 from public.conversation_queued_turns q where q.conversation_id=v.id);
   update public.conversations set agent_id=null where company_id='${company}';
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${faye}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${faye}','${company}','${randomUUID()}','Faye','Ads',false,'${fayeProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${faye}','${company}','${randomUUID()}','Faye',false,'${fayeProfile}');
  end $$;`);
 });
 test.afterAll(async()=>{ await stopFake(); });

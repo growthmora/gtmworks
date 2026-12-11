@@ -11,9 +11,9 @@ select plan(13);
 -- RS Learning (1) runs Lead on its own profile; R&S Consultations (2) still runs Lead on the shared default profile,
 -- which only a release before this one made (the current one refuses the mark there).
 set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('c1220000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1210000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('c1220000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','c1210000-0000-0000-0000-000000000002','Lead','General',true,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('c1220000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1210000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('c1220000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','c1210000-0000-0000-0000-000000000002','Lead',true,'default');
 set local session_replication_role=origin;
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true),

@@ -10,3 +10,4 @@ runtime: 7.0 s
 also guarded by: agent-details.spec.ts (the panel's content on the app)
 decision: new
 decision; extended (#173, #350)
+decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)

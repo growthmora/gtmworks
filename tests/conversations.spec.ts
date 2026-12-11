@@ -31,7 +31,7 @@ function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
   // The main Agent on the Company's profile; every other on its own profile, confirmed, as the worker leaves one it made (#121).
   query(`do $$ begin
    ${makeDefault?'':`insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);`}
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${connection}','${name}','Marketing',${makeDefault},'${profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${connection}','${name}',${makeDefault},'${profile}');
   end $$;`);
   agents[name]={id,profile,connection};
   // Each Agent's own profile is one the lane's Engine serves, so a message is a Turn there (#883, #1511).
@@ -279,7 +279,7 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
   {role:'assistant',content:`Turn ${at+1}\n${'About the launch week. '.repeat(30)}`,finish_reason:'stop',timestamp:start+at*120+60}]).flat()});
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Runs the ads.','${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${agent}','${company}','${randomUUID()}','Ads','${profile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}');
  end $$;`);
  try {

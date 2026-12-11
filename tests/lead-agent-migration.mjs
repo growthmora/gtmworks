@@ -13,16 +13,18 @@ ${connectionsAsTheyStood}
 -- hermes_connections.agency_owner_id. This rolled-back replay puts that shape back, with Omar as the Agency owner, so the
 -- migration runs as written.
 alter table public.people add column agency_owner boolean not null default false;
+-- And the Agent's stored speciality, which the replayed migration's provide_bundled_hermes still writes and #2317 dropped.
+alter table public.hermes_agents add column speciality text not null default 'General';
 update public.people set agency_owner=true where id='20000000-0000-0000-0000-000000000001';
 alter table public.hermes_connections rename column owner_id to agency_owner_id;
 insert into public.hermes_connections(id,company_id,agency_owner_id,address,profile,key_encrypted,state) values
  ('f2860000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','http://localhost','lead','ciphertext','connected'),
  ('f2860000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','http://localhost','other','ciphertext','connected'),
  ('f2860000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001','http://localhost','mona','ciphertext','connected');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default) values
- ('a2860000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2860000-0000-0000-0000-000000000001','Hermes','General',true),
- ('a2860000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2860000-0000-0000-0000-000000000002','Hermes','Writing',false),
- ('a2860000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','f2860000-0000-0000-0000-000000000003','Mona','General',true);
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default) values
+ ('a2860000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2860000-0000-0000-0000-000000000001','Hermes',true),
+ ('a2860000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2860000-0000-0000-0000-000000000002','Hermes',false),
+ ('a2860000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','f2860000-0000-0000-0000-000000000003','Mona',true);
 select ok(not (select (v.json_build_object->>'no_default_named_engine')::boolean from (${verify}) v),'the verify file sees a default agent still named after the Engine');
 ${migration}
 select is((select name from public.hermes_agents where id='a2860000-0000-0000-0000-000000000001'),'Lead','the default agent named after the Engine is renamed Lead');

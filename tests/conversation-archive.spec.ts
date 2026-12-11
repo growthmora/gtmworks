@@ -16,7 +16,7 @@ function attachNour() {
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do nothing;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${connection}','Nour','Marketing',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${connection}','Nour',false,'${profile}');
  end $$;`);
  return {id,profile};
 }

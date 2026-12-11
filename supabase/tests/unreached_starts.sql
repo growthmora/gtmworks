@@ -7,8 +7,8 @@ select plan(17);
 -- release_note_start): the Run stays due as never started, its next start is a first attempt, so a refusal of it fails
 -- the Run, and the never-started time limit still ends it. Only the attempt that began is handed back.
 set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
- ('a4130000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f4130000-0000-0000-0000-000000000001','Unreached','General','unreached-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
+ ('a4130000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f4130000-0000-0000-0000-000000000001','Unreached','unreached-test');
 insert into public.channel_messages(id,company_id,channel_id,author,person_id,author_name,body,send_key) overriding system value values
  (-4131,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Unreached one',gen_random_uuid()),
  (-4132,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Unreached two',gen_random_uuid()),

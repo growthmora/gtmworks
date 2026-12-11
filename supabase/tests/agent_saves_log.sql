@@ -4,10 +4,10 @@ select plan(12);
 -- #1568 (ADR 0046): an Agent's own save, kept by gtmworks's plugin as an act on the Agent's profile, is one Activity log
 -- row under the Agent's name, written once however often the act is read, naming the Skill or the memory store and never
 -- a note. RS Learning's main Agent Mona and its Agent Faye; Aleem is another Company, whose Agent Sara is not RS Learning's.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000001568','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001568','Mona','Leads',true,'co-10000000000000000000000000000001'),
- ('e1000000-0000-0000-0000-000000001569','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001569','Faye','Writing',false,'ag-e1000000000000000000000000001569'),
- ('e1000000-0000-0000-0000-000000001570','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000001570','Sara','Writing',true,'co-10000000000000000000000000000003');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e1000000-0000-0000-0000-000000001568','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001568','Mona',true,'co-10000000000000000000000000000001'),
+ ('e1000000-0000-0000-0000-000000001569','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001569','Faye',false,'ag-e1000000000000000000000000001569'),
+ ('e1000000-0000-0000-0000-000000001570','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000001570','Sara',true,'co-10000000000000000000000000000003');
 create function pg_temp.saves() returns bigint language sql security definer as $$
  select count(*) from public.company_log where action like 'agent_skill_%' or action='agent_memory_saved';
 $$;

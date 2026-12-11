@@ -39,8 +39,8 @@ select is(public.company_holds_provider_key('10000000-0000-0000-0000-00000000000
 -- which never set a key, removed one too.
 insert into public.hermes_connections(id,company_id,owner_id,address,profile,key_encrypted,state,version,features) values
  ('e2990000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','http://127.0.0.1:9','co-10000000000000000000000000000001','ciphertext','connected','0.23.0','{run_submission}');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default) values
- ('e2990000-0000-0000-0000-0000000000a9','10000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-0000000000c1','Lead','General',true);
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default) values
+ ('e2990000-0000-0000-0000-0000000000a9','10000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-0000000000c1','Lead',true);
 insert into public.hermes_agent_audit(company_id,actor_id,agent_id,action,details) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-0000000000a1','REQUEST_HERMES_AGENT',jsonb_build_object('agent_name','Writer')),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-0000000000a1','REQUEST_HERMES_AGENT',jsonb_build_object('agent_name','Old writer')),

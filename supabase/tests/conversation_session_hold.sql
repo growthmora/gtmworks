@@ -5,8 +5,8 @@ select plan(7);
 -- named on the row in place of the one the database chose (hold_conversation_session). Only the server writes it, for
 -- the row's own person while they may write; two first sends at once both answer held; a row holding another id is left.
 -- RS Learning's Owner (…01) and Viewer (…04).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1473000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1473000-0000-0000-0000-000000000001','Ads','Ads',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1473000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1473000-0000-0000-0000-000000000001','Ads',false,'co-10000000000000000000000000000001');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c1473000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1473000-0000-0000-0000-000000000001','Ads','gtmworks-chosen-1'),
  ('c1473000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a1473000-0000-0000-0000-000000000001','Ads','gtmworks-chosen-4');

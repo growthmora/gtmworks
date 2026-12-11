@@ -6,8 +6,8 @@ select plan(21);
 -- you and an archive in its history), "Old" (made before #883: the switched-off record still holds a message of it) and
 -- "Later"; the Contributor has "Theirs".
 -- The old board's part of this test left with its tables (#1296).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1261000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1261000-0000-0000-0000-000000000001','Dina','Writes the posts.',false,'delete-chat');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1261000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1261000-0000-0000-0000-000000000001','Dina',false,'delete-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',p,'a1261000-0000-0000-0000-000000000001'
  from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003']::uuid[]) p;

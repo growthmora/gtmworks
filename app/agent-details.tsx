@@ -18,7 +18,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
 
-export type DetailsAgent={id:string,connection_id:string,name:string,speciality?:string,main:boolean,made?:Made|null};
+export type DetailsAgent={id:string,connection_id:string,name:string,main:boolean,made?:Made|null};
 // The reference keeps the details beside the chat from 1024px up; below that they slide over it (design-reference:
 // overlayDetails, @media (max-width: 1023px) .details).
 const overlayQuery='(max-width: 1023px)';
@@ -89,7 +89,7 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
 // missing for a reader who may not write.
 export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
- const {t,language}=useI18n(); const about=useAgentAbout(agent.id)??agent.speciality;
+ const {t,language}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
  // Back from the Agent's settings the gear takes the focus again (reference: the overlay's close); over the chat the
  // panel starts closed, so it opens first. This runs after the panel's own focus on its close button. The first

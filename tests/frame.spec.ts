@@ -53,7 +53,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
  const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
  const [company,connection,lead]=['10000000-0000-0000-0000-000000000001',randomUUID(),randomUUID()];
  query(`do $$ begin
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values (${quote(lead)},${quote(company)},${quote(connection)},'Lead','General',true,'co-${company.replaceAll('-','')}');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values (${quote(lead)},${quote(company)},${quote(connection)},'Lead',true,'co-${company.replaceAll('-','')}');
  end $$;`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
@@ -393,7 +393,7 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
  // RS Learning gets a main Agent, so the new chat has a composer, and a Conversation with it to press "N" in.
  const rs='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001', connection=randomUUID(), agent=randomUUID(), conversation=randomUUID();
  const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${rs}','${connection}','Lead','General',true,'co-${rs.replaceAll('-','')}')`);
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}')`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${omar}','${agent}','Lead')`);
  try {
   await page.setViewportSize({width:1440,height:900});

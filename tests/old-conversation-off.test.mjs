@@ -30,7 +30,9 @@ const specMigrations = () => readdirSync('supabase/migrations').filter(name => n
 test('the Conversation spec\'s migrations drop no table and delete no row of the old record', () => {
  assert.ok(specMigrations().includes('20270430000000_conversation_record_off.sql'), 'the switch-off\'s own migration is read');
  for (const name of specMigrations()) {
-  const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '');
+  // What a migration runs, not the functions it makes: the old record's functions stay until Omar removes them (ADR 0033 item 9), and
+  // one made again without a column that is going (#2317) names the tables it always did. A `do` block runs, so it stays read.
+  const sql = readFileSync(`supabase/migrations/${name}`, 'utf8').replace(/--.*$/gm, '').replace(/\bcreate\s+(?:or\s+replace\s+)?function\b[\s\S]*?\$(\w*)\$[\s\S]*?\$\1\$/gi, '');
   // Another group's removal spec drops its own tables (#1296), never one of the old record's.
   const drops = [...sql.matchAll(/\bdrop\s+table\b([^;]*);/gi)].map(match => match[1]).join(' ');
   for (const table of oldConversationTables) {

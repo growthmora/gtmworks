@@ -203,7 +203,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
  const adsProfile=`ag-${ads.replaceAll('-','')}`;
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${first}','Lead','Marketing lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads','Ads agent',false,'${adsProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${first}','Lead',true,'co-${company.replaceAll('-','')}'),('${ads}','${company}','${second}','Ads',false,'${adsProfile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values (gen_random_uuid(),'${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads');
  end $$;`);
  // The Company's Engine, holding Ads's profile: removing Ads deletes it there first (#1099).
@@ -378,7 +378,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
  const [first,second,lead,ads]=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rsLearning}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${rsLearning}','${first}','Lead','Marketing lead',true,'co-${rsLearning.replaceAll('-','')}'),('${ads}','${rsLearning}','${second}','Ads','Ads agent',false,'ag-${ads.replaceAll('-','')}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${rsLearning}','${first}','Lead',true,'co-${rsLearning.replaceAll('-','')}'),('${ads}','${rsLearning}','${second}','Ads',false,'ag-${ads.replaceAll('-','')}');
  end $$;`);
  // Ads is shown to every Member (#15), so each Role reads both Agents and the difference is only what it may do.
  query(`insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rsLearning}' and removed_at is null and role<>'owner'`);

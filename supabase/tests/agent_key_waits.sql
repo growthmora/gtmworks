@@ -18,9 +18,9 @@ select is(public.company_holds_provider_key('10000000-0000-0000-0000-00000000000
 -- RS Learning (1): Lead on the Company's own profile, the Owner's (Omar's) Conversation with Lead and the Manager's.
 -- R&S Consultations (2), where Omar is Owner too, has its own Lead. The Manager (2) is a member of RS Learning only, and
 -- an Outsider of neither.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e2990000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('e2990000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002','e2990000-0000-0000-0000-000000000002','Lead two','General',true,'co-10000000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e2990000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('e2990000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002','e2990000-0000-0000-0000-000000000002','Lead two',true,'co-10000000000000000000000000000002');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true),
  ('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002',true,true);

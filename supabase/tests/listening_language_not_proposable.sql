@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(6);
 -- #890: the language every Agent listens in is the Company's (#863), so a change proposal may not name stt.language: it
 -- is refused like any other unlisted setting, can never wait or be approved, and every other listed setting stays.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e8900000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e8900000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e8900000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e8900000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('e8900000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','e8900000-0000-0000-0000-000000000002','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values

@@ -24,7 +24,7 @@ function agents(...rows:{company:string,name:string,main?:boolean}[]) {
  const records=made.filter(row=>row.main!==true).map(row=>`('${row.id}','${row.company}')`).join(',');
  query(`do $$ begin
   ${records?`insert into public.agent_profiles(agent_id,company_id) values ${records};`:''}
-  insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ${made.map(row=>`('${row.id}','${row.company}','${row.name}','Marketing',${row.main===true},'${profile(row)}')`).join(',')};
+  insert into public.hermes_agents(id,company_id,name,is_default,profile) values ${made.map(row=>`('${row.id}','${row.company}','${row.name}',${row.main===true},'${profile(row)}')`).join(',')};
  end $$;`);
  return made;
 }

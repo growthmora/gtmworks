@@ -6,10 +6,10 @@ select plan(22);
 -- the Agent, the Library folder and the path in it (log_library_change); never a file's content. #1263: in the work
 -- folder a file is also uploaded and a folder made, each logged the same way, and only there.
 -- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000001260','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001260','Librarian','Writing',false,'ab-librarian'),
- ('e1000000-0000-0000-0000-000000001261','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001261','Hidden','Writing',false,'ab-hidden'),
- ('e1000000-0000-0000-0000-000000001263','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000001263','Elsewhere','Writing',false,'ab-elsewhere');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e1000000-0000-0000-0000-000000001260','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001260','Librarian',false,'ab-librarian'),
+ ('e1000000-0000-0000-0000-000000001261','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001261','Hidden',false,'ab-hidden'),
+ ('e1000000-0000-0000-0000-000000001263','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-000000001263','Elsewhere',false,'ab-elsewhere');
 -- Librarian is shown to the Manager, the Contributor and the Viewer (#15); Hidden to none of them; the Owner sees every Agent.
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e1000000-0000-0000-0000-000000001260' from generate_series(2,4) n;

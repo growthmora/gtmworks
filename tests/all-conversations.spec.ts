@@ -27,8 +27,8 @@ async function sixtyConversations() {
  // between the oldest's answer and Conversation 60, it would sort between them were it listed.
  query(`update public.channels set created_at=now()-interval '20 hours' where company_id='${company}' and kind='general'`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}')
-   on conflict (id) do update set company_id=excluded.company_id,connection_id=excluded.connection_id,name=excluded.name,speciality=excluded.speciality,is_default=true,profile=excluded.profile;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead',true,'${profile}')
+   on conflict (id) do update set company_id=excluded.company_id,connection_id=excluded.connection_id,name=excluded.name,is_default=true,profile=excluded.profile;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   delete from public.conversations where company_id='${company}' and id::text like 'c6730000-%';
@@ -109,7 +109,7 @@ test('A person filters their Conversations by status and archived, and orders th
  // The file's first test leaves Lead and its sixty Conversations: this one starts from Lead alone. Its rows are written
  // before the fake Engine starts (`leadsEngine`).
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}')
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead',true,'${profile}')
    on conflict (id) do nothing;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -189,8 +189,8 @@ const planNames=['Alpha plan','Bravo plan','Charlie plan'];
 async function threeConversations(language:'en'|'ar') {
  const made=randomUUID().slice(0,8);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}')
-   on conflict (id) do update set company_id=excluded.company_id,connection_id=excluded.connection_id,name=excluded.name,speciality=excluded.speciality,is_default=true,profile=excluded.profile;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead',true,'${profile}')
+   on conflict (id) do update set company_id=excluded.company_id,connection_id=excluded.connection_id,name=excluded.name,is_default=true,profile=excluded.profile;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   delete from public.conversations where company_id='${company}' and person_id='${owner}';

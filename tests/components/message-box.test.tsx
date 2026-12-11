@@ -7,6 +7,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
+import { AgentAboutsValue } from '@/app/agent-abouts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { askComposerFocus } from '@/lib/composer-focus';
 import type { Language } from '@/lib/i18n.mjs';
@@ -17,12 +18,14 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
+// What the Engine's profile list holds as each Agent's description, the About the list shows under a name (#2104).
+const engineAbouts = { a1: 'General', a2: 'Runs Meta ads', a3: 'الكتابة' };
 // `administrator`: the composer is in a Company whose Administrator writes, the only one offered Commands (#1202).
 const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean }, language: Language = 'en') =>
- render(<LanguageProvider language={language}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></LanguageProvider>);
+ render(<LanguageProvider language={language}><AgentAboutsValue abouts={engineAbouts}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></AgentAboutsValue></LanguageProvider>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
-const agents: CallableAgent[] = [{ id: 'a1', connection_id: 'c1', name: 'Lead', speciality: 'General' }, { id: 'a2', connection_id: 'c2', name: 'Reach', speciality: 'Runs Meta ads', status: 'working' }];
+const agents: CallableAgent[] = [{ id: 'a1', connection_id: 'c1', name: 'Lead' }, { id: 'a2', connection_id: 'c2', name: 'Reach', status: 'working' }];
 const list = (screen: Awaited<ReturnType<typeof box>>) => screen.getByRole('listbox', { name: 'Suggestions' });
 const marked = (field: HTMLTextAreaElement) => document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.textContent;
 
@@ -412,7 +415,7 @@ test('"@" at the start or after a space offers the Agents this Member sees, with
 });
 
 test('"@" inside a word opens nothing, and an Arabic name narrows the list', async () => {
- const screen = await box({ send: async () => null, seen: [...agents, { id: 'a3', connection_id: 'c3', name: 'محتوى', speciality: 'الكتابة' }] });
+ const screen = await box({ send: async () => null, seen: [...agents, { id: 'a3', connection_id: 'c3', name: 'محتوى' }] });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'omar@example');
  await expect.element(list(screen)).not.toBeInTheDocument();

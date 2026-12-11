@@ -11,11 +11,11 @@ insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_sha
  ('a4770000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true),
  ('a4770000-0000-0000-0000-000000000014','10000000-0000-0000-0000-000000000001',true,true),
  ('a4770000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000003',true,true);
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,instructions) values('a4770000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000011','Lead','Runs the team',true,'co-10000000000000000000000000000001','Lead the team.'),
- ('a4770000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000012','Ads','Meta ads and their numbers',false,'ag-a4770000000000000000000000000012','Run the Meta ads.'),
- ('a4770000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000013','Writer','Posts and articles',false,'ag-a4770000000000000000000000000013','Write the posts.'),
- ('a4770000-0000-0000-0000-000000000014','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000014','Critic','Reviews claims',false,'ag-a4770000000000000000000000000014','Review.'),
- ('a4770000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000003','f4770000-0000-0000-0000-000000000022','Ads','Another team''s ads',false,'ag-a4770000000000000000000000000022','Run another team''s ads.');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,instructions) values('a4770000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000011','Lead',true,'co-10000000000000000000000000000001','Lead the team.'),
+ ('a4770000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000012','Ads',false,'ag-a4770000000000000000000000000012','Run the Meta ads.'),
+ ('a4770000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000013','Writer',false,'ag-a4770000000000000000000000000013','Write the posts.'),
+ ('a4770000-0000-0000-0000-000000000014','10000000-0000-0000-0000-000000000001','f4770000-0000-0000-0000-000000000014','Critic',false,'ag-a4770000000000000000000000000014','Review.'),
+ ('a4770000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000003','f4770000-0000-0000-0000-000000000022','Ads',false,'ag-a4770000000000000000000000000022','Run another team''s ads.');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
@@ -40,8 +40,8 @@ select ok((select input from begun) not like '%memory%' and (select input from b
  'its job no longer forbids memory, routines or handing on, and puts any need from the person in its reply');
 
 -- The tool it is offered names the Company's other Agents, the one that asked included, and is pinned once.
-select is((select string_agg((t->>'name')||': '||(t->>'job'),' | ') from begun, jsonb_array_elements(begun.targets) t),
- 'Critic: Reviews claims | Lead: Runs the team | Writer: Posts and articles','Ads may hand on to any other Agent of its Company, Writer who asked it included, never itself nor another Company''s');
+select is((select string_agg(t->>'name',' | ' order by t->>'name') from begun, jsonb_array_elements(begun.targets) t),
+ 'Critic | Lead | Writer','Ads may hand on to any other Agent of its Company, Writer who asked it included, never itself nor another Company''s');
 select is(public.pin_handover_tools(current_setting('test.p')::bigint,'{"name":"hand_to_agent"}'),'{"name":"hand_to_agent"}','the tool text is pinned at its first start');
 select is(public.pin_handover_tools(current_setting('test.p')::bigint,'{"name":"other"}'),'{"name":"hand_to_agent"}','and a retry gets the same text, whatever it is given');
 select is(public.answer_handover(current_setting('test.p')::bigint,1,'run-ads','waiting'),true,'Ads''s Run started');

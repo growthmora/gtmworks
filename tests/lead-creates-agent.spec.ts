@@ -17,10 +17,10 @@ test.use({timezoneId:'UTC'});
 test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,created_at,requested_by,apps,profile) values
-   ('${lead}','${company}','${leadConnection}','Lead','General',true,null,null,null,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
-   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,'2026-06-11T09:01:00Z','${omar}','{}','made-seo');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,apps,profile) values
+   ('${lead}','${company}','${leadConnection}','Lead',true,null,null,null,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
+   ('${seo}','${company}','${seoConnection}','SEO',false,'2026-06-11T09:01:00Z','${omar}','{}','made-seo');
   -- The Manager is shown both (#15), so the made line is checked from someone who did not ask.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${ads}'),('${company}','20000000-0000-0000-0000-000000000002','${seo}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${omar}','${lead}','Lead');

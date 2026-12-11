@@ -77,7 +77,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-', '')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent.id}','${company}',true);
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent.id}','${company}','${agent.connection}','Salma','Marketing',false,'${agent.profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent.id}','${company}','${agent.connection}','Salma',false,'${agent.profile}');
   end $$;`);
   query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
   await page.setViewportSize({ width: 1440, height: 900 });

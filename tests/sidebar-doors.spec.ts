@@ -33,11 +33,11 @@ test.beforeAll(async({},testInfo)=>{
  lead=randomUUID(); reach=randomUUID(); fresh=randomUUID();
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true),('${fresh}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(lead)}'),
-   ('${reach}','${company}','${randomUUID()}','Reach','Ads',false,'${profileOf(reach)}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,requested_by,created_at) values
-   ('${fresh}','${company}','${randomUUID()}','Fresh','Made for Omar',false,'${profileOf(fresh)}','${omar}',now());
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${randomUUID()}','Mona',true,'${profileOf(lead)}'),
+   ('${reach}','${company}','${randomUUID()}','Reach',false,'${profileOf(reach)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,requested_by,created_at) values
+   ('${fresh}','${company}','${randomUUID()}','Fresh',false,'${profileOf(fresh)}','${omar}',now());
  end $$;`);
  for(const id of [lead,reach,fresh]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 });

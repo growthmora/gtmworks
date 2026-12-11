@@ -4,9 +4,9 @@ select plan(8);
 -- #68: a page of waiting Conversations whose Company profile the worker has not finished never hides a ready one for good:
 -- the worker pages on behind a cursor.
 -- RS Learning (1) is on its own profile, not ready; R&S Consultations (2) is on its own profile, ready.
-insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-000000000501','10000000-0000-0000-0000-000000000001','Blocked Lead','General',true,'co-10000000000000000000000000000001'),
- ('e1000000-0000-0000-0000-000000000502','10000000-0000-0000-0000-000000000002','Ready Lead','General',true,'co-10000000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+ ('e1000000-0000-0000-0000-000000000501','10000000-0000-0000-0000-000000000001','Blocked Lead',true,'co-10000000000000000000000000000001'),
+ ('e1000000-0000-0000-0000-000000000502','10000000-0000-0000-0000-000000000002','Ready Lead',true,'co-10000000000000000000000000000002');
 
 -- 501 Conversations wait on RS Learning's unready profile, ahead of the one ready Conversation by id.
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name)

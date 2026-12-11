@@ -191,7 +191,7 @@ test('a write already under way when its data is asked to be deleted is waited f
 
 test('a mention of an Agent whose board was deleted before is erased with the rest, and one made after the request stays (#1384)',async()=>{
  const agent='a1384e00-0000-4000-8000-000000000001';
- query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${agent}','${rsLearning}','Nour','Writes the posts.',false,'ag-${agent.replaceAll('-','')}')`);
+ query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${rsLearning}','Nour',false,'ag-${agent.replaceAll('-','')}')`);
  // Mentions keep no board of their own to go with: one on a board deleted before the request, and one dated after it.
  const mention=(id:string,asked:string)=>`insert into public.plan_board_mentions(id,company_id,board_id,card_id,comment_id,agent_id,person_id,asked_at)
   values('${id}','${rsLearning}',gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'${agent}','${omar}',${asked})`;

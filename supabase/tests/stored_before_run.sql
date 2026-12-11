@@ -5,8 +5,8 @@ select plan(22);
 -- key stores it once; the starter's claim takes it once; a turn the Engine refused is "not sent" and "Try again" puts
 -- the same turn back to waiting; a refusal by the database stores nothing; the previous release's send still works.
 -- RS Learning: Omar (1) is Owner, 3 a Contributor (the Agent here is hidden from them), 4 a Viewer.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a7640000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7640000-0000-0000-0000-000000000001','Stored','General',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a7640000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7640000-0000-0000-0000-000000000001','Stored',false,'default');
 create function pg_temp.send(conversation uuid, message_key uuid, message text default 'Plan the week') returns text language sql as $$
  select public.queue_conversation_turn(conversation,'10000000-0000-0000-0000-000000000001','a7640000-0000-0000-0000-000000000001',message_key,message)->>'state'
 $$;

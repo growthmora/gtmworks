@@ -135,6 +135,16 @@ test('the integration job runs as 10 shards, and check reads the matrix result (
   assert.match(ci, /npm run test:e2e -- "\$\{files\[@\]\}" "\$@"\n/);
 });
 
+// #2317: a pull request over the repeat's budget of spec files is asked for the browser suite once and for no repeat, so its
+// own `check` waits on the shards, the image, the chat's open time and the cloud walk, and passes with the repeat skipped.
+test('a pull request over the specs budget is judged by the browser suite, not the repeat (#2317)', () => {
+  const over = { SPECS_RUN: 'false', SPECS_RESULT: 'skipped', INSTALL_RUN: 'false', INSTALL_RESULT: 'skipped' };
+  assert.equal(verdict(over), 0);
+  for (const stage of ['IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY']) {
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...over, [`${stage}_RESULT`]: result }), 1, `${stage} ${result}`);
+  }
+});
+
 // #2545: a pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry, in a job of
 // its own that `changes` asks for once it has read the closed issues, and `check` is red when the job it asked for is not
 // green. A pull request that closes no flaky issue, the queue, main and a manual run answer `false` and the job is skipped.

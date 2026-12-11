@@ -7,18 +7,18 @@ set local session_replication_role=replica;
 -- shared `default` profile, is an install this release cannot move.
 insert into public.company_engines(id,address,key_encrypted) values ('e1058000-0000-4000-8000-000000000001','http://engine:8642','cipher');
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-4000-8000-000000000058','lost-profile','Lost profile','e1058000-0000-4000-8000-000000000001');
-insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values
- ('a1058000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000058','co-'||replace('10000000-0000-4000-8000-000000000058','-',''),'Old main','General',false),
- ('a1058000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000058','ag-a1058000000040008000000000000002','New main','General',true),
- ('a1058000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000058','ag-a1058000000040008000000000000003','Other','General',false);
+insert into public.hermes_agents(id,company_id,profile,name,is_default) values
+ ('a1058000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000058','co-'||replace('10000000-0000-4000-8000-000000000058','-',''),'Old main',false),
+ ('a1058000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000058','ag-a1058000000040008000000000000002','New main',true),
+ ('a1058000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000058','ag-a1058000000040008000000000000003','Other',false);
 select is((/* new profile agents */ select
   (select count(*) from (select company_id from public.hermes_agents a
     where a.profile='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)
   + (select count(*) from public.hermes_agents a
      where a.profile<>'co-'||replace(a.company_id::text,'-','') and a.profile !~ '^ag-[0-9a-f]{32}$'))::int,0,
  'a changed main Agent leaves only the keeper on the Company profile');
-insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values
- ('a1058000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000058','co-'||replace('10000000-0000-4000-8000-000000000058','-',''),'Second on the Company profile','General',false);
+insert into public.hermes_agents(id,company_id,profile,name,is_default) values
+ ('a1058000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000058','co-'||replace('10000000-0000-4000-8000-000000000058','-',''),'Second on the Company profile',false);
 select is((select count(*) from (select company_id from public.hermes_agents a
  where a.profile='co-'||replace(a.company_id::text,'-','') group by company_id having count(*)>1) x)::int,1,
  'a second Agent on the Company profile is refused');

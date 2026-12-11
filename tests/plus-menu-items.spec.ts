@@ -46,7 +46,7 @@ test.beforeAll(async({browser},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
   await laneRunAsync(`do $$ begin
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${connection}','Lead','General',true,'${profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
    -- Its profile already shares the Company's Skills folder, so a Run does not wait for that (the shared space below).
    insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
@@ -152,7 +152,7 @@ test('in a Company worked alone the Owner has no New channel',async({page})=>{
  const alone='10000000-0000-0000-0000-000000000002'; const [connection,sage]=[randomUUID(),randomUUID()];
  await laneRunAsync(`do $$ begin
   update public.companies set work_mode='alone' where id='${alone}';
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${sage}','${alone}','${connection}','Sage','General',true,'co-${alone.replaceAll('-','')}');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${sage}','${alone}','${connection}','Sage',true,'co-${alone.replaceAll('-','')}');
  end $$;`);
  await signIn(page,'omar@example.com',`/c/rs-consultations/chat/${sage}`);
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, call someone, commands');

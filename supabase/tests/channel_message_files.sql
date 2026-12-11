@@ -4,7 +4,7 @@ select plan(37);
 -- #156: a channel message keeps its images, every Member of the channel reads them (a Viewer included), and only a
 -- Member of the channel who may write keeps them. A message of images alone is stored and starts no Run; a text of
 -- spaces only is still refused, as before.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,instructions,profile) values('a2400000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2400000-0000-0000-0000-000000000001', 'Faye', 'Marketing', true, null, 'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,instructions,profile) values('a2400000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2400000-0000-0000-0000-000000000001', 'Faye', true, null, 'co-10000000000000000000000000000001');
 -- A team channel of the same Company with the Owner and the Viewer only: the Manager is outside it.
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
  ('69000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','team','files','20000000-0000-0000-0000-000000000001',gen_random_uuid());

@@ -28,8 +28,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${critic}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${ads}','${rs}','Ads','Runs the ads.',false,'${adsProfile}'),
-    ('${critic}','${rs}','Critic','Reviews before anything goes out.',false,'${criticProfile}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
+    ('${critic}','${rs}','Critic',false,'${criticProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select '${rs}',person,agent from unnest(array['${viewer}','${manager}','${contributor}']::uuid[]) person

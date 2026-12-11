@@ -7,9 +7,9 @@ select plan(28);
 -- #1694: the worker adopts a branch's Engine copy whose row was never written through branch_conversation_row, with the
 -- same rules: one row for one session, the row of the same person and Agent answered, another person's or Agent's row
 -- never taken over.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1491000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1491000-0000-0000-0000-000000000001','Ads','Ads',false,'co-10000000000000000000000000000001'),
- ('a1491000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1491000-0000-0000-0000-000000000002','Design','Design',false,'design-profile');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1491000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1491000-0000-0000-0000-000000000001','Ads',false,'co-10000000000000000000000000000001'),
+ ('a1491000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1491000-0000-0000-0000-000000000002','Design',false,'design-profile');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c1491000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1491000-0000-0000-0000-000000000001','Ads','20261205_000000_parent'),
  ('c1491000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1491000-0000-0000-0000-000000000002','Design','20261205_000000_parent2'),

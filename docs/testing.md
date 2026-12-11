@@ -62,7 +62,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
 - `changes` decides which suites a change needs (`scripts/ci-areas.mjs`, like Hermes `detect` and T3 Code `Changes`).
   On a pull request it asks only for the light stage's suites (#2494): the components when screens, `lib/`, the
   dependencies or their tests change, the database when `supabase/` or a database test changes, and the repeated specs
-  when a browser spec changes. It asks for the browser suite and the install proof never, so a change to the CI
+  when a browser spec changes, up to the budget of spec files `scripts/ci-areas.mjs` sets (`specFileBudget`, with the run it was
+  measured on). A pull request that changes more spec files than that, a
+  mechanical change to every fixture for one (#2317), cannot repeat in any time limit: it is asked for no repeat and for the
+  browser suite once instead, as the merge queue runs it (the image, the shards, the chat's open time and the cloud walk),
+  so its own `check` gets a real verdict from every spec on its head, and `ci.sh specs` skips with one line if it is ever
+  started over the budget. It asks for the install proof never, and for the browser suite on no other change, so a change to the CI
   definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile`, the install's own path or the proxy
   suite's files runs the light stage too, and an empty, malformed or unreadable change list asks for the light stage's
   suites alone. A push to `main` runs every suite unless every changed file is a document, and so does a group of the
@@ -168,7 +173,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
   line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
   selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the merge queue runs the whole suite. A pull request that changes only a helper has no spec to
-  repeat, so the stage is skipped. It runs only on a pull request whose files include a browser spec,
+  repeat, so the stage is skipped, and so is it for a pull request over the budget of spec files (#2317), which runs the
+  browser suite once in its shards. It runs only on a pull request whose files include a browser spec,
   and never in the merge queue or on `main`. `check` is red when it was asked for and failed, and passes when it was
   not asked for (`scripts/ci-verdict.mjs`).
 - `flaky-repeat` repeats the tests of every issue labelled `flaky` that a pull request closes, 50 times each with no retry

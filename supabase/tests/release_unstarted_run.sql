@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(10);
 -- A pasted Connection and its Agent in RS Learning (1); Omar (its Owner) reserves a run on it.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('c6000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c6000000-0000-0000-0000-000000000001','Faye','Marketing','release-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('c6000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c6000000-0000-0000-0000-000000000001','Faye','release-test');
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

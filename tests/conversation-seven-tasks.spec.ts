@@ -31,7 +31,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.skills.set(profile,new Map([['launch-report',skill('launch-report','Write the launch report','CALL skills_list {}\nHOLD\nREPLY The launch report is written.')]]));
  query(`do $$ begin
   update public.people set language='en' where id='${nour}';
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${nour}','${lead}');

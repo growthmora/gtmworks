@@ -9,9 +9,9 @@ select plan(20);
 insert into public.company_profiles(company_id,profile,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true);
 -- Two Agents on profiles of their own, each named in its own row (#1097): the target reads only which profile is whose.
 set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,name,speciality,profile) values
- ('e1240000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Writer','Writing','ag-e1240000000000000000000000000001'),
- ('e1240000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Writer two','Writing','ag-e1240000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,name,profile) values
+ ('e1240000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Writer','ag-e1240000000000000000000000000001'),
+ ('e1240000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Writer two','ag-e1240000000000000000000000000002');
 set local session_replication_role=origin;
 
 set local role authenticated;

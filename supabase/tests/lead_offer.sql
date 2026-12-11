@@ -4,11 +4,11 @@ select plan(18);
 -- #143. The main Agent (Lead) and one more Agent of RS Learning, and what Lead is told per Role: its person's role, the
 -- Owner's first name and the Agents that person sees, pinned once for the Run. Then the question waits in each Role's
 -- own list and only that person answers it.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default)
- values('f1430000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Reach','Plans the Meta ads.','reach143offer',false);
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default)
+ values('f1430000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Reach','reach143offer',false);
 -- A fresh database has no Agent yet: the test makes the Company's main one, or uses the one it has.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,is_default)
- select 'f1430000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','General','co-10000000000000000000000000000001',true
+insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default)
+ select 'f1430000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','co-10000000000000000000000000000001',true
  where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default);
 select set_config('test.main',(select id::text from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default),true);
 -- A reservation and its note per Role, and a Conversation and a question for each writer.
@@ -30,11 +30,11 @@ insert into public.member_agent_access(company_id,person_id,agent_id) values
 set local role service_role;
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'role','"owner"'::jsonb,'an Owner''s brief carries their role');
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'owner','"عمر"'::jsonb,'and the Owner''s first name');
-select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'agents' @> '[{"name":"Reach","job":"Plans the Meta ads."}]'::jsonb,true,
+select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'agents' @> '[{"name":"Reach"}]'::jsonb,true,
  'an Owner sees every Agent, the new one among them');
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000002','d1430000-0000-0000-0000-000000000002')->'agents' @> '[{"name":"Reach"}]'::jsonb,false,
  'a Manager who sees no other Agent is given no one to offer');
-select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000003','d1430000-0000-0000-0000-000000000003')->'agents' @> '[{"name":"Reach","job":"Plans the Meta ads."}]'::jsonb,true,
+select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000003','d1430000-0000-0000-0000-000000000003')->'agents' @> '[{"name":"Reach"}]'::jsonb,true,
  'a Contributor''s brief names the Agent that person sees');
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000004','d1430000-0000-0000-0000-000000000004')->'role','"viewer"'::jsonb,
  'a Viewer''s brief carries the role the words are written for');

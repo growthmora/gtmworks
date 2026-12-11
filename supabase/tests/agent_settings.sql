@@ -4,9 +4,9 @@ select plan(35);
 -- #161: an Agent's page saves its About on the Agent's own Engine profile; the database checks the save before the
 -- Engine is written and logs one row of the Company log with who, the Agent, the field and the old and new values.
 -- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e1000000-0000-0000-0000-0000000000b1','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000b1','Probe','Writing',false,'ab-probe'),
- ('e1000000-0000-0000-0000-0000000000b3','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-0000000000b3','Elsewhere','Writing',false,'ab-elsewhere');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e1000000-0000-0000-0000-0000000000b1','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000b1','Probe',false,'ab-probe'),
+ ('e1000000-0000-0000-0000-0000000000b3','10000000-0000-0000-0000-000000000003','e0000000-0000-0000-0000-0000000000b3','Elsewhere',false,'ab-elsewhere');
 -- Probe is shown to the Manager, the Contributor and the Viewer (#15); the Owner sees every Agent.
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e1000000-0000-0000-0000-0000000000b1' from generate_series(2,4) n;

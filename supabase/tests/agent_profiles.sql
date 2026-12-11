@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(61);
 -- The old board's part of this test left with its tables (#1296).
 -- RS Learning (1): Lead on the Company's own profile, an Owner's (Omar's) and a Manager's Conversation with Lead.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('a7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('a7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('a7100000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000002','Lead'),
@@ -83,14 +83,14 @@ grant select on own to authenticated,service_role;
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) select '10000000-0000-0000-0000-000000000002','Borrowed','General',profile from made where name='own'$$,
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) select '10000000-0000-0000-0000-000000000002','Borrowed',profile from made where name='own'$$,
  '42501',null,'the service role puts no Agent of another Company on it');
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) select '10000000-0000-0000-0000-000000000001','Second','General',profile from made where name='own'$$,'42501',null,'nor puts another Agent on it');
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) select '10000000-0000-0000-0000-000000000001','Second',profile from made where name='own'$$,'42501',null,'nor puts another Agent on it');
 reset role;
 -- The table's owner, which no grant or policy holds back: only the guards stand.
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) select '10000000-0000-0000-0000-000000000002','Borrowed','General',profile from made where name='own'$$,
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) select '10000000-0000-0000-0000-000000000002','Borrowed',profile from made where name='own'$$,
  '42501','hermesProfileNotShared','no writer puts an Agent of another Company on it');
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) select '10000000-0000-0000-0000-000000000001','Second','General',profile from made where name='own'$$,'42501','hermesProfileNotShared','nor puts another Agent on it');
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) select '10000000-0000-0000-0000-000000000001','Second',profile from made where name='own'$$,'42501','hermesProfileNotShared','nor puts another Agent on it');
 select throws_ok($$update public.hermes_agents set company_id='10000000-0000-0000-0000-000000000002' where id=(select agent from own)$$,'42501','hermesProfileNotShared','nor moves its Agent to another Company');
 select throws_ok($$update public.hermes_agents set id=gen_random_uuid() where id=(select agent from own)$$,'42501','hermesProfileNotShared','nor gives its Agent another id');
 select throws_ok($$update public.hermes_agents set profile=(select profile from made where name='own') where id=(select agent from made where name='lead')$$,'42501','hermesProfileNotShared','nor moves another Agent onto it');
@@ -145,9 +145,9 @@ select is(public.reserve_conversation_run('a7200000-0000-0000-0000-000000000001'
 reset role;
 
 set local session_replication_role=replica;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values
- ('a7000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000011','Copy','General',(select profile from made where name='own')),
- ('a7000000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000002','a7000000-0000-0000-0000-000000000012','Borrowed','General',(select profile from made where name='own'));
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
+ ('a7000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000011','Copy',(select profile from made where name='own')),
+ ('a7000000-0000-0000-0000-000000000022','10000000-0000-0000-0000-000000000002','a7000000-0000-0000-0000-000000000012','Borrowed',(select profile from made where name='own'));
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('a7200000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000021','Copy'),
  ('a7200000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',(select agent from own),'Writer');

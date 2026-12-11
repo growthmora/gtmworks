@@ -11,3 +11,4 @@ also guarded by, sidebar-doors.spec.ts (the doors, the pen and the Viewer in the
 also guarded by; frame.spec.ts (Home's section labels stay "Agents", "Work figures", "Latest updates")
 decision: new
 decision, extended (#2080)
+decision, the About a test quotes is the Engine's description, given as the screen reads it (#2317)

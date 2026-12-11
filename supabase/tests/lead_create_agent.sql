@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(28);
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('e0000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e0000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
  select ('e1000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e0000000-0000-0000-0000-000000000002','Lead' from generate_series(1,4) n;
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
@@ -24,7 +24,7 @@ reset role;
 select is(public.lead_create_agent('e1000000-0000-0000-0000-000000000001','run-1','call-0','Other','Other job','{}')->>'agent',(select id::text from public.hermes_agents where name='Meta Ads'),'the same run and call again answer the Agent they made');
 select is((select count(*)::int from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001'),2,'and make nothing more');
 select ok(exists(select 1 from public.hermes_agents a
-  where a.name='Meta Ads' and a.speciality='Runs the Meta ads.' and a.apps='{Meta Ads Manager,Canva}' and a.requested_by='20000000-0000-0000-0000-000000000001'
+  where a.name='Meta Ads' and a.apps='{Meta Ads Manager,Canva}' and a.requested_by='20000000-0000-0000-0000-000000000001'
    and a.created_at is not null and a.requester_opened_at is null and not a.is_default
    and a.profile='co-10000000000000000000000000000001'),
  'the Agent has its job, apps, requester and made date, and runs on the Company''s profile');

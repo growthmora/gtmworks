@@ -14,7 +14,10 @@
 // light stage only (#2494): it asks for no browser shard, image, chat's open time, cloud walk or install area, so each
 // passes skipped there, and the merge queue, main and a manual run with `full=true` ask for them all.
 // The repeated specs stage is one stage too (#2342, #2432): it runs only on a pull request that adds or changes a
-// browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs.
+// browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs. A
+// pull request that changes more browser spec files than the repeat's budget (#2317) is asked for the browser suite once
+// instead, in its shards, with the image, the chat's open time and the cloud walk, and for no repeat: those stages are then
+// required like the queue's.
 // The flaky repeat is one too (#2545): a pull request that closes an issue labelled `flaky` repeats its tests 50 times in a
 // job of its own, which `changes` asks for once it has read the closed issues; it is red when asked for and not green, and
 // passes skipped when nothing asked for it (every event but a pull request answers `false`). A draft pull request runs

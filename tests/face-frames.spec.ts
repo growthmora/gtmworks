@@ -29,8 +29,8 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   -- The Company's own profile on the Engine: an Agent is reached through it (company_app_agents).
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true) on conflict do nothing;
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}','Marketing',${index===0},'${index===0?'co-'+company.replaceAll('-',''):'ag-'+agent.id.replaceAll('-','')}')`).join(',\n   ')};
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}',${index===0},'${index===0?'co-'+company.replaceAll('-',''):'ag-'+agent.id.replaceAll('-','')}')`).join(',\n   ')};
   ${working.map(({agent,conversation})=>`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
    ('${conversation}','${company}','${omar}','${agent.id}','${agent.name}',null);`).join('\n  ')}
  end $$;`);

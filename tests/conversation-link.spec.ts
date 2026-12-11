@@ -28,8 +28,8 @@ test.beforeAll(async({},testInfo)=>{
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${juno}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${mira}','${company}','${randomUUID()}','Mira','Content',false,'${miraProfile}'),('${juno}','${company}','${randomUUID()}','Juno','Email',false,'${junoProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${mira}','${company}','${randomUUID()}','Mira',false,'${miraProfile}'),('${juno}','${company}','${randomUUID()}','Juno',false,'${junoProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${miraProfile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);

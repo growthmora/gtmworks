@@ -25,7 +25,7 @@ test('page titles, the sidebar, Agent pages and the settings overlay never name 
  const overlay=['/c/aleem/settings','/c/aleem/settings?section=agents',`/c/aleem/settings?agent=${agent}`];
  for(const [sample,isPath] of [['~/.hermes/config.yaml',true],['/opt/data/profiles/co-1',true],['C:\\Users\\omar',true],['1/2',false],['0.23.0',false],['http://localhost',false]] as const) expect(filePath.test(sample),sample).toBe(isPath);
  // A main agent on a profile, so the agent rows are on screen too.
- query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${agent}','${company}','Lead','General',true,'co-${company.replaceAll('-','')}')`);
+ query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Lead',true,'co-${company.replaceAll('-','')}')`);
  query(`insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/cs-${company.replaceAll('-','')}/skills')`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${owner}','${agent}','Lead')`);
  try {

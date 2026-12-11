@@ -4,8 +4,8 @@ select plan(7);
 -- A Conversation's row is read by its own person alone (#875, ADR 0033): the row keeps whose it is, its Company and its
 -- Agent, and opening it reads the Engine's session only after that row is read. RS Learning's Owner (…01) and Manager
 -- (…02); another Company's Member (b875…01) is in R&S Consultations (…02).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a8750000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f8750000-0000-0000-0000-000000000001', 'Lead', 'General', true, 'co-10000000000000000000000000000001'),
- ('a8750000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f8750000-0000-0000-0000-000000000002','Faye','Marketing',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a8750000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f8750000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
+ ('a8750000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f8750000-0000-0000-0000-000000000002','Faye',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c8750000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a8750000-0000-0000-0000-000000000001','Lead','session-om-875'),
  ('c8750000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a8750000-0000-0000-0000-000000000001','Lead','session-md-875'),

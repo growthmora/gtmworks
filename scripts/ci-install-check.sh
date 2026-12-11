@@ -878,7 +878,7 @@ first=$(tail -n 1 prepare-profiles.log)
 [[ $first =~ ^co-[0-9a-f]{32}$ ]] || fail "the first company's profile name"
 # One Company cannot name another's profile (#126): the database refuses the row, whoever writes it.
 company_b=$(db -c "select id from public.companies where name='Second Company'") || fail 'the second profile company'
-if db -c "insert into public.hermes_agents(company_id,profile,name,speciality) values ('$company_b','$first','Other company agent','Writes the install check.')" 2> profile-refusal.log; then fail 'the database refuses a profile of another company'; fi
+if db -c "insert into public.hermes_agents(company_id,profile,name) values ('$company_b','$first','Other company agent')" 2> profile-refusal.log; then fail 'the database refuses a profile of another company'; fi
 grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log >&2; fail 'the database refuses a profile of another company, by its guard'; }
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
@@ -1903,6 +1903,8 @@ db -c "begin; set local session_replication_role=replica;
 # keeper so the previous release's worker leaves it there. This release has no code that moves one, so the update is
 # refused before it migrates, replaces or restarts anything, and names the release to pass through first.
 compose stop worker > /dev/null || fail 'stop the previous release worker before the old profile probe'
+# The previous release's database still has hermes_agents.speciality (NOT NULL): this release drops it in its cutover (#2317), so a row
+# made here for that release names it.
 probe_agent=$(db -q -c "insert into public.hermes_agents(company_id,profile,name,speciality,is_default) values ('$company','$profile','Release probe','Checks the old profile refusal.',false) returning id" | head -n 1) \
   || fail 'an Agent on the Company profile as an install from before ADR 0016 held one'
 db -c "insert into public.company_profile_keepers(company_id,agent_id) values ('$company','$probe_agent') on conflict (company_id) do update set agent_id=excluded.agent_id" \
@@ -2066,7 +2068,8 @@ stable_release_install v0.3.0
 applied=$(migrations 2> /dev/null < /dev/null || true)
 [[ -n $applied ]] || fail "read the migrations $stable applied"
 if grep -Fxq 20270513000003_main_agent_companys_own_cutover.sql <<< "$applied"; then fail "$stable has not applied the cutover that puts the main mark back"; fi
-# The worker of v0.3.0 is stopped while the mark is staged, so it cannot undo it.
+# The worker of v0.3.0 is stopped while the mark is staged, so it cannot undo it. v0.3.0's database still has hermes_agents.speciality
+# (NOT NULL; this release drops it in its cutover, #2317), so the row staged for it names it.
 compose stop worker > /dev/null || fail "stop the worker of $stable before staging the main mark"
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 # First a Company with no Agent on its own profile and the mark on another Agent: no update can put the mark back.

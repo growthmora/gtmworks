@@ -14,6 +14,7 @@ decision, the Conversation (#2135)
 decision, the Turn's acts (#2136)
 decision, the Activity log (#2139)
 decision, the Team chat (#2137)
+decision, list_agents answers each Agent's About from the Engine's description, not a column (#2317)
 
 ## Cases
 

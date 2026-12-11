@@ -6,9 +6,9 @@ select plan(10);
 -- Agent. A session another person's Conversation holds is refused
 -- to anyone but that person, and a session another Agent's Conversation holds is refused with this Agent.
 -- RS Learning's Owner (…01), Manager (…02) and Viewer (…04). Ads and Ads 2 share one Engine profile.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1498000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1498000-0000-0000-0000-000000000001','Ads','Ads',false,'co-10000000000000000000000000000001'),
- ('a1498000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1498000-0000-0000-0000-000000000002','Ads 2','Ads',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1498000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1498000-0000-0000-0000-000000000001','Ads',false,'co-10000000000000000000000000000001'),
+ ('a1498000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1498000-0000-0000-0000-000000000002','Ads 2',false,'co-10000000000000000000000000000001');
 -- The Manager sees Ads too, so a refusal to them is about whose the session is, not about the Agent.
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1498000-0000-0000-0000-000000000001');

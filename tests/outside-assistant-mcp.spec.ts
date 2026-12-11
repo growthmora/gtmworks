@@ -50,10 +50,10 @@ test.beforeAll(async ({ browser }, testInfo) => {
  freshSeed(testInfo);
  fake = await laneHermes();
  // The main Agent every Member sees, the Agent picked for multi, and one picked for nobody.
- query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values
-  ('${lead}','${company}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-  ('${nour}','${company}','Nour','Writes the posts.',false,'${nourProfile}'),
-  ('${hidden}','${company}','Hidden','Kept from the Contributor.',false,'${hiddenProfile}');
+ query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values
+  ('${lead}','${company}','Lead',true,'co-${company.replaceAll('-','')}'),
+  ('${nour}','${company}','Nour',false,'${nourProfile}'),
+  ('${hidden}','${company}','Hidden',false,'${hiddenProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${person}','${nour}');
   insert into public.company_profiles(company_id,profile,tools_confirmed)
    select id,'co-${company.replaceAll('-','')}',true from public.companies where id='${company}'
@@ -61,8 +61,9 @@ test.beforeAll(async ({ browser }, testInfo) => {
   update public.people set language='en' where id in ('${person}','${manager}');`);
  // The Conversations' Turns run on the fake Engine's own profile of each Agent; it answers with the Turn's first line, so
  // the tests read back what the Agent saw at its head.
- for (const profile of [`co-${company.replaceAll('-', '')}`, nourProfile]) {
-  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+ // Each profile's description is the About list_agents answers (#2104, #2317): the Engine's, never a column of gtmworks's.
+ for (const [profile, description] of [[`co-${company.replaceAll('-', '')}`, 'General'], [nourProfile, 'Writes the posts.']]) {
+  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {}, description, description_auto: false });
  }
  // It answers with the Turn's first line, so the tests read back what the Agent saw at its head; a Turn asked for the report
  // answers with the file it made, named by a MEDIA line in the Agent's own work folder.
@@ -94,7 +95,7 @@ test('the tools list the Member\'s Companies and the Agents picked for them, and
  try {
   expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
-  expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', speciality: 'General' }, { id: nour, name: 'Nour', speciality: 'Writes the posts.' }] });
+  expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', about: 'General' }, { id: nour, name: 'Nour', about: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
   expect((await client.callTool({ name: 'list_agents', arguments: { company: 'rs-consultations' } })).isError).toBe(true);
  } finally { await client.close(); }

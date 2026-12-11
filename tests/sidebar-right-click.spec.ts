@@ -28,8 +28,8 @@ test.beforeAll(async({},testInfo)=>{
  const made=randomUUID().slice(0,8);
  query(`update public.people set language='en' where id in ('${omar}','${viewer}')`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${main}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${mira}','${company}','${randomUUID()}','Mira','Social',false,'${miraProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${main}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${mira}','${company}','${randomUUID()}','Mira',false,'${miraProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${lead}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

@@ -12,6 +12,7 @@ import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
 import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { readAgentAbouts } from '@/lib/agent-about.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
@@ -62,15 +63,17 @@ async function handle(request: NextRequest) {
   return text({ companies: data || [] });
  });
  server.registerTool('list_agents', {
-  description: 'List the Agents this person can see in one Company, each with its id, name and speciality. The id names it in start_conversation and list_conversations.',
+  description: 'List the Agents this person can see in one Company, each with its id, name and About (the description of its Engine profile, empty when the Engine cannot be read). The id names it in start_conversation and list_conversations.',
   inputSchema: { company: z.string().min(1).describe('The Company slug from list_companies.') },
  }, async ({ company }) => {
   const place = await companyOf(signer.db, company);
   if (!place) return failure(companyNotFound);
   if (!await permitted(signer.db, 'viewer', place.id, signer.person)) return failure('This person is not a Member of that Company.');
-  const { data, error } = await signer.db.from('hermes_agents').select('id,name,speciality').eq('company_id', place.id).order('name');
+  const { data, error } = await signer.db.from('hermes_agents').select('id,name').eq('company_id', place.id).order('name');
   if (error) return failure('The Agents could not be read. Try again.');
-  return text({ agents: data || [] });
+  // The About is the Engine's own description of each profile (#2104), read in one call; gtmworks keeps no copy of it.
+  const { abouts } = await readAgentAbouts(signer.db, { company: place.id });
+  return text({ agents: (data || []).map(agent => ({ ...agent, about: abouts[agent.id] ?? '' })) });
  });
  server.registerTool('start_conversation', {
   description: 'Start a private Conversation with one Agent picked for this person, with its first message. Answers the Conversation id that send_message and read_messages name.',

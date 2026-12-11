@@ -5,8 +5,8 @@ select plan(57);
 -- #675 (spec #667). RS Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3), the Viewer (4) and a
 -- second Contributor (5). A team channel "spring" holds the Manager, Contributor 3 and the Viewer, with Ads in it; the
 -- Owner and Contributor 5 are outside it. Karim is a Manager of Aleem only.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e6750000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e6758000-0000-0000-0000-000000000001','Ads','Ads',false,'channel-archive-ads');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e6750000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e6758000-0000-0000-0000-000000000001','Ads',false,'channel-archive-ads');
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
  ('e6750000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','team','spring','20000000-0000-0000-0000-000000000002','e6757000-0000-0000-0000-000000000001');
 insert into public.channel_people(channel_id,company_id,person_id,added_by)
