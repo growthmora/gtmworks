@@ -4,9 +4,11 @@ promise; a session a Run made is resumed, not made again; a message sent while a
 promise; each Turn, a queued one's too, names the Engine's row of its message, so what each did is read from its own; two Conversations run at once on one socket; two tabs opening one Conversation at once share its session and its events; a message whose answer is lost is taken as started, never sent again, and its Turn keeps its name; one whose message the Engine never took ends failed with cause `lost`, the live read names it lost, and nothing is sent again (#1940)
 promise; a Turn sent through an Outside assistant tells every reading page its assistant beside the person's unmarked words (#2135)
 promise; an Engine that cannot be reached is answered unreachable and nothing is sent.
+promise; every event of a Turn and every line the live read relays for it carries the key of the send that started it, the key goes to no Engine message and is let go with the Turn's end (#2755).
 runtime: 1 s
 also guarded by: conversation-socket.spec.ts (the same Turn on a person's page)
 also guarded by, conversation-send.spec.ts
 decision: new (#1473)
 decision, split by concern (#1753)
 decision, the assistant's live mark (#2135)
+decision, extended (#2755)

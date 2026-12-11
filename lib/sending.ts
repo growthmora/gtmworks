@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { reportWait } from './waits';
+import { newFiling, type Filing } from './turn-filing';
 
 // A message drawn the moment its person sends it (#756), before the send is answered: the place it is sent to (a
 // Conversation) draws it from here, with the text and the names of the files it carries, until its own record
@@ -49,12 +50,14 @@ function remembered(conversation:string|undefined):Sending[] {
 // person's, never the Agent working, once their Run is over; a send answered after its Run's end is ended as it is answered.
 // `settle` (#1500) ends the queued sends a reload kept once no Turn is open: the Engine holds none of them any more.
 // `end` told `lost` (#1940) marks them lost as well: their answer was lost and their Turn never began.
-export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null,lost?:boolean)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void,settle:()=>void} {
+export function useSending(place?:{company:string;conversation:string},shared?:Filing):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null,lost?:boolean,key?:string)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void,settle:()=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
  const [list,setList]=useState<Sending[]>(()=>remembered(conversation));
  const [pressed]=useState(()=>new Map<number,number>());
+ // Each send's Turn, filed by the send's key (lib/turn-filing.ts, ADR 0055): the Conversation store's, or a part's own when drawn alone.
+ const [own]=useState(newFiling); const filing=shared??own;
  const change=(next:(current:Sending[])=>Sending[])=>setList(next);
  // Kept where it changes, accepted sends only: a send still on its way, or one refused, is not a message of the Engine's
  // session. A tab that cannot keep it draws the sends it made this time and no more.
@@ -63,15 +66,14 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
  },[list,conversation]);
  const [calls]=useState(()=>{
   const accepted=new Set<string>();
-  // The Runs whose end this page was told (#1101). A Run can fail and end before the send that started it is answered,
-  // while the page still follows the Conversation after an earlier reply: the answer naming that Run then ends its
-  // message at once.
-  const over=new Map<string,boolean>();
+  // A Run can fail and end before the send that started it is answered, while the page still follows the Conversation after
+  // an earlier reply (#1101): its end is filed by the send's key (or its name), and the answer naming that Run then ends its
+  // message at once, whatever order the end and the answer came in.
   // Above the ids kept from an earlier page load (#1101): a new send must not share a kept message's id, or letting its
   // stored row go would remove the kept one.
   let sent=list.reduce((high,sending)=>Math.max(high,sending.id),0);
   const start:Send=(key,body,files,carried)=>{
-   accepted.delete(key); const id=++sent; pressed.set(id,performance.now());
+   accepted.delete(key); filing.sent(key); const id=++sent; pressed.set(id,performance.now());
    if(carried&&(carried.files.length||carried.links.length||carried.chats.length)) carriedBy.set(carriedKey(conversation,key),carried);
    // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
    change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
@@ -80,13 +82,14 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
     accepted.add(key);
     const run=typeof answer?.run==='string'?answer.run:undefined;
     const row=typeof answer?.row==='number'?answer.row:undefined;
-    const ended=!!run&&over.has(run);
+    const filed=filing.answered(key,{...(run?{turn:run}:{}),...(row!==undefined?{row}:{})});
+    const ended=filed.phase==='ended';
     change(current=>current.map(sending=>{
      if(sending.key!==key) return sending;
      const next={...sending,posting:false,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
      // A Run answers its message: whatever end a Run before it had marked is not this send's, unless it is its own.
      if(ended) next.ended=true; else delete next.ended;
-     if(ended&&over.get(run as string)) next.lost=true; else delete next.lost;
+     if(ended&&filed.lost) next.lost=true; else delete next.lost;
      return next;
     }));
     return ended;
@@ -97,23 +100,23 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
    const held=new Set(accepted);
    return ()=>{
     if(!held.size) return;
-    for(const key of held) accepted.delete(key);
+    for(const key of held) { accepted.delete(key); filing.release(key); }
     change(current=>current.filter(sending=>!held.has(sending.key)));
    };
   };
   const release=(ids:readonly number[])=>{
    if(!ids.length) return;
-   change(current=>{ const gone=current.filter(sending=>ids.includes(sending.id)); for(const sending of gone) accepted.delete(sending.key); return current.filter(sending=>!ids.includes(sending.id)); });
+   change(current=>{ const gone=current.filter(sending=>ids.includes(sending.id)); for(const sending of gone) { accepted.delete(sending.key); filing.release(sending.key); } return current.filter(sending=>!ids.includes(sending.id)); });
   };
   const unbegun=(run:string)=>{
    change(current=>{ const gone=current.filter(sending=>sending.run===run); for(const sending of gone) accepted.delete(sending.key); return gone.length?current.filter(sending=>sending.run!==run):current; });
   };
-  const end=(run:string|null,lost=false)=>{
+  const end=(run:string|null,lost=false,key?:string)=>{
    if(!run) return;
-   over.set(run,lost);
+   filing.frame(key,{kind:'end',turn:run,...(lost?{lost:true}:{})});
    // A message handed from the Agent's empty chat carries no Run id (#876) until the live read names it; the Run that
    // just ended is then its own. A send still on its way is left for its answer.
-   change(current=>current.map(sending=>sending.run===run||(sending.handed&&!sending.run&&!sending.posting)?{...sending,ended:true as const,...(lost?{lost:true as const}:{})}:sending));
+   change(current=>current.map(sending=>sending.run===run||(key!==undefined&&sending.key===key)||(sending.handed&&!sending.run&&!sending.posting)?{...sending,ended:true as const,...(lost?{lost:true as const}:{})}:sending));
   };
   // A Run the live read names is the one a handed message (#876) started: it is kept under that Run like a send's own.
   const claim=(run:string)=>{

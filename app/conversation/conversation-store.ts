@@ -1,4 +1,5 @@
 import { readOrder } from '@/lib/read-order';
+import { newFiling, type Filing } from '@/lib/turn-filing';
 import { holdsNewer, joinNewest, joinOlder, oneQuestionEach, type Page } from '@/app/conversation/store-rows';
 
 // The Conversation store (ADR 0055): every read of a Conversation (the newest page, an older page, the catch-up read, the
@@ -46,10 +47,12 @@ export type ConversationStore={
  olderLanded:(order:number,read:EngineRead)=>OlderLanded,
  /** A title a read held; null when that read's list does not hold the session yet. */
  titled:(order:number,title:string|null)=>void,
+ /** Each send's Turn, filed by the send's key (lib/turn-filing.ts, #2755), so a Turn's frames join its message in any order. */
+ filing:Filing,
 };
 
 export function createConversationStore(first:Page|null,keep:Keep):ConversationStore {
- const order=readOrder();
+ const order=readOrder(); const filing=newFiling();
  let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let failed=false; let olderOut=false; let moreFailed=false;
  let title:string|null=null; let titleOrder=0;
  // The reads numbered up to `fenced` were asked before a cut or a leave: their answers are dropped.
@@ -68,6 +71,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
  };
  const next=()=>{ const taken=order.next(); last=taken; return taken; };
  return {
+  filing,
   view:()=>snapshot,
   subscribe:listener=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },
   read:next,

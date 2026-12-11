@@ -63,7 +63,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // for the person's press, so a page opened after it says so as the page that saw it end did.
 export function EngineLoaded({initial,team,open=false,limited,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store,store:chat}=useView();
- const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial});
+ const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial,filing:chat.filing});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);
@@ -92,7 +92,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
  };
  // The Turn that first message started, followed by its name (#1511).
  const [handedTurn]=useState(()=>sentTurn(conversation.id));
- const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited);
+ const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited,chat.filing);
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,

@@ -165,3 +165,56 @@ test('the page the browser kept is drawn at once, and a later seed never replace
  chat.seed({ messages: [person], nextOffset: 1, hasMore: false });
  expect(words(chat)).toBe('Hello | Hi, Omar.');
 });
+
+// A send's Turn, filed by the send's key (#2755): the server puts the key on every line of the Turn, so the store joins the
+// Turn's Steps, its end and its row to the send whatever order they and the send's answer arrive in.
+test('a Turn\'s end that arrives before its send is answered draws the finished Turn when the answer comes (#1759, #1795)', () => {
+ const { filing } = store();
+ filing.sent('k-1');
+ filing.frame('k-1', { kind: 'end', turn: 't-1', outcome: 'done' });
+ expect(filing.turn('k-1')).toMatchObject({ phase: 'ended', turn: 't-1', outcome: 'done' });
+ // The answer names the Turn after its end: the message is the finished Turn's, not one that thinks for ever.
+ expect(filing.answered('k-1', { turn: 't-1', row: 4 })).toEqual({ phase: 'ended', turn: 't-1', row: 4, steps: 0, outcome: 'done' });
+});
+
+test('a stop that arrives before the row of the message is known draws the stopped Turn, and the row joins it later', () => {
+ const { filing } = store();
+ filing.sent('k-2');
+ filing.frame('k-2', { kind: 'end', turn: 't-2', outcome: 'stopped' });
+ expect(filing.answered('k-2', { turn: 't-2' })).toMatchObject({ phase: 'ended', outcome: 'stopped' });
+ expect(filing.turn('k-2')?.row).toBeUndefined();
+ filing.frame('k-2', { kind: 'row', turn: 't-2', row: 9 });
+ expect(filing.turn('k-2')).toMatchObject({ phase: 'ended', outcome: 'stopped', row: 9 });
+});
+
+test('Steps that arrive before the send is answered are the Turn\'s, and its end after them finishes it', () => {
+ const { filing } = store();
+ filing.sent('k-3');
+ filing.frame('k-3', { kind: 'steps', turn: 't-3', steps: 2 });
+ filing.frame('k-3', { kind: 'steps', turn: 't-3', steps: 1 });
+ expect(filing.turn('k-3')).toMatchObject({ phase: 'running', steps: 2 });
+ expect(filing.answered('k-3', { turn: 't-3' })).toMatchObject({ phase: 'running', steps: 2, turn: 't-3' });
+ filing.frame('k-3', { kind: 'end', turn: 't-3', outcome: 'done' });
+ // A Step a replay tells after the end does not bring the Turn back to work.
+ filing.frame('k-3', { kind: 'steps', turn: 't-3', steps: 3 });
+ expect(filing.turn('k-3')).toMatchObject({ phase: 'ended', steps: 3, outcome: 'done' });
+});
+
+test('a frame that carries no key is filed under its Turn\'s name and joins the send once the answer names the Turn; a lost Turn says so', () => {
+ const { filing } = store();
+ filing.sent('k-4');
+ filing.frame(undefined, { kind: 'end', turn: 't-4', outcome: 'failed', lost: true });
+ expect(filing.turn('k-4')).toMatchObject({ phase: 'sent' });
+ expect(filing.answered('k-4', { turn: 't-4' })).toMatchObject({ phase: 'ended', outcome: 'failed', lost: true });
+ // Frames that name only the Turn find the send's entry from then on.
+ filing.frame(undefined, { kind: 'row', turn: 't-4', row: 12 });
+ expect(filing.turn('k-4')?.row).toBe(12);
+});
+
+test('a key is let go with the message it names, and a Turn another page sent is filed by the key its frames carry', () => {
+ const { filing } = store();
+ filing.frame('other-page', { kind: 'steps', turn: 't-5', steps: 1 });
+ expect(filing.turn('other-page')).toMatchObject({ phase: 'running', turn: 't-5' });
+ filing.release('other-page');
+ expect(filing.turn('other-page')).toBeUndefined();
+});

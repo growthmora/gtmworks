@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { heldSession, followTurns, lostAnswer, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnRow, turnRows } from '../lib/engine/turns.mjs';
+import { heldSession, followTurns, lostAnswer, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnKey, turnRow, turnRows } from '../lib/engine/turns.mjs';
+import { chatOf } from '../lib/engine/turns/chats.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -309,4 +310,34 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+test('every line of a Turn the server relays carries the key of the send that started it, and the key never reaches the Engine (#2755)',async()=>{
+ const conversation=randomUUID(); const key=`send-${randomUUID()}`;
+ const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ assert.equal(opened.state,'open');
+ const sent=await sendTurn({conversation,text:'CALL skills_list {}\nREPLY Hi from the socket.',key});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ // The events the holder keeps for readers who come back carry it, and so does each line a reader is told.
+ const events=turnEvents(conversation,0);
+ assert.ok(events.length>2);
+ assert.deepEqual([...new Set(events.map(event=>event.key))],[key]);
+ const lines=[]; for await(const line of turnLines(conversation,new AbortController().signal,[],{mine:sent.turn})) lines.push(line);
+ assert.ok(lines.some(line=>line.end==='ended'),'the Turn ended in the read');
+ assert.deepEqual(lines.filter(line=>line.key!==key),[],'every line');
+ // Nothing of the key is sent to the Engine: its session holds the message and no key.
+ assert.equal(JSON.stringify([...fake.settings.sessions.get(opened.session).messages]).includes(key),false);
+});
+
+test('a Turn sent with no key tells none, and a key is let go of with its Turn\'s end (#2755)',async()=>{
+ const conversation=randomUUID(); const key=`send-${randomUUID()}`;
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ await sendTurn({conversation,text:'REPLY Without a key.'});
+ await ended(conversation);
+ assert.equal(turnEvents(conversation,0).some(event=>'key' in event),false);
+ const sent=await sendTurn({conversation,text:'REPLY With a key.',key});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===sent.turn),'its end');
+ assert.equal(turnKey(conversation,sent.turn),key,'the key of a Turn whose events are kept is read from them');
+ assert.equal(chatOf(conversation).keys.size,0,'the holder keeps no key of an ended Turn beside its events');
 });
