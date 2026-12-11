@@ -9,7 +9,6 @@ import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from '.
 // note (Your account), the Company knowledge's editor and edit time, and an Agent's About, instructions, voice, model and
 // save bar (#161, #162, #176, #179, #29), which later settings fields join. The server still draws them, and React
 // replays a click made before their code arrives; the note form stays read-only until it is hydrated (member-note.tsx).
-const LazyProviders=lazy(()=>import('./settings-providers').then(module=>({default:module.CompanyProviders})));
 // Settings → Models is one lazy unit with no boundary of its own (#2564). A boundary around a lazy part makes the server send
 // the part late: the shell goes out with a pending boundary and the part follows in a hidden segment that a script moves
 // into place. Until it does, any change of context above the boundary makes React draw the part itself, and the server's
@@ -32,15 +31,8 @@ const LazyVoice=lazy(()=>import('./settings-agent-voice').then(module=>({default
 const LazyVoiceSpeed=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoiceSpeed})));
 const LazyEffort=lazy(()=>import('./settings-agent-effort').then(module=>({default:module.AgentEffort})));
 const LazyArchive=lazy(()=>import('./settings-agent-archive').then(module=>({default:module.AgentArchive})));
-const LazySpeech=lazy(()=>import('./settings-models').then(module=>({default:module.SpeechToText})));
-const LazyDefault=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultModel})));
-const LazyFallback=lazy(()=>import('./settings-models').then(module=>({default:module.FallbackModel})));
-const LazyImages=lazy(()=>import('./settings-models').then(module=>({default:module.ImagesMadeWith})));
-const LazyJobs=lazy(()=>import('./settings-models').then(module=>({default:module.SideJobs})));
 const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({default:module.AgentFallbackModel})));
-const LazyEach=lazy(()=>import('./settings-models').then(module=>({default:module.EachAgent})));
 const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:module.AgentModel})));
-const LazyDefaultEffort=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultEffort})));
 // A part drawn on the server can reach the browser in a segment of its own that React reveals a moment later (#2818):
 // React's server puts a finished part of more than 500 bytes after the page's first bytes, and the browser batches the
 // reveals, up to 300 ms apart. A part given new props before its boundary has hydrated is drawn again by the browser while
