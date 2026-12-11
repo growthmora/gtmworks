@@ -56,7 +56,7 @@ select public.record_company_profile('10000000-0000-0000-0000-000000000002','co-
 reset role;
 -- The previous release's shared `default` profile, staged on purpose (#1096).
 set local session_replication_role=replica;
-insert into public.hermes_agents(company_id,name,speciality,is_default,profile) select c.id,'Lead','General',true,'default' from public.companies c
+insert into public.hermes_agents(company_id,name,is_default,profile) select c.id,'Lead',true,'default' from public.companies c
  where not exists(select 1 from public.hermes_agents a where a.company_id=c.id) and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null);
 set local session_replication_role=origin;
 set local role service_role;

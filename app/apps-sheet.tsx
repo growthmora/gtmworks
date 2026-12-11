@@ -28,7 +28,7 @@ const leaveMs=190;
 
 // The apps are read by the browser after the page is drawn (app/company-apps-read.ts), again each time the sheet opens,
 // and after an app is connected or disconnected; the last good read stays shown meanwhile.
-export function AppsSheetProvider({company,person,owner,rtl,children}:{company:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
+export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{company:string,slug?:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
  const {language}=useI18n(); const text:Record<string,string>=language==='ar'?ar:en;
  useSignedIn(person);
  const items=useCompanyApps({company,person,language});
@@ -48,7 +48,7 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
   setSheet({phase:'closed'});
   (opener?.isConnected&&opener.offsetParent?opener:document.getElementById('btn-apps'))?.focus();
  };
- const place:AppsPlace={kind:'sheet',close,
+ const place:AppsPlace={kind:'sheet',slug,close,
   open:key=>{ focusNext.current='apps-back'; kept.current=null; setSheet(now=>now.phase==='open'?{...now,view:key,agent:undefined}:now); },
   back:from=>{ focusNext.current=kept.current=`app-btn-${from}`; setSheet(now=>now.phase==='open'?{...now,view:null}:now); }};
  useLayoutEffect(()=>{ if(sheet.phase==='open'&&box.current&&!box.current.open) box.current.showModal(); },[sheet.phase]);
@@ -70,22 +70,26 @@ export function AppsSheetProvider({company,person,owner,rtl,children}:{company:s
    onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
    <div className="apps-inner">{item
     ?<AppDetail key={item.key} place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={false} agent={sheet.agent}/>
-    :<AppsList place={place} owner={owner} items={items} text={text}/>}</div>
+    :<AppsList place={place} company={company} owner={owner} items={items} text={text}/>}</div>
   </dialog></div>}
  </AppsContext.Provider>;
 }
 
 // "N connected", counting only the apps connected (#1362), once the apps are read, with the apps waiting for a sign-in
-// and those needing attention told after it in a few words; left out when the Engine could not be read.
+// and those needing attention told after it in a few words; left out when the Engine could not be read. While an app is
+// still being checked the number is not final, so it is left out and the rest is still told (#2513), as in the "+" menu
+// and the Connect apps list's chip.
 export function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {
  const {language}=useI18n(); const items=useHeldApps(useAppsReader(company));
  if(!items) return null;
- const words:Record<string,string>=language==='ar'?ar:en; const tally=appsTally(items);
+ const tally=appsTally(items);
+ const words:Record<string,string>=language==='ar'?ar:en;
  const beside=[tally.waiting>0&&words.countWaitingShort.replace('{0}',String(tally.waiting)),tally.attention>0&&words.countAttentionShort.replace('{0}',String(tally.attention))].filter(Boolean);
- return <span className={className}>{[`${tally.connected} ${words.connected}`,...beside].join(' · ')}</span>;
+ const connected=tally.checking>0?[]:[`${tally.connected} ${words.connected}`];
+ return connected.length+beside.length?<span className={className}>{[...connected,...beside].join(' · ')}</span>:null;
 }
 
 // What opens the sheet, for the account menu; null where the Shell drew no sheet.

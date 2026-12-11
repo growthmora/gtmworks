@@ -22,11 +22,11 @@ test.beforeAll(async({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000005','${reviewer}');
   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${aleemLead}','${aleem}','${id(11)}','Lead','General',true,'co-${aleem.replaceAll('-','')}'),
-   ('${lead}','${company}','${id(12)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${id(13)}','Meta Ads','Runs the Meta ads.',false,'${profileOf(ads)}'),
-   ('${seo}','${company}','${id(14)}','SEO','Writes the blog.',false,'home-seo');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${aleemLead}','${aleem}','${id(11)}','Lead',true,'co-${aleem.replaceAll('-','')}'),
+   ('${lead}','${company}','${id(12)}','Lead',true,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${id(13)}','Meta Ads',false,'${profileOf(ads)}'),
+   ('${seo}','${company}','${id(14)}','SEO',false,'home-seo');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${reviewer}','${ads}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -58,17 +58,17 @@ test('the Card an Agent is working on now is its newest In progress, a link unde
  fake.settings.kanban.task({title:`Planned ${title}`,status:'ready',assignee:profileOf(ads)});
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  const tile=(name:string)=>page.locator('.home-agents article').filter({has:page.getByRole('heading',{name,exact:true})});
- await expect(tile('Meta Ads').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${card.id}`);
+ await expect(tile('Meta Ads').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${card.id}`);
  await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
  await expect(tile('Lead').locator('p')).toHaveText('Not working now');
  // Another Agent's Card, newer than all of them, is under that Agent's tile only.
  const leads=fake.settings.kanban.task({title:`Lead ${title}`,status:'running',assignee:`co-${company.replaceAll('-','')}`});
  await page.reload();
- await expect(tile('Lead').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/board?card=${leads.id}`);
+ await expect(tile('Lead').locator('.authored-title')).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${leads.id}`);
  await expect(tile('Meta Ads').locator('.authored-title')).toHaveText(title);
  // #1550: the Card's own link sits above the card's stretched link, so pressing it still opens the Card.
  await tile('Meta Ads').locator('.authored-title').click();
- await expect(page).toHaveURL(`/c/rs-learning/work/board?card=${card.id}`);
+ await expect(page).toHaveURL(`/c/rs-learning/work/kanban?card=${card.id}`);
 });
 
 // #1550: pressing anywhere on an Agent's card on Home opens the person's Conversation with it, the same place as its tile

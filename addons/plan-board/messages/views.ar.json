@@ -11,6 +11,11 @@
   "moveRow": "حرّك {0}",
   "moveRowHint": "اسحب الصف، أو دوس على السهم لفوق أو لتحت.",
   "rowMoved": "{0} بقى في {1}، مكانه {2}.",
+  "cellList": "القايمة بتاعة {0}",
+  "cellLabels": "الليبلز بتاعة {0}",
+  "cellMembers": "الأعضاء بتوع {0}",
+  "cellDue": "الميعاد النهائي بتاع {0}",
+  "listAdded": "القايمة {0} اتضافت في آخر البورد.",
   "calendarShows": "اعرض",
   "calendarMonth": "شهر",
   "calendarWeek": "أسبوع",
@@ -19,7 +24,7 @@
   "previousWeek": "الأسبوع اللي فات",
   "nextWeek": "الأسبوع الجاي",
   "addOnDay": "ضيف كارت يوم {0}",
-  "showAllOnDay": "اعرض الكل ({0})",
+  "showAllOnDay": "{0} كمان",
   "fewerOnDay": "اعرض أقل",
   "itemOfCard": "البند {0} في {1}",
   "dayMoveHint": "اسحبه ليوم تاني، أو دوس Alt وسهم.",
@@ -28,5 +33,10 @@
   "calendarEmpty": "مفيش حاجة متجدولة",
   "calendarEmptySaid": "لسه مفيش كارت ولا بند على البورد ده ليه ميعاد نهائي.",
   "viewTimeline": "تايم لاين",
-  "viewDashboard": "داشبورد"
+  "viewDashboard": "داشبورد",
+  "closeView": "اقفل طريقة العرض",
+  "pickMonth": "اختار الشهر",
+  "viewAdd": "ضيف",
+  "emptyCell": "فاضي",
+  "mapFull": "ملء الشاشة"
 }

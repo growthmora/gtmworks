@@ -63,9 +63,9 @@ test.beforeAll(async({},testInfo)=>{
  query(`insert into public.provider_order(company_id,provider,account,ordered,name) values ('${company}','openai-codex','c0dex2',false,'Omar’s ChatGPT') on conflict do nothing`);
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('${critic}','${company}',true,true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic','Reviews',false,'${criticProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${critic}','${company}','${randomUUID()}','Critic',false,'${criticProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
@@ -123,13 +123,17 @@ async function send(page:Page,agent:string,text:string) {
  return String(row?.hermes_session_id);
 }
 // The chat's one line for a Turn that asked every account it could and found none with usage: it ended on the Engine's
-// rate limit and is sent again at the reset the Engine named (#1493, #1511), with nothing else waiting and no reply.
-async function retriedAtReset(page:Page) {
- const line=page.locator('.convo-status[data-outcome="retry-at"]');
+// rate limit, whose reset is days away, so it says the allowance ran out and names the day, and the retry at the reset
+// waits for the person's press (#1493, #1511, #2520), with nothing else waiting and no reply.
+async function limitedUntilReset(page:Page) {
+ const line=page.locator('.convo-status[data-outcome="rate-limit"]');
  await expect(line).toHaveCount(1,{timeout:30000});
+ await expect(line).toContainText('ran out of its allowance');
+ await expect(line.getByRole('button',{name:'Retry when it resets'})).toBeVisible();
+ await expect(page.locator('.convo-status[data-outcome="retry-at"]')).toHaveCount(0);
  await expect(page.locator('.thinking.convo-status')).toHaveCount(0);
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to:'})).toHaveCount(0);
- return Date.parse(String(await line.locator('time').getAttribute('datetime')));
+ return Date.parse(String(await line.locator('time').first().getAttribute('datetime')));
 }
 // The chat's one out-of-access line, with nothing left waiting and no reply drawn: the Turn's end and its cause are the
 // Engine's (#883, #1511), read by the page.
@@ -155,8 +159,9 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  await testInfo.attach('fallback-none',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
 
  const session=await send(page,lead,'Plan the launch');
- // #642: the Engine's rate limit named when the usage resets (in 120h 58m, as measured): the Turn is sent again then.
- const at=await retriedAtReset(page);
+ // #642: the Engine's rate limit named when the usage resets (in 120h 58m, as measured): the Turn is sent again then, once
+ // the person presses Retry (#2520).
+ const at=await limitedUntilReset(page);
  expect(Math.abs(at-Date.now()-(120*60+58)*60_000)).toBeLessThan(5*60_000);
  // Both ChatGPT accounts were asked once each; Claude never was, and no fallback was walked.
  expect(callsOf(session)).toEqual(['openai-codex:c0dex1','openai-codex:c0dex2']);
@@ -262,8 +267,9 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
  fake.settings.outOfQuota.add('c1aude');
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const session=await send(page,lead,'Plan the webinar');
- // Claude was asked once and ran out too: the Turn ended on the rate limit, sent again only at its reset.
- await retriedAtReset(page);
+ // Claude was asked once and ran out too: the Turn ended on the rate limit, sent again only at its reset, and only once the
+ // person presses Retry (#2520).
+ await limitedUntilReset(page);
  expect(callsOf(session)).toEqual(['anthropic:c1aude']);
  expect(fallbacksOf(session)).toEqual(['anthropic/claude-sonnet-4-6']);
  // A while later the request is still one Turn, with one line and no reply.
@@ -271,7 +277,7 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
  expect(fake.settings.chat.prompts.filter(prompt=>prompt==='Plan the webinar')).toHaveLength(1);
  expect(callsOf(session)).toHaveLength(1);
  await page.reload();
- await expect(page.locator('.convo-status[data-outcome="retry-at"]')).toHaveCount(1,{timeout:30000});
+ await limitedUntilReset(page);
  // No model answered it: no move is logged.
  expect(await moves()).toHaveLength(3);
 });

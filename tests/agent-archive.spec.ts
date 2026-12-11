@@ -28,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id in ('${manager}','${contributor}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${lead}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Nour','Marketing',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Nour',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown Nour, so the Contributor's refusal is their Role's, not an Agent they cannot see.

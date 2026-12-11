@@ -52,7 +52,7 @@ test.beforeAll(async({browser},testInfo)=>{
   query(`do $$ begin
    set local session_replication_role=replica;
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${mona}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(mona)}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${mona}','${company}','${randomUUID()}','Mona',true,'${profileOf(mona)}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${mona}','${company}',true);

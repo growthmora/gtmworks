@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
 import { useSentIntoNewChat } from '@/lib/arrivals';
@@ -15,6 +15,24 @@ export type Refreshed='read'|'again'|'stop';
 type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
 const engineReads=new Map<string,EnginePage>();
 const noChange=()=>()=>{};
+// A question a stopped Turn's row draws closed (#1330) is read from the whole Turn, the page before included, so a person
+// who scrolls back to the row that asked it (#2373), or whose newest read brings the stop after they did, has the question
+// twice: that row's card and the stopped row's, which carry the one id (lib/conversation-messages.ts). The stopped row
+// keeps it, where the stop closes it; the row that asked it keeps the words the Agent wrote beside it, and goes when it
+// has none.
+type Card=NonNullable<ConversationRecord['messages'][number]['cards']>[number];
+const questionId=(card:Card)=>card.kind==='reply'?card.card.id:null;
+function oneQuestionEach(messages:ConversationRecord['messages']):ConversationRecord['messages'] {
+ const stopped=new Set(messages.flatMap(message=>message.stopped?(message.cards??[]).flatMap(card=>questionId(card)??[]):[]));
+ const closedBelow=(card:Card)=>{ const id=questionId(card); return id!==null&&stopped.has(id); };
+ if(!messages.some(message=>isAsked(message)&&message.cards?.some(closedBelow))) return messages;
+ return messages.flatMap(message=>{
+  if(!isAsked(message)||!message.cards?.some(closedBelow)) return [message];
+  const {cards,...rest}=message;
+  const open=cards.filter(card=>!closedBelow(card));
+  return open.length?[{...rest,cards:open}]:message.body||message.files?.length||message.missed?.length?[rest]:[];
+ });
+}
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):EnginePage|null {
  const held=engineReads.get(storage);
@@ -162,9 +180,15 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // More than a page can arrive while the tab is away: with nothing in common the newest page replaces what was drawn,
     // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
+    // A person scrolling back asks for the page before the one drawn (#875): that read answers from the window it was
+    // asked for, so a newest page that cannot be joined to it must not replace it while the read is out, or the page
+    // drawn before them is one they never saw and the page before theirs is still missing (#2208). A cut takes the
+    // window as it comes; the read asks again once the scroll's own read has landed, and draws the newest page then.
+    if(current&&!overlaps&&!cut&&olderRef.current) { setFailed(false); setMode('engine'); return 'again'; }
     // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id while its turn is not in the
-    // fresh page. Once the turn is there, the reader itself says whether it still asks it — a stopped turn moves its
-    // words onto the stopped row (#1637) — so a copy the newest page no longer asks is not kept.
+    // fresh page. Where the fresh page covers it, the reader itself says whether it still asks it — a stopped turn moves
+    // its words onto the stopped row (#1637) — so a copy the newest page no longer asks is not kept. A row older than the
+    // window the fresh page joins is outside what that read judged: a question the person scrolled back to stays (#2211).
     // The fresh page is the session's newest: a person's message drawn after the first one it holds, and missing from it,
     // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493); so is a reply
     // after it, as one a regenerate or an edit cut (#1504).
@@ -173,7 +197,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // A cut took rows out of the session, so the older pages' cursor, which counts the session's rows from its newest end,
     // no longer points where they end: the newest page alone is drawn, and the older ones are read again from it.
     const wasCut=overlaps&&current!.messages.some((message,at)=>message.author==='person'&&!fresh.has(message.id)&&gone(message,at));
-    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!gone(message,at)&&!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn))):[];
+    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!gone(message,at)&&!(at>=from&&message.author==='agent'&&message.turn&&freshTurns.has(message.turn))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
     // After /undo the newest page is the whole of what is drawn: what the cut took is gone even when that page draws
     // nothing and older rows remain, which a later scroll reads from its cursor.
@@ -210,17 +234,24 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   generation.current+=1; owedCut.current=false;
   lastAsk.current=Date.now();
   void refreshRef.current();
-  // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
+  // A tab that comes back asks once, whichever of the two events arrives first (they fire together). A read that may
+  // answer later — the Engine slow, or an older page being read as they came back (#2208) — is asked again until one
+  // lands, since nothing else asks for a person who just came back.
+  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const readAgain=async(wait:number)=>{
+   if(stopped||await refreshRef.current()!=='again'||stopped) return;
+   timer=setTimeout(()=>void readAgain(Math.min(wait*2,15000)),wait);
+  };
   const shown=()=>{
    if(document.visibilityState!=='visible') return;
    const now=Date.now(); if(now-lastAsk.current<1000) return;
-   lastAsk.current=now; void refreshRef.current();
+   lastAsk.current=now; void readAgain(1000);
   };
   window.addEventListener('focus',shown);
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ stopped=true; if(timer) clearTimeout(timer); generation.current+=1; window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation]);
  const more=async()=>{
   if(!pageRef.current?.hasMore||olderRef.current) return false;
@@ -254,8 +285,14 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // A question the Agent asked (#1328) is no reply of a turn already drawn: it is carried by its own id.
     const carried=readNow.messages.filter(message=>!seen.has(message.id)&&(!oldest||message.created_at<=oldest)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&turns.has(message.turn))));
     if(carried.length) {
+     // An older page whose only rows are copies of a question a stopped row draws adds nothing to see (#2373): the page keeps
+     // them, and the read goes on to the page before, as it does for a page that holds nothing to draw.
+     const drew=oneQuestionEach([...carried,...pageRef.current.messages]).length>oneQuestionEach(pageRef.current.messages).length;
      current={messages:[...carried,...pageRef.current.messages],nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
-     pageRef.current=current; setPage(current); return true;
+     pageRef.current=current; setPage(current);
+     if(drew) return true;
+     if(!readNow.hasMore) return false;
+     continue;
     }
     current={...pageRef.current,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=current; setPage(current);
@@ -264,7 +301,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { olderRef.current=false; setOlder(false); }
  };
- return {page,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+ // What is drawn is the page with each question once; the page kept and compared is the one the Engine's reads made.
+ const drawn=useMemo(()=>page&&{...page,messages:oneQuestionEach(page.messages)},[page]);
+ return {page:drawn,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another

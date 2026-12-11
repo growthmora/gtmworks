@@ -29,10 +29,10 @@ test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${connection(lead)}','Lead','General',true,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${connection(ads)}','Ads','Runs the ads.',false,'requests-ads'),
-   ('${quill}','${company}','${connection(quill)}','Quill','Writes the newsletter.',false,'requests-quill');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${connection(lead)}','Lead',true,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${connection(ads)}','Ads',false,'requests-ads'),
+   ('${quill}','${company}','${connection(quill)}','Quill',false,'requests-quill');
   -- Every Member but the Owner sees Ads; nobody but the Owner sees Quill.
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${talk}','${company}','${reviewer}','${lead}','Lead');
@@ -42,7 +42,7 @@ test.beforeAll(({},testInfo)=>{
    (930002,'${company}','${talk}','request-run-2','call-0','${reviewer}','Someone to follow up the leads','Reach','Follows up the leads.',array[]::text[],'made','${omar}',now());
   -- The look the request gave Reach before Reach was made: the Agent made from it keeps it (give_agent_look).
   insert into public.agent_looks(agent_id,company_id,request_id,auto_shape,auto_colour,auto_temperament) values ('${reach}','${company}',930002,'squircle','jade','neat');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${reach}','${company}','${connection(reach)}','Reach','Follows up the leads.',false,'requests-reach');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${reach}','${company}','${connection(reach)}','Reach',false,'requests-reach');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${reviewer}','${reach}');
   insert into public.agent_access_requests(company_id,conversation_id,run_id,call_id,agent_id,asked_by,named_to,state,pressed_at) values
    ('${company}','${talk}','request-run-3','call-0','${quill}','${reviewer}','${omar}','asked',now());

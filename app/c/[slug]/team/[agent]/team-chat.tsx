@@ -2,25 +2,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
+import { named } from '@/lib/bidi';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { HeadPill } from '@/app/agent-details';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
+import { useTeamLive } from './team-live';
 import { MessageBox } from '@/app/conversation-composer';
+import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
 // An Agent's team chat (#1027, ADR 0037) drawn with the Conversation thread's own parts: the messages, the Member's name
-// over each of their own, and the composer. A team chat turn streams nothing live and cannot be stopped, so the page says
-// the Agent is writing while a turn is open and reads the session when it ends; one line says there is no Stop here and
-// points to the person's own Conversation, which keeps live steps and Stop.
+// over each of their own, and the composer. A turn's Steps are drawn live (#2081, ADR 0041) by the same parts a private
+// Conversation's Turn is, from gtmworks's own live read of the watch it holds on the chat (./team-live.ts), and the session
+// is read when the turn ends, which holds the reply. Before a turn's first Step, or where the watch cannot be had, the page
+// says the Agent is writing and reads the session as it did. A turn cannot be stopped from here yet, and one line says so and
+// points to the person's own Conversation, which keeps Stop.
 const pollEvery=2000;
 const pollIdle=5000;
 const pollFor=5*60*1000;
 // The server's clean() of a stored body: control characters become spaces (a tab, LF and CR of a paste included), then
 // trimmed. The page's own copy is cleaned the same way so it matches the one the session stores.
 const cleanText=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
+
+// The Agent's own replies in a read of the session: a Routine's result and an exchange with another Agent are no reply to a
+// Member's turn.
+const repliesIn=(messages:ConversationMessage[])=>messages.filter(message=>message.author==='agent'&&!message.kind).map(message=>message.id);
 
 // The messages just sent, after the stored ones until the session holds them: a send is answered before its turn starts,
 // and the Engine queues it behind the turn already working the chat.
@@ -46,6 +55,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [failedTurn,setFailedTurn]=useState<number|null>(null);
  const failedTurnRef=useRef<number|null>(null);
  const transcript=useRef<HTMLDivElement>(null);
+ // The replies the page held when the open Turn's first line was read: one the session holds beyond them is this Turn's own.
+ const heldReplies=useRef(new Set<number>());
+ // Every reply of the Agent's the page has read, noted as each read answers (not when React draws it), so the Turn that
+ // begins right after another ended, its first line already buffered, holds the reply that Turn left.
+ const seenReplies=useRef(new Set(repliesIn(first.messages)));
  const sentRef=useRef<ConversationMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
  const nextId=useRef(-1);
@@ -67,12 +81,38 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   });
  };
 
- // The session is read while the page is open: every couple of seconds while a turn is open (a Bot Chat turn sends only
- // its end, so the reply is read from the session once it lands), and every five seconds otherwise, so another Member's
- // message or a Routine's result shows without a reload. A page of history already loaded stays, and the newest page is
- // laid over it.
- // shortcut: a turn still open after five minutes stops being followed until the page is opened again; upgrade if a
- // team chat turn is seen to run that long.
+ // The session is read once: the newest page laid over the history already read, a message of both drawn once, and the
+ // one the page sent let go once the session holds it. Answers what the read said, or null when it could not be read.
+ const sync=async():Promise<{messages:ConversationMessage[],writing:boolean,failed:boolean}|null>=>{
+  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${run.current?`&run=${encodeURIComponent(run.current)}`:''}`,{cache:'no-store'}).catch(()=>null);
+  if(!response?.ok) return null;
+  const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failed:boolean,more:boolean,nextOffset:number};
+  const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
+  if(gap) {
+   // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
+   // older one is asked for, rather than a transcript with a hole in it.
+   setRecord(current=>({...current,messages:body.messages}));
+   cursor.current=body.nextOffset; setMore(body.more);
+  } else {
+   setRecord(current=>{
+    const known=new Set(body.messages.map(message=>message.id));
+    return {...current,messages:[...current.messages.filter(message=>!known.has(message.id)),...body.messages]};
+   });
+   if(body.more) setMore(true);
+  }
+  if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
+  for(const id of repliesIn(body.messages)) seenReplies.current.add(id);
+  covered(body.messages);
+  return body;
+ };
+ const syncRef=useRef(sync); useEffect(()=>{ syncRef.current=sync; });
+
+ // The session is read while the page is open: every couple of seconds while a turn is open, and every five seconds
+ // otherwise, so another Member's message or a Routine's result shows without a reload. A page of history already loaded
+ // stays, and the newest page is laid over it. A turn's Steps are not read here: they come live (useTeamLive), whose end is
+ // read at once, so the reply is in before the live parts go.
+ // shortcut: a turn still open after five minutes stops being followed by this read until the page is opened again (its
+ // live Steps go on); upgrade if a team chat turn is seen to run that long.
  useEffect(()=>{
   let gone=false; let timer:ReturnType<typeof setTimeout>;
   const started=Date.now();
@@ -80,26 +120,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(gone) return;
    if(document.visibilityState==='visible') {
     try {
-     const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${run.current?`&run=${encodeURIComponent(run.current)}`:''}`,{cache:'no-store'});
-     if(response.ok) {
-      const body=await response.json() as {messages:ConversationMessage[],writing:boolean,failed:boolean,more:boolean,nextOffset:number};
-      if(gone) return;
-      const gap=!!body.more&&newestSeen.current!==null&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
-      if(gap) {
-       // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
-       // older one is asked for, rather than a transcript with a hole in it.
-       setRecord(current=>({...current,messages:body.messages}));
-       cursor.current=body.nextOffset; setMore(body.more);
-      } else {
-       setRecord(current=>{
-        // The newest page over the history already read: a message of both is drawn once, and the older ones stay.
-        const known=new Set(body.messages.map(message=>message.id));
-        return {...current,messages:[...current.messages.filter(message=>!known.has(message.id)),...body.messages]};
-       });
-       if(body.more) setMore(true);
-      }
-      if(body.messages.length) newestSeen.current=body.messages.at(-1)!.id;
-      covered(body.messages);
+     const body=await syncRef.current();
+     if(gone) return;
+     if(body) {
       // A turn seen while idle is followed faster; a turn still open after five minutes falls back to the idle read, so
       // a failed or stopped turn does not keep a page asking twice a second.
       const newestId=body.messages.at(-1)?.id??null;
@@ -127,6 +150,17 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   readOnce.current=true;
   return ()=>{ gone=true; clearTimeout(timer); };
  },[open,company,agent.id]);
+
+ // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.
+ const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(seenReplies.current); },ended:async()=>{
+  const body=await syncRef.current().catch(()=>null);
+  if(!body) return 'again';
+  // The reply is in: the session holds one the page did not when this Turn began, so the live words go at once, and are
+  // never drawn beside it. A Turn queued behind this one keeps the chat open, which says nothing of this Turn's reply.
+  if(repliesIn(body.messages).some(id=>!heldReplies.current.has(id))) return 'read';
+  // A reply that has not landed yet: the session's turn is still open, so the live parts stay and the read is asked again.
+  return body.writing&&!body.failed?'again':'read';
+ }});
 
  // One page of older messages, read when the Member asks for it; a failure says so and keeps the button.
  const earlier=async()=>{
@@ -173,18 +207,18 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  return <div className="convo">
   <div className="chat">
-   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={32}/></span>} title={t('teamChatWith',agent.name)}/>
+   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={32}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name}/>}/>
    <div className="transcript" ref={transcript}>
     <div className="transcript__col">
      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>
      {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-     <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{view:null,reply:'',working:false}} names/>
+     <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={live} names/>
     </div>
    </div>
    <div className="composer-area">
-    {open&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
-    {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered',agent.name)}</p>}
-    <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoStop',agent.name)} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{t('teamChatPrivate')}</Link></span></p>
+    {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
+    {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered')}</p>}
+    <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoStop')} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{named(t,'teamChatPrivate',agent.name)}</Link></span></p>
     {writer
      ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} send={(message,sendKey)=>send(message,sendKey)}/>
      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}

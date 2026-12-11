@@ -6,9 +6,9 @@ select plan(19);
 -- a valid value is refused, one equal to the proposal approves as proposed, a claim given back drops the edit, and a
 -- decline after an unconfirmed claim keeps it.
 -- RS Learning: 1 Owner, 2 Manager.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('ee000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('ee000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000003','Analyst','Numbers',false,'edit-test-analyst');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('ee000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('ee000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000003','Analyst',false,'edit-test-analyst');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('ef000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000002','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)

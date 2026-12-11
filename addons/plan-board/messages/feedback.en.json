@@ -1,0 +1,10 @@
+{
+  "feedbackTitle": "Send feedback",
+  "feedbackLabel": "What should Automation do better?",
+  "feedbackSend": "Send",
+  "feedbackSending": "Sending…",
+  "feedbackFailed": "Couldn’t send your feedback. Try again.",
+  "feedbackTooLong": "Your feedback is too long. Keep it under {0} characters.",
+  "feedbackThanksTitle": "Thank you",
+  "feedbackThanks": "Thanks, your feedback was sent. The Company’s Administrators will read it."
+}

@@ -6,8 +6,8 @@ select plan(30);
 -- the ones public.agent_visible_to shows them. The worker reads open mentions with whether each may still go on, a Run's
 -- grant answers by its hash only while its Run goes on, and a person reads the Run behind a comment only while the Agent
 -- is shown to them.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1384000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1384000-0000-0000-0000-000000000001','Nour','Writes the posts.',false,'plan-nour');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1384000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c1384000-0000-0000-0000-000000000001','Nour',false,'plan-nour');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a1384000-0000-0000-0000-000000000001');
 insert into public.plan_board_mentions(id,company_id,board_id,card_id,comment_id,agent_id,person_id) values

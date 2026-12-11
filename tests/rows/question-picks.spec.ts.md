@@ -1,4 +1,13 @@
-| `question-picks.spec.ts` | On the app with the lane's fake Hermes (#648): an Agent asks with clarify a question where several may be picked; its card draws every choice, two of four picked and sent reach Hermes as the one JSON array it decodes for multi_select, and the card shows both picks with their checks; typed words answer the next such question as written (in the multi_select array) and are shown on its card. The Conversation is its Agent's Engine session (#883) and each message a Turn on its socket (#1511): the card is the Turn's, the answers are read on the Engine's session, and nothing of it is kept in gtmworks. A channel's case (#651) left with Channels (#922). | — | supabase/tests/question_picks.sql (the picks kept, refused and logged), conversation-turns-requests.test.mjs (the answer's clarify.lock), components/question-card.test.tsx (the toggles, Send and the answered rows); supabase/tests/channel_question_picks.sql (a channel's picks, #651) | new (#648) |
+file: `question-picks.spec.ts`
+promise: On the app with the lane's fake Hermes (#648): an Agent asks with clarify a question where several may be picked; its card draws every choice, two of four picked and sent reach Hermes as the one JSON array it decodes for multi_select, and the card shows both picks with their checks; typed words answer the next such question as written (in the multi_select array) and are shown on its card.
+promise: The Conversation is its Agent's Engine session (#883) and each message a Turn on its socket (#1511): the card is the Turn's, the answers are read on the Engine's session, and nothing of it is kept in gtmworks.
+promise: A channel's case (#651) left with Channels (#922).
+runtime: —
+also guarded by: supabase/tests/question_picks.sql (the picks kept, refused and logged)
+also guarded by, conversation-turns-requests.test.mjs (the answer's clarify.lock)
+also guarded by, components/question-card.test.tsx (the toggles, Send and the answered rows)
+also guarded by; supabase/tests/channel_question_picks.sql (a channel's picks, #651)
+decision: new (#648)
 
 ## Cases
 

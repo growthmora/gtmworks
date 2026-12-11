@@ -5,7 +5,7 @@ select plan(6);
 -- Routine change is, and each turn is one row of the Company log naming the Routine and no schedule. RS Learning: 1
 -- Owner, 2 Manager, 3 Contributor. The setting itself is the Engine's: no table keeps it.
 insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001029','Ads','Meta ads',false,'ag-e1000000000000000000000000001029');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001029','Ads',false,'ag-e1000000000000000000000000001029');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

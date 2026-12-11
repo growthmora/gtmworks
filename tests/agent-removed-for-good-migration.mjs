@@ -14,9 +14,9 @@ select plan(8);
 -- As the previous release left it: the trigger that kept a removed Agent's profile, and two kept profiles in RS Learning,
 -- one of an Agent removed earlier and one whose Agent exists (a row the record never forgot).
 create trigger agent_profile_leftover before delete on public.hermes_agents for each row execute function public.keep_agent_profile_leftover();
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('10990000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-0000000000d1','Lead','General',true,'co-10000000000000000000000000000001'),
- ('10990000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-0000000000d2','Writer','Blog',false,'ag-10990000000000000000000000000012');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('10990000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-0000000000d1','Lead',true,'co-10000000000000000000000000000001'),
+ ('10990000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-0000000000d2','Writer',false,'ag-10990000000000000000000000000012');
 insert into public.agent_profile_leftovers(profile,company_id,agent_id,agent_name) values
  ('ag-10990000000000000000000000000013','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-000000000013','Old ads'),
  ('ag-10990000000000000000000000000012','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-000000000012','Writer');

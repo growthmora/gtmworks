@@ -4,9 +4,9 @@ select plan(9);
 -- #1547: a Routine the main Agent sent to an Agent's team chat becomes Settings' own routine_team_chat_on row of the
 -- Activity log, after its routine_created row, with the Administrator whose session asked as the actor, written once by
 -- the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('b1547000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Reels Ideas','Writes reel ideas.',false,'ag-b1547000000000000000000000000001'),
- ('b1547000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Ideas','Writes elsewhere.',false,'ag-b1547000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('b1547000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Reels Ideas',false,'ag-b1547000000000000000000000000001'),
+ ('b1547000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Ideas',false,'ag-b1547000000000000000000000000002');
 
 set local role service_role;
 select is(public.record_main_agent_routine('10000000-0000-0000-0000-000000000001','0123456789abcdef0123456789a01547',

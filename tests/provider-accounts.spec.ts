@@ -30,8 +30,8 @@ test.beforeAll(async({},testInfo)=>{
   {id:'c0dex2',label:'omar@example.com',auth_type:'oauth',source:'manual:device_code',priority:1,access_token:tokens[1]}];
  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'team@example.com',auth_type:'oauth',source:'manual:hermes_pkce',priority:0,access_token:tokens[2]}];
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('e9180000-0000-0000-0000-000000000001','${company}','e9180000-0000-0000-0000-000000000011','Lead','General',true,'${co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('e9180000-0000-0000-0000-000000000001','${company}','e9180000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills');
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');

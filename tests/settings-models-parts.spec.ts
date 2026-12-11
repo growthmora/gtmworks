@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
 // Settings → Models part by part (#791, ADR 0030): each part the Engine backs is its own read after the section is drawn.
@@ -32,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(co,profile());
  fake.settings.providerModels.anthropic=models;
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
@@ -48,6 +49,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   query(`update public.people set language='${language}' where id='${omar}'`);
   await page.setViewportSize({width,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
+  // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
+  await dropKept(page,company,lead);
   fake.settings.managedDelay=(method,path)=>signInRead(method,path)?10000:null;
   const opened=Date.now();
   await page.goto('/c/rs-learning/settings?section=models');
@@ -101,7 +104,12 @@ test('a part whose read fails keeps its last good read and says it is read again
  await expect(page).toHaveURL(/section=models/);
  await expect(choices).toBeVisible();
  await expect(page.getByRole('status').filter({hasText:en('settingsPartReadAgain')})).toBeVisible({timeout:15000});
- // A new visit has no good read: the choices show their own line and the other parts stay.
+ // A new visit shows the last good read the web process kept, still saying it is read again (#2477); once a save has
+ // dropped that too, there is no good read anywhere, and the choices show their own line while the other parts stay.
+ await page.reload();
+ await expect(choices).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:en('settingsPartReadAgain')})).toBeVisible({timeout:15000});
+ await dropKept(page,company,lead);
  await page.reload();
  await expect(page.locator('.sov .panel-empty',{hasText:en('settingsModelsUnread')})).toBeVisible({timeout:15000});
  await expect(section(page,'md-h-stt')).toBeVisible();

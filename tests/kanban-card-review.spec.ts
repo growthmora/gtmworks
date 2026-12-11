@@ -19,7 +19,7 @@ const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const critic=randomUUID(), criticProfile=`ag-${critic.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', manager='20000000-0000-0000-0000-000000000002', contributor='20000000-0000-0000-0000-000000000003';
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -28,8 +28,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${critic}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${ads}','${rs}','Ads','Runs the ads.',false,'${adsProfile}'),
-    ('${critic}','${rs}','Critic','Reviews before anything goes out.',false,'${criticProfile}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
+    ('${critic}','${rs}','Critic',false,'${criticProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select '${rs}',person,agent from unnest(array['${viewer}','${manager}','${contributor}']::uuid[]) person
@@ -57,10 +57,10 @@ test('a Card its Agent sends for review waits under Waiting on you with the revi
  const id=kanban.task({title:'SEO article: online accounting course',status:'ready',assignee:adsProfile}).id;
  kanban.dispatch();
  await signIn(page,'omar@example.com',board);
- await expect(column(page,'progress').locator(`.kcard[data-card="${id}"]`)).toBeVisible();
+ await expect(column(page,'running').locator(`.kcard[data-card="${id}"]`)).toBeVisible();
  // The Agent hands it in while the board is open: the board follows the Engine.
  kanban.requestReview(id,'Wrote the article, 1,850 words.');
- const card=column(page,'waiting').locator(`.kcard[data-card="${id}"]`);
+ const card=column(page,'review').locator(`.kcard[data-card="${id}"]`);
  await expect(card.getByRole('img',{name:'Needs review'})).toBeVisible();
  await expect(card.locator('[data-sym="review"]')).toHaveAttribute('title','Needs review');
  await card.getByRole('link').click();

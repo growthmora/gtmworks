@@ -3,37 +3,39 @@ import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { Birth } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
-import { AgentTile } from './sidebar-live';
+import { AgentTile, useSidebarTeam } from './sidebar-live';
 import AgentGrid from './agent-grid';
-import TeamChatEntries from './team-chat-entries';
+import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
+import NewPrivateChatLink from './new-private-chat-link';
 
-export type SidebarAgent={id:string,name:string,speciality?:string,is_default:boolean,fresh:boolean};
+export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
 
-// The menu's two lists of the same Agents (#1553): the person's own Conversation with each, under "Private chats", and
-// the chat every Member who may talk to the Agent reads, under "Team chats · shared". The heading, and each entry's name
-// for a screen reader, say which chat it opens. The Owner's "New agent" tile stays in the first list (#1012).
-export default function SidebarChats({slug,company,agents,owner,team}:{slug:string,company:string,agents:readonly SidebarAgent[],owner:boolean,team:Record<string,string>}) {
+// The menu's one list of Agents (ADR 0041 items 1 to 3, #2080). Pressing an Agent's face opens its Team chat, the chat every
+// Member who may talk to the Agent reads; a pen on the face, shown under the pointer or the focus, opens a new private
+// Conversation with it, and a Viewer, who writes nowhere, has none. The Owner's "New agent" tile stays here (#1012).
+// A face is marked while its Team chat's last message is newer than the moment the reader last opened it, as the sidebar's
+// poll reads it (lib/team-chat.ts teamChatMarks, #1028); `team` is the Shell's own read until the poll answers. The chat
+// open now is never marked. Nothing is kept here as seen: the open is the server's, recorded only once the shown page
+// read the chat, so a read that failed leaves the mark for when the reader leaves.
+export default function SidebarChats({slug,company,agents,owner,writer,team:drawn}:{slug:string,company:string,agents:readonly SidebarAgent[],owner:boolean,writer:boolean,team:Record<string,string>}) {
  const {t}=useI18n(); const abouts=useAgentAbouts();
- return <>
-  <section className="sb-sec" aria-labelledby="lbl-agents">
-   <h2 className="sb-label" id="lbl-agents">{t('privateChats')}</h2>
-   {/* A tile that arrives during the visit flashes once (#134). */}
-   <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]??agent.speciality; return <li key={agent.id}>
-    <AgentTile agent={agent.id} href={`/c/${slug}/chat/${agent.id}`} named={[t('privateChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
-     <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
-     {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
-    </AgentTile>
-   </li>})}
-   {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
-   {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}
-   </AgentGrid>
-  </section>
-  {/* An Agent's team chat (#1027, ADR 0037): one fixed entry per Agent this Member sees, above the person's own
-      Conversations, marked when something new arrived since they last opened it (#1028). */}
-  {!!agents.length&&<section className="sb-sec" id="sb-team" aria-label={t('teamChatsShared')}>
-   <h2 className="sb-label" id="lbl-team">{t('teamChatsShared')}</h2>
-   <TeamChatEntries slug={slug} agents={agents.map(({id,name})=>({id,name}))} marks={team}/>
-  </section>}
- </>;
+ const marks=useSidebarTeam()??drawn;
+ const place=useShellPlace();
+ const open=place.section==='team'?place.agent:undefined;
+ return <section className="sb-sec" aria-labelledby="lbl-agents">
+  <h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
+  {/* A tile that arrives during the visit flashes once (#134). */}
+  <AgentGrid company={company} agents={agents.map(agent=>agent.id)}>{agents.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
+   <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
+    <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
+    {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
+    {news&&<span className="sb-unread sb-unread--dot agent-tile__news" data-new aria-hidden="true"/>}
+   </AgentTile>
+   {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent.id} name={agent.name}/>}
+  </li>})}
+  {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
+  {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}
+  </AgentGrid>
+ </section>;
 }

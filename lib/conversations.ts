@@ -40,7 +40,7 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // `linked`: a Conversation the message links (#1505), by its Engine session; `chat` the reader's own Conversation that
 // session is, when it is one they see (lib/conversation-links.mjs linkedChatsOf), which the chip opens. The page is given
 // `linked` as true alone; the line Try again sends again is `ref`, as a file's and a link's are.
-export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,linked?:string|true,chat?:string};
+export type MessageFile={id:number,name:string,image?:true,media?:'video'|'audio',key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,linked?:string|true,chat?:string};
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs): a sub-agent it handed work to, as the session says
 // it is and, while this process follows it, as it works (lib/engine/turns.mjs: its Steps, `lines`, the newest of `count`,
 // and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and
@@ -68,7 +68,7 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null}
 // `steer` (#1499): a person's words steered into the Agent's running Turn, drawn where they landed; `steered`: the Steps that
 // Turn made before them, which have no reply of their own: the reply after the steer answers both. `unsent` (#1940): a
 // message sent here whose answer was lost and whose Turn never began, which no read of the session holds.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,via?:string};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

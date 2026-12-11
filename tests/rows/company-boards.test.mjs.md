@@ -1,0 +1,6 @@
+file: `company-boards.test.mjs`
+promise: A Company's boards on the pinned Engine's own routes, through the Engine handle on the wire fake (spec #2118, #2162): the Engine's list answers each board's slug, name and live Task count, an archived Task counting not; a person's board goes as `board` on every Kanban call and the Engine's `/boards/{slug}/switch` is never called; a board made under a slug the Engine already holds, an archived board's too, is refused as taken and writes no Activity row, since the Engine would answer the board it has as if it were new; a board made, renamed, exported, imported and deleted for good reaches the Engine on the board it names, its archive moves as a file through the managed files routes, and each act is written in the Activity log under the person's name with the name before a rename; the default board cannot be deleted, and an empty name or a malformed slug is refused before the Engine is asked; a board the Engine never held writes no Activity row, and an act whose row did not write completes on its retry.
+runtime: 0.2 s
+also guarded by: kanban-boards.spec.ts (the switcher and the acts in the browser)
+also guarded by, route-permissions.test.mjs (each Role)
+decision: new (#2162)

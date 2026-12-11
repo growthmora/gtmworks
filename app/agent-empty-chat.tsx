@@ -23,7 +23,7 @@ export type EmptyChat=
  | {state:'new',works:'you'|'part'|'team',line:string|null,handoff:string|null,example:string,made:Made|null}
  | {state:'known',example:string|null};
 
-type Agent={id?:string,name:string,connection_id:string,speciality?:string|null,main?:boolean};
+type Agent={id?:string,name:string,connection_id:string,main?:boolean};
 
 // One Agent the reader sees, as the picker draws it (design-reference: visibleAgents): an identity and a face, no data.
 type PickerAgent={id:string,connection_id:string,name:string};
@@ -33,7 +33,7 @@ export type AgentPicker={agents:PickerAgent[],onPick:(id:string)=>void,disabled?
 // to try (design-reference: canWrite). `picker` is how this reader moves to another Agent from a known empty chat: the
 // pressed chip takes the focus back once the page has followed (#171; design-reference: pick-new-agent).
 export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Agent,empty:EmptyChat,askOf?:string[]|null,suggest?:(text:string)=>void,picker?:AgentPicker}) {
- const {t,language}=useI18n(); const about=useAgentAbout(agent.id)??agent.speciality;
+ const {t,language}=useI18n(); const about=useAgentAbout(agent.id);
  if(empty.state==='fresh') return <LeadWelcome agent={agent} askOf={askOf} suggest={suggest}/>;
  const face=<div className="empty-chat__faces" aria-hidden="true" data-greet><SharedFace agent={agent.id} size={96}/></div>;
  // design-reference: mainEmptyHTML. Its daily check-in, its handing work to another Agent and the suggestion that

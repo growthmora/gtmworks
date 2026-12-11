@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readReplyFile } from '../lib/reply-files.mjs';
 import { anyAgent, shownReply, takeFileTags } from '../lib/media-tags.mjs';
+import { agentFileAt } from '../lib/company-card.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
 // the file from that folder only, where it lies, when its person opens it; a tag it cannot serve is named as a file that
@@ -48,7 +49,7 @@ test('a video the Engine generated for the Agent is read from its own generated 
  try {
   // The path the Engine's video_generate hands its Agent (docs/engine-probes/toolsets.md): read through the videos root.
   const video=await read(`/opt/data/profiles/${profile}/cache/generated/videos/openrouter_20261201_015352_6f76a9be.mp4`,d);
-  assert.deepEqual([video.state,video.state==='found'&&video.name,video.state==='found'&&video.type],['found','openrouter_20261201_015352_6f76a9be.mp4','application/octet-stream']);
+  assert.deepEqual([video.state,video.state==='found'&&video.name,video.state==='found'&&video.type],['found','openrouter_20261201_015352_6f76a9be.mp4','video/mp4'],'served as the video it is (#2481)');
   assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/long.mp4`,d),{state:'tooLarge'});
   assert.deepEqual(await read(`/opt/data/profiles/${profile}/cache/generated/videos/gone.mp4`,d),{state:'missing'});
   assert.deepEqual(d.asked.map(({profile:p,folder,name,root})=>[p,folder,name,root]),[[profile,'','openrouter_20261201_015352_6f76a9be.mp4','videos'],[profile,'','long.mp4','videos'],[profile,'','gone.mp4','videos']]);
@@ -160,3 +161,66 @@ test('a work-folder path to a file that is missing is named as not attached and 
  assert.deepEqual(shownReply(`Ready:\n${at('gone.pdf')}`,[own]),{body:'Ready:',missed:['gone.pdf']});
 });
 
+
+// #2481: the Company's shared folder, `/work/cs-<company>/`, is where the Agents are told to work, so a path in it is a
+// file the Agent hands over too, read on the shared space's own folder of the work folder.
+const company='a5a2f105-2513-41ea-aae2-33f9ab9e92f7';
+const space=`cs-${company.replaceAll('-','')}`;
+const shared=name=>`/work/${space}/${name}`;
+const readIn=(path,d,who=company)=>readReplyFile({profile,files:{download:file=>d.download({profile},file)}},path,who);
+// The stand-in work folder keys a file by its folder and name; the shared space's files are keyed with the space.
+function sharedDrivers() {
+ const asked=[];
+ const bodies={[`${space}:marketing/designs/trial:ai-standards-1.png`]:{body:new Uint8Array([137,80,78,71])},[`${space}:marketing:clip.mp4`]:{body:new Uint8Array([0,0,0,24])},[`${space}:marketing:big.mov`]:'tooLarge'};
+ return {asked,download:async(_connection,{folder,name,root,space:inSpace})=>{
+  asked.push({folder,name,root,space:inSpace});
+  const found=bodies[`${inSpace}:${folder}:${name}`];
+  if(!found) return {state:'missing'};
+  if(typeof found==='string') return {state:found};
+  return {state:'found',name,type:'application/octet-stream',size:found.body.byteLength,body:found.body};
+ }};
+}
+
+test('a path in the Company\'s shared folder is that Agent\'s file to hand over, read on the shared space\'s own work root (#2481)',async()=>{
+ const d=sharedDrivers();
+ const image=await readIn(shared('marketing/designs/trial/ai-standards-1.png'),d);
+ assert.deepEqual([image.state,image.state==='found'&&image.name,image.state==='found'&&image.type],['found','ai-standards-1.png','image/png']);
+ const video=await readIn(shared('marketing/clip.mp4'),d);
+ assert.deepEqual([video.state,video.state==='found'&&video.type],['found','video/mp4'],'a video is served as the video it is, by its name');
+ assert.deepEqual(await readIn(shared('marketing/big.mov'),d),{state:'tooLarge'});
+ assert.deepEqual(await readIn(shared('marketing/gone.png'),d),{state:'missing'});
+ assert.deepEqual(d.asked.map(({folder,name,root,space:s})=>[folder,name,root,s]),[
+  ['marketing/designs/trial','ai-standards-1.png','work',space],['marketing','clip.mp4','work',space],['marketing','big.mov','work',space],['marketing','gone.png','work',space]]);
+});
+
+test('a path in another Agent\'s folder, another Company\'s shared folder or a path that climbs out of the shared one stays refused (#2481)',async()=>{
+ const d=sharedDrivers();
+ for(const path of [
+  '/work/ag-00000000000000000000000000000000/marketing/clip.mp4',
+  `/work/cs-00000000000000000000000000000000/marketing/clip.mp4`,
+  `/work/${space}/marketing/../../ag-00000000000000000000000000000000/secret.png`,
+  `/work/${space}/.hidden/clip.mp4`,
+  `/work/${space}/`,
+  `/work/${space}`,
+  `/work/${space}x/clip.mp4`,
+  `/opt/data/work/${space}/marketing/clip.mp4`,
+ ]) assert.deepEqual(await readIn(path,d),{state:'missing'},path);
+ // A shared folder is read for the Agent's own Company alone.
+ assert.deepEqual(await readIn(shared('marketing/clip.mp4'),d,'00000000-0000-4000-8000-000000000001'),{state:'missing'});
+ assert.deepEqual(await readIn(shared('marketing/clip.mp4'),d,null),{state:'missing'});
+ assert.deepEqual(d.asked,[]);
+});
+
+test('a bare path in the shared folder is told by the file\'s name alone, never its path (#2481)',()=>{
+ const reply=`ثلاث شرائح:\n\`${shared('marketing/designs/2026-12-10/trial/ai-standards-1.png')}\`\n\`${shared('marketing/designs/2026-12-10/trial/ai-standards-2.png')}\``;
+ assert.deepEqual(takeFileTags(reply,[profile]),{body:'ثلاث شرائح:',paths:[shared('marketing/designs/2026-12-10/trial/ai-standards-1.png'),shared('marketing/designs/2026-12-10/trial/ai-standards-2.png')]});
+ assert.deepEqual(takeFileTags(`Done: ${shared('marketing/a.png')} and MEDIA:${shared('marketing/b.mp4')}`,[profile]).paths,[shared('marketing/b.mp4'),shared('marketing/a.png')],'a tag is taken first, then a bare path');
+ assert.deepEqual(shownReply(`Ready:\n${shared('marketing/a.png')}`,[profile]),{body:'Ready:',missed:['a.png']});
+ // With no Agent given nothing is read from a path alone, as before.
+ assert.deepEqual(takeFileTags(shared('marketing/a.png')),{body:shared('marketing/a.png'),paths:[]});
+});
+
+test('a Card never hands over a file of the Company\'s shared folder: that is the Conversation\'s to hand over (#2481)',()=>{
+ assert.deepEqual(agentFileAt({profile,path:`/work/${profile}/report/market.pdf`}),{root:'work',folder:'report',name:'market.pdf'});
+ assert.equal(agentFileAt({profile,path:shared('marketing/clip.mp4')}),null);
+});

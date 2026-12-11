@@ -44,9 +44,9 @@ test.beforeAll(async({browser},testInfo)=>{
   query(`do $$ begin
    set local session_replication_role=replica;
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-    ('${mona}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(mona)}'),
-    ('${quiet}','${company}','${randomUUID()}','Quiet','Research',false,'${profileOf(quiet)}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+    ('${mona}','${company}','${randomUUID()}','Mona',true,'${profileOf(mona)}'),
+    ('${quiet}','${company}','${randomUUID()}','Quiet',false,'${profileOf(quiet)}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select a,'${company}',true from unnest(array['${mona}','${quiet}']::uuid[]) a;
@@ -126,7 +126,7 @@ test('after a run the result is in the team chat as that Routine\'s, with the Ag
  fake.settings.cronOutcome='error';
  await run(page);
  await page.reload();
- await expect(page.locator('.note[data-kind=routineFailed]')).toHaveText('The recurring task “Leads brief” failed, so it has no result this time.');
+ await expect(page.locator('.note[data-kind=routineFailed]')).toHaveText('The routine “Leads brief” failed, so it has no result this time.');
  await expect(page.locator('main')).not.toContainText('Cron \'Leads brief\' failed');
  await expect(page.locator('main')).not.toContainText('The model did not answer');
 });

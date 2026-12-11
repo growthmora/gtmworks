@@ -23,7 +23,7 @@
   "shareAction": "Share",
   "cardArchived": "This card is archived.",
   "sendToBoard": "Send to board",
-  "templateSaid": "This card is a template. Make cards from it with Create card from template.",
+  "templateSaid": "This is a template card.",
   "mirrorHiddenSaid": "This mirror shows a card on a board you can’t see.",
   "openMirrored": "Open the card",
   "votes": "Votes",
@@ -32,5 +32,12 @@
   "attachmentAction": "Attachment",
   "dropFiles": "Drop files to attach them",
   "watchingButton": "Watching",
-  "cardActions": "Card actions"
+  "cardActions": "Card actions",
+  "cardAdd": "Add",
+  "commentsActivity": "Comments and activity",
+  "comments": "Comments",
+  "automations": "Automations",
+  "dueSoonLoz": "Due soon",
+  "links": "Links",
+  "files": "Files"
 }

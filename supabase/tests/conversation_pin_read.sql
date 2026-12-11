@@ -4,8 +4,8 @@ select plan(14);
 -- A person's pin and unread mark are their own (#1479, B79, B80): kept on their own Conversation's row, which nobody
 -- else reads (conversations_read), and written only by the two functions, each for the signed-in person's own rows.
 -- RS Learning's Owner (…01) and Manager (…02); another Company's Member (b1479…01) is in R&S Consultations (…02).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a1479000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1479000-0000-0000-0000-000000000001','Lead','General',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a1479000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1479000-0000-0000-0000-000000000001','Lead',false,'co-10000000000000000000000000000001');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
  ('c1479000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a1479000-0000-0000-0000-000000000001','Lead','session-om-1479'),
  ('c1479000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1479000-0000-0000-0000-000000000001','Lead','session-md-1479');

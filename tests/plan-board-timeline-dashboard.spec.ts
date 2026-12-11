@@ -15,6 +15,19 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
+/** The views switcher opened: Trello's Views button opens its popover, and a row is pressed. */
+async function showView(inner:FrameLocator,t:Record<string,string>,view:string) {
+ const button=inner.getByRole('button',{name:t.views,exact:true});
+ await button.click();
+ await inner.locator(`.views-menu .views-item[data-view="${view}"]`).click();
+ await expect(button).toHaveAttribute('aria-expanded','false');
+}
+/** The views switcher opened, the view it shows marked as the current one, then closed. */
+async function currentView(inner:FrameLocator,t:Record<string,string>,view:string) {
+ await inner.getByRole('button',{name:t.views,exact:true}).click();
+ await expect(inner.locator(`.views-menu .views-item[data-view="${view}"]`)).toHaveAttribute('aria-current','page');
+ await inner.getByRole('button',{name:t.views,exact:true}).click();
+}
 type Tile={id:string,data:string,chart:string};
 type Card={id:string,name:string,list:string,start:string|null,due:string|null};
 type Entry={kind:string,card:string|null,person:{id:string}};
@@ -54,7 +67,15 @@ test('through the gate, a board\'s Dashboard starts with four tiles that its Mem
 
   // Changed, its chart or what it counts; a write that says anything else is refused and writes nothing.
   expect((await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'pie'})).body.tiles[1]).toEqual({...tiles[1],chart:'pie'});
-  for(const body of [{chart:'line'},{data:'card'},{},{chart:'pie',filter:'mine'}]) {
+  // A line graph is a chart a tile keeps and reads back (#2452); any chart past bar, pie and line is still refused.
+  const lined=await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'line'});
+  expect(lined.body.tiles[1]).toEqual({...tiles[1],chart:'line'});
+  expect((await call(admin.request,'GET',`boards/${board}/dashboard`)).body.tiles[1]).toEqual({...tiles[1],chart:'line'});
+  expect((await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'pie'})).body.tiles[1]).toEqual({...tiles[1],chart:'pie'});
+  // The database refuses what the store does, beneath it: a tile with any other chart is not kept.
+  expect(()=>query(`update plan_board.dashboards set tiles=jsonb_set(tiles,'{0,chart}','"area"') where board_id='${board}'`)).toThrow(/dashboards_tile_charts/);
+  expect(()=>query(`update plan_board.dashboards set tiles=jsonb_set(tiles,'{0,chart}','["bar"]') where board_id='${board}'`)).toThrow(/dashboards_tile_charts/);
+  for(const body of [{chart:'area'},{chart:'Line'},{data:'card'},{},{chart:'pie',filter:'mine'}]) {
    expect(await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,body),JSON.stringify(body)).toEqual({status:400,body:{error:'tileInvalid'}});
   }
   expect(await call(admin.request,'POST',`boards/${board}/dashboard/tiles`,{data:'label'})).toEqual({status:400,body:{error:'tileInvalid'}});
@@ -123,6 +144,62 @@ async function boardIn(browser:Browser,language:'en'|'ar') {
  return {admin,member,board,ideas,writing,reel,story,draft,launch,cardOf};
 }
 
+for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) for(const theme of ['light','dark'] as const) {
+ const rtl=language==='ar';
+ test(`a Member makes a tile a line graph, which draws each part's count at its place along one line, in ${language==='en'?'English':'Arabic'}, ${theme} (#2452)`,async({browser})=>{
+  query(`update public.people set theme='${theme}' where id in ('${people.reviewer}','${people.manager}')`);
+  const {admin,member,board}=await boardIn(browser,language);
+  try {
+   await admin.page.goto(`${frame}/b/${board}`);
+   const inner=admin.page.frameLocator('iframe');
+   await expect(inner.locator('html')).toHaveAttribute('data-theme',theme);
+   await showView(inner,t,'dashboard');
+   const tile=(title:string)=>inner.getByRole('article',{name:title,exact:true});
+   // The wizard's Type step offers Bar graph, Pie chart and Line graph, in that order, the bar graph chosen.
+   await tile(t.tileTitle_list).getByRole('button',{name:fill(t.tileActions,t.tileTitle_list)}).click();
+   await inner.getByRole('menuitem',{name:t.tileEdit}).click();
+   const wizard=inner.getByRole('form',{name:t.tileEditTile});
+   await expect(wizard.locator('.tile-chart-choice')).toHaveText([t.tileChart_bar,t.tileChart_pie,t.tileChart_line]);
+   await expect(wizard.getByLabel(t.tileChart_bar)).toBeChecked();
+   await wizard.getByLabel(t.tileChart_line).check();
+   await wizard.getByRole('button',{name:t.tileNext}).click();
+   await expect(wizard.getByRole('button',{name:t.tileEdit_line})).toBeVisible();
+   await wizard.getByRole('button',{name:t.tileEdit_line}).click();
+   // The list tile is a line graph: a point per list at its count (Ideas 2, Writing 1), one line through them.
+   const list=tile(t.tileTitle_list);
+   await expect(list).toHaveAttribute('data-chart','line');
+   await expect(list.locator('svg.chart polyline.line')).toHaveCount(1);
+   await expect(list.locator('svg.chart .bar')).toHaveCount(0);
+   const points=list.locator('svg.chart circle.point');
+   await expect(points).toHaveCount(2);
+   await expect(points.first()).toHaveAttribute('aria-label',fill(t.tilePart,'Ideas',fill(t.tileCards,2)));
+   // Ideas holds more cards than Writing, so its point is higher; and it stands at the side the reading starts from.
+   const [first,last]=[(await points.first().boundingBox())!,(await points.last().boundingBox())!];
+   expect(first.y).toBeLessThan(last.y);
+   expect(rtl?first.x>last.x:first.x<last.x).toBe(true);
+   // The line passes through both points: its ends are the points' centres.
+   const ends=await list.locator('polyline.line').evaluate(line=>(line.getAttribute('points')??'').split(' ').map(pair=>pair.split(',').map(Number)));
+   const centres=await points.evaluateAll(dots=>dots.map(dot=>[Number(dot.getAttribute('cx')),Number(dot.getAttribute('cy'))]));
+   expect(ends).toEqual(centres);
+   // The counts are said to a screen reader as the bar graph's are.
+   await expect(list.locator('tr .tile-count')).toHaveText(['2','1']);
+   // The other tiles keep their charts, and the board's tile is kept as a line graph.
+   await expect(tile(t.tileTitle_due).locator('svg.chart .bar')).toHaveCount(5);
+   await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/dashboard`)).body.tiles as Tile[]).map(one=>one.chart)).toEqual(['line','bar','bar','bar']);
+   await admin.page.screenshot({path:test.info().outputPath(`dashboard-line-${language}-${theme}.png`)});
+   // A line graph is also added as a new tile, by Add tile, its Type step and the data it counts.
+   await inner.getByRole('button',{name:t.tileAdd,exact:true}).click();
+   const add=inner.getByRole('form',{name:t.tileAdd});
+   await add.getByLabel(t.tileChart_line).check();
+   await add.getByRole('button',{name:t.tileNext}).click();
+   await add.getByLabel(t.tileData).selectOption('label');
+   await add.getByRole('button',{name:t.tileAdd_line}).click();
+   await expect(inner.locator('.tile[data-chart="line"]')).toHaveCount(2);
+   await expect(inner.locator('.tile[data-chart="line"]').last().locator('circle.point')).toHaveCount(7);
+  } finally { query(`update public.people set theme='light' where id in ('${people.reviewer}','${people.manager}')`); for(const one of [admin,member]) await one.context.close(); }
+ });
+}
+
 for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) {
  const rtl=language==='ar';
  test(`a Member reads the board on its Timeline, drags a bar to move its dates, groups it otherwise and adds a card, in ${language==='en'?'English':'Arabic'} (#1388)`,async({browser})=>{
@@ -134,16 +211,14 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await admin.page.goto(`${frame}/b/${board}`);
    const inner=admin.page.frameLocator('iframe');
    await expect(inner.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
-   const views=inner.getByRole('group',{name:t.views});
-   await expect(views.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard]);
-   await expect(views.getByRole('button',{name:t.viewBoard,exact:true})).toHaveAttribute('aria-pressed','true');
-   await views.getByRole('button',{name:t.viewTimeline,exact:true}).click();
+   await showView(inner,t,'timeline');
 
    // The Timeline, by week and grouped by list: a bar per scheduled card, and the cards not scheduled behind a count.
    const timeline=inner.locator('.timeline');
    await expect(timeline).toBeVisible();
-   await expect(views.getByRole('button',{name:t.viewTimeline,exact:true})).toHaveAttribute('aria-pressed','true');
-   await expect(views.getByRole('button',{name:t.viewTimeline,exact:true})).toBeFocused();
+   await currentView(inner,t,'timeline');
+   await expect(inner.getByRole('button',{name:t.views,exact:true})).toBeFocused();
+   await expect(timeline.locator('.view-bar')).toBeVisible();
    await expect(inner.locator('.timeline-group h2')).toHaveText(['Ideas','Writing']);
    await expect(inner.locator('[data-group] .timeline-bar')).toHaveCount(2);
    const ideasGroup=inner.locator(`[data-group="${ideas}"]`), writingGroup=inner.locator(`[data-group="${writing}"]`);
@@ -159,7 +234,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    // The Member watches the same Timeline, chosen on their own page.
    await member.page.goto(`${frame}/b/${board}`);
    const theirs=member.page.frameLocator('iframe');
-   await theirs.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTimeline,exact:true}).click();
+   await showView(theirs,t,'timeline');
    const theirReel=theirs.locator('.timeline-bar',{hasText:'Reel'});
    await expect(theirReel).toBeVisible();
    const theirStart=await theirReel.evaluate(bar=>(bar as HTMLElement).style.insetInlineStart);
@@ -200,7 +275,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await inner.getByLabel(t.timelineScale).selectOption('week');
 
    // Add: a card in a list with its dates, from today to a week on.
-   await inner.getByRole('button',{name:`+ ${t.timelineAdd}`}).click();
+   await inner.getByRole('button',{name:t.timelineAdd,exact:true}).click();
    const adding=inner.getByRole('form',{name:t.timelineAddCard});
    await expect(adding.getByLabel(t.cardName)).toBeFocused();
    await adding.getByLabel(t.cardName).fill('Launch post');
@@ -214,7 +289,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    // The board opens again in the Timeline, the view they left it in.
    await admin.page.reload();
    await expect(inner.locator('.timeline')).toBeVisible();
-   await expect(inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTimeline,exact:true})).toHaveAttribute('aria-pressed','true');
+   await currentView(inner,t,'timeline');
 
   } finally { for(const one of [admin,member]) await one.context.close(); }
  });
@@ -227,8 +302,8 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await expect(inner.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
    const theirs=member.page.frameLocator('iframe');
    // The Dashboard, chosen in the switcher: its four tiles count the board's cards.
-   await inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewDashboard,exact:true}).click();
-   await expect(inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewDashboard,exact:true})).toHaveAttribute('aria-pressed','true');
+   await showView(inner,t,'dashboard');
+   await currentView(inner,t,'dashboard');
    const tile=(title:string)=>inner.getByRole('article',{name:title,exact:true});
    await expect(inner.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member,t.tileTitle_label]);
    const rows=async(title:string)=>(await tile(title).locator('tr').allInnerTexts()).map(row=>row.split(/\s+/).filter(Boolean).join(' '));
@@ -262,7 +337,7 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    await tile(t.tileTitle_label).getByRole('button',{name:fill(t.tileActions,t.tileTitle_label)}).click();
    await inner.getByRole('menuitem',{name:t.tileDelete}).click();
    await expect(inner.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member]);
-   await inner.getByRole('button',{name:`+ ${t.tileAdd}`}).click();
+   await inner.getByRole('button',{name:t.tileAdd,exact:true}).click();
    const add=inner.getByRole('form',{name:t.tileAdd});
    await expect(add.getByLabel(t.tileChart_bar)).toBeChecked();
    await add.getByRole('button',{name:t.tileNext}).click();
@@ -273,15 +348,15 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
     .toEqual(['list:bar','due:pie','member:bar','label:bar']);
    // The tiles are the board's: the Member's Dashboard has them, and its counts follow the board as it changes.
    await member.page.goto(`${frame}/b/${board}`);
-   await theirs.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewDashboard,exact:true}).click();
+   await showView(theirs,t,'dashboard');
    await expect(theirs.locator('.tile h2')).toHaveText([t.tileTitle_list,t.tileTitle_due,t.tileTitle_member,t.tileTitle_label]);
    await expect(theirs.getByRole('article',{name:t.tileTitle_due,exact:true}).locator('svg.tile-pie')).toBeVisible();
    expect((await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Teaser'})).status).toBe(201);
    await expect(theirs.getByRole('article',{name:t.tileTitle_list,exact:true}).locator('tr .tile-count')).toHaveText(['3','1']);
-   // Read right to left in Arabic: a tile's count sits at its row's end, on the left.
-   const row=theirs.getByRole('article',{name:t.tileTitle_list,exact:true}).locator('tr').first();
-   const [name,count]=[(await row.locator('th').boundingBox())!,(await row.locator('.tile-count').boundingBox())!];
-   expect(rtl?count.x<name.x:count.x>name.x).toBe(true);
+   // Read right to left in Arabic: the chart's first bar stands at the side the reading starts from, the other way from English.
+   const bars=theirs.getByRole('article',{name:t.tileTitle_list,exact:true}).locator('svg.chart .bar');
+   const [firstBar,lastBar]=[(await bars.first().boundingBox())!,(await bars.last().boundingBox())!];
+   expect(rtl?firstBar.x>lastBar.x:firstBar.x<lastBar.x).toBe(true);
   } finally { for(const one of [admin,member]) await one.context.close(); }
  });
 }

@@ -23,7 +23,7 @@
   "shareAction": "شارك",
   "cardArchived": "الكارت ده متأرشف.",
   "sendToBoard": "رجّعه للبورد",
-  "templateSaid": "الكارت ده قالب. اعمل منه كروت من «اعمل كارت من القالب».",
+  "templateSaid": "ده كارت قالب.",
   "mirrorHiddenSaid": "المراية دي بتعرض كارت في بورد مش من حقك تشوفه.",
   "openMirrored": "افتح الكارت",
   "votes": "الأصوات",
@@ -32,5 +32,12 @@
   "attachmentAction": "مرفق",
   "dropFiles": "سيب الملفات هنا عشان تترفق",
   "watchingButton": "متابع",
-  "cardActions": "إجراءات الكارت"
+  "cardActions": "إجراءات الكارت",
+  "cardAdd": "ضيف",
+  "commentsActivity": "التعليقات والنشاط",
+  "comments": "التعليقات",
+  "automations": "الأتمتة",
+  "dueSoonLoz": "قرّب",
+  "links": "اللينكات",
+  "files": "الملفات"
 }

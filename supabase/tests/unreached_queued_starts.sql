@@ -5,7 +5,7 @@ select plan(45);
 -- (release_queued_start, release_handover_start): the turn or leg stays due as never started, its next start is a first
 -- attempt, so a refusal of it fails the turn or the leg, and its own time limit still ends it. Only the attempt that
 -- began is handed back. RS Learning: Omar (1) is Owner.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('e5140000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e5140000-0000-0000-0000-0000000000f1','Nour','Writing',false,'unreached-queued');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e5140000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e5140000-0000-0000-0000-0000000000f1','Nour',false,'unreached-queued');
 
 -- Each Conversation gets a waiting turn: a first message reserves its run and is released unsent, so the second, which
 -- waited behind it, is the turn the worker claims.
@@ -81,8 +81,8 @@ reset role;
 
 -- Handover legs. Lead on the Company's own profile hands jobs to Ads on its own.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values ('a5140000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true);
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,instructions) values('a5140000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f5140000-0000-0000-0000-000000000011','Lead','General',true,'co-10000000000000000000000000000001','Lead the team.'),
- ('a5140000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f5140000-0000-0000-0000-000000000012','Ads','Ads',false,'ag-a5140000000000000000000000000012','Run the Meta ads.');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,instructions) values('a5140000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','f5140000-0000-0000-0000-000000000011','Lead',true,'co-10000000000000000000000000000001','Lead the team.'),
+ ('a5140000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001','f5140000-0000-0000-0000-000000000012','Ads',false,'ag-a5140000000000000000000000000012','Run the Meta ads.');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true)
  on conflict (company_id) do update set profile=excluded.profile,skills_shared=true,tools_confirmed=true;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values

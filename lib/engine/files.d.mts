@@ -9,12 +9,14 @@ export type LibraryList={state:'found',entries:LibraryEntry[]}|{state:'missing'|
 export type LibraryFile={state:'found',name:string,type:string,size:number,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'};
 export type LibraryRoot='work'|'images'|'videos';
 export function workSegments(raw:unknown):string[]|null;
+// Whether a name is a Company's shared space, `cs-<company id>` (#2481).
+export function isSharedSpace(raw:unknown):boolean;
 export function libraryRoot(raw:unknown):LibraryRoot|null;
 // The Engine folder a profile's generated images or videos are saved in, as the path the Engine hands its Agent.
 export type GeneratedRoot=Exclude<LibraryRoot,'work'>;
 export function generatedFolder(profile:string,kind:GeneratedRoot):string;
-export function listAgentFiles(connection:import('../engine.mjs').EngineConnection,folder?:unknown,root?:unknown):Promise<LibraryList>;
-export function downloadAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown}):Promise<LibraryFile>;
+export function listAgentFiles(connection:import('../engine.mjs').EngineConnection,folder?:unknown,root?:unknown,space?:unknown):Promise<LibraryList>;
+export function downloadAgentFile(connection:import('../engine.mjs').EngineConnection,file:{folder?:unknown,name?:unknown,root?:unknown,space?:unknown}):Promise<LibraryFile>;
 // A file's first part, for the read-only preview (#195): its type, its whole size, whether more follows, and its text
 // (null when the Engine read it as binary).
 export type LibraryPreview={name:string,type:string,byteSize:number,truncated:boolean,text:string|null};

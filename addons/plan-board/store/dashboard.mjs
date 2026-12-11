@@ -4,7 +4,7 @@ import { Refused } from '../refused.mjs';
 import { boardFor, readBoard } from './access.mjs';
 
 // A board's Dashboard (#1388, spec #1365 story 72): its tiles, in their order, each counting the board's cards by one
-// thing (public/tiles.mjs) and drawn as a bar or a pie chart. The tiles are the board's, the same for everyone on it: a
+// thing (public/tiles.mjs) and drawn as a bar graph, a pie chart or a line graph (#2452). The tiles are the board's, the same for everyone on it: a
 // board starts with the four of `defaultTiles`, and once someone changes them they are kept (0023_dashboard.sql). Its
 // Members and Admins add, change and remove tiles; everyone who reads the board reads them. The counts are worked out
 // by the page from the board it reads, so they follow every change of the board as it happens.

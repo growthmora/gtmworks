@@ -1,4 +1,13 @@
-| `plus-menu-items.spec.ts` | The "+" menu's Connect apps through the server (#158), with no New channel for any Role (#922) and no Model for a Conversation (#1095): the apps count and the apps sheet over the page (#202), each Role's menu, a Company worked alone, a Conversation that held a model of its own running on its Agent's model, and the Agent's settings setting the model of the profile its next Turn goes to (#1511). | — | components/plus-menu-items.test.tsx (the lines); conversation-socket.spec.ts (a Turn names no model) | new |
+file: `plus-menu-items.spec.ts`
+promise: The "+" menu's Connect apps through the server (#158)
+promise, with no New channel for any Role (#922) and no Model for a Conversation (#1095): the apps count and the apps sheet over the page (#202)
+promise, each Role's menu, a Company worked alone, a Conversation that held a model of its own running on its Agent's model, and the Agent's settings setting the model of the profile its next Turn goes to (#1511).
+promise, and the file reads and writes the database without blocking the worker the fake Engine answers from, so the count of an App waiting for a sign-in is read in time (#1907)
+runtime: —
+also guarded by: components/plus-menu-items.test.tsx (the lines)
+also guarded by; conversation-socket.spec.ts (a Turn names no model)
+decision: new
+decision, extended (#1907)
 
 ## Cases
 

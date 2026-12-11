@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(32);
 -- The old board's part of this test left with its tables (#1296).
 -- RS Learning: Omar (1) is Owner, 2 Manager (مدير), 3 and 5 Contributors, 4 Viewer.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('e1000000-0000-0000-0000-000000000211','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000211','Mona','Writing',false,'team');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e1000000-0000-0000-0000-000000000211','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000211','Mona',false,'team');
 -- Mona is shown to every Member (#15), as the update shows each Agent that existed before it.
 insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'e1000000-0000-0000-0000-000000000211' from public.members where company_id='10000000-0000-0000-0000-000000000001' and removed_at is null and role<>'owner';
 set local role authenticated;

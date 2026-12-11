@@ -75,9 +75,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(menu).toBeVisible();
    await expect(menu.locator('.picks .chip')).toHaveCount(6);
    await expect(menu.locator('.picks .chip').first()).toHaveAttribute('title',t.hueGreen);
-   // Read right to left in Arabic: the drawer opens at the board's end side.
+   // The board menu sits 12 px in from the board's end side, right to left too (#2354).
    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await member.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
+   if(language==='ar') expect(Math.abs(box.x-page.x-12)).toBeLessThan(2); else expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
    await expect(menu.getByRole('checkbox',{name:t.colourBlind})).toBeVisible();
 
    // Made: from what was searched, a name and a colour; the Observer's Labels show it at once.

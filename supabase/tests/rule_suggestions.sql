@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(52);
 -- #25. Ads in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
 -- Agent. One Conversation with Ads each, and in it the whole message of each run that tells a rule.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('e5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000001','Ads','Ads','suggest-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('e5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000001','Ads','suggest-test');
 -- Ads has its own profile in the bundled Engine, whose SOUL.md holds the team's rules (#345).
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('e5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',true);
 insert into public.member_agent_access(company_id,person_id,agent_id)

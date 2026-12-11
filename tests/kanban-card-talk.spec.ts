@@ -15,7 +15,7 @@ const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', manager='20000000-0000-0000-0000-000000000002';
-const board='/c/rs-learning/work/board';
+const board='/c/rs-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -24,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${ads}','${rs}','Ads','Runs the ads.',false,'${adsProfile}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}'),('${rs}','${manager}','${ads}');
@@ -94,7 +94,7 @@ test('a Card stopped on a question shows it at the top with an answer box, and t
  await callout.getByRole('button',{name:'Send answer'}).click();
  // One button: the comment, the move to ready and the tick. The Card now shows "working now", on the window and the board.
  await expect(sheet.locator('.cw-status [data-sym="working"]')).toHaveAttribute('title','Working on it now');
- await expect(sheet.locator('.cw-status')).toContainText('In progress');
+ await expect(sheet.locator('.cw-status')).toContainText('Running');
  await expect(sheet.getByRole('region',{name:'Has a question'})).toHaveCount(0);
  await expect(boardCard(page,card).locator('[data-sym="working"]')).toBeVisible();
  expect(kanban.ticks).toBe(ticks+1);

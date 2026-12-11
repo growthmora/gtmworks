@@ -21,7 +21,7 @@ async function engine() {
 // The worker's database: the Companies still to switch (good_morning_switch_work) and each switch recorded.
 function service({failRecord=false}={}) {
  const db={pending:new Set([company]),recorded:[],rpc:(name,args)=>{
-  if(name==='good_morning_switch_work') return {range:async(from,to)=>({data:[...db.pending].map(c=>({company_id:c,agent_id:lead,profile:leadProfile,name:'Lead',speciality:' General '})).slice(from,to+1),error:null})};
+  if(name==='good_morning_switch_work') return {range:async(from,to)=>({data:[...db.pending].map(c=>({company_id:c,agent_id:lead,profile:leadProfile,name:'Lead'})).slice(from,to+1),error:null})};
   if(name==='record_good_morning_switch') {
    if(failRecord) return {data:null,error:{message:'refused'}};
    db.recorded.push(args.c); return {data:db.pending.delete(args.c),error:null};
@@ -102,8 +102,8 @@ test('more than 1,000 Companies to switch are read a page at a time, so the ones
  try {
   await createRoutine(at(fake),{name:'Good morning',prompt:`${marker}\nWrite the morning summary.`,schedule:'0 9 * * *'});
   // 1,000 Companies whose Engines do not answer, then the one that does.
-  const stuck=Array.from({length:1000},(_,n)=>({company_id:`20000000-0000-4000-8000-${String(n).padStart(12,'0')}`,agent_id:lead,profile:leadProfile,name:'Lead',speciality:''}));
-  const rows=[...stuck,{company_id:company,agent_id:lead,profile:leadProfile,name:'Lead',speciality:''}];
+  const stuck=Array.from({length:1000},(_,n)=>({company_id:`20000000-0000-4000-8000-${String(n).padStart(12,'0')}`,agent_id:lead,profile:leadProfile,name:'Lead'}));
+  const rows=[...stuck,{company_id:company,agent_id:lead,profile:leadProfile,name:'Lead'}];
   const pages=[]; const recorded=[];
   const db={rpc:name=>name==='good_morning_switch_work'?{range:async(from,to)=>{ pages.push([from,to]); return {data:rows.slice(from,to+1),error:null}; }}
    :(()=>{ throw new Error(name); })()};

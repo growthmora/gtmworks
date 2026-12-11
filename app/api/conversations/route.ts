@@ -6,12 +6,13 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { attachedLink, bodyLengthRefused, imageMarkerRefusal, imageMarkerWords, maxLinkedChats, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
+import { assistantMarkRefusal, assistantMarkWords } from '@/lib/outside-assistant.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { takenSend } from '@/lib/conversation-start.mjs';
-import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
+import { answerConversationTurn, armConversationRetry, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
 import { attachedCommandRefusal } from '@/lib/conversation-commands.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
@@ -73,8 +74,10 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  const again=body.again===true||body.again==='true';
  // Words that would read back as an image attached to the message (#1632): an image in a person's row is drawn only from
  // a marker the Engine wrote for an image staged with that message. Only new words are checked: Try again sends the
- // stored row's own, and a hand-off asked again adds none.
+ // stored row's own, and a hand-off asked again adds none. A Turn from an Outside assistant's mark is the same (#2135):
+ // only /mcp writes it, and a browser send starting with one would read back as another assistant's.
  if(!rerun&&!again&&imageMarkerWords(body.message)) return refuse(imageMarkerRefusal,400);
+ if(!rerun&&!again&&assistantMarkWords(body.message)) return refuse(assistantMarkRefusal,400);
  const messageId=typeof body.messageId==='string'?Number(body.messageId):body.messageId as number|undefined;
  const links=body.links===undefined?[]:Array.isArray(body.links)&&body.links.length<=maxLinks?body.links.map(attachedLink):null;
  if(!links||links.some(link=>link===null)) return refuse('conversationFailed',400);
@@ -125,6 +128,14 @@ async function stop(db:Database,body:Record<string,unknown>) {
  return steered(await stopConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
 }
 
+// Retry at the reset (#2520): the press that schedules a far rate limit's retry (lib/conversation-steer.ts).
+async function arm(db:Database,body:Record<string,unknown>) {
+ if(!isUuid(body.conversation)) return refuse('conversationFailed',400);
+ // The reset the person saw, so a limit a newer Turn ended on is not armed in its place.
+ const reset=typeof body.resetsAt==='number'&&Number.isFinite(body.resetsAt)?body.resetsAt:undefined;
+ return steered(await armConversationRetry(db,{company:body.company as string,conversation:body.conversation,reset}));
+}
+
 // Steer (#1499): the person's words sent into the Turn the page follows, named by it, on the Engine's socket; the Agent
 // reads them after its current Step.
 async function steer(db:Database,body:Record<string,unknown>) {
@@ -132,6 +143,7 @@ async function steer(db:Database,body:Record<string,unknown>) {
  if(!isUuid(body.conversation)||!runId(body.run)||!text) return refuse('conversationFailed',400);
  if(messageTooLong(text)) return tooLong();
  if(imageMarkerWords(text)) return refuse(imageMarkerRefusal,400);
+ if(assistantMarkWords(text)) return refuse(assistantMarkRefusal,400);
  return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text}));
 }
 
@@ -223,6 +235,7 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
  if(edit?typeof body.message!=='string'||!body.message.trim():body.message!==undefined) return refuse('conversationFailed',400);
  if(edit&&messageTooLong(body.message as string)) return tooLong();
  if(edit&&imageMarkerWords(body.message as string)) return refuse(imageMarkerRefusal,400);
+ if(edit&&assistantMarkWords(body.message as string)) return refuse(assistantMarkRefusal,400);
  const company=body.company as string; const conversation=body.conversation;
  const done=await rerunConversation(db,service(),{company,person,conversation,row,message:edit?body.message as string:undefined,sendKey:body.sendKey});
  if(done.state==='nothing') return reply({state:'nothing'});
@@ -240,7 +253,7 @@ async function branches(db:Database,person:string,company:string,conversation:st
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,steer,answer,permit,react};
+const writes={stop,arm,steer,answer,permit,react};
 
 async function respond(request:NextRequest) {
  try {

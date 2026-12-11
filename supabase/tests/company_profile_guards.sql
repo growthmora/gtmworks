@@ -18,12 +18,12 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 reset role;
-select throws_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000003','Borrowed','General','co-10000000000000000000000000000002')$$,'42501','hermesProfileNotShared',
+select throws_ok($$insert into public.hermes_agents(company_id,name,profile) values ('10000000-0000-0000-0000-000000000003','Borrowed','co-10000000000000000000000000000002')$$,'42501','hermesProfileNotShared',
  'no Agent of another company is put on one company''s profile');
 select throws_ok($$update public.hermes_agents set profile='co-10000000000000000000000000000003' where company_id='10000000-0000-0000-0000-000000000002'$$,
  '42501','hermesProfileNotShared','nor is its own Agent moved onto another company''s');
 select throws_ok($$update public.hermes_agents set company_id='10000000-0000-0000-0000-000000000003' where connection_id=(select rs from ids)$$,'42501','hermesProfileNotShared','no writer moves an agent on it to another company');
-select lives_ok($$insert into public.hermes_agents(company_id,name,speciality,profile) values ('10000000-0000-0000-0000-000000000001','Writer','Writing','writer')$$,'other profiles are unchanged');
+select lives_ok($$insert into public.hermes_agents(company_id,name,profile) values ('10000000-0000-0000-0000-000000000001','Writer','writer')$$,'other profiles are unchanged');
 
 -- 2. A Run is reserved on its pinned Connection before Hermes is called, and a move waits for the Run the Conversation's
 -- row holds; the reservation itself, the old record's, holds nothing now.
@@ -33,7 +33,7 @@ set local role service_role;
 reset role;
 -- The previous release's shared `default` profile, staged on purpose (#1096).
 set local session_replication_role=replica;
-insert into public.hermes_agents(company_id,name,speciality,is_default,profile) select c.id,'Lead','General',true,'default' from public.companies c
+insert into public.hermes_agents(company_id,name,is_default,profile) select c.id,'Lead',true,'default' from public.companies c
  where not exists(select 1 from public.hermes_agents a where a.company_id=c.id) and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null);
 set local session_replication_role=origin;
 set local role service_role;

@@ -25,6 +25,8 @@ test.use({actionTimeout:15000,timezoneId:'Africa/Cairo'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
+ fake.settings.bundledPlugin=true;
  fake.settings.configDefaults={stt:{language:'en'},tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}};
  fake.settings.profiles.set(profile,{soul:'Lead the team.',provider:'auto',model:'',key:fake.settings.key,config:profileConfig(profile),credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'General'});
@@ -36,9 +38,9 @@ test.beforeAll(async({browser},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
    set local session_replication_role=replica;
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-    ('${lead}','${company}','${id(4)}','Lead','General',true,'${profile}'),
-    ('${ads}','${company}','${id(5)}','Ads','Runs the Meta ads.',false,'${own(ads)}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+    ('${lead}','${company}','${id(4)}','Lead',true,'${profile}'),
+    ('${ads}','${company}','${id(5)}','Ads',false,'${own(ads)}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.company_profile_keepers(company_id,agent_id) values ('${company}','${lead}') on conflict (company_id) do update set agent_id=excluded.agent_id;

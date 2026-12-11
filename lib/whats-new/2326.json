@@ -1,0 +1,6 @@
+{
+ "issue": 2326,
+ "date": "2026-12-09",
+ "en": { "title": "A Plan card's redraw keeps the focus where you are", "body": "When a Plan card is drawn again while a popover is open, the focus stays on the control in hand instead of jumping to a search box, and what you typed in another field is kept." },
+ "ar": { "title": "بطاقة الخطة لما بتترسم تاني بتحافظ على التركيز مكانه", "body": "لما بطاقة الخطة بتترسم تاني وفيه نافذة مفتوحة، التركيز بيفضل على العنصر اللي إيدك عليه بدل ما يقفز لخانة البحث، واللي كتبته في خانة تانية بيفضل زي ما هو." }
+}

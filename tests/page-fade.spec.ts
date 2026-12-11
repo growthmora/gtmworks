@@ -77,18 +77,18 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-', '')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent.id}','${company}',true);
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent.id}','${company}','${agent.connection}','Salma','Marketing',false,'${agent.profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent.id}','${company}','${agent.connection}','Salma',false,'${agent.profile}');
   end $$;`);
   query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await watch(page);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/work/board');
+  await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban');
   await expect(page.locator('.board')).toBeVisible();
   await settle(page);
   // The first screen after sign-in faded in as it was drawn.
   expect(await pageFades(page)).toContain('page gw-fade-in');
   let opened = (await pageFades(page)).length;
-  const open = async (link: string, content: string) => {
+  const open = async (link: string, content: string, current?: string) => {
    const href = await page.locator(link).getAttribute('href');
    await page.locator(link).click();
    // The pointer leaves the row it pressed: the sidebar stays as the page lands (#789), so the row's own fill shows only
@@ -100,18 +100,20 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
    await settle(page);
    const fades = await pageFades(page);
    expect(fades.length - opened, `${link}: one fade per page opened`).toBe(1);
-   expect(await page.evaluate(() => (window as typeof window & { rows: string[] }).rows), `${link}: the row that becomes current fades to its fill`).toContain(href);
+   expect(await page.evaluate(() => (window as typeof window & { rows: string[] }).rows), `${link}: the row that becomes current fades to its fill`).toContain(current ?? href);
    opened = fades.length;
   };
   await open('.nav a.sb-item[href$="/numbers"]', '.numbers-page');
   await open('.nav a.sb-item[href$="/log"]', '.log-page');
-  await open('.nav a.sb-item[href$="/work/board"]', '.board');
+  await open('.nav a.sb-item[href$="/work/kanban"]', '.board');
   // The current row and the current tile fade to their fill like any other change of their background.
   const current = page.locator('.nav .sb-item[aria-current="page"]');
-  await expect(current).toHaveAttribute('href', /\/work\/board$/);
+  await expect(current).toHaveAttribute('href', /\/work\/kanban$/);
   expect(await current.evaluate(pressFade)).toEqual(shared);
-  await open(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`, '.chat');
-  const tile = page.locator(`.sidebar .agent-tile[href$="/chat/${agent.id}"]`);
+  // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
+  // chat, is the current one while that Conversation is open.
+  await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/rs-learning/team/${agent.id}`);
+  const tile = page.locator(`.sidebar .agent-tile[href$="/team/${agent.id}"]`);
   await expect(tile).toHaveAttribute('aria-current', 'true');
   expect(await tile.evaluate(pressFade)).toEqual(shared);
   // The Agent's details panel stands beside the chat and does not fade with it.
@@ -131,8 +133,8 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   await settle(page);
   expect((await pageFades(page)).length, 'the Conversation and its polling do not fade the page again').toBe(opened);
 
-  // Chats, from the sidebar, fades in once.
-  await open('.nav a.sb-item[href$="/chat"]', '.chat');
+  // Chats, from the sidebar, opens the main Agent's Team chat (#2080) and fades in once.
+  await open('.nav a.sb-item[href*="/team/"]', '.chat');
   expect(await stillFades(page)).toEqual([]);
   expect(await lowest(page)).toEqual({ sidebar: 1, details: 1 });
  } finally {

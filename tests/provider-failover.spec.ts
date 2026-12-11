@@ -37,7 +37,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.outOfQuota=new Set(['c0dex1']);
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
  end $$;`);
@@ -118,9 +118,11 @@ test('the next request runs on the account that answered and logs nothing; one w
  await field(page).fill('Draft the email');
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
- // The Turn ended on the Engine's rate limit with every account run out, with no reply: the chat says it is sent again
- // at the reset the Engine named, as a rate limit's Turn is (#1493, #1511; a Run said "out of access", #622).
- await expect(page.locator('[data-outcome=retry-at]')).toBeVisible({timeout:30000});
+ // The Turn ended on the Engine's rate limit with every account run out, with no reply: the chat says the allowance ran
+ // out and its reset is days away, so it is sent again at the reset only when the person presses Retry (#1493, #1511,
+ // #2520; a Run said "out of access", #622).
+ await expect(page.locator('[data-outcome=rate-limit]')).toBeVisible({timeout:30000});
+ await expect(page.getByRole('button',{name:'Retry when it resets'})).toBeVisible();
  await expect.poll(()=>callsOf(sessionOf(page)),{timeout:15000}).toEqual(['c0dex3']);
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Draft the email'})).toHaveCount(0);
  expect(fake.settings.switches).toHaveLength(1);

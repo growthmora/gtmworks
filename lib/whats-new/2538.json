@@ -1,0 +1,6 @@
+{
+ "issue": 2538,
+ "date": "2026-12-11",
+ "en": { "title": "A conversation already open uses an agent’s new instructions and skills", "body": "Saving an agent’s instructions, switching a skill on or off, writing one, or installing one from the hub now reaches the conversations already open from their next message; if that can’t be done, you are told they keep the old text until you start a new one." },
+ "ar": { "title": "المحادثة المفتوحة بتاخد تعليمات الوكيل ومهاراته الجديدة", "body": "لما تحفظ تعليمات وكيل، أو تشغّل مهارة أو تقفلها، أو تكتب واحدة، أو تثبّت واحدة من المكتبة، التغيير بيوصل للمحادثات المفتوحة من رسالتها الجاية؛ ولو ده مقدرش يحصل هتتقالك إنها هتفضل على النص القديم لحد ما تبدأ محادثة جديدة." }
+}

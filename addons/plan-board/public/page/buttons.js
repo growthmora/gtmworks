@@ -1,8 +1,8 @@
 import { api, canChange, el, say, t, visitor } from './shared.js';
 import { boardId } from './board.js';
-import { closed, heads, showPanel } from './board-menu.js';
+import { closed, heads } from './board-menu.js';
 import { held } from './state.js';
-import { choose, editorHeads, editRule, listOptions, mayChange, moreSections, moreTriggers, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
+import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
 import { closeCard, redraw as redrawCard } from './card.js';
 import { iconPaths } from '../button-icons.mjs';
 
@@ -74,12 +74,13 @@ for (const on of ['card', 'board']) {
       box.append(iconPicker(trigger));
       // A board button acts on each card of its list, or sorts it; one that only makes reports needs none.
       if (on === 'board') box.append(choose('rule-list', t('ruleScheduleList'), trigger.list ?? '', [...listOptions(), ['', t('ruleNoList')]], list => { trigger.list = list || null; }));
+      // A card button may close its card once its actions are done (#2594).
+      if (on === 'card') box.append(el('label', { class: 'rule-field button-close' }, el('input', { type: 'checkbox', id: 'button-close', checked: Boolean(trigger.close),
+        onchange: event => { if (event.target.checked) trigger.close = true; else delete trigger.close; } }), el('span', { text: t('buttonClose') })));
       box.append(el('p', { class: 'note', text: t(on === 'card' ? 'buttonCardSaid' : 'buttonBoardSaid') }));
     },
   });
 }
-moreSections.push({ section: 'cardButtons', group: 'buttons', title: 'rulesCardButtons', place: 4, empty: 'buttonsCardNone', has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'card' },
-  { section: 'boardButtons', group: 'buttons', title: 'rulesBoardButtons', place: 5, empty: 'buttonsBoardNone', has: rule => rule.trigger.kind === 'button' && rule.trigger.on === 'board' });
 
 // A new button is offered its templates: one picked fills its name, icon and actions.
 editorHeads.push(draft => draft.trigger.kind === 'button' && !draft.id && choose('button-template', t('buttonTemplate'), '',
@@ -97,10 +98,11 @@ async function press(button, card = null) {
   if (held.pressing) return;
   held.pressing = button.id;
   drawBoardButtons();
-  let said, failed = false;
+  let said, failed = false, closes = false;
   try {
     const ran = await api('POST', `rules/${button.id}/press`, card ? { card: card.id } : {});
     failed = ran.outcome !== 'done';
+    closes = ran.close === true;
     said = t(failed ? 'buttonFailed' : 'buttonRan');
   } catch (error) { failed = true; said = ['buttonOff', 'buttonChanged', 'buttonRunning'].includes(error.reason) ? reasonSaid(error.reason) : t('buttonFailed'); }
   held.pressing = null;
@@ -108,11 +110,13 @@ async function press(button, card = null) {
   say(said);
   // "Success!" goes after a while; a press that could not run stays until the next, beside its way to the log.
   if (!failed) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
+  // A button that closes its card does so once its actions are done, and one that could not run keeps it open; a card opened since is not its card to close (#2594).
+  if (closes && card && held.opened === card.id) { closeCard(); drawBoardButtons(); return; }
   drawBoardButtons();
   if (held.opened) redrawCard();
 }
 /** The automation log, from a press that could not run: the card closed first, so the panel behind it is not inert. */
-const toLog = () => { closeCard(); held.ruleDraft = null; showPanel('automation'); setTimeout(() => document.getElementById('rule-activity')?.scrollIntoView(), 300); };
+const toLog = () => { closeCard(); held.ruleDraft = null; openAutomation('activity'); setTimeout(() => document.getElementById('rule-activity')?.scrollIntoView(), 300); };
 const pressedSaid = at => held.pressSaid && held.pressSaid.at === at && el('p', { class: 'button-said', role: 'status', 'data-failed': String(held.pressSaid.failed) },
   held.pressSaid.said, held.pressSaid.failed ? el('button', { type: 'button', class: 'link', id: `button-log-${at ?? 'board'}`, text: t('buttonGoToLog'), onclick: toLog }) : null);
 const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, 'data-focus': `button-${button.id}`, dir: 'auto',
@@ -129,7 +133,7 @@ export function drawCardButtons(card, live) {
   const these = live && !closed ? held.buttons.filter(button => button.trigger.on === 'card') : [];
   const adds = live && mayChange();
   if (!these.length && !adds) return null;
-  return el('section', { class: 'card-buttons', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('automation') }),
+  return el('section', { class: 'card-buttons card-section', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('automation') }),
     el('div', { class: 'row' }, these.map(button => buttonOf(button, () => press(button, card))),
       adds && el('button', { type: 'button', class: 'add-button', id: 'card-button-add', text: t('buttonAdd'), onclick: addButton })), pressedSaid(card.id));
 }

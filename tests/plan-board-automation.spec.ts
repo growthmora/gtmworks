@@ -35,7 +35,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.bundledPlugin=true;
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // Nour is picked for the Contributor (مراجع) alone; the Manager (مدير) is not shown her.
- query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${nour}','${company}','Nour','Reviews the posts.',false,'${profile}');
+ query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.reviewer}','${nour}');
   update public.agent_looks set picked_colour='slate' where agent_id='${nour}';`);
 });
@@ -353,19 +353,32 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await menu.getByRole('menuitem',{name:t.ruleWhenAddedHere}).click();
    const panel=inner.getByRole('dialog',{name:t.automation});
    await expect(panel.locator('#rule-name')).toHaveValue(fill(t.ruleWhenAddedNamed,'Review'));
-   await expect(panel.locator('#rule-trigger')).toHaveValue('card');
+   await expect(panel.locator('#rule-event')).toHaveValue('added');
    await expect(panel.locator('#rule-list')).toHaveValue(review);
    await expect(panel.locator('#rule-by')).toHaveValue('anyone');
-   // Read right to left in Arabic: the drawer opens at the board's end side.
-   const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-   if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
+   // Read right to left in Arabic: the side menu opens at the panel's start side.
+   // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
+   await expect(async()=>{
+    const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
+    expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
+    if(language==='ar') expect(Math.abs(sideBox!.x+sideBox!.width-panelBox!.x-panelBox!.width)).toBeLessThan(2); else expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
+   }).toPass();
    // Its action: mention an Agent, offered only those picked for the Admin, with a message; and a label.
-   await panel.locator('#rule-action-0-do').selectOption('mention');
-   await expect(panel.locator('#rule-action-0-agent option')).toHaveText(['Nour']);
-   await panel.locator('#rule-action-0-text').fill('please review this post');
+   await panel.locator('#rule-action-0-remove').click();
    await panel.locator('#rule-add-action').click();
-   await panel.locator('#rule-action-1-do').selectOption('label');
-   await panel.locator('#rule-action-1-label').selectOption({label:'Ready'});
+   await panel.locator('[data-cat="content"]').click();
+   const mention=panel.locator('#pick-action-1-agent').locator('xpath=ancestor::div[contains(@class,"au-sent")]');
+   await mention.locator('#pick-action-1-agent').selectOption({label:'Nour'});
+   await mention.locator('#pick-action-1-text').fill('please review this post');
+   await mention.locator('.go').click();
+   await expect(panel.locator('#rule-action-0-agent option')).toHaveText(['Nour']);
+   await expect(panel.locator('#rule-action-0-text')).toHaveValue('please review this post');
+   await panel.locator('#rule-add-action').click();
+   await panel.locator('[data-cat="addremove"]').click();
+   const labelRow=panel.locator('#pick-action-0-label').locator('xpath=ancestor::div[contains(@class,"au-sent")]');
+   await labelRow.locator('#pick-action-0-label').selectOption({label:'Ready'});
+   await labelRow.locator('.go').click();
+   await expect(panel.locator('#rule-action-1-label option:checked')).toHaveText('Ready');
    await panel.locator('#rule-save').click();
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
    const rule=panel.locator('.rule');
@@ -379,15 +392,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect((await call(member.request,'PATCH',`cards/${card}`,{list:review,position:1000})).status).toBe(200);
    const front=inside(member.page).locator(`.card[data-card="${card}"]`);
    await expect(front.locator('.front-labels li')).toHaveCount(1,{timeout:20000});
-   await expect(panel.locator('.rule-log li p')).toHaveText([fill(t.ruleRanOn,fill(t.ruleWhenAddedNamed,'Review'),'Launch post',`${t.ruleDoMention}${t.ruleJoiner}${t.ruleDoLabel}`)],{timeout:20000});
    await expect(rule.locator('.note')).toContainText(fill(t.ruleMadeByRan,'مراجع','').trim());
+   // Its log, in the Activity view: the run that reached the card.
+   await panel.locator('[data-auv="activity"]').click();
+   await expect(panel.locator('.rule-log li p')).toHaveText([fill(t.ruleRanOn,fill(t.ruleWhenAddedNamed,'Review'),'Launch post',`${t.ruleDoMention}${t.ruleJoiner}${t.ruleDoLabel}`)],{timeout:20000});
+   await panel.locator('#automation-close').click();
    await member.page.goto(`${frame}/c/${card}`);
    const open=inside(member.page).getByRole('dialog',{name:'Launch post'});
    await expect(open.locator('.comment').filter({hasText:'please review this post'})).toHaveCount(1);
    await expect(open.locator('.comment').filter({hasText:'Read “Launch post” in Review. My notes are attached.'})).toHaveCount(1,{timeout:45000});
 
    // The Monday sort from the list's menu asks only how, and saves a calendar rule of the list, at 09:00 on the Admin's clock.
-   await inner.locator('#board-menu').getByRole('button',{name:t.close}).click();
    await inner.locator(`[data-list="${review}"] .list-menu-button`).click();
    await inner.getByRole('menuitem',{name:t.ruleSortMonday}).click();
    const picker=inner.getByRole('dialog',{name:t.ruleSortMonday.replace(/…$/,'')});
@@ -395,17 +410,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await picker.locator('#rule-sort-order').selectOption('desc');
    await picker.locator('#rule-sort-save').click();
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
-   await expect(rule).toHaveCount(2);
-   // The directory reads as the reading's side menu: Rules, then Scheduled.
-   await expect(panel.locator('.rule-section h4')).toHaveText([t.rulesTitle,t.rulesScheduled]);
+   // The panel opens on the Scheduled view, the side menu's current page marked: the one rule it lists.
+   await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(t.rulesScheduled);
+   await expect(rule).toHaveCount(1);
    const weekday=new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,2)));
-   await expect(rule.nth(1).locator('.rule-says')).toHaveText(`${fill(t.ruleOnList,fill(t.ruleEveryWeek,weekday,'09:00'),'Review')}: ${fill(t.ruleSort,t.ruleSortName,t.ruleDescending)}`);
+   await expect(rule.first().locator('.rule-says')).toHaveText(`${fill(t.ruleOnList,fill(t.ruleEveryWeek,weekday,'09:00'),'Review')}: ${fill(t.ruleSort,t.ruleSortName,t.ruleDescending)}`);
    // Its editor says whose clock its time is on.
    const zone=await admin.page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC');
-   await rule.nth(1).getByRole('button',{name:t.ruleEdit}).click();
+   await rule.first().getByRole('button',{name:t.ruleEdit}).click();
    await expect(panel.locator('#rule-every')).toHaveValue('week');
    await expect(panel.locator('#rule-day-1')).toBeChecked();
    await expect(panel.locator('#rule-zone')).toHaveText(fill(t.ruleZone,zone));
+   // A rule's sort sorts its trigger's list: the editor offers no second list that would be ignored.
+   await expect(panel.locator('#rule-action-0-list')).toHaveCount(0);
    // On the last working day of each month instead: the editor says which days are working days on that clock.
    await panel.locator('#rule-every').selectOption('month');
    await panel.locator('#rule-month-on').selectOption('lastWorking');
@@ -416,16 +433,20 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const week=workdays(zone);
    await expect(panel.locator('#rule-workdays')).toHaveText(fill(t.ruleWorkdaysAre,day(week[0]),day(week[4]),zone));
    // Its action can set the due date to tomorrow at 18:00: a day asks no amount.
-   await panel.locator('#rule-action-0-do').selectOption('dates');
-   await panel.locator('#rule-action-0-on').selectOption('tomorrow');
-   await panel.locator('#rule-action-0-time').fill('18:00');
+   await panel.locator('#rule-action-0-remove').click();
+   await panel.locator('#rule-add-action').click();
+   await panel.locator('[data-cat="dates"]').click();
+   await panel.locator('#pick-action-0-on').selectOption('tomorrow');
+   await panel.locator('#pick-action-0-time').fill('18:00');
+   await panel.locator('#pick-action-0-on').locator('xpath=ancestor::div[contains(@class,"au-sent")]').locator('.go').click();
    await expect(panel.locator('#rule-action-0-amount')).toHaveCount(0);
    await panel.locator('#rule-cancel').click();
 
    // Turned off from its switch, and the board's Activity says each change, the rule's own by its name.
-   await rule.nth(1).getByRole('switch').click();
-   await expect(rule.nth(1).getByRole('switch')).toHaveText(t.ruleIsOff);
-   await inner.locator('#board-menu-back').click();
+   await rule.first().getByRole('switch').click();
+   await expect(rule.first().getByRole('switch')).toHaveText(t.ruleIsOff);
+   await panel.locator('#automation-close').click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await inner.locator('#menu-activity').click();
    const shown=inner.locator('#activity-list li p');
    await expect(shown.filter({hasText:fill(t.didRuleMade,'مراجع','','',fill(t.ruleWhenAddedNamed,'Review'))})).toHaveCount(1);

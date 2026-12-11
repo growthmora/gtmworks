@@ -356,15 +356,6 @@ components:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.column-title}'
     padding: 0px
-  table-header:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.muted-ink}'
-    padding: 10px 12px
-  avatar:
-    backgroundColor: '{colors.muted-fill}'
-    textColor: '{colors.ink}'
-    rounded: '{rounded.circle}'
-    size: 24px
   stat:
     typography: '{typography.stat-figure}'
     rounded: '{rounded.lg}'
@@ -397,11 +388,19 @@ Only existing screens are ported: sign-in, company shell, Home, Work board/list/
 - Every interactive target is at least 44px on mobile, contrast meets WCAG AA, and reduced motion is respected.
 - Every departure from Paperclip is listed with its reason in "Deviations and their reasons" below.
 
+## Parts
+
+This file keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The rules and tokens that belong to one screen or Add-on live in a part of their own (a file, or a file per area where the screen has many), with its own front matter and its own generated output, so a ticket on that screen edits that part only and tickets on different screens never edit the same lines (ADR 0054, #2524):
+
+- **The Plan board** (the Trello look, its `pb-` tokens and `plan-board-` components), a part per area: `addons/plan-board/DESIGN.md` (the board, lists, cards, bars, popovers and menus, and its rules), `addons/plan-board/design/card.md` (the open card and the quick card editor), `addons/plan-board/design/home.md` (the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups) and `addons/plan-board/design/views.md` (the views, the Inbox and Planner panels and the labels). All four are written into `addons/plan-board/public/tokens.css` by `scripts/plan-board-tokens.mjs`.
+
+A new screen's part is a file beside the screen (an Add-on's folder, or `design/<screen>.md`) in the same shape: a front matter of the same sections and a body of its rules; add its line here and to `lib/design-parts.mjs`. A value two screens share belongs in this file, read by its `gw-` name.
+
 ## Colors
 
 A neutral palette with no brand accent. The shell (the signed-in app layout) runs in Paperclip's Coordinator workspace scope; dialogs, drawers, menus and the standalone panels render in portals and keep the root scope. Token values are in the frontmatter above and are normative; this section says where each is used.
 
-**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to the front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does.
+**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to this front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does. That file holds this front matter only: a screen's part (see Parts) is read from its own file, and a change to it never rewrites this one.
 
 ### Primary
 
@@ -464,7 +463,7 @@ Direction follows the language: the layout mirrors at the inline axis (sidebar, 
 
 ### Named Rules
 
-**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`). A map's ground is the third: the earth is not mirrored in Arabic, so the Plan board's map tiles and pins are placed from its top left (`addons/plan-board/public/map.css`), while its buttons and attribution keep to inline-start and inline-end.
+**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`). A screen's own part keeps the exceptions of that screen (the Plan board's map is in `addons/plan-board/DESIGN.md`).
 
 ## Elevation & Depth
 
@@ -579,7 +578,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 
 - **Do** read a value from `components/paperclip/theme.css` or the copied component before inventing one; the pinned Paperclip commit is the source.
 - **Do** keep chrome grey and use a hue only for stage, role, label or error meaning.
-- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both catalogues.
+- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both languages, in its area's pair of files (`lib/messages/areas/<area>.en.json`, `<area>.ar.json`).
 - **Do** keep targets at 44px or more on mobile and text at WCAG AA contrast.
 - **Do** put a new Paperclip-less screen (conversation, agent face, agent page) on the same tokens and radius ladder, with design freedom inside them (`PRODUCT.md`).
 - **Do** record any new departure from Paperclip under "Deviations and their reasons" with its reason.
@@ -603,7 +602,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 - **Vazirmatn:** used for Arabic only, including Arabic navigation headings. English uses Paperclip's bundled Inter, with Paper Mono for identifiers and English navigation group labels. Both font licences ship beside the copied fonts.
 - **Product identity and authentication:** gtmworks wordmark and catalogue copy replace Paperclip's identity. Supabase email-link sign-in replaces its email/password inputs; its split form/animation layout remains. A public language selector replaces the theme-toggle slot so anonymous sign-in and confirmation messages can be inspected in both languages; this preview does not replace the saved account preference. Existing invitations and MFA stay functional.
 - **Home content:** each Agent's tile with the Card it works on now, the figures (what waits on you, then Unavailable for the figures gtmworks no longer counts) and Recent cards, read from the Engine's board after the page has drawn (ADR 0030); the old board's charts left with it (#846). They use the copied neutral card and metric surfaces.
-- **Work controls:** retain the Board/Calendar/List links, creative preview toggle, month filter and per-stage Add card actions. These replace task-search, column, page-size and task-filter controls whose data and operations are outside this ticket. List keeps the existing sortable title, stage, channel, publishing date and next actor columns in a neutral table with the copied row recipes, rather than Paperclip's compact task rows, so those marketing fields remain readable and sortable. Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
+- **Work controls:** the Kanban board's own tools: search by id, title or description, the Assignee and Business line filters, Show archived, Lanes by profile, Refresh, Nudge dispatcher, Select several tasks, New task and the column pager, with the attention strip above the columns (#2156). A Task's face carries its id, warning badge, priority, Business line, children's progress, Agent, counts and age, with an amber or red outline when it sat too long (`app/board.css`, `.kt-*`, `data-stale`). These replace column, page-size and task-filter controls whose data and operations are outside this ticket; the Board/Calendar/List switch, the month filter and the publishing date left with #2155 (ADR 0050 items 4 and 5). Card dragging uses Paperclip's pointer sensor and overlay with localized announcements.
 - **Card content:** a Card opens in its window on the Engine's board (`app/board-card.tsx`, spec #831): its summary and files, and the tabs Comments, Activity and Runs. The old board's Card page, labels, checklist, approvals and versions left with it (#846).
 - **Palette and motion follow the running upstream shell.** Paperclip's shell at the pinned commit applies its Coordinator workspace tokens (`ui/src/index.css`, `.coordinator-workspace`): off-white `#fafafa` canvas, white cards, `#f1f1f1` sidebar and the neutral greys. `components/paperclip/theme.css` copies that scope onto `.app-layout`; portal surfaces (dialogs, drawers, menus) keep the root tokens, as upstream does. Dialog, drawer and menu classes such as `animate-in` and `zoom-in-[0.97]` are copied with their files but are inert upstream too, because the `tw-animate-css` plugin is not installed there (the pinned `ui/src/index.css` records this next to its dialog and alert-dialog allowances), so those surfaces appear without entrance motion in both products. On the screens the reference does not have, the motion we ship is Paperclip's own transitions and tokens (see Motion).
 - **Breadcrumbs:** card detail shows Work › card title and the settings pages show company › Settings › page, as Paperclip's top bar does. The company name keeps its own spelling instead of Paperclip's uppercase, and card detail starts from the Work stage instead of Paperclip's "TASKS" because our sections are named by the sidebar catalogue.

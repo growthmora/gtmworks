@@ -11,6 +11,11 @@
   "moveRow": "Move {0}",
   "moveRowHint": "Drag the row, or press the up and down arrows.",
   "rowMoved": "{0} is now in {1}, place {2}.",
+  "cellList": "List of {0}",
+  "cellLabels": "Labels of {0}",
+  "cellMembers": "Members of {0}",
+  "cellDue": "Due date of {0}",
+  "listAdded": "List {0} added at the end of the board.",
   "calendarShows": "Show",
   "calendarMonth": "Month",
   "calendarWeek": "Week",
@@ -19,7 +24,7 @@
   "previousWeek": "Previous week",
   "nextWeek": "Next week",
   "addOnDay": "Add a card on {0}",
-  "showAllOnDay": "Show all ({0})",
+  "showAllOnDay": "{0} more",
   "fewerOnDay": "Show fewer",
   "itemOfCard": "Checklist item {0} of {1}",
   "dayMoveHint": "Drag it to another day, or press Alt and an arrow.",
@@ -28,5 +33,10 @@
   "calendarEmpty": "Nothing scheduled",
   "calendarEmptySaid": "No card or checklist item on this board has a due date yet.",
   "viewTimeline": "Timeline",
-  "viewDashboard": "Dashboard"
+  "viewDashboard": "Dashboard",
+  "closeView": "Close view",
+  "pickMonth": "Choose a month",
+  "viewAdd": "Add",
+  "emptyCell": "Empty",
+  "mapFull": "Toggle fullscreen view"
 }

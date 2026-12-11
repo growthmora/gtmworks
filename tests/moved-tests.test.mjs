@@ -44,7 +44,8 @@ test('a moved case still listed, with no home, a missing home file or a missing 
 });
 
 test('every moved browser case is gone from the browser suite and each of its new homes holds its test', () => {
-  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], { encoding: 'utf8' });
+  // The default 1 MiB stops the child once the repository holds enough cases (#2140); Playwright's JSON is about that.
+  const run = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   assert.equal(run.status, 0, `playwright --list exited ${run.status}: ${run.stderr}`);
   const listed = listedSpecs(JSON.parse(run.stdout)).map(({ name }) => name);
   assert.ok(listed.length > 100, 'Playwright lists the browser suite');

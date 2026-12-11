@@ -1,0 +1,10 @@
+{
+  "feedbackTitle": "ابعت رأيك",
+  "feedbackLabel": "الأتمتة تتحسن في إيه؟",
+  "feedbackSend": "ابعت",
+  "feedbackSending": "بيتبعت…",
+  "feedbackFailed": "مقدرناش نبعت رأيك. جرّب تاني.",
+  "feedbackTooLong": "رأيك طويل أوي. خليه أقل من {0} حرف.",
+  "feedbackThanksTitle": "شكرًا",
+  "feedbackThanks": "شكرًا، رأيك وصل. مديرو الشركة هيقروه."
+}

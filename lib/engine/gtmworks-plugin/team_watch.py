@@ -1,0 +1,166 @@
+"""The Team chat's watch (#2081, ADR 0041 items 4 and 8): one route of the plugin that attaches to an Agent's Bot Chat as
+the Engine's own viewer and carries the session's frames to gtmworks's server.
+
+The Engine publishes every Step of a Bot Chat turn on the session's event stream, which only a client attached to the
+gateway is sent (docs/engine-probes/team-chat-viewer.md). The gateway's socket is on loopback inside the Engine's
+container, so the way in is this route, which attaches with the Engine's own client (`hermes_cli.gateway_client`,
+`connect_gateway`, as Hermes's own dashboard does for a session edit) and relays. Hermes's code and image are not changed.
+
+What a caller can ask of it is named here, and nothing else passes:
+
+- the chat is the one the Engine names as the profile's canonical Bot Chat (`profiles.list`); the caller names a profile,
+  never a session, and a profile the Engine does not hold, or one with no Bot Chat, is refused before any attach;
+- the attach is made by the route itself (`session.resume`, then, for a turn already running, `session.events.since` from
+  its first frame, so a viewer that joins mid-turn is sent what came before as well as what follows);
+- the frames sent are the chat's own events, each as `{"method":"event","params":{...}}`, the first of them
+  `watch.attached` with the session's state, then a `watch.beat` every BEAT seconds so a quiet turn keeps the connection;
+- a call from the caller is `{"id", "method", "params"}` and is answered `{"id","result"}` or `{"id","error"}`; only a
+  method in METHODS is run, and none is named yet: the Stop (#2082) and the answers (#2083) add theirs here. Any other
+  method, and any session id the caller sends, is refused with `method_not_named`, whatever it is.
+
+This module needs no web framework or Engine module: `watch` is given the socket, the profile's chat lookup and the
+gateway's connection, so it is tested alone (tests/plugin-team-watch.test.mjs)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any, Awaitable, Callable, Optional
+
+# A profile's id as the Engine keeps it (the same as the plugin's other routes read).
+PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+# Seconds between beats while nothing else is sent: the install's gateway ends a read silent for 60 s (lib/live-beat.mjs).
+BEAT = 20.0
+# What one frame may weigh: a larger one is dropped, not sent (a tool's whole answer can be megabytes).
+FRAME_LIMIT = 1024 * 1024
+# The methods a caller may call, each the name the caller uses mapped to the function that runs it. None yet.
+METHODS: dict[str, Callable[..., Awaitable[Any]]] = {}
+
+REFUSED = 4004
+
+
+class Refused(Exception):
+    """The route does not attach: `reason` is a bounded word the caller reads, never the Engine's own text."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def event(type_: str, payload: Optional[dict] = None, **more) -> str:
+    return json.dumps({"method": "event", "params": {"type": type_, "payload": payload or {}, **more}})
+
+
+def state(snapshot: dict) -> dict:
+    """What a caller is told of the session as it attached: whether a turn runs, its generation and the stream's last
+    sequence, and the prompts the turn waits on."""
+    prompts = snapshot.get("prompts")
+    return {"running": snapshot.get("running") is True,
+            "execution_generation": snapshot.get("execution_generation"),
+            "last_sequence": snapshot.get("last_sequence"),
+            "prompts": prompts if isinstance(prompts, list) else []}
+
+
+async def attach(client: Any, session: str, send: Callable[[str], Awaitable[None]]) -> dict:
+    """`session.resume` of the chat, its state sent, and a running turn's earlier frames sent after it. The frames before
+    the attach are asked of the Engine's own stream from sequence 0; when the stream no longer holds them the state says
+    `replayed: false` and the caller reads what follows only."""
+    snapshot = await client.rpc("session.resume", session_id=session, omit_messages=True)
+    held = state(snapshot if isinstance(snapshot, dict) else {})
+    replayed = False
+    earlier: list = []
+    if held["running"]:
+        try:
+            # The Engine answers `snapshot_required` to a read that does not name the stream's replay epoch, which the resume
+            # reply carries (gateway/session_events.py `since`): the epoch of this attach, and from the stream's first frame.
+            since = await client.rpc("session.events.since", session_id=session, last_sequence=0,
+                                     replay_epoch=snapshot.get("replay_epoch") if isinstance(snapshot, dict) else None)
+        except Exception:  # noqa: BLE001 - a turn read from here on is still watched
+            since = None
+        if isinstance(since, dict) and since.get("snapshot_required") is not True and isinstance(since.get("events"), list):
+            # The Engine numbers a session's stream on across its turns, so the stream from 0 can hold the turns before this
+            # one: only the running turn's own frames (its execution generation) are replayed, never an earlier turn's, which
+            # the caller would read as a turn of its own.
+            generation = held["execution_generation"]
+            earlier = [one for one in since["events"] if isinstance(one, dict) and one.get("execution_generation") in (None, generation)]
+            replayed = True
+    await send(event("watch.attached", {**held, "replayed": replayed}))
+    for frame in earlier:
+        await send(json.dumps({"method": "event", "params": frame}))
+    return held
+
+
+async def watch(socket: Any, profile: str, *, chat_of: Callable[[str], Awaitable[Optional[str]]],
+                connect: Callable[[str], Any], beat: float = BEAT) -> None:
+    """Watch `profile`'s Bot Chat over `socket` (accepted; `send_text`, `receive_text`, `close`) until either end closes.
+    `chat_of(profile)` answers the profile's canonical Bot Chat session id, None when the Engine holds no such profile or
+    the profile has no chat; `connect(profile)` is the Engine's `connect_gateway` for the profile, an async context
+    manager of a client with `rpc` and `events`. Raises Refused before any attach."""
+    if not isinstance(profile, str) or not PROFILE.match(profile):
+        raise Refused("profile")
+    session = await chat_of(profile)
+    if not isinstance(session, str) or not session:
+        raise Refused("no_chat")
+    lock = asyncio.Lock()
+    loop = asyncio.get_running_loop()
+    last = loop.time()
+
+    async def send(text: str) -> None:
+        nonlocal last
+        if len(text.encode("utf-8")) > FRAME_LIMIT:
+            return
+        async with lock:
+            await socket.send_text(text)
+            last = loop.time()
+
+    async with connect(profile) as client:
+        await attach(client, session, send)
+
+        async def relay() -> None:
+            # The chat's own events only: another session's frame, or the gateway's own, is not this chat's.
+            while True:
+                # The beat is due `beat` seconds after the last thing sent, not after the last frame read: a gateway busy with
+                # other sessions would otherwise keep a quiet chat's connection silent past the install's read limit.
+                try:
+                    frame = await asyncio.wait_for(client.events.get(), timeout=max(0.01, beat - (loop.time() - last)))
+                except asyncio.TimeoutError:
+                    await send(event("watch.beat"))
+                    continue
+                if isinstance(frame, Exception):
+                    raise frame
+                params = frame.get("params") if isinstance(frame, dict) else None
+                if isinstance(frame, dict) and frame.get("method") == "event" and isinstance(params, dict) and params.get("session_id") == session:
+                    await send(json.dumps({"method": "event", "params": params}))
+
+        async def calls() -> None:
+            while True:
+                raw = await socket.receive_text()
+                try:
+                    call = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(call, dict):
+                    continue
+                name = call.get("method")
+                at = call.get("id")
+                run = METHODS.get(name) if isinstance(name, str) else None
+                if run is None:
+                    await send(json.dumps({"id": at, "error": {"code": REFUSED, "message": "method_not_named"}}))
+                    continue
+                try:
+                    params = call.get("params")
+                    result = await run(client, session, params if isinstance(params, dict) else {})
+                    await send(json.dumps({"id": at, "result": result}))
+                except Refused as error:
+                    await send(json.dumps({"id": at, "error": {"code": REFUSED, "message": error.reason}}))
+                except Exception as error:  # noqa: BLE001 - the Engine's refusal is told by its bounded code, never its text
+                    code = getattr(error, "code", None)
+                    await send(json.dumps({"id": at, "error": {"code": code if isinstance(code, int) else 5000, "message": str(error)[:80]}}))
+
+        tasks = [asyncio.create_task(relay()), asyncio.create_task(calls())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)

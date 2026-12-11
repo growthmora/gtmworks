@@ -8,8 +8,8 @@ select plan(60);
 -- row holds; since the old Conversation record was switched off (#883) its question, permission and handed step, and the
 -- turn behind its Run, are no one's work, so what archiving stops names the Run alone.
 -- The old board's part of this test left with its tables (#1296).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a6740000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c6740000-0000-0000-0000-000000000001','Ari','Writes the posts.',false,'archive-chat');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a6740000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c6740000-0000-0000-0000-000000000001','Ari',false,'archive-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',p,'a6740000-0000-0000-0000-000000000001'
  from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004']::uuid[]) p;

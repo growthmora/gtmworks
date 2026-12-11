@@ -114,7 +114,7 @@ test('answers out of order: an older failed save never undoes a newer pick, and 
 });
 
 test('any other Role sees no way to change a look, and the details\' face only hops', async () => {
- function Details() { const panel = useDetailsPanel(); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', speciality: 'Ads', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
+ function Details() { const panel = useDetailsPanel(); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
  await render(<Page agent="ag-viewer" owner={false}><MadeCard slug="rs-learning" agent={made('ag-viewer')}/><Details/><ul><LookRow agent={{ id: 'ag-viewer', name: 'Reach' }}/></ul></Page>);
  await expect.element(page.getByText('Open Reach')).toBeVisible();
  expect(page.getByRole('button', { name: 'Change Reach’s look' }).elements()).toHaveLength(0);
@@ -129,7 +129,7 @@ test('any other Role sees no way to change a look, and the details\' face only h
 });
 
 test('the Owner opens it from the pencil on the details\' face and from the Look row in Settings, whose words follow each press', async () => {
- function Details() { const panel = useDetailsPanel(); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', speciality: 'Ads', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
+ function Details() { const panel = useDetailsPanel(); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
  await render(<Page agent="ag-owner"><Details/><ul className="panel-card"><LookRow agent={{ id: 'ag-owner', name: 'Reach' }}/></ul></Page>);
  const pencil = page.getByRole('button', { name: 'Change Reach’s look' }).first();
  await expect.element(pencil).toHaveAttribute('aria-haspopup', 'dialog');
@@ -171,4 +171,18 @@ test('in Arabic the arrows walk the other way, chosen is never shown by colour a
  expect(getComputedStyle(sheet.element()).overflow).toBe('visible');
  await expect.element(sheet.getByRole('button', { name: 'اقفل' })).toBeVisible();
  expect(sheet.getByRole('button', { name: 'اقفل' }).element().getBoundingClientRect().height).toBe(44);
+});
+
+// The faces' outlines and rim light are drawn once on a page (#2554): the outermost provider draws them, a provider inside
+// it does not, and Settings, drawn beside the Shell, is given `outlines={false}` where the Shell's provider holds them.
+test('the outlines every face draws from are drawn once, by the outermost provider, and a provider that says it is beside one draws none', async () => {
+  const looks: CompanyLooks = { agents: {}, removed: {} };
+  const count = (id: string) => document.querySelectorAll(`[id="${id}"]`).length;
+  await render(<>
+    <LooksProvider looks={looks}><LooksProvider looks={looks}><span>inside</span></LooksProvider></LooksProvider>
+    <LooksProvider looks={looks} outlines={false}><span>beside</span></LooksProvider>
+  </>);
+  await expect.element(page.getByText('beside')).toBeInTheDocument();
+  expect(count('gw-rim-light')).toBe(1);
+  expect(count('gw-shape-circle')).toBe(1);
 });

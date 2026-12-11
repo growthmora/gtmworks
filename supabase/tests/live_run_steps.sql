@@ -3,9 +3,9 @@ create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- #646. RS Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3) and the Viewer (4). Lead is the
 -- main Agent, seen by everyone; Hidden is shown to nobody but the Owner. The general channel is 69000000-...-0001.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a6460000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f6460000-0000-0000-0000-000000000001','Live','General',false,'live-steps-test'),
- ('a6460000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f6460000-0000-0000-0000-000000000002','Hidden','Secret',false,'live-steps-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a6460000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f6460000-0000-0000-0000-000000000001','Live',false,'live-steps-test'),
+ ('a6460000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f6460000-0000-0000-0000-000000000002','Hidden',false,'live-steps-test');
 insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'a6460000-0000-0000-0000-000000000001'
  from public.members where company_id='10000000-0000-0000-0000-000000000001' and removed_at is null and role<>'owner';
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values

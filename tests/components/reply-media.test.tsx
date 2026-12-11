@@ -1,0 +1,102 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { ReplyFiles } from '@/app/reply-files';
+import { LanguageProvider } from '@/lib/i18n-client';
+import type { MessageFile } from '@/lib/conversations';
+import '@/app/shell.css';
+
+// #2481: an image, a video or a sound an Agent made is drawn in its reply itself, from the Conversation's own file route.
+// An image whole with its name under it, opened large by a press; a video and a sound as players; any other file a chip.
+vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
+const href = (file: MessageFile) => `/c/rs-learning/files/conversation/30000000-0000-0000-0000-000000000001/${file.key}`;
+afterEach(() => { vi.unstubAllGlobals(); });
+const drawn = (files: MessageFile[], language: 'en' | 'ar' = 'en', missed: string[] = [], link = href) => render(<LanguageProvider language={language}>
+ <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ width: 640 }}><div className="turn turn--agent"><ReplyFiles files={files} missed={missed} href={link}/></div></div>
+</LanguageProvider>);
+// An image the route would serve, for a test that presses it: a one-pixel picture where the file route is not running.
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('an image an Agent made is drawn inline, whole, with its name under it, and is not the small thumbnail', async () => {
+ const screen = await drawn([{ id: 0, name: 'ai-standards-1.png', image: true, key: 'f9-0' }]);
+ const image = screen.container.querySelector('img.reply-media__image') as HTMLImageElement;
+ expect(image.getAttribute('src')).toBe('/c/rs-learning/files/conversation/30000000-0000-0000-0000-000000000001/f9-0');
+ expect(screen.container.querySelector('.file-thumb')).toBeNull();
+ expect(getComputedStyle(image).objectFit).not.toBe('cover');
+ expect(getComputedStyle(image).maxHeight).toBe('none');
+ await expect.element(screen.getByText('ai-standards-1.png')).toBeVisible();
+ expect(screen.container.querySelector('.file-chip')).toBeNull();
+});
+
+test('an image is at most 480 px wide, at the reply\'s width where that is narrower, with its own aspect ratio', async () => {
+ const wide = await drawn([{ id: 0, name: 'wide.png', image: true, key: 'f9-0' }]);
+ const item = wide.container.querySelector('.reply-media__item') as HTMLElement;
+ expect(item.getBoundingClientRect().width).toBeLessThanOrEqual(480);
+ expect(item.getBoundingClientRect().width).toBe(480);
+ await wide.unmount();
+ const narrow = await render(<LanguageProvider language="en"><div className="gw" style={{ width: 300 }}><div className="turn turn--agent">
+  <ReplyFiles files={[{ id: 0, name: 'n.png', image: true, key: 'f9-0' }]} href={href}/></div></div></LanguageProvider>);
+ expect((narrow.container.querySelector('.reply-media__item') as HTMLElement).getBoundingClientRect().width).toBeLessThanOrEqual(300);
+});
+
+test('several images sit in a row that wraps', async () => {
+ const screen = await drawn([0, 1, 2].map(n => ({ id: n, name: `s${n}.png`, image: true as const, key: `f9-${n}` })));
+ const tops = [...screen.container.querySelectorAll('.reply-media__item')].map(item => Math.round(item.getBoundingClientRect().top));
+ expect(tops).toHaveLength(3);
+ // 640 px holds one 480 px image: they wrap, one under the other.
+ expect(new Set(tops).size).toBe(3);
+ const wide = await render(<LanguageProvider language="en"><div className="gw" style={{ width: 1100 }}><div className="turn turn--agent">
+  <ReplyFiles files={[0, 1].map(n => ({ id: n, name: `w${n}.png`, image: true as const, key: `f8-${n}` }))} href={href}/></div></div></LanguageProvider>);
+ const row = [...wide.container.querySelectorAll('.reply-media__item')].map(item => Math.round(item.getBoundingClientRect().top));
+ expect(new Set(row).size).toBe(1);
+});
+
+test('pressing an image opens it large in the preview dialog, and closing it gives the press back', async () => {
+ const screen = await drawn([{ id: 0, name: 'ai-standards-1.png', image: true, key: 'f9-0' }], 'en', [], () => png);
+ await screen.getByRole('button', { name: 'Preview ai-standards-1.png' }).click();
+ const dialog = document.querySelector('dialog[open]') as HTMLDialogElement;
+ expect(dialog).not.toBeNull();
+ expect(dialog.querySelector('img.pv-img')?.getAttribute('src')).toBe(png);
+ await screen.getByRole('button', { name: /close/i }).click();
+ await expect.poll(() => document.querySelector('dialog[open]')).toBeNull();
+});
+
+test('a video is a player that loads only its first part, with its name; a sound is a player too', async () => {
+ const screen = await drawn([
+  { id: 0, name: 'promo.mp4', media: 'video', key: 'f9-0' },
+  { id: 1, name: 'jingle.mp3', media: 'audio', key: 'f9-1' },
+ ]);
+ const video = screen.container.querySelector('video') as HTMLVideoElement;
+ expect([video.controls, video.getAttribute('preload'), video.getAttribute('src')]).toEqual([true, 'metadata', href({ id: 0, name: '', key: 'f9-0' })]);
+ const audio = screen.container.querySelector('audio') as HTMLAudioElement;
+ expect([audio.controls, audio.getAttribute('preload'), audio.getAttribute('src')]).toEqual([true, 'metadata', href({ id: 1, name: '', key: 'f9-1' })]);
+ await expect.element(screen.getByText('promo.mp4')).toBeVisible();
+ await expect.element(screen.getByText('jingle.mp3')).toBeVisible();
+ expect(video.getBoundingClientRect().width).toBe(480);
+});
+
+test('any other file stays a chip, a file that cannot be read now stays the quiet line, a file not attached is named, in Arabic as in English', async () => {
+ for (const language of ['en', 'ar'] as const) {
+  const screen = await drawn([
+   { id: 0, name: 'brief.pdf', key: 'f9-0' },
+   { id: 1, name: 'promo.mp4', media: 'video', key: 'f9-1', state: 'notNow' },
+  ], language, ['gone.png']);
+  expect(screen.container.querySelectorAll('video, audio, .reply-media')).toHaveLength(0);
+  const chip = screen.container.querySelector('a.file-chip') as HTMLAnchorElement;
+  expect(chip.getAttribute('href')).toBe(href({ id: 0, name: '', key: 'f9-0' }));
+  expect(screen.container.querySelector('.file-chip.is-off')?.textContent).toBe('promo.mp4');
+  expect(screen.container.querySelector('[data-outcome=file-not-now]')?.textContent).toContain('promo.mp4');
+  expect(screen.container.querySelector('[data-outcome=file-missed]')?.textContent).toContain('gone.png');
+  await screen.unmount();
+ }
+});
+
+test('an image, a video or a sound the route will not give (too large, gone) is the quiet chip with its name, not a dead player', async () => {
+ const screen = await drawn([
+  { id: 0, name: 'big.mp4', media: 'video', key: 'f9-0' },
+  { id: 1, name: 'gone.png', image: true, key: 'f9-1' },
+  { id: 2, name: 'long.mp3', media: 'audio', key: 'f9-2' },
+ ], 'en', [], () => '/nothing-serves-this');
+ await expect.poll(() => screen.container.querySelectorAll('[data-outcome=media-unavailable]').length).toBe(3);
+ expect([...screen.container.querySelectorAll('.file-chip.is-off')].map(chip => chip.textContent)).toEqual(['big.mp4', 'gone.png', 'long.mp3']);
+ expect(screen.container.querySelectorAll('video, audio, img')).toHaveLength(0);
+});

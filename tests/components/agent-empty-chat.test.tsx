@@ -8,6 +8,7 @@ import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { Language } from '@/lib/i18n.mjs';
+import { AgentAboutsValue } from '@/app/agent-abouts';
 import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/globals.css';
 import '@/app/shell.css';
@@ -22,18 +23,20 @@ const fetches = vi.fn();
 beforeEach(() => { push.mockClear(); fetches.mockClear(); vi.stubGlobal('fetch', fetches); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', speciality: 'General', main: true };
-const metaAds = { id: 'ag-2', connection_id: 'c-2', name: 'Meta Ads', speciality: 'Runs the Meta ads', main: false };
+const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
+const metaAds = { id: 'ag-2', connection_id: 'c-2', name: 'Meta Ads', main: false };
 const made = { at: '2026-06-10T09:01:00Z', by: 'Omar', mine: false };
 const metaLine = 'Plans Facebook and Instagram campaigns, watches cost per lead every day, and proposes pausing ads that waste spend.';
 const metaRole: EmptyChat = { state: 'new', works: 'team', made, line: metaLine,
  handoff: 'It leaves the article as a draft, and you publish it.',
  example: 'Plan a Meta campaign for our next offer, with a budget you suggest' };
 
-const chat = ({ agent = lead, empty, writer = true, width = 1440, language = 'en', agents, details = null }: { agent?: typeof lead, empty: EmptyChat, writer?: boolean, width?: number, language?: Language, agents?: ComponentProps<typeof AgentChat>['agents'], details?: ComponentProps<typeof AgentChat>['details'] }) =>
- page.viewport(width, 900).then(() => render(<div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}>
+// What the Engine's profile list holds as each Agent's description, the one About every screen reads (#2104).
+const engineAbouts = { 'ag-1': 'General', 'ag-2': 'Runs the Meta ads', 'ag-3': 'Writes the blog' };
+const chat = ({ agent = lead, empty, writer = true, width = 1440, language = 'en', agents, details = null, abouts = engineAbouts }: { abouts?: Record<string, string>, agent?: typeof lead, empty: EmptyChat, writer?: boolean, width?: number, language?: Language, agents?: ComponentProps<typeof AgentChat>['agents'], details?: ComponentProps<typeof AgentChat>['details'] }) =>
+ page.viewport(width, 900).then(() => render(<div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><AgentAboutsValue abouts={abouts}>
   <AgentChat slug="rs-learning" company="co-1" agent={agent} details={details} writer={writer} team empty={empty} agents={agents}/>
- </LanguageProvider></div>));
+ </AgentAboutsValue></LanguageProvider></div>));
 const suggestions = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.suggest button')];
 const chips = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.agent-picker .chip')];
 const box = (button: Element) => button.getBoundingClientRect();
@@ -177,7 +180,7 @@ test('a new Agent made from a role says whom it works with, when it was made, it
 });
 
 test('a new Agent made without a role, working with you alone, has the generic line and the general sentence', async () => {
- const screen = await chat({ agent: { ...metaAds, speciality: '' }, empty: { state: 'new', works: 'you', line: null, handoff: null, made: null, example: 'Tell me how you’ll help me, and which tools you need' } });
+ const screen = await chat({ agent: metaAds, abouts: {}, empty: { state: 'new', works: 'you', line: null, handoff: null, made: null, example: 'Tell me how you’ll help me, and which tools you need' } });
  await expect.element(screen.getByText('Works with you', { exact: true })).toBeVisible();
  await expect.element(screen.getByText('Give it a first job. It’ll ask you for anything missing and get it done.', { exact: true })).toBeVisible();
  expect(screen.container.querySelector('.born')).toBeNull();
@@ -221,7 +224,7 @@ test('in Arabic the main Agent speaks Egyptian Arabic, its suggestions read righ
 // (the main one first, the opened one pressed) and the reference's two general suggestions. Picking a chip turns the page
 // into that Agent's empty chat with no navigation: the title, the details, the placeholder and the suggestion follow, and
 // the chip keeps the focus. Nothing is sent until a message is.
-const seo = { id: 'ag-3', connection_id: 'c-3', name: 'SEO', speciality: 'Writes the blog', main: false };
+const seo = { id: 'ag-3', connection_id: 'c-3', name: 'SEO', main: false };
 const knownMeta: EmptyChat = { state: 'known', example: 'Plan a Meta campaign for our next offer, with a budget you suggest' };
 const knownSeo: EmptyChat = { state: 'known', example: 'Suggest five articles about the accountancy course' };
 const mainMember: EmptyChat = { state: 'main', reader: 'member', owners: ['Omar'] };

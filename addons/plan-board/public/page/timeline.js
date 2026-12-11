@@ -1,25 +1,26 @@
-import { canChange, el, locale, rtl, t } from './shared.js';
+import { canChange, colourOf, el, locale, rtl, t } from './shared.js';
 import { idle, write } from './board.js';
 import { saved } from './changes.js';
 import { draw } from './lists.js';
 import { initials, openCard, personOf, saveCard, saveDates, zone } from './card.js';
 import { labelText } from './activity-words.js';
-import { focusNext } from './views.js';
+import { focusNext, viewBar, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 import { held } from './state.js';
 import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } from '../timeline.mjs';
 
-// The Timeline view (#1388, spec #1365 story 71): the board's Plan cards as bars from their start to their due date,
-// on a scale of days, weeks, months, quarters or years, grouped by list, member or label or not at all, each group
-// saying how many of its cards are not scheduled and listing them on a press. A Member drags a bar to move its dates by
-// whole days, or one of its ends to move that date alone (a card's Dates, saved as the Dates popover saves them, so
-// each date changed is an entry of the card's activity); and adds a card to a list with its dates. The reckoning is
-// ../timeline.mjs's; this file draws it.
+// The Timeline view (#1388, spec #1365 story 71; Trello's look from spec #2350): the board's Plan cards as bars from their
+// start to their due date, on a scale of days, weeks, months, quarters or years, grouped by list, member or label or not at
+// all, each group saying how many of its cards are not scheduled and listing them on a press. A Member drags a bar to move
+// its dates by whole days, or one of its ends to move that date alone (a card's Dates, saved as the Dates popover saves
+// them, so each date changed is an entry of the card's activity); and adds a card to a list with its dates. The reckoning
+// is ../timeline.mjs's; this file draws it, in Trello's panel: a 200 px group column that stays in view, day columns behind
+// it, 32 px bars, and the Add at the panel's foot.
 /** How wide a bar must be to hold its name, and the room a shorter one keeps after it for its name, in pixels. */
 const nameRoom = 96, nameAfter = 200;
 const dayWidths = { day: 64, week: 24, month: 6, quarter: 3, year: 1.2 };
 /** The first day of a week where the person is, from their language's: Saturday in Egypt. */
 const weekStart = (() => { try { const first = /** @type {any} */ (new Intl.Locale(locale)).getWeekInfo?.()?.firstDay ?? new Intl.Locale(locale).weekInfo?.firstDay; return first ? first % 7 : 1; } catch { return 1; } })();
-Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null } });
+Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null, scrollTop: 0 } });
 const dayText = (day, options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(day * 86400000));
 /** A column's heading, as its scale reads it. */
 function headingOf(scale, column) {
@@ -52,61 +53,71 @@ export function drawTimeline() {
   const days = window.to - window.from;
   const at = day => `${(day - window.from) * width}px`;
   const today = dayOf(Date.now());
-  const choose = (name, word, options, value, change) => el('label', { class: 'timeline-choice' }, el('span', { text: t(word) }),
-    el('select', { name, 'aria-label': t(word), 'data-key': `timeline-${name}`, onchange: event => change(event.target.value) }, options.map(([option, said]) => el('option', { value: option, selected: option === value, text: t(said) }))));
-  // The controls as the reading has them: the dates shown, Previous, Today and Next by the scale, the scale, and the grouping.
-  const tools = el('div', { class: 'timeline-tools' },
-    el('p', { class: 'timeline-span', text: t('timelineShowing', dayText(window.from, { day: 'numeric', month: 'short', year: 'numeric' }), dayText(window.to - 1, { day: 'numeric', month: 'short', year: 'numeric' })) }),
-    el('div', { class: 'row timeline-steps' },
-      el('button', { type: 'button', 'data-key': 'timeline-previous', text: t(`timelinePrevious_${state.scale}`), onclick: () => { state.anchor = stepped(state.scale, state.anchor, -1); draw(); } }),
-      el('button', { type: 'button', 'data-key': 'timeline-today', text: t('timelineToday'), onclick: () => { state.anchor = dayOf(Date.now()); draw(); } }),
-      el('button', { type: 'button', 'data-key': 'timeline-next', text: t(`timelineNext_${state.scale}`), onclick: () => { state.anchor = stepped(state.scale, state.anchor, 1); draw(); } })),
-    choose('scale', 'timelineScale', Object.keys(scales).map(scale => [scale, `timelineScale_${scale}`]), state.scale, value => { state.scale = value; draw(); }),
-    choose('grouping', 'timelineGroupBy', groupings.map(grouping => [grouping, `timelineGroup_${grouping}`]), state.grouping, value => { state.grouping = value; state.open.clear(); draw(); }));
-  const columns = el('div', { class: 'timeline-columns', style: `width: ${days * width}px`, 'aria-hidden': 'true' },
-    window.columns.map(column => el('span', { class: 'timeline-column', style: `inset-inline-start: ${at(column.from)}; width: ${(column.to - column.from) * width}px`, text: headingOf(state.scale, column) })));
   const groups = groupsOf(held.board, state.grouping, window, Math.ceil((nameRoom + nameAfter) / width)).map(group => {
     const name = groupName(state.grouping, group);
     const key = String(group.key);
     const open = state.open.has(key);
-    const head = el('div', { class: 'timeline-group-head' }, el('h2', { dir: 'auto', text: name }),
-      // Shown on a group with cards that have no date, listing them on a press.
-      group.unscheduled.length ? el('button', { type: 'button', class: 'timeline-unscheduled', 'data-key': `unscheduled-${key}`, 'aria-expanded': String(open),
-        text: t('timelineNotScheduled', String(group.unscheduled.length)), onclick: () => { if (open) state.open.delete(key); else state.open.add(key); draw(); } }) : null);
-    const lanes = group.lanes.map(lane => el('div', { class: 'timeline-lane' }, lane.map(bar => drawBar(bar, window, width))));
-    const track = el('div', { class: 'timeline-track', style: `width: ${days * width}px` },
-      today >= window.from && today < window.to ? el('span', { class: 'timeline-today', style: `inset-inline-start: ${at(today)}; width: ${width}px`, 'aria-hidden': 'true' }, el('span', { class: 'timeline-today-line' })) : null,
-      lanes.length ? lanes : el('p', { class: 'empty timeline-none', text: t('timelineNothingHere') }));
-    return el('section', { class: 'timeline-group', 'aria-label': name, 'data-group': key }, head,
+    // A group's head: its name and, for cards with no date, how many, listing them on a press.
+    const head = el('div', { class: 'tl-group' }, el('h2', { dir: 'auto', text: name }),
+      group.unscheduled.length ? el('span', { class: 'tl-unscheduled' },
+        el('button', { type: 'button', class: 'timeline-unscheduled', 'data-key': `unscheduled-${key}`, 'aria-expanded': String(open),
+          text: t('timelineNotScheduled', String(group.unscheduled.length)), onclick: () => { if (open) state.open.delete(key); else state.open.add(key); draw(); } }),
+        el('button', { type: 'button', class: 'view-button-ob sq add', 'aria-label': t('timelineAddCard'), title: t('timelineAddCard'), onclick: () => openAdding(group.list ?? held.board.lists[0]?.id) }, viewIcon('plus'))) : null,
       open ? el('ul', { class: 'timeline-unscheduled-cards', 'aria-label': t('timelineNotScheduledIn', name) },
-        group.unscheduled.map(card => el('li', {}, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null,
-      track);
+        group.unscheduled.map(card => el('li', {}, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null);
+    // Each lane's bars are one list of elements: `el` flattens its own children one level.
+    const lanes = group.lanes.flatMap((lane, laneAt) => lane.map(bar => drawBar(bar, window, width, 8 + laneAt * 40)));
+    const laneHeight = Math.max(57, 16 + group.lanes.length * 40);
+    const track = el('div', { class: 'tl-lane', 'data-group': key, role: 'group', 'aria-label': name, style: `min-height: ${laneHeight}px; width: ${days * width}px` },
+      today >= window.from && today < window.to ? el('span', { class: 'tl-today', style: `inset-inline-start: ${at(today)}; width: ${width}px`, 'aria-hidden': 'true' }) : null,
+      lanes.length ? lanes : el('p', { class: 'empty tl-none', text: t('timelineNothingHere') }));
+    return el('div', { class: 'tl-row timeline-group', 'data-group': key, 'aria-label': name }, head, track);
   });
-  return el('div', { class: 'timeline', 'data-scale': state.scale }, tools,
-    el('div', { class: 'timeline-chart' }, columns, groups),
+  // The columns behind the groups, and their headings over them.
+  const columns = el('div', { class: 'tl-cols', 'aria-hidden': 'true' }, window.columns.map((column, index) => el('div', {
+    class: `tl-col${index % 2 ? ' off' : ''}${column.from <= today && today < column.to ? ' today' : ''}`, style: `inset-inline-start: ${at(column.from)}; width: ${(column.to - column.from) * width}px` })));
+  const heads = el('div', { class: 'tl-head-row' }, el('div', { class: 'tl-corner' }, el('span', { class: 'visually-hidden', text: t('timelineGroupBy') })),
+    el('div', { class: 'tl-head' }, window.columns.map(column => el('div', { class: 'tl-col-head', style: `inset-inline-start: ${at(column.from)}; width: ${(column.to - column.from) * width}px`, text: headingOf(state.scale, column) }))));
+  const root = el('div', { class: 'timeline', 'data-scale': state.scale },
+    viewBar(
+      el('span', { class: 'view-bar-title big timeline-span', 'aria-live': 'polite', text: t('timelineShowing', dayText(window.from, { day: 'numeric', month: 'short', year: 'numeric' }), dayText(window.to - 1, { day: 'numeric', month: 'short', year: 'numeric' })) }),
+      viewStep(t(`timelinePrevious_${state.scale}`), 'chevronLeft', () => { state.anchor = stepped(state.scale, state.anchor, -1); draw(); }),
+      el('button', { type: 'button', class: 'view-button-ob', 'data-key': 'timeline-today', text: t('timelineToday'), onclick: () => { state.anchor = dayOf(Date.now()); draw(); } }),
+      viewStep(t(`timelineNext_${state.scale}`), 'chevronRight', () => { state.anchor = stepped(state.scale, state.anchor, 1); draw(); }),
+      el('span', { class: 'sep', 'aria-hidden': 'true' }),
+      viewSelect(t('timelineScale'), state.scale, Object.keys(scales).map(scale => [scale, t(`timelineScale_${scale}`)]), value => { state.scale = value; draw(); }),
+      viewSelect(t('timelineGroupBy'), state.grouping, groupings.map(grouping => [grouping, t(`timelineGroup_${grouping}`)]), value => { state.grouping = value; state.open.clear(); draw(); }),
+      el('span', { class: 'grow' }),
+      viewClose()),
+    el('div', { class: 'tl-scroll', onscroll: event => { state.scrollTop = event.target.scrollTop; } },
+      el('div', { class: 'tl-inner', style: `--tl-w: ${days * width}px` }, columns, heads, groups)),
     state.adding ? drawAdding() : null,
-    // One Add, at the end of the view: a card in a list, with its dates.
-    canChange && held.board.lists.length && !state.adding ? el('button', { type: 'button', class: 'timeline-add', 'data-key': 'timeline-add', text: `+ ${t('timelineAdd')}`, onclick: () => openAdding(held.board.lists[0].id) }) : null);
+    // One Add, at the foot of the view, as Trello draws it: a card in a list, with its dates.
+    canChange && held.board.lists.length && !state.adding ? el('button', { type: 'button', class: 'view-fab', 'data-key': 'timeline-add', onclick: () => openAdding(held.board.lists[0].id) }, viewIcon('plus'), el('span', { text: t('timelineAdd') })) : null);
+  queueMicrotask(() => { const scroll = root.querySelector('.tl-scroll'); if (scroll) scroll.scrollTop = state.scrollTop; });
+  return root;
 }
 
 /**
  * A card's bar: its complete box, its name, which opens the card on a press, and its members' faces. Dragging it, or one
  * of its ends, moves its dates by whole days.
  */
-function drawBar(bar, window, width) {
+function drawBar(bar, window, width, top) {
   const { card } = bar;
   const from = Math.max(bar.from, window.from), to = Math.min(bar.to, window.to);
   const said = spanText(card);
   const wide = Math.max((to - from) * width, 6);
+  const labels = held.board.labels.filter(label => card.labels.includes(label.id));
   // A bar too short to hold its name writes it after its end.
   const look = el('div', { class: `timeline-bar${card.complete ? ' complete' : ''}${bar.before ? ' before' : ''}${bar.after ? ' after' : ''}${wide < nameRoom ? ' narrow' : ''}`, 'data-card': card.id,
-    style: `inset-inline-start: ${(from - window.from) * width}px; width: ${wide}px`, title: `${card.name}: ${said}` },
+    style: `inset-inline-start: ${(from - window.from) * width}px; width: ${wide}px; top: ${top}px` },
+  labels[0] ? el('span', { class: 'tl-stripe', style: `--stripe: ${colourOf(labels[0].colour).value}`, 'aria-hidden': 'true' }) : null,
   canChange ? el('span', { class: 'timeline-end start', 'data-part': 'start', 'aria-hidden': 'true' }) : null,
   completeBox(card),
   el('button', { type: 'button', class: 'timeline-bar-name', dir: 'auto', 'data-key': `bar-${card.id}`, 'aria-label': t('timelineBar', card.name, said), text: card.name,
     // A key opens the card here; a press, which the bar holds to drag it, opens it once let go unmoved (dragBar).
     onclick: event => { if (!canChange || event.detail === 0) openCard(card.id); } }),
-  card.members.length ? el('span', { class: 'timeline-faces', 'aria-hidden': 'true' }, card.members.slice(0, 3).map(id => el('span', { class: 'face small', 'data-initials': initials(personOf(id).name) }))) : null,
+  card.members.length ? el('span', { class: 'faces timeline-faces', 'aria-hidden': 'true' }, card.members.slice(0, 3).map(id => el('span', { class: 'face small', 'data-initials': initials(personOf(id).name) }))) : null,
   canChange ? el('span', { class: 'timeline-end due', 'data-part': 'due', 'aria-hidden': 'true' }) : null);
   if (canChange && !card.id.startsWith('pending-')) look.addEventListener('pointerdown', event => { if (!event.target.closest('.timeline-complete')) dragBar(event, look, card, width); });
   return look;
@@ -114,7 +125,8 @@ function drawBar(bar, window, width) {
 /** A bar's complete box, as a card front's (lists.js): a card with a due date is marked naming it. */
 function completeBox(card) {
   const box = el(canChange ? 'button' : 'span', { class: 'timeline-complete', role: 'checkbox', 'aria-checked': String(Boolean(card.complete)),
-    'aria-label': t('markComplete', card.name), title: card.complete ? t('markIncomplete') : t('markCompleteShort'), 'data-key': `complete-${card.id}` });
+    'aria-label': t('markComplete', card.name), title: card.complete ? t('markIncomplete') : t('markCompleteShort'), 'data-key': `complete-${card.id}` },
+  viewIcon(card.complete ? 'checkCircle' : 'circle'));
   if (!canChange) return box;
   box.type = 'button';
   box.addEventListener('click', () => {
@@ -174,6 +186,7 @@ function dragBar(event, look, card, width) {
 
 /** The Add form: a card's name, its list and its dates, from today to a week on. */
 function openAdding(list) {
+  if (!list) return;
   const today = new Date(), due = new Date();
   due.setDate(due.getDate() + 7);
   const date = at => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;

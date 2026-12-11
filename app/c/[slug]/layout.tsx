@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
 import { getI18n } from '@/lib/i18n-server';
-import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
-import { approvalQueue } from '@/lib/approval-queue';
 import Shell from '@/app/shell';
 import { AgentAboutsProvider } from '@/app/agent-abouts';
 import { PartsReader } from '@/app/settings-part-read';
@@ -12,7 +10,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 // (#789): moving between the Company's pages draws only the page, which draws its own top bar and content
 // (app/page-frame), and a press paints the page's loading frame inside the Shell at once (app/frame.tsx, #771).
 // The `settings` slot holds the overlay: opened from a page of the Company it is drawn over that page, which stays as it
-// was (its scroll, its drafts) and is out of reach while the dialog is open (data-workspace,
+// was (its scroll, its drafts) and is out of reach while the dialog is open (data-workspace, which the Shell draws,
 // app/settings-overlay-frame.tsx); opened at its own address it is drawn over the Company's frame. Closing returns to the
 // page underneath. Signed out, or in a Company the person is not a Member of, there is no Shell: the page sends them to
 // sign in, or answers "not found".
@@ -23,12 +21,7 @@ export default async function CompanyLayout({children,settings,params}:{children
  if(!reader||!company) return <><div className="contents" data-workspace>{children}</div>{settings}</>;
  const {t}=await getI18n();
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
- const db=await supabase();
- // Waiting on you is counted beside the sidebar's reads, so the count never holds the frame (app/approvals-count.tsx):
- // its list's rows here, and the Engine's Cards that wait on the reader by the browser, from the board read (#841).
- // A count that could not be read leaves the pill empty until the sidebar's poll counts it, never the whole Shell an error.
- const approvals=approvalQueue(db,company.id,reader.user.id,reader.role).then(({waiting})=>waiting,()=>undefined);
  // Every Agent's About, from the Engine's profile list, read once for the screen after it is drawn (#2104, ADR 0030):
  // the Shell's sidebar and the page inside it share the read with the Settings overlay beside them.
- return <AgentAboutsProvider company={company.id}><PartsReader person={reader.user.id}/><div className="contents" data-workspace><Shell company={company} companies={reader.companies} personId={reader.user.id} personName={reader.person?.name||reader.user.email||''} role={roleNames[reader.role]||''} memberRole={reader.role} owner={roleAtLeast(reader.role,'owner')} installOwner={reader.installOwner} manage={reader.manage} canWrite={reader.canWrite} approvalCount={approvals}>{children}</Shell></div>{settings}</AgentAboutsProvider>;
+ return <AgentAboutsProvider company={company.id}><PartsReader person={reader.user.id}/><Shell company={company} companies={reader.companies} personId={reader.user.id} personName={reader.person?.name||reader.user.email||''} role={roleNames[reader.role]||''} memberRole={reader.role} owner={roleAtLeast(reader.role,'owner')} installOwner={reader.installOwner} manage={reader.manage} canWrite={reader.canWrite}>{children}</Shell>{settings}</AgentAboutsProvider>;
 }

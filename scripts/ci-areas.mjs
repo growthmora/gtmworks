@@ -1,13 +1,22 @@
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
-// entry here. Prints components=, database=, integration= and install= lines for $GITHUB_OUTPUT. Each suite prints the
-// first of its levels whose files changed, or false; the install line may name the areas a pull request runs, not only
-// true or false (#2368). The navigation budgets are not here: they run on main only, never on
-// a pull request (#257, #805). With --main (a push to main, or a group of the merge queue, #1219) every suite runs unless every file is a document.
-// Accepts path arguments or git diff --name-only -z on stdin; an empty, malformed or unreadable list runs every suite.
-const everything = [/^\.github\/workflows\/ci\.yml$/, /^ci\.sh$/, /^scripts\/ci-(areas|verdict|runner|fast)\.mjs$/, /^package(-lock)?\.json$/];
+// entry here. Prints components=, database=, integration=, specs= and install= lines for $GITHUB_OUTPUT.
+// A pull request runs the light stage only (#2494, which replaces #2364's light browser job): the components and the
+// database when their own files changed, and the specs stage when a browser spec changed; `integration` and `install`
+// are `false` on a pull request whatever changed, so no browser shard, image, cloud walk or install area runs on a PR
+// head, whose own full run the queue's run on the newest main would only repeat. A change to the CI definition, `scripts/`
+// or the Dockerfile gets no heavier check on a pull request either: the merge queue runs it, and a session that wants
+// the whole suite first dispatches the workflow with `full=true`. With --main (a push to main, or a group of the merge
+// queue, #1219) every suite runs unless every file is a document, the install proof's every area.
+// The repeated specs stage runs on a pull request only, when a browser spec changed (#2342, #2432). The navigation
+// budgets are not here: they run on main only, never on a pull request (#257, #805). The `integration`
+// level below still says which files the browser suite covers: `scripts/browser-shards.mjs` reads it to place a changed
+// file on the specs that drive it, for `./ci.sh integration --light` run by hand.
+// Accepts path arguments or git diff --name-only -z on stdin; an empty, malformed or unreadable list runs every suite
+// the event runs.
 const suites = {
   // Screens as components in headless Chromium (vitest.config.mts, #81): the app's screens and components, the library
   // they import (catalogues included), and the component tests and their config. The motion test (#127) draws the
@@ -15,7 +24,7 @@ const suites = {
   // offline guard (tests/offline.mjs, #266) is loaded by both test configs.
   components: { true: [
     /^(app|components|lib)\//, /^tests\/components\//, /^vitest\.config\.mts$/,
-    /^tests\/(motion-table|offline)\.mjs$/, /^postcss\.config\.mjs$/,
+    /^tests\/(motion-table|offline)\.mjs$/, /^postcss\.config\.mjs$/, /^package(-lock)?\.json$/,
   ] },
   // The database tests: migrations replayed and verified, RLS and grants (tests/db.sh, *.verify.sql, check-rls.sql).
   // The register of tables and worker loops (supabase/register.json, #1033) is read by a node test only.
@@ -37,8 +46,10 @@ const suites = {
     true: [
       /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(middleware|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
-      // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271).
-      /^tests\/(lane|fake-hermes|offline|motion-table)\.mjs$/,
+      // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271). The other
+      // helpers the specs import, `smtp-catcher` and `ui-words` included, are placed on the specs that import them by
+      // `scripts/browser-shards.mjs`, and the queue runs the whole suite (#2494).
+      /^tests\/(engine-routes|lane|fake-hermes|offline|motion-table|smtp-catcher|ui-words)\.mjs$/,
       // The fake Engine's chat socket and its parts under tests/fake-hermes-socket/ (#1753): the Conversation specs
       // and the cloud walk drive them (#1819).
       /^tests\/fake-hermes-socket(\.mjs|\/)/,
@@ -53,50 +64,64 @@ const suites = {
       /^addons\//,
     ],
   },
-  // The Docker install, update, backup and release, on a pull request: only the install's own files (#1544), which are
-  // the image and its build inputs, the install and release files and the checks it runs. The code those checks drive
-  // against the real bundled Hermes (lib/ outside the catalogues, worker/, the server the image runs, the migrations
-  // it applies; the browser suite only has fake engines) is not listed: it meets every install area in a group of the
-  // merge queue and on main (--main), so no commit reaches main without them, and a pull request does not pay for
-  // them a second time.
-  // The code that starts an Agent's Turn is the one exception (#2368): the Engine driver and the socket holder
-  // (lib/engine/**), the state an open Turn is kept in (lib/open-turns.mjs), and the send that opens it
-  // (lib/conversation-start.mjs). Those files run only the two areas that start a Turn on a real install, agents and
-  // companies: a Turn they break otherwise meets them first in a group of the merge queue, where one entry holds the
-  // whole queue (#2318, 2026-12-09). The level names its areas, so the workflow's matrix runs exactly them.
-  install: {
+  // The browser specs a pull request adds or changes, each run ten times with no retry (#2342, #2432): only those spec
+  // files, never the specs that import a changed helper — the merge queue runs those once with the whole
+  // suite, and repeating a shared helper's imports ten times cannot fit the job's hour. The measured and
+  // alone projects run in their own jobs (budgets, chat-open); the proxy suite runs in `integration`.
+  specs: {
     true: [
-      /^Dockerfile$/, /^\.dockerignore$/, /^docker-compose[^/]*\.ya?ml$/, /^\.env[^/]*\.example$/,
-      /^scripts\/(install|check-install|get\.sh$|release-assets\.mjs$|latest-release\.mjs$|check-hermes-keys\.py$|check-rls\.sql$|verify-db\.mjs$|forged-identity\.mjs$|local-default-privileges\.sql$|ci-install-(check|lib|machine)\.sh$|engine-(template|managed)\.yml$|engine-managed\.env$|engine-(listener-address\.(py|sh)|ssh-sync-files\.sh|codex-accounts\.sh|pool-order\.sh|dashboard-theme\.(yaml|sh))$|check-engine-pool-order\.py$|company-[a-z-]+\.mjs$|install-engine\.mjs$)/,
-      // The work sandbox image every Company's sandbox runs (#392, ADR 0020): its one build file and the files it adds,
-      // the module that reads its pin, and the check the install job runs against the built image.
-      /^sandbox\//, /^lib\/work-sandbox-image\.mjs$/, /^scripts\/check-work-sandbox\.mjs$/,
-      // The Plan board Add-on's image (#1366, ADR 0045), which every source install builds and starts.
-      /^addons\//,
-      // The install job's profile proof (#126) and its unit test: a change to what it proves runs it.
-      /^scripts\/check-install-profiles\.mjs$/, /^tests\/check-install-profiles\.test\.mjs$/,
-      /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,
-      // The isolated Docker machine and the image every install area starts from (#406, #411).
-      /^\.github\/actions\/install-machine\//,
-    ],
-    'agents,companies': [
-      /^lib\/engine\//, /^lib\/open-turns\.mjs$/, /^lib\/conversation-start\.mjs$/,
+      // The proxy suite has its own stack and image, and the proxy suite runs in the queue's `integration` (#2494).
+      /^tests\/(?!proxy\/)(.+\/)?[^/]+\.spec\.ts$/,
     ],
   },
 };
+// The most browser spec files a pull request may change and still have them repeated (#2342): ten files at ten repeats is
+// about a thousand test runs (the Plan board's ten specs, 960 runs, took 55.5 minutes in run 48607156510), which a slow
+// runner still finishes well inside the job's 90 minutes. A change to more spec files than this, a mechanical change
+// to every fixture for one, cannot repeat in any time limit: that pull request runs the whole browser suite once, in the
+// queue's ten shards, and its own `check` waits for them (#2317). `./ci.sh specs` reads this number too.
+export const specFileBudget = 10;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
-const main = process.argv[2] === '--main';
-const args = process.argv.slice(main ? 3 : 2);
-let paths = null;
-try {
-  paths = args.length > 0 ? args : readFileSync(0, 'utf8').replace(/\0$/, '').split('\0');
-  if (paths.length === 0 || !paths.every(path => path.split('/').every(part => part && part !== '.' && part !== '..'))) paths = null;
-} catch {
-  // An unreadable list runs every suite.
-}
-const touches = patterns => paths.some(path => patterns.some(pattern => pattern.test(path)));
-for (const [suite, levels] of Object.entries(suites)) {
-  const runs = paths === null
-    || (main ? !paths.every(isDocument) : touches(everything) || (Object.keys(levels).find(level => touches(levels[level])) ?? false));
-  console.log(`${suite}=${runs}`);
+
+/** Whether a path belongs to a suite's area, as the levels above draw it. */
+export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
+
+/** Whether a pull request changes more browser spec files than the repeated specs stage may repeat. @param {string[]} paths */
+export const overSpecBudget = paths => paths.filter(path => inArea('specs', path)).length > specFileBudget;
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === '--spec-budget') {
+    console.log(specFileBudget);
+    process.exit(0);
+  }
+  const main = process.argv[2] === '--main';
+  const args = process.argv.slice(main ? 3 : 2);
+  let paths = null;
+  try {
+    paths = args.length > 0 ? args : readFileSync(0, 'utf8').replace(/\0$/, '').split('\0');
+    if (paths.length === 0 || !paths.every(path => path.split('/').every(part => part && part !== '.' && part !== '..'))) paths = null;
+  } catch {
+    // An unreadable list runs every suite.
+  }
+  const touches = patterns => paths.some(path => patterns.some(pattern => pattern.test(path)));
+  // A pull request over the repeat's budget (#2317) is asked for the browser suite once, as the queue runs it, and for no
+  // repeat: its own head gets a real verdict from every spec, never a stage that cannot finish.
+  const overBudget = !main && paths !== null && overSpecBudget(paths);
+  for (const suite of ['components', 'database', 'integration', 'specs', 'install']) {
+    const patterns = Object.values(suites[suite] ?? {}).flat();
+    let runs;
+    if (suite === 'specs') {
+      // The repeated specs stage is a pull request's own, when a browser spec changed (#2342, #2432): a change to the CI
+      // definition, `scripts/` or a test helper does not ask for it, and the queue and main never run it.
+      runs = paths === null ? !main : !main && !overBudget && touches(patterns);
+    } else if (overBudget && suite === 'integration') {
+      runs = true;
+    } else if (main) {
+      runs = paths === null || !paths.every(isDocument);
+    } else {
+      // The browser suite and the install proof are the queue's (#2494): a pull request's head runs neither.
+      runs = suite !== 'integration' && suite !== 'install' && (paths === null || touches(patterns));
+    }
+    console.log(`${suite}=${runs}`);
+  }
 }

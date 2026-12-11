@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -7,13 +7,15 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
+import { skillsReaching, type ReachAgent } from '@/lib/skills-reaching.mjs';
+import { partUrl, useSettingsPart, foundRead, firstReading } from './settings-part-read';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
-import { appsTally } from '@/lib/app-catalogue.mjs';
+import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
@@ -22,7 +24,7 @@ import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs'
 // disconnects it through /api/company-apps, which checks the Owner again. The same list and page are drawn in
 // Settings, one address per view, and in the Connect apps sheet (app/apps-sheet.tsx, #201), where they change in place.
 export type AppItem=CompanyApp&{use:string,can:string,words:string};
-export type AppsPlace={kind:'address',slug:string}|{kind:'sheet',open:(key:string)=>void,back:(from:string)=>void,close:()=>void};
+export type AppsPlace={kind:'address',slug:string}|{kind:'sheet',slug?:string,open:(key:string)=>void,back:(from:string)=>void,close:()=>void};
 type Text=Record<string,string>;
 const sayer=(text:Text)=>(key:string,...values:string[])=>values.reduce((line,value,index)=>line.replaceAll(`{${index}}`,()=>value),text[key]??'');
 const order:AppCategory[]=['ads','content','communication','analytics','sales','more'];
@@ -63,25 +65,36 @@ function State({app,say}:{app:CompanyApp,say:Say}) {
 }
 
 // "N connected" counts only the apps connected (#1362); the apps that wait for a sign-in or need attention are told
-// beside it, each only when there is one.
+// beside it, each only when there is one. While an app's test has not answered the number is not final, so the chip says
+// "Checking…" and no number (#2513).
 function Tally({items,say}:{items:AppItem[],say:Say}) {
  const tally=appsTally(items);
- return <><span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>
+ return <>{tally.checking>0?<span className="badge apps-count" role="status">{say('stateChecking')}</span>
+  :<span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>}
   {tally.waiting>0&&<span className="badge apps-tally">{say('countWaiting',String(tally.waiting))}</span>}
   {tally.attention>0&&<span className="badge badge--warn apps-tally">{say('countAttention',String(tally.attention))}</span>}</>;
 }
 
 // `items` are the apps the Engine offers: null when it cannot be read, undefined while the sheet is still reading them.
-export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:boolean,items:AppItem[]|null|undefined,text:Text}) {
+export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[]|null|undefined,text:Text}) {
  const say=sayer(text); const items=read??[];
  const [query,setQuery]=useState(''); const [category,setCategory]=useState<AppCategory|'all'>('all');
  const search=useRef<HTMLInputElement>(null);
  const needle=searchFold(query);
  const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
+ // "Connected" holds only the apps that work; an app that waits for its sign-in, needs attention or is being checked sits
+ // under "Waiting for you" (#2513).
+ const groups=appsGroups(shown);
+ // A test that answers moves its App's card to another group, which draws the card anew: the keyboard stays on the card's
+ // button unless the person has moved on (#2513). `focused` is the button that held it; a click elsewhere or a Tab to
+ // another control forgets it.
+ const focused=useRef<string|null>(null);
+ useLayoutEffect(()=>{ const id=focused.current; if(id&&document.activeElement===document.body) document.getElementById(id)?.focus(); });
  const card=(item:AppItem)=>{
   // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
-  // An app nobody signed in to asks for its sign-in, a server the Owner added included (#1362).
-  const action=item.state==='unchecked'?'retry':item.state==='waiting'?'signInDo':item.state==='connected'||item.state==='checking'||item.source==='custom'?'manage':item.state==='attention'?'reconnect':'connect';
+  // An app nobody signed in to is managed like the others, a server the Owner added included: its card says it waits
+  // (State) and opens its page, which holds "Sign in" and "Who uses it"; the card starts no sign-in (#2516, undoing #1362).
+  const action=item.state==='unchecked'?'retry':item.state==='waiting'||item.state==='connected'||item.state==='checking'||item.source==='custom'?'manage':item.state==='attention'?'reconnect':'connect';
   return <article key={item.key} className="app-card" aria-labelledby={`app-t-${item.key}`}>
    <div className="app__top"><AppTile app={item} size="lg"/><div className="app__titles"><h5 className="app__name" id={`app-t-${item.key}`}><bdi>{item.name}</bdi></h5><span className="app__cat">{say(`category.${item.category}`)}</span></div></div>
    <p className="app__use od-clamp-2">{item.use}</p>
@@ -90,9 +103,9 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
     {owner&&<To place={place} step={{open:item.key}} className="btn btn--secondary btn--sm" id={`app-btn-${item.key}`} aria-label={say(`${action}Label`,item.name)}>{say(action)}</To>}</div>
   </article>;
  };
- const group=(title:string,list:AppItem[],id:string)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title} <span className="num muted">{list.length}</span></h4><div className="apps-grid">{list.map(card)}</div></section>;
+ const group=(title:string,list:AppItem[],id:string,counted=true)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(card)}</div></section>;
  return <>
-  <header className="apps-head">
+  <header className="apps-head" onPointerDown={()=>{ focused.current=null; }}>
    <div className="sheet__top"><h3 {...titled(place)} tabIndex={-1}>{say('title')}</h3>{place.kind!=='sheet'&&<InfoTip about={say('title')} id="apps-sub">{say(owner?'subOwner':'subOther')}</InfoTip>}
     {read!==undefined&&<Tally items={items} say={say}/>}<Close place={place}/></div>
    {/* In Settings the line is the title's optional help (#614); the Connect apps sheet keeps it under its title. */}
@@ -101,13 +114,49 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
   </header>
-  <div className="apps-body" id="apps-body" aria-live="polite">{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
+  <div className="apps-body" id="apps-body" aria-live="polite" onPointerDown={()=>{ focused.current=null; }}
+   onFocus={event=>{ focused.current=event.target instanceof HTMLElement&&event.target.id.startsWith('app-btn-')?event.target.id:null; }}
+   onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?<>{group(say('groupOn'),shown.filter(item=>item.state!=='off'),'apps-h-on')}{group(say('groupOff'),shown.filter(item=>item.state==='off'),'apps-h-off')}</>
+   :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
+    {needle&&!items.some(item=>searchFold(item.words).includes(needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>
  </>;
+}
+
+// What else reaches a service no App is for (#2515): the Skills the reader's Agents have on whose name or description holds
+// what was typed, each with the Agents that have it, then the way to add "Your own tool (MCP)" (an Administrator's to add), which every empty search
+// offers; with no Skill either, a line says nothing reaches it. The Skills are read from the Engine by the same part as
+// Settings' Agents (GET /api/settings-parts, appSkills) only once a search comes up empty, and are kept nowhere here.
+type AppSkills={state:string,agents:ReachAgent[]|null}|null;
+function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[],query:string,say:Say}) {
+ const read=useSettingsPart<AppSkills>(partUrl(company,'appSkills'),0,foundRead as (data:AppSkills)=>boolean);
+ const agents=read.data?.agents??null;
+ const skills=agents?skillsReaching(agents,query):[];
+ // A read that failed after a good one still holds the old list, which is not what the Agents have now.
+ const unread=!agents||read.state==='failed'||agents.some(agent=>agent.skills===null);
+ const own=items.find(item=>item.key==='own');
+ const slug=place.slug;
+ const leave=place.kind==='sheet'?place.close:undefined;
+ // A Skill is listed on its Agent's page, in its Skills group.
+ // The Company's shared Skills are on the Skills page, not on any one Agent's.
+ const skillHref=(skill:{shared:boolean,agents:{id:string}[]})=>skill.shared?`/c/${slug}/skills`:`${overlayHref(slug!,'agents',{agent:skill.agents[0].id})}#set-h-skills`;
+ const agentHref=(skill:{shared:boolean},agent:string)=>skill.shared?undefined:`${overlayHref(slug!,'agents',{agent})}#set-h-skills`;
+ return <div className="apps-reach" id="apps-reach">
+  {firstReading(read)?<p className="apps-reach__line" role="status">{say('reachReading')}</p>
+   :skills.length>0?<section aria-labelledby="apps-reach-h"><h5 className="apps-reach__h" id="apps-reach-h">{say('reachSkills')}</h5>
+    <ul className="apps-reach__list">{skills.map(skill=><li key={skill.name} className="apps-reach__skill">
+     {slug?<Link className="link-btn apps-reach__name" href={skillHref(skill)} onClick={leave}><code dir="ltr">{skill.name}</code></Link>:<code dir="ltr" className="apps-reach__name">{skill.name}</code>}
+     {skill.description&&<span className="od-clamp-2" dir="auto">{skill.description}</span>}
+     <span>{say('reachOn')} {skill.agents.map((agent,index)=><Fragment key={agent.id}>{index>0&&', '}
+      {slug&&agentHref(skill,agent.id)?<Link className="link-btn" href={agentHref(skill,agent.id)!} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
+    </li>)}</ul></section>
+   :<p className="apps-reach__line" id="apps-reach-none">{unread?say('reachUnread'):say('reachNothing',query)}</p>}
+  {own&&<p className="apps-reach__line" id="apps-reach-own-line">{say('reachOwn',own.name)}{' '}
+   {owner?<To place={place} step={{open:own.key}} className="btn btn--secondary btn--sm" id="apps-reach-own">{say('reachOwnDo')}</To>:say('reachOwnAsk')}</p>}
+ </div>;
 }
 
 async function ask(body:Record<string,unknown>) {

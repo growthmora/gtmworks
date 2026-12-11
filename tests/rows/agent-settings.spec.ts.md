@@ -1,4 +1,12 @@
-| `agent-settings.spec.ts` | The Owner and a Manager save an Agent's About on its own Engine profile, each save one row of the Company log; Cancel restores the saved words; while the draft differs a section, "All agents", the Memory tab, the close button and Escape keep the page, flash the bar and focus Save; a Contributor reads it read only and the server refuses their save. Name and Role are read-only rows. (#161) | — | agent-about.test.mjs (the service); components/agent-settings.test.tsx (the bar); supabase/tests/agent_settings.sql (each Role and the log row) | new |
+file: `agent-settings.spec.ts`
+promise: The Owner and a Manager save an Agent's About on its own Engine profile, each save one row of the Company log; Cancel restores the saved words; while the draft differs a section, "All agents", the Memory tab, the close button and Escape keep the page, flash the bar and focus Save; a Contributor reads it read only and the server refuses their save.
+promise: Name and Role are read-only rows.
+promise: (#161)
+runtime: —
+also guarded by: agent-about.test.mjs (the service)
+also guarded by; components/agent-settings.test.tsx (the bar)
+also guarded by; supabase/tests/agent_settings.sql (each Role and the log row)
+decision: new
 
 ## Cases
 

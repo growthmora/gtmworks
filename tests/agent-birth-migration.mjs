@@ -12,11 +12,11 @@ const owner='20000000-0000-0000-0000-000000000001';
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
 select plan(3);
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,requested_by,created_at) values
- ('d7010000-0000-0000-0000-000000000001','${company}',gen_random_uuid(),'Old Ads','Runs the ads.',false,'co-10000000000000000000000000000001','${owner}',now()-interval '3 days');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,requested_by,created_at) values
+ ('d7010000-0000-0000-0000-000000000001','${company}',gen_random_uuid(),'Old Ads',false,'co-10000000000000000000000000000001','${owner}',now()-interval '3 days');
 ${backfill}
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,requested_by) values
- ('d7010000-0000-0000-0000-000000000002','${company}',gen_random_uuid(),'New Ads','Runs the ads.',false,'co-10000000000000000000000000000001','${owner}');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,requested_by) values
+ ('d7010000-0000-0000-0000-000000000002','${company}',gen_random_uuid(),'New Ads',false,'co-10000000000000000000000000000001','${owner}');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','${owner}',true);
 select is(public.mark_agent_born('d7010000-0000-0000-0000-000000000001'),false,'an Agent asked for before the update is not born again after it');

@@ -6,9 +6,9 @@ select plan(11);
 insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','owner'),
  ('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','contributor');
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a4550000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','f4550000-0000-0000-0000-000000000001','Reminder','Reminders',false,'default'),
- ('a4550000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000003','f4550000-0000-0000-0000-000000000002','Reminder','Reminders',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a4550000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','f4550000-0000-0000-0000-000000000001','Reminder',false,'default'),
+ ('a4550000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000003','f4550000-0000-0000-0000-000000000002','Reminder',false,'default');
 -- A removed Member counts for nothing either way: one removed from R&S Consultations never had the Agent, and one
 -- removed from Aleem keeps an access row to it.
 insert into public.members(company_id,person_id,role) values

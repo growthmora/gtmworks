@@ -2,9 +2,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
 -- #125: a setting changed on an Agent's Engine profile is one row in the Company log, written only by an active Owner.
-insert into public.hermes_agents(id,company_id,name,speciality,profile) values
- ('e8000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Settings agent','Writing','co-10000000000000000000000000000001'),
- ('e8000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Elsewhere settings agent','Writing','co-10000000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,name,profile) values
+ ('e8000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Settings agent','co-10000000000000000000000000000001'),
+ ('e8000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Elsewhere settings agent','co-10000000000000000000000000000002');
 set local role authenticated;
 
 -- The Owner of RS Learning logs a change: the Agent, the setting and both values.

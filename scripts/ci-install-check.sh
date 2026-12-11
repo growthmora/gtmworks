@@ -878,7 +878,7 @@ first=$(tail -n 1 prepare-profiles.log)
 [[ $first =~ ^co-[0-9a-f]{32}$ ]] || fail "the first company's profile name"
 # One Company cannot name another's profile (#126): the database refuses the row, whoever writes it.
 company_b=$(db -c "select id from public.companies where name='Second Company'") || fail 'the second profile company'
-if db -c "insert into public.hermes_agents(company_id,profile,name,speciality) values ('$company_b','$first','Other company agent','Writes the install check.')" 2> profile-refusal.log; then fail 'the database refuses a profile of another company'; fi
+if db -c "insert into public.hermes_agents(company_id,profile,name) values ('$company_b','$first','Other company agent')" 2> profile-refusal.log; then fail 'the database refuses a profile of another company'; fi
 grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log >&2; fail 'the database refuses a profile of another company, by its guard'; }
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
@@ -1575,7 +1575,7 @@ for attempt in $(seq 1 60); do docker exec install-proxy cat /data/caddy/pki/aut
 [[ -s ca.crt ]] || { docker logs install-proxy; fail 'HTTPS proxy certificate authority'; }
 docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) --env-file <(grep -E '^SETUP_CODE=' .env.install) \
-  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e CHECK_FRAMES=required \
+  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
   node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs || { docker logs install-proxy; fail 'first run and the Invite link through the HTTPS proxy'; }
 # First run here was the proxy check's own, so the main Agent's plugin is waited for as complete_setup waits for it, and
 # no check below meets the Engine mid-restart.
@@ -1903,6 +1903,8 @@ db -c "begin; set local session_replication_role=replica;
 # keeper so the previous release's worker leaves it there. This release has no code that moves one, so the update is
 # refused before it migrates, replaces or restarts anything, and names the release to pass through first.
 compose stop worker > /dev/null || fail 'stop the previous release worker before the old profile probe'
+# The previous release's database still has hermes_agents.speciality (NOT NULL): this release drops it in its cutover (#2317), so a row
+# made here for that release names it.
 probe_agent=$(db -q -c "insert into public.hermes_agents(company_id,profile,name,speciality,is_default) values ('$company','$profile','Release probe','Checks the old profile refusal.',false) returning id" | head -n 1) \
   || fail 'an Agent on the Company profile as an install from before ADR 0016 held one'
 db -c "insert into public.company_profile_keepers(company_id,agent_id) values ('$company','$probe_agent') on conflict (company_id) do update set agent_id=excluded.agent_id" \
@@ -2066,7 +2068,8 @@ stable_release_install v0.3.0
 applied=$(migrations 2> /dev/null < /dev/null || true)
 [[ -n $applied ]] || fail "read the migrations $stable applied"
 if grep -Fxq 20270513000003_main_agent_companys_own_cutover.sql <<< "$applied"; then fail "$stable has not applied the cutover that puts the main mark back"; fi
-# The worker of v0.3.0 is stopped while the mark is staged, so it cannot undo it.
+# The worker of v0.3.0 is stopped while the mark is staged, so it cannot undo it. v0.3.0's database still has hermes_agents.speciality
+# (NOT NULL; this release drops it in its cutover, #2317), so the row staged for it names it.
 compose stop worker > /dev/null || fail "stop the worker of $stable before staging the main mark"
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 # First a Company with no Agent on its own profile and the mark on another Agent: no update can put the mark back.
@@ -2932,7 +2935,7 @@ app_before=$(cat .install-release) || fail 'read the release v0.0.0 runs'
 sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v0.0.0 runs'
 # First run as complete_setup makes it, read from the checkout: this area stands in the install folder.
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
-  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
+  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
   node:22.14.0-alpine3.21 node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run makes the Owner who asks for the update'
 owner() {
   docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) \
@@ -3435,7 +3438,7 @@ cd "$dir"
 [[ $(cat .work-sandbox-image) == "$sandbox" ]] || fail 'the install records the work sandbox image its release pins'
 code=$(sed -n 's/^SETUP_CODE=//p' .env.install)
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
-  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
+  -e SETUP_CODE="$code" -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required -e CHECK_KANBAN_BOARD=1 \
   node:22.14.0-alpine3.21 node --input-type=module - < "$root/scripts/check-install-proxy.mjs" || fail 'first run before the failed updates'
 second_company install.sh || fail 'company add makes the second Company'
 for attempt in $(seq 1 240); do

@@ -312,7 +312,7 @@ test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcar
  });
  // A Conversation of its own for each: the page keeps the last read of a Conversation in this browser.
  const frame: ConversationRecord = { conversation: { ...conversation, id: `${conversation.id}-${lead}` }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Ads', speciality: 'Ads', main: lead }} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><ConversationView slug="rs-learning" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Ads', main: lead }} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></div></LanguageProvider>);
  const group = screen.getByRole('group', { name: question });
  await expect.element(group).toBeVisible();

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { agency, reviewer } from './ui-words.mjs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Nobody outside a Company's Members enters it and the reviewer Role is gone (ADR 0012), so no interface string names
 // an Agency or a reviewer (the terms: tests/ui-words.mjs).
-const catalogues={en:JSON.parse(readFileSync('lib/messages/en.json','utf8')),ar:JSON.parse(readFileSync('lib/messages/ar.json','utf8'))};
+const catalogues={en:appMessages.en,ar:appMessages.ar};
 const forbidden={en:[agency.en,reviewer.en],ar:[agency.ar,reviewer.ar]};
 
 function agencyTerms(language,messages) {

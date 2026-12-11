@@ -71,7 +71,7 @@
   },
   "kanban_cards": {
    "group": "people",
-   "why": "The row gtmworks keeps beside a Card of the Engine's board to say whose it is: its assignee, who made it and its publishing day."
+   "why": "The row gtmworks keeps beside a Task of the Engine's board to say who made it (#2155, ADR 0050)."
   },
   "member_agent_access": {
    "group": "people",
@@ -463,7 +463,7 @@
   },
   "hermes_agents": {
    "group": "people",
-   "why": "Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code.",
+   "why": "Each Agent of a Company, which is about people: its name as people see it, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its About is the Engine profile's description, kept in the Engine only (#2104, #2317). Its instructions, apps and template are read by no product code.",
    "columns": {
     "instructions": "No reader since #1058: an Agent's instructions are its Engine profile's soul.",
     "apps": "No reader since #1058: the Apps an Agent lacks are read from the Engine, not from a copy.",

@@ -241,10 +241,12 @@ for(const language of ['en','ar'] as const) {
    const mine=inside(author.page), theirs=inside(reader.page);
    await expect(mine.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const open=mine.getByRole('dialog',{name:'Launch post'}), seen=theirs.getByRole('dialog',{name:'Launch post'});
-   await expect(open.getByRole('heading',{name:t.activity})).toBeVisible();
+   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
    await expect(open.getByText(t.noComments)).toBeVisible();
 
    // A comment with bold from the formatting bar and a mention picked from the people @ offers, saved with Ctrl+Enter.
+   // The composer is a box that opens on its button (#2355).
+   await open.getByRole('button',{name:t.writeComment}).click();
    const box=open.getByRole('textbox',{name:t.writeComment});
    await box.click();
    await open.getByRole('button',{name:t.bold}).click();
@@ -332,7 +334,8 @@ for(const language of ['en','ar'] as const) {
    await expect(seen.locator(`[data-comment="${id}"]`)).toHaveCount(0);
    expect(laneRows(`select count(*)::int as n from plan_board.comments where id='${id}'`)).toEqual([{n:0}]);
 
-   // Watching: the card from its actions, marked on it and on its front; a list from its menu (the board is watched from its menu, #1381).
+   // Watching: the card from Add's menu, marked on it and on its front; a list from its menu (the board is watched from its menu, #1381).
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await open.getByRole('button',{name:t.watch,exact:true}).click();
    await expect(open.getByRole('button',{name:`◉ ${t.watchingButton}`})).toHaveAttribute('aria-pressed','true');
    await expect(open.getByText(t.watchingCard)).toBeVisible();

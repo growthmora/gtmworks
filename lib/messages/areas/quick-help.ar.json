@@ -1,0 +1,19 @@
+{
+  "quickHelp": "مساعدة سريعة",
+  "quickHelpClose": "اقفل المساعدة السريعة",
+  "quickHelpType": "اكتب في الخانة",
+  "quickHelpSlash": "الأوامر والمهارات",
+  "quickHelpAt": "ملف أو فولدر أو لينك أو صورة أو أداة",
+  "quickHelpMark": "المساعدة دي، في خانة فاضية",
+  "quickHelpCommands": "الأوامر اللي تقدر تستخدمها",
+  "quickHelpNoCommands": "مفيش أمر مفتوح لدورك هنا.",
+  "quickHelpKeys": "الزراير",
+  "quickHelpSearch": "دوّر في كل حاجة",
+  "quickHelpSend": "ابعت",
+  "quickHelpNewLine": "سطر جديد",
+  "quickHelpMove": "اتنقّل في القايمة",
+  "quickHelpPick": "اختار من القايمة",
+  "quickHelpEsc": "اقفل القايمة أو المساعدة دي، وإلا وقّف الرد",
+  "quickHelpMac": "على الماك، ⌘ مكان Ctrl.",
+  "quickHelpPhone": "زرار + فيه نفس الحاجات."
+}

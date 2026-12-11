@@ -35,7 +35,7 @@ test.beforeAll(async({browser},testInfo)=>{
   // The Company's own Connection, saved through the Owner's route (its key encrypted), then given Lead as the worker does.
   const connection=randomUUID();
   query(`do $$ begin
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${connection}','Lead','General',true,'${profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   end $$;`);
@@ -134,7 +134,7 @@ test('a Company worked alone hears the alone wording: no team, and the coder han
  // R&S Consultations, where Omar is the only Member, worked alone, with a Lead of its own (never called here).
  const [rs,connection,itsLead]=['10000000-0000-0000-0000-000000000002',randomUUID(),randomUUID()];
  query(`do $$ begin
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${itsLead}','${rs}','${connection}','Lead','General',true,'co-${rs.replaceAll('-','')}');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${itsLead}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}');
   update public.companies set work_mode='alone' where id='${rs}';
  end $$;`);
  try {

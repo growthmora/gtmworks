@@ -7,9 +7,9 @@ select plan(19);
 -- RS Learning's Owner (…01), Manager (…02) and Contributor (…03).
 insert into public.company_profiles(company_id,profile) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001')
  on conflict do nothing;
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a8850000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','General',true,'co-10000000000000000000000000000001'),
- ('a8850000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Faye','Writes the posts.',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a8850000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'),
+ ('a8850000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Faye',false,'co-10000000000000000000000000000001');
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
@@ -31,8 +31,8 @@ select is(public.adopt_engine_agents('10000000-0000-0000-0000-000000000001',
  '[{"profile":"ag-b8850000000000000000000000000001","name":"SEO","speciality":"Writes the blog for search."},{"profile":"co-10000000000000000000000000000001","name":"Lead"},{"profile":"ag-b8850000000000000000000000000009","name":"  "}]'::jsonb,
  '20000000-0000-0000-0000-000000000001'),array['b8850000-0000-0000-0000-000000000001']::uuid[],'the Agent the Engine made is added, and nothing that is not one');
 reset role;
-select is((select row(name,speciality,profile,requested_by,is_default)::text from public.hermes_agents where id='b8850000-0000-0000-0000-000000000001'),
- row('SEO','Writes the blog for search.','ag-b8850000000000000000000000000001','20000000-0000-0000-0000-000000000001'::uuid,false)::text,'with its name, its speciality, its own profile and the Owner who asked');
+select is((select row(name,profile,requested_by,is_default)::text from public.hermes_agents where id='b8850000-0000-0000-0000-000000000001'),
+ row('SEO','ag-b8850000000000000000000000000001','20000000-0000-0000-0000-000000000001'::uuid,false)::text,'with its name, its own profile and the Owner who asked');
 select is((select count(*)::int from public.agent_looks where agent_id='b8850000-0000-0000-0000-000000000001'),1,'it is given an automatic Look');
 -- #1097: its profile is named in its row alone, with no second record.
 select is((select public.agent_own_profile(a.company_id,a.id) from public.hermes_agents a where a.id='b8850000-0000-0000-0000-000000000001'),
@@ -66,10 +66,10 @@ select is(public.adopt_engine_agents('10000000-0000-0000-0000-000000000001','[{"
 select is(public.adopt_engine_agents('10000000-0000-0000-0000-000000000001','[{"profile":"ag-b8850000000000000000000000000003","name":"Leads","speciality":"Follows up leads."}]'::jsonb,
  '20000000-0000-0000-0000-000000000002'),array['b8850000-0000-0000-0000-000000000003']::uuid[],'one a Manager is named for is added too');
 reset role;
-select is((select string_agg(row(a.name,a.speciality,a.requested_by,g.actor_kind,g.action)::text,' ' order by a.name) from public.hermes_agents a join public.company_log g on g.agent_id=a.id
+select is((select string_agg(row(a.name,a.requested_by,g.actor_kind,g.action,g.details->>'job')::text,' ' order by a.name) from public.hermes_agents a join public.company_log g on g.agent_id=a.id
  where a.id in ('b8850000-0000-0000-0000-000000000002','b8850000-0000-0000-0000-000000000003')),
- row('Ads','Ads',null::uuid,'system','agent_found')::text||' '||row('Leads','Follows up leads.',null::uuid,'system','agent_found')::text,
- 'both say gtmworks added them, with no requester; one with no speciality is known by its name');
+ row('Ads',null::uuid,'system','agent_found','Ads')::text||' '||row('Leads',null::uuid,'system','agent_found','Follows up leads.')::text,
+ 'both say gtmworks added them, with no requester; the log keeps what the Engine said it does, and one with no About is known by its name');
 
 -- An Agent removed from gtmworks is not brought back by a profile the Engine keeps.
 select public.log_agent_event('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',null,'b8850000-0000-0000-0000-000000000002','REMOVE_HERMES_AGENT','{}');

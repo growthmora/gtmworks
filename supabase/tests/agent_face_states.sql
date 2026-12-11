@@ -27,13 +27,13 @@ select plan(23);
 --         Agent, an access request, a change proposal and a learning suggestion: idle, and none of them makes it wait,
 --         work or fail for anyone
 --  New    made today, no work at all: idle
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,created_at)
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,created_at)
  select ('a6990000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,'10000000-0000-0000-0000-000000000001',
-  ('f6990000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,name,name,n=1,'co-10000000000000000000000000000001',
+  ('f6990000-0000-0000-0000-0000000000'||lpad(n::text,2,'0'))::uuid,name,n=1,'co-10000000000000000000000000000001',
   case when name='Lead' then now()-interval '30 days' else now()-interval '1 hour' end
  from unnest(array['Lead','Ads','SEO','Copy','Writer','Hook','New']) with ordinality x(name,n);
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a6990000-0000-0000-0000-000000000099','10000000-0000-0000-0000-000000000003','f6990000-0000-0000-0000-000000000099','Lead','General',true,'co-10000000000000000000000000000003');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a6990000-0000-0000-0000-000000000099','10000000-0000-0000-0000-000000000003','f6990000-0000-0000-0000-000000000099','Lead',true,'co-10000000000000000000000000000003');
 create temp table named(name text primary key, agent uuid) on commit drop;
 insert into named select name,id from public.hermes_agents where id::text like 'a6990000-%' and company_id='10000000-0000-0000-0000-000000000001';
 grant select on named to authenticated;

@@ -4,8 +4,8 @@ select plan(30);
 -- All conversations (#673): a person's own Conversations and the channels they are in, newest message first, with a
 -- title search that reads Arabic as the product's search does, a page at a time. RS Learning's seeded Owner (…01), its
 -- Manager (…02) and a Contributor (…03); Faye is shown to nobody but the Owner.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('a6730000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f6730000-0000-0000-0000-000000000001', 'Lead', 'General', true, 'co-10000000000000000000000000000001'),
- ('a6730000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f6730000-0000-0000-0000-000000000002','Faye','Marketing',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a6730000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f6730000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
+ ('a6730000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f6730000-0000-0000-0000-000000000002','Faye',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values
  ('c6730000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a6730000-0000-0000-0000-000000000001','Lead','2026-11-01 09:00Z'),
  ('c6730000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a6730000-0000-0000-0000-000000000001','Lead','2026-11-02 09:00Z'),

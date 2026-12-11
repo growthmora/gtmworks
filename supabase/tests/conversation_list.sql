@@ -6,8 +6,8 @@ select plan(14);
 -- database only logs who archived or restored (log_conversations_archived, #1098); a row whose session is gone is forgotten by the
 -- worker alone (conversation_drift, forget_conversations), never one the old record still holds.
 -- RS Learning's Manager (…02) is in the team channel "spring"; the Viewer (…04) is not. Ari runs on profile "list-chat".
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a8810000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c8810000-0000-0000-0000-000000000001','Ari','Writes the posts.',false,'list-chat');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a8810000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c8810000-0000-0000-0000-000000000001','Ari',false,'list-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a8810000-0000-0000-0000-000000000001');
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values

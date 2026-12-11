@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(9);
 -- #1135: an App the main Agent gave another Agent becomes one app_connected row of the Activity log with an Administrator
 -- as the actor, written once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('b1350000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Analyst','Analyses.',false,'ag-b1350000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('b1350000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Analyst',false,'ag-b1350000000000000000000000000001');
 
 set local role service_role;
 select is(public.record_main_agent_app('10000000-0000-0000-0000-000000000001','0123456789abcdef0123456789abc135',

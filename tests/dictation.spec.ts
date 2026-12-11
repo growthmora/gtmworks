@@ -25,8 +25,8 @@ test.beforeAll(async ({}, testInfo) => {
  query(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','co-${company.replaceAll('-','')}',true,true)
   on conflict (company_id) do update set profile=excluded.profile`);
  query(`delete from public.hermes_agents where company_id='${company}' and name='Hidden writer'`);
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
-  values ('${randomUUID()}','${company}','${randomUUID()}','Hidden writer','Writes where nobody sees.',false,'co-${company.replaceAll('-','')}')`);
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+  values ('${randomUUID()}','${company}','${randomUUID()}','Hidden writer',false,'co-${company.replaceAll('-','')}')`);
 });
 test.afterAll(async () => { await fake?.close(); });
 

@@ -17,10 +17,10 @@ test.use({timezoneId:'UTC'});
 test.beforeAll(({},testInfo)=>{
  freshSeed(testInfo);
  query(`do $$ begin
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,created_at,requested_by,apps,profile) values
-   ('${lead}','${company}','${leadConnection}','Lead','General',true,null,null,null,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
-   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,'2026-06-11T09:01:00Z','${omar}','{}','made-seo');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,apps,profile) values
+   ('${lead}','${company}','${leadConnection}','Lead',true,null,null,null,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
+   ('${seo}','${company}','${seoConnection}','SEO',false,'2026-06-11T09:01:00Z','${omar}','{}','made-seo');
   -- The Manager is shown both (#15), so the made line is checked from someone who did not ask.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${ads}'),('${company}','20000000-0000-0000-0000-000000000002','${seo}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${omar}','${lead}','Lead');
@@ -36,18 +36,20 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
  const tile=(name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
  // Made in June with no work since, it sleeps (#699) until its chat is opened, which wakes it for this person.
  // No Engine answers this file, so the About is left out rather than drawn from a copy (#2104).
- await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · New · Asleep');
+ await expect(tile('Meta Ads')).toHaveAccessibleName('Team chat with Meta Ads · New · Asleep');
  await expect(tile('Meta Ads').locator('.agent-tile__new')).toHaveText('New');
  await expect(tile('SEO').locator('.agent-tile__new')).toHaveText('New');
  await expect(tile('Lead').locator('.agent-tile__new')).toHaveCount(0);
 
  const opened=page.waitForResponse(response=>response.url().endsWith('/api/agent-opened')&&response.ok());
- await tile('Meta Ads').click();
+ // Its tile opens the Agent's Team chat, which these made Agents have no Engine profile for (tests/sidebar-doors.spec.ts takes the
+ // mark away there); the pen on it opens the private chat, which does.
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Meta Ads'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
  expect(await (await opened).json()).toEqual({opened:true});
  await page.reload();
  await openNavigation(page);
- await expect(tile('Meta Ads')).toHaveAccessibleName('Private chat with Meta Ads · Idle');
+ await expect(tile('Meta Ads')).toHaveAccessibleName('Team chat with Meta Ads · Idle');
  await expect(tile('Meta Ads').locator('.agent-tile__new')).toHaveCount(0);
  await expect(tile('SEO').locator('.agent-tile__new')).toHaveText('New');
 });

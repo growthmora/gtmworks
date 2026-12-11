@@ -5,8 +5,8 @@ select plan(14);
 -- would then remove the paths the discard returned), and the second keeps them again before that removal: its rows name
 -- other paths, so the removal never reaches what it writes. A send that finds the rows still there is given the rows
 -- they already are, and a Conversation keeps one row per place. RS Learning: Omar (1) is Owner.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('a5980000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f5980000-0000-0000-0000-000000000001','Twice','General',false,'default');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('a5980000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f5980000-0000-0000-0000-000000000001','Twice',false,'default');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('c5980000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a5980000-0000-0000-0000-000000000001','Twice');
 create temporary table removed(path text) on commit drop;

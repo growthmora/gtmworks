@@ -1,6 +1,10 @@
 import { held } from './state.js';
 import { idle } from './board.js';
 
+// `fingerHeld`: how many holds of a finger are on (a card inside a list is two), so nothing is drawn again (draw, drawCard and
+// redrawFront ask); `drawWaits`: the arguments of the draw asked meanwhile, which board.js idle draws once the holds end (#2546).
+Object.assign(held, { fingerHeld: 0, drawWaits: null });
+
 // A drag by a finger, on a phone (#1397): a press held still a moment picks the list, the Plan card, the calendar's
 // card, the checklist or its item up, as a phone's own lists do (the Table's row is carried by its handle at once), so a swipe still scrolls the board, a list or the page. A mouse or
 // a pen picks it up at once, as before. While anything is carried the page does not scroll under the finger, and the
@@ -25,21 +29,29 @@ export function whenHeld(event, pick) {
   // nothing up, so one carry's end cannot clear another's.
   if (!event.isPrimary) return;
   const x = event.clientX, y = event.clientY;
+  // While the finger is held the page draws nothing again (`held.fingerHeld`, read by draw, drawCard and redrawFront): the part
+  // it presses stays where it is, as a browser sends a touch's moves only to the part that was pressed, and one drawn again
+  // under the finger ends it with a cancel (#2546). What was asked for meanwhile is drawn when the hold ends (board.js idle).
+  held.fingerHeld += 1;
+  let over = false;
   const stop = () => {
     clearTimeout(timer);
+    if (!over) { over = true; held.fingerHeld -= 1; }
     window.removeEventListener('pointermove', moved);
     window.removeEventListener('pointerup', lifted);
     window.removeEventListener('pointercancel', lifted);
   };
   // Only this finger lifted ends its hold: another finger's lift leaves it held.
-  const lifted = up => { if (up.pointerId === event.pointerId) stop(); };
-  const moved = move => { if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > stillWithin) stop(); };
+  const lifted = up => { if (up.pointerId === event.pointerId) { stop(); queueMicrotask(idle); } };
+  const moved = move => { if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > stillWithin) { stop(); queueMicrotask(idle); } };
   const timer = setTimeout(() => {
     stop();
-    if (held.dragging) return;
+    if (held.dragging) { queueMicrotask(idle); return; }
     // The finger has not lifted: from here on its moves carry, and none scrolls (the drag sets held.dragging at once).
     navigator.vibrate?.(15);
     pick(true);
+    // Nothing is drawn again while it is carried; if nothing was picked up, what waited is drawn now.
+    queueMicrotask(idle);
   }, holdFor);
   window.addEventListener('pointermove', moved);
   window.addEventListener('pointerup', lifted);

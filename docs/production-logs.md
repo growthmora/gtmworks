@@ -32,6 +32,24 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   and the reader's Role), `reads` (the section's own database reads), `firstByte` (the page is drawn and its first bytes
   leave) and `done`. No step reads the Engine: each part it backs is its own request from the browser afterwards, at
   most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install.
+- `"event":"settings_part_read"`: one line per read of a Settings part (`GET /api/settings-parts`, #2477), written once
+  the answer has gone. Fields: `company`, `part` (the part's name: `models`, `keys`, `abouts` and so on), `ms` (from the
+  request's start to its answer, whole milliseconds), `profiles` (how many Engine profiles the read opened; 0 for a part
+  that opens none) and `source`: `engine` (the part was read from the Engine) or `kept` (the web process's last good
+  read of it answered at once, with no Engine call; `profiles` is what that read opened). The web process keeps each
+  part's last good read in memory per Company, reader, Role and the Agents the reader sees, until a write to the
+  Company's Engine drops it; the page draws a section's parts with it, read on the server before the page's first bytes
+  leave (its `ms` is the time that took), and the browser reads the Engine again behind it, so one visit to a part
+  read before writes a `kept` line and an `engine` line. A part drawn where the page has none to give asks the route for
+  it first (`GET /api/settings-parts?…&kept=1`), which writes the same `kept` line. Never a body or a key. The target on the production install is
+  `ms` under 500 at p95 for `engine` and under 50 for `kept`.
+  The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its
+  last good read in memory per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a write to
+  the Company's Engine drops it; the browser's first ask for a list it holds nothing of (`GET /api/company-apps?…&kept=1`)
+  is answered from it with no Engine call (a `kept` line, `profiles` as the read it keeps opened), the read of the Engine
+  follows behind it (an `engine` line) and replaces it. No page is drawn with it. The Apps list's `engine` read opens one
+  profile for each Agent the reader sees and the Company's own; it was 17 to 18 s on the production install before the
+  `kept` line existed (#2477's measurement).
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
   one per call. Fields: `engine` (its host and port), `listener` (`api` or `management`), `state` (`slow`: a call timed

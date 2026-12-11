@@ -10,9 +10,9 @@ create function pg_temp.hub_rows() returns jsonb language sql security definer a
   where company_id='10000000-0000-0000-0000-000000000001' and subject='company' and action like 'skill_hub_%';
 $$;
 -- Two Agents of the test's own, one in this Company and one in another, so the test needs no Agent from the seed.
-insert into public.hermes_agents(id,company_id,name,speciality,profile) values
- ('3b000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Hub writer','Writes','ag-3b000000000000000000000000000001'),
- ('3b000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Other writer','Writes','ag-3b000000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,name,profile) values
+ ('3b000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Hub writer','ag-3b000000000000000000000000000001'),
+ ('3b000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Other writer','ag-3b000000000000000000000000000002');
 create function pg_temp.agent_of(c uuid) returns uuid language sql security definer as $$
  select id from public.hermes_agents where company_id=c and id::text like '3b000000-%';
 $$;

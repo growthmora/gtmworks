@@ -52,14 +52,17 @@ function install({signInAt,checksCode=true,closes=true,linksSupported=true}) {
    return send(303,{location:`${base}/c/${slug}/home`,'set-cookie':'session=s; Path=/'});
   }
   if(url.pathname===`/c/${slug}/home` && cookie.includes('session=s')) return send(200,{},'<h1>Proxy Company</h1>');
+  // The Kanban board (#2154): its page, and the old work/board address that sends a browser to it.
+  if(url.pathname===`/c/${slug}/work/kanban` && cookie.includes('session=s')) return send(200,{},'<h1>Kanban board</h1>');
+  if(url.pathname===`/c/${slug}/work/board`) return send(307,{location:`${base}/c/${slug}/work/kanban`});
   send(404);
  });
  return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server)));
 }
-async function check(server) {
+async function check(server,env={}) {
  const origin=`http://127.0.0.1:${server.address().port}`;
  const child=spawn(process.execPath,['--input-type=module','-'],{env:{...process.env,APP_ORIGIN:origin,
-  NEXT_PUBLIC_SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'service',SETUP_CODE:setupCode}});
+  NEXT_PUBLIC_SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'service',SETUP_CODE:setupCode,...env}});
  let output=''; child.stdout.on('data',data=>output+=data); child.stderr.on('data',data=>output+=data);
  child.stdin.end(readFileSync('scripts/check-install-proxy.mjs'));
  const status=await new Promise(resolve=>child.on('close',resolve));
@@ -68,15 +71,17 @@ async function check(server) {
 }
 
 test('the proxied install check follows the password first run to the Company home, joins a Person by Invite link, and keeps every redirect on the public origin', async () => {
- const {status,output}=await check(await install({signInAt:base=>base}));
+ const {status,output}=await check(await install({signInAt:base=>base}),{CHECK_KANBAN_BOARD:'1'});
  assert.equal(status,0,output);
  assert.match(output,new RegExp(`Reached http://127\\.0\\.0\\.1:\\d+/c/${slug}/home`));
+ assert.match(output,new RegExp(`The Kanban board opens at http://127\\.0\\.0\\.1:\\d+/c/${slug}/work/kanban`));
  assert.match(output,new RegExp(`Invite link joined proxy-joined@example\\.com in http://127\\.0\\.0\\.1:\\d+/c/${slug}/home`));
 });
 
 test('an older release without Invite links skips that step, and first run still passes', async () => {
  const {status,output}=await check(await install({signInAt:base=>base,linksSupported:false}));
  assert.equal(status,0,output);
+ assert.match(output,/Kanban board: not in this release/);
  assert.match(output,/Invite links: not in this release/);
 });
 
@@ -149,6 +154,21 @@ test('the gateway passes a Company\'s Hermes dashboard and its sockets to the we
  assert.match(body,/proxy_set_header Upgrade \$http_upgrade;/);
  assert.match(body,/proxy_buffering off;/);
  assert.doesNotMatch(conf,/9119|gtmworks-engine/);
+});
+
+// #2512: a Turn can say nothing for longer than nginx's default 60 s read timeout, which would cut the Conversation's live
+// read and make the page say "No connection". Its location reads for an hour, unbuffered, and is its own, so only it is
+// held open that long.
+test('the gateway reads the Conversation\'s live stream for an hour, unbuffered, in a location of its own', () => {
+ const conf=readFileSync('scripts/install-nginx.conf','utf8');
+ const [,at,body]=[...conf.matchAll(/location ([^{]*)\{([^}]*)\}/g)].find(([,where])=>where.includes('conversation-live'))??[];
+ assert.ok(body,'the live read has its own location');
+ assert.equal(at.trim(),'= /api/conversation-live','an exact match of that route alone: no other route holds a read for an hour');
+ assert.match(body,/proxy_read_timeout 1h;/);
+ assert.match(body,/proxy_buffering off;/);
+ assert.match(body,/proxy_pass http:\/\/\$web;/);
+ // The default location, which carries every other route, keeps nginx's own timeout.
+ assert.doesNotMatch(conf.match(/location \/ \{([^}]*)\}/)?.[1]??'',/proxy_read_timeout/);
 });
 
 test('the install job runs first run and the Invite link through an HTTPS proxy whose origin is APP_ORIGIN', () => {

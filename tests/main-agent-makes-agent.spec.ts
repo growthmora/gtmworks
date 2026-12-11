@@ -44,9 +44,9 @@ test.beforeAll(async({},testInfo)=>{
  query(`do $$ begin
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}'),
-   ('${faye}','${company}','${randomUUID()}','Faye','Writes the posts.',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
+   ('${faye}','${company}','${randomUUID()}','Faye',false,'${profile}');
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -82,11 +82,11 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  // The Engine made it with the instructions it was given.
  expect(fake.settings.profiles.get(made)?.soul).toBe(asked.instructions);
  await openNavigation(page);
- await expect(tile(page,'SEO')).toHaveAccessibleName(/^Private chat with SEO · (New · )?Writes the blog for search\. · /);
+ await expect(tile(page,'SEO')).toHaveAccessibleName(/^Team chat with SEO · (New · )?Writes the blog for search\. · /);
  await expect(page.locator(`.sidebar .agent-tile[data-agent="${agent}"] .face`)).toBeVisible();
  expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept),'the page was never loaded again').toBe(true);
- expect(rows(`select row(a.name,a.speciality,a.requested_by,(select count(*) from public.agent_looks l where l.agent_id=a.id))::text as made from public.hermes_agents a where a.id='${agent}'`)[0]?.made)
-  .toBe(`(SEO,SEO,${omar},1)`);
+ expect(rows(`select row(a.name,a.requested_by,(select count(*) from public.agent_looks l where l.agent_id=a.id))::text as made from public.hermes_agents a where a.id='${agent}'`)[0]?.made)
+  .toBe(`(SEO,${omar},1)`);
 
  await page.goto('/c/rs-learning/settings?section=agents');
  await expect(page.locator(`#sov-ag-${agent}`)).toContainText('SEO');

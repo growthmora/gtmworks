@@ -1,1 +1,7 @@
-| `agent-about.test.mjs` | An Agent's About is read from its own Engine profile, with the Engine's name and title, and an Agent still on the Company's shared profile is refused; a save is checked by the database and logged once with the field and no text; a refused person, a non-text change, a Company with no Engine and an Engine that fails each answer their state, and a refused change writes nothing. (#161) | 0.2 s | agent-settings.spec.ts (the page and the route); supabase/tests/agent_settings.sql (each Role and the log row) | new |
+file: `agent-about.test.mjs`
+promise: An Agent's About is read from its own Engine profile, with the Engine's name and title, and an Agent still on the Company's shared profile is refused; a save is checked by the database and logged once with the field and no text; a refused person, a non-text change, a Company with no Engine and an Engine that fails each answer their state, and a refused change writes nothing.
+promise: (#161)
+runtime: 0.2 s
+also guarded by: agent-settings.spec.ts (the page and the route)
+also guarded by; supabase/tests/agent_settings.sql (each Role and the log row)
+decision: new

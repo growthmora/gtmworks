@@ -43,10 +43,10 @@ test.beforeAll(async({browser},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
    set local session_replication_role=replica;
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-    ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}'),
-    ('${ads}','${company}','${randomUUID()}','Ads','Runs the Meta ads.',false,'${own(ads)}'),
-    ('${seo}','${company}','${randomUUID()}','SEO','Writes the articles.',false,'${own(seo)}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+    ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
+    ('${ads}','${company}','${randomUUID()}','Ads',false,'${own(ads)}'),
+    ('${seo}','${company}','${randomUUID()}','SEO',false,'${own(seo)}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true;
    insert into public.company_profile_keepers(company_id,agent_id) values ('${company}','${lead}') on conflict (company_id) do update set agent_id=excluded.agent_id;
@@ -241,8 +241,8 @@ test('under a reply in which the Agent made a Routine the Conversation says so, 
 });
 
 // #1885: Lead puts a Routine on Ads with gtmworks's routine tool. The line under Lead's reply names Ads, the Routine and
-// when it runs, and its link opens Settings › Recurring tasks, where the Routine is listed under Ads.
-test('under a reply in which Lead put a Routine on another Agent the line names that Agent, and its link opens Settings › Recurring tasks with it listed',async({page})=>{
+// when it runs, and its link opens Settings › Routines, where the Routine is listed under Ads.
+test('under a reply in which Lead put a Routine on another Agent the line names that Agent, and its link opens Settings › Routines with it listed',async({page})=>{
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  const sent=Date.parse('2026-12-07T10:12:00Z')/1000;
  query(`do $$ begin
@@ -259,10 +259,10 @@ test('under a reply in which Lead put a Routine on another Agent the line names 
  jobs(ads).push(job('dd00000000d1','Cost per click','0 9 * * 1'));
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  const line=page.locator('.turns .note[data-kind="routine"]');
- await expect(line).toHaveText('Routine created for Ads: Cost per click · Every Monday · 9:00 AMSee it in Recurring tasks');
+ await expect(line).toHaveText('Routine created for Ads: Cost per click · Every Monday · 9:00 AMSee it in Routines');
  await expect(line.getByRole('button')).toHaveCount(0);
  await page.screenshot({path:test.info().outputPath('routine-put-on-agent-line.png')});
- await line.getByRole('link',{name:'See it in Recurring tasks'}).click();
+ await line.getByRole('link',{name:'See it in Routines'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
  await expect(page.locator(`section[aria-labelledby="rt-h-${ads}"]`).getByText('Cost per click',{exact:true})).toBeVisible();
  await page.screenshot({path:test.info().outputPath('routine-put-on-agent-settings.png')});

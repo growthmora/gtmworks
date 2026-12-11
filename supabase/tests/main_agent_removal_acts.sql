@@ -5,10 +5,10 @@ select plan(14);
 -- reads it and this one call removes the Agent's row and its Conversations, as Settings' removal does, and writes the
 -- Activity log row with the Administrator as the actor, once by the plugin's own id. RS Learning's Owner (…01) and
 -- Manager (…02).
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('b1360000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Analyst','Analyses.',false,'ag-b1360000000000000000000000000001'),
- ('b1360000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Scout','Scouts.',false,'ag-b1360000000000000000000000000002'),
- ('b1360000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','Leads.',true,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('b1360000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Analyst',false,'ag-b1360000000000000000000000000001'),
+ ('b1360000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Scout',false,'ag-b1360000000000000000000000000002'),
+ ('b1360000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('b1360000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','b1360000-0000-0000-0000-000000000001','Analyst'),
  ('b1360000-0000-0000-0000-0000000000c2','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','b1360000-0000-0000-0000-000000000001','Analyst');

@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabase } from '@/lib/supabase';
+import { agentEngine } from '@/lib/engine/handle.mjs';
+import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
+import { withBeat, type LiveBeat } from '@/lib/live-beat.mjs';
+import { teamChatLines, whileAllowed } from '@/lib/team-chat-live.mjs';
+
+// An Agent's Team chat watched live (#2081, ADR 0041 items 4 and 8): the open Turn's Steps, thinking and words as they
+// happen, one JSON line each, in the lines a private Conversation's live read sends (app/api/conversation-live), and one Turn
+// after another until the page goes. Every Member who may read the chat is a reader of the one watch this process holds on
+// it: the watch attaches through gtmworks's plugin inside the Agent's Engine when the first reader comes and ends a moment
+// after the last goes (lib/engine/turns/watch.mjs). The page never opens the Engine's socket; no frame, method or session
+// name comes from it. A Turn's end is a line, after which the page reads the session, which holds the reply. Nothing is kept.
+// A beat is written every 20 s with nothing else written (#2512).
+// no-transform: the server's compression would hold the lines back until enough of them came.
+const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'};
+const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
+const encoder=new TextEncoder();
+const line=(value:object)=>encoder.encode(`${JSON.stringify(value)}\n`);
+
+export async function GET(request:NextRequest) {
+ try {
+  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+  if(!user) return refuse('teamChatNotFound',401);
+  const params=request.nextUrl.searchParams;
+  const company=params.get('company'); const agent=params.get('agent');
+  if(!isUuid(company)||!isUuid(agent)) return refuse('teamChatFailed',400);
+  if(!await routeAllowed(db,'app/api/team-chat-live/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
+  // Only an Agent the reader is shown, of their own Company: its profile is the one the watch attaches to.
+  const target=await agentEngine(db,{company,agent});
+  if(target.state==='missing'||target.state==='profileMissing'||target.state==='invalid') return refuse('teamChatNotFound',404);
+  if(target.state!=='found') return new Response(line({end:'unreachable'}),{headers});
+  const watch=target.engine.teamChat.watch({agent,company});
+  const ended=new AbortController();
+  const finish=()=>{ ended.abort(); watch.leave(); };
+  // The reader is let go if the stream cannot be made, so a failure here never leaves a reader on the watch.
+  let lines:AsyncIterator<unknown>;
+  try {
+   // A page gone before the stream was made never fires the event, so it is looked at too: its reader is let go at once.
+   request.signal.addEventListener('abort',finish,{once:true});
+   if(request.signal.aborted) { finish(); return new Response(null,{status:499}); }
+   // The reader's access is read again while the stream stays open, with the checks that admitted it: a Member removed from
+   // the Company, or an Agent no longer shown to them, is let go with their reader on the watch (#2691).
+   const may=async()=>{
+    if(!await routeAllowed(db,'app/api/team-chat-live/route.ts','GET',company,user.id)) return false;
+    const again=await agentEngine(db,{company,agent});
+    return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
+   };
+   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal)),may)[Symbol.asyncIterator]();
+  } catch (error) { finish(); throw error; }
+  return new Response(new ReadableStream({
+   async pull(controller) {
+    try {
+     const next=await lines.next();
+     if(next.done) { controller.close(); finish(); return; }
+     controller.enqueue(line(next.value as object|LiveBeat));
+    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); finish(); }
+   },
+   async cancel() { finish(); await lines.return?.(undefined); },
+  }),{headers});
+ } catch { return refuse('teamChatFailed',500); }
+}

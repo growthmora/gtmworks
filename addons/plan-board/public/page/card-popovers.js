@@ -2,25 +2,40 @@ import { api, between, boardPage, el, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
-import { cardOf, cardWindow, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, saveDates, toggleLabel, toggleMember, zone } from './card.js';
+import { cardOf, cardWindow, closeCard, colourBlindSwitch, drawCard, drawPlace, initials, placeByPosition, saveCard, toggleLabel, toggleMember } from './card.js';
 import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { drawAttachmentPopover, drawAttachPopover, drawCoverPopover, drawStickersPopover } from './attachments.js';
 import { drawChecklistPopover } from './checklists.js';
+import { drawDatesPopover } from './card-dates.js';
+import { drawRowListPopover } from './table-cells.js';
+import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
+import { popoverHead } from './popover-parts.js';
+import { fromMenu, menuPanels } from './popover-place.js';
+import { icon } from '../card-icons.js';
 
-// The open card's popovers (#1372, #1379, #1701): its members, labels, dates, moving, copying, mirroring and making a
+const fieldKinds = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate', checkbox: 'fieldCheckbox', dropdown: 'fieldDropdown' };
+// The open card's popovers (#1372, #1379, #1701): its members, labels, dates and custom fields, moving, copying, mirroring and making a
 // card from a template, merging another into it, deleting it, and sharing it.
 export function drawPopover(card, list) {
   const close = () => {
     const was = held.popover, about = held.popoverFor;
     held.popover = null; held.popoverFor = null; held.editing = null; drawCard();
-    cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `[data-focus="${was}"], [data-focus="${was}-action"]`)?.focus();
+    // Delete asked from the archived card's banner gives its focus back to that button (#2357).
+    const banner = was === 'delete' && !held.fromMenu ? '[data-focus="delete-banner"], ' : '';
+    // A panel the menu opened leaves the menu closed, so focus goes back to the ⋯ that opened it.
+    (cardWindow.querySelector(about ? `[data-anchor="${was}:${about}"]` : `${banner}[data-focus="${was}"], [data-focus="${was}-action"]`) ?? (held.fromMenu ? cardWindow.querySelector('[data-focus="actions"]') : null))?.focus();
   };
-  const shell = (title, ...body) => el('div', { class: 'popover', role: 'dialog', 'aria-label': title,
-    onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } } },
-  el('div', { class: 'popover-head' }, el('h3', { text: title }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: close })), ...body);
+  const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
+  // A popover: its head (with a back button when it is a step of another's) and its body, which scrolls when the window is short.
+  // A panel the actions menu opened has a back arrow to it (#2357), as Trello's Move, Copy, Mirror and Share have.
+  const toMenu = () => { held.popover = null; held.fromMenu = false; held.search = ''; held.actionsOpen = true; drawCard(); cardWindow.querySelector('.card-menu-panel button')?.focus(); };
+  const shell = (title, ...body) => el('div', { class: `popover${menuPanels.includes(held.popover) || held.popover === 'delete' ? ' action-panel' : ''}`, role: 'dialog', 'aria-label': title, onkeydown: keys },
+    popoverHead(title, close, fromMenu() ? toMenu : null), el('div', { class: 'popover-body' }, ...body));
+  shell.step = (title, back, ...body) => el('div', { class: 'popover', role: 'dialog', 'aria-label': title, onkeydown: keys },
+    popoverHead(title, close, back), el('div', { class: 'popover-body' }, ...body));
   const searchBox = placeholder => {
     const input = el('input', { type: 'search', value: held.search, placeholder, 'aria-label': placeholder, dir: 'auto' });
     input.addEventListener('input', () => { held.search = input.value; drawCard(); });
@@ -44,19 +59,29 @@ export function drawPopover(card, list) {
       shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
         el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
           el('span', { class: 'visually-hidden', text: labelText(label) })),
-        label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => { held.editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } })))) : el('p', { class: 'empty', text: t('noMatches') }),
+        label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), onclick: () => { held.editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }, icon('pencil'))))) : el('p', { class: 'empty', text: t('noMatches') }),
       el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { held.editing = { id: null, name: held.search.trim(), colour: 'green' }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }),
       colourBlindSwitch());
   }
   if (held.popover === 'labels' && held.editing) {
     const back = () => { held.editing = null; drawCard(); cardWindow.querySelector('.popover input')?.focus(); };
-    return shell(held.editing.id ? t('editLabelTitle') : t('createLabelTitle'), ...labelForm(held.editing, {
-      redraw: drawCard, root: () => cardWindow, back,
+    return shell.step(held.editing.id ? t('editLabelTitle') : t('createLabelTitle'), back, ...labelForm(held.editing, {
+      redraw: drawCard, root: () => cardWindow, back, backInHead: true,
       // A label made here is put on the card as one of its changes, so an answer to an earlier change does not take
       // it off the page.
       made: label => { card.labels.push(label.id); saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false }); } }));
   }
   if (held.popover === 'dates') return drawDatesPopover(card, close);
+  // The Table's List cell (#2453): the board's lists, to put the card at the end of one.
+  if (held.popover === 'rowList') return drawRowListPopover(card, list, shell);
+  // Custom Fields (#2356): the board's fields, each taking the person to its place on the card.
+  if (held.popover === 'fields') {
+    const fields = fieldsShown().filter(field => matches(field.name));
+    return shell(t('customFields'), el('p', { class: 'hint', text: t('fieldsPopoverSaid') }),
+      fields.length ? el('ul', { class: 'picks' }, fields.map(field => el('li', {}, el('button', { type: 'button', 'data-focus': `field-${field.id}`,
+        onclick: () => { held.popover = null; drawCard(); const control = cardWindow.querySelector(`#card-field-${field.id}`); control?.scrollIntoView({ block: 'center' }); control?.focus(); } },
+      el('bdi', { text: field.name }), el('span', { class: 'muted', text: t(fieldKinds[field.kind]) }))))) : el('p', { class: 'empty', text: t('noMatches') }));
+  }
   if (held.popover === 'attach') return drawAttachPopover(card, shell);
   if (held.popover === 'cover') return drawCoverPopover(card, shell);
   if (held.popover === 'stickers') return drawStickersPopover(card, shell);
@@ -93,7 +118,7 @@ export function drawPopover(card, list) {
         .then(made => { if (made) moving.position = made.position; });
       cardWindow.querySelector('.card-list, [data-focus="move-action"]')?.focus();
     };
-    return shell(t('moveCard'), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
+    return shell(t('moveCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
   }
   if (held.popover === 'copy' || held.popover === 'fromTemplate') {
     // A copy, or a card made from a template: its name, the parts it keeps, and where it goes. A copy keeps one request
@@ -135,8 +160,8 @@ export function drawPopover(card, list) {
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
     queueMicrotask(() => { if (!fromTemplate) name.select(); });
     return shell(t(fromTemplate ? 'createFromTemplate' : 'copyCard'), el('label', { class: 'field' }, t('cardTitle'), name),
-      el('fieldset', {}, el('legend', { text: t('keep') }), parts.map(one => el('label', { class: 'switch' }, one.box, one.text))),
-      el('p', { class: 'field-name', text: t('copyTo') }), ...place.fields,
+      el('fieldset', { class: 'keep' }, el('legend', { text: t('keep') }), parts.map(one => el('label', { class: 'switch' }, one.box, one.text))),
+      el('h4', { text: t('copyTo') }), ...place.fields,
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t(fromTemplate ? 'createCard' : 'copyCardButton'), onclick: go })));
   }
   if (held.popover === 'mirror') {
@@ -155,7 +180,7 @@ export function drawPopover(card, list) {
           say(t('mirroredTo', chosen.boardName));
         });
     };
-    return shell(t('mirrorCard'), el('p', { class: 'hint', text: t('mirrorSaid') }), ...place.fields,
+    return shell(t('mirrorCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('p', { class: 'pop-note', text: t('mirrorSaid') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('mirrorButton'), onclick: go })));
   }
   if (held.popover === 'merge') {
@@ -206,7 +231,7 @@ const frameAt = boardPage.dataset.frame;
 function drawCardShare(card, shell) {
   const link = new URL(`${frameAt}/c/${card.id}`, location.origin).href;
   if (shared?.id !== card.id) {
-    shared = { id: card.id, read: null };
+    shared = { id: card.id, read: null, qr: false };
     api('GET', `cards/${card.id}`).then(read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, () => {});
   }
   const number = card.number ?? shared.read?.number;
@@ -216,22 +241,27 @@ function drawCardShare(card, shell) {
   // other, at a fixed size, which a person pastes into another page.
   const embedLink = new URL(`${frameAt}/addon/c/${card.id}?embed`, location.origin).href;
   const embedCode = `<iframe src="${embedLink}" width="400" height="300" title="${String(card.name ?? '').replace(/[&<>"]/g, mark => `&#${mark.charCodeAt(0)};`)}"></iframe>`;
-  const embedBox = el('textarea', { rows: '3', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
+  const embedBox = el('input', { type: 'text', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
   embedBox.value = embedCode;
-  const qr = qrCode(link);
+  const copyField = (input, label, text, done) => el('div', { class: 'copy-field' }, input,
+    el('button', { type: 'button', class: 'copy-icon', 'aria-label': label, 'data-focus': text, onclick: () => copy(done.value, done.said) }, icon('copy', 14)));
   const email = shared.read?.email;
+  // Trello's Share and more…: Print and Export JSON as rows, the link with Show QR Code, the embed and the card's email, and
+  // the card's number at its foot (#2357).
   return shell(t('shareCard'),
-    el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
-      el('a', { class: 'button secondary', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') })),
-    el('label', { class: 'field' }, t('cardLink'), linkInput),
-    el('button', { type: 'button', 'data-focus': 'copy-link', text: t('copyLink'), onclick: () => copy(link, 'linkCopied') }),
-    el('label', { class: 'field' }, t('embedCode'), embedBox),
-    el('button', { type: 'button', 'data-focus': 'copy-embed', text: t('copyEmbed'), onclick: () => copy(embedCode, 'embedCopied') }),
-    qr,
-    number != null && el('p', { class: 'card-number', text: t('cardNumber', String(number)) }),
+    el('button', { type: 'button', class: 'card-share-row', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
+    el('a', { class: 'card-share-row', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') }),
+    el('hr', { class: 'pop-sep' }),
+    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('cardLink') }), copyField(linkInput, t('copyLink'), 'copy-link', { value: link, said: 'linkCopied' })),
+    el('button', { type: 'button', class: 'link-button', 'data-focus': 'qr-toggle', 'aria-expanded': String(Boolean(shared.qr)), text: t(shared.qr ? 'hideQr' : 'showQr'),
+      onclick: () => { shared.qr = !shared.qr; drawCard(); cardWindow.querySelector('[data-focus="qr-toggle"]')?.focus(); } }),
+    shared.qr && qrCode(link),
+    shared.qr && el('p', { class: 'pop-note', text: t('scanQr') }),
+    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('embedCode') }), copyField(embedBox, t('copyEmbed'), 'copy-embed', { value: embedCode, said: 'embedCopied' })),
     email && el('label', { class: 'field' }, t('cardEmail'), el('input', { type: 'text', readonly: true, value: email, dir: 'ltr', 'data-focus': 'share-email', onfocus: event => event.target.select() })),
-    email && el('p', { class: 'hint', text: t('cardEmailSaid') }));
+    email && el('p', { class: 'pop-note', text: t('cardEmailSaid') }),
+    el('hr', { class: 'pop-sep' }),
+    number != null && el('p', { class: 'card-foot', text: t('cardNumber', String(number)) }));
 }
 
 // ---------- a Plan card's attachments, cover and stickers (#1375) ----------
@@ -239,65 +269,6 @@ function drawCardShare(card, shell) {
 // PDFs open in the viewer in place, any other file is saved; an attachment is renamed, deleted or made the cover. A
 // cover is an image attachment, an uploaded image (attached first) or a colour, half or full size. Stickers, gtmworks's
 // own or the person's uploads, are placed on the card's front, moved there by dragging and turned from here.
-function drawDatesPopover(card, close) {
-  const shownCard = card;
-  // The due date the form shows: the occurrence a save is made for (#1881).
-  const seenDue = card.due;
-  held.datesShown = datesOf(card);
-  const now = new Date();
-  const due = card.due ? new Date(card.due) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0);
-  const start = card.start ? new Date(card.start) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOn = el('input', { type: 'checkbox', checked: Boolean(card.start), 'aria-label': t('startDate') });
-  const startDay = el('input', { type: 'date', value: localDate(start), 'aria-label': t('startDateDay'), disabled: !card.start });
-  const dueOn = el('input', { type: 'checkbox', checked: Boolean(card.due), 'aria-label': t('dueDate') });
-  const dueDay = el('input', { type: 'date', value: localDate(due), 'aria-label': t('dueDateDay'), disabled: !card.due });
-  const dueTime = el('input', { type: 'time', value: localTime(due), 'aria-label': t('dueDateTime'), disabled: !card.due });
-  const repeat = el('select', { 'aria-label': t('repeat'), disabled: !card.due }, el('option', { value: '', text: t('repeatNever') }),
-    Object.entries(repeatWords).map(([value, text]) => el('option', { value, text, selected: card.repeat === value })));
-  const reminder = el('select', { 'aria-label': t('setReminder'), disabled: !card.due }, el('option', { value: '', text: t('reminderNone') }),
-    Object.entries(reminderWords).map(([value, text]) => el('option', { value, text, selected: card.reminder === Number(value) })));
-  startOn.addEventListener('change', () => { startDay.disabled = !startOn.checked; });
-  dueOn.addEventListener('change', () => { for (const field of [dueDay, dueTime, repeat, reminder]) field.disabled = !dueOn.checked; });
-  const error = el('p', { class: 'error', role: 'alert' });
-  const save = (dates) => {
-    if (dates.start && dates.due && dates.start > dates.due) { error.textContent = t('startAfterDue'); return; }
-    // The card as the page has it now: a board read again while the form was open has a new one in its place.
-    const card = cardOf(shownCard.id)?.card;
-    if (!card) return close();
-    Object.assign(card, { start: dates.start, due: dates.due, repeat: dates.repeat, reminder: dates.reminder });
-    if (!dates.due) card.complete = false;
-    held.popover = null;
-    saveDates(card, { ...dates, zone }, seenDue);
-    cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
-  };
-  // A date whose controls were left as they were keeps the instant it has, so saving from another time zone (or in
-  // the hour a clock reads twice) moves nothing; one set or changed is read on this browser's clock.
-  const shown = { startDay: startDay.value, dueDay: dueDay.value, dueTime: dueTime.value };
-  const asked = () => {
-    const dueAt = !dueOn.checked || !dueDay.value ? null
-      : card.due && dueDay.value === shown.dueDay && dueTime.value === shown.dueTime ? card.due
-        : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString();
-    return {
-      start: !startOn.checked || !startDay.value ? null
-        : card.start && startDay.value === shown.startDay ? card.start : new Date(`${startDay.value}T00:00`).toISOString(),
-      due: dueAt,
-      repeat: dueAt && repeat.value ? repeat.value : null,
-      reminder: dueAt && reminder.value !== '' ? Number(reminder.value) : null,
-    };
-  };
-  return el('div', { class: 'popover', role: 'dialog', 'aria-label': t('dates'),
-    onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } } },
-  el('div', { class: 'popover-head' }, el('h3', { text: t('dates') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: close })),
-  el('fieldset', {}, el('legend', { text: t('startDate') }), el('div', { class: 'row' }, startOn, startDay)),
-  el('fieldset', {}, el('legend', { text: t('dueDate') }), el('div', { class: 'row' }, dueOn, dueDay, dueTime)),
-  el('label', { class: 'field' }, t('repeat'), repeat),
-  el('label', { class: 'field' }, t('setReminder'), reminder),
-  el('p', { class: 'hint', text: t('reminderHint') }),
-  error,
-  el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: () => save(asked()) }),
-    el('button', { type: 'button', text: t('remove'), onclick: () => save({ start: null, due: null, repeat: null, reminder: null }) })));
-}
-
 // ---------- the open card's checklists (#1374) ----------
 // A card's checklists, in their order, each with its title, its progress bar and its items. A Member adds one (empty,
 // or with a copy of the items of another checklist of the board), renames it, reorders it (dragging its title, or

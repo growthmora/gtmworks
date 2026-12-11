@@ -1,4 +1,9 @@
-| `board-live.spec.ts` | An open board follows its Company's Engine live on the fake Engine (spec #831, #840): a Card moved on the Engine moves on the open board within a second and a comment shows on it, with no reload, through gtmworks's own `/api/board/events` and never the Engine, no frame holding the Engine's key, its address, a profile or a comment's text; a board of Company A receives no change of Company B's Engine; with the Engine's stream cut the board updates on its slow timer and takes the stream up again when it returns; a person whose membership ended stops receiving changes without reloading | 30 s | board-stream.test.mjs (the relay), kanban-board.spec.ts (the board's read) | new (#840) |
+file: `board-live.spec.ts`
+promise: An open board follows its Company's Engine live on the fake Engine (spec #831, #840): a Card moved on the Engine moves on the open board within a second and a comment shows on it, with no reload, through gtmworks's own `/api/board/events` and never the Engine, no frame holding the Engine's key, its address, a profile or a comment's text; a board of Company A receives no change of Company B's Engine; with the Engine's stream cut the board updates on its slow timer and takes the stream up again when it returns; a person whose membership ended stops receiving changes without reloading
+runtime: 30 s
+also guarded by: board-stream.test.mjs (the relay)
+also guarded by, kanban-board.spec.ts (the board's read)
+decision: new (#840)
 
 ## Cases
 

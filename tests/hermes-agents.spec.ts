@@ -24,7 +24,7 @@ function agents(...rows:{company:string,name:string,main?:boolean}[]) {
  const records=made.filter(row=>row.main!==true).map(row=>`('${row.id}','${row.company}')`).join(',');
  query(`do $$ begin
   ${records?`insert into public.agent_profiles(agent_id,company_id) values ${records};`:''}
-  insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ${made.map(row=>`('${row.id}','${row.company}','${row.name}','Marketing',${row.main===true},'${profile(row)}')`).join(',')};
+  insert into public.hermes_agents(id,company_id,name,is_default,profile) values ${made.map(row=>`('${row.id}','${row.company}','${row.name}',${row.main===true},'${profile(row)}')`).join(',')};
  end $$;`);
  return made;
 }
@@ -67,7 +67,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   await expect(panel.getByText('Nour',{exact:true})).toBeVisible();
   const asked=new Promise<string>(resolve=>page.once('dialog',dialog=>{ resolve(dialog.message()); void dialog.accept(); }));
   await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
-  expect(await asked).toBe('Delete Nour for good? Its memory, Skills, Routines, keys and every chat with it go. The activity log and cards keep its name and face.');
+  expect(await asked).toBe('Delete Nour for good? Its memory, Skills, Routines, keys and every chat with it go. The activity log and tasks keep its name and face.');
   await expect(panel.getByText('Nour',{exact:true})).toHaveCount(0);
   expect(fake.settings.profiles.has(nourProfile)).toBe(false);
   await expect(panel.getByText('Mona',{exact:true})).toBeVisible();

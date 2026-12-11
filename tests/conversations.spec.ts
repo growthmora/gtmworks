@@ -31,7 +31,7 @@ function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
   // The main Agent on the Company's profile; every other on its own profile, confirmed, as the worker leaves one it made (#121).
   query(`do $$ begin
    ${makeDefault?'':`insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);`}
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${connection}','${name}','Marketing',${makeDefault},'${profile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${connection}','${name}',${makeDefault},'${profile}');
   end $$;`);
   agents[name]={id,profile,connection};
   // Each Agent's own profile is one the lane's Engine serves, so a message is a Turn there (#883, #1511).
@@ -79,9 +79,9 @@ test('The Owner starts a private conversation from the board and from Home, and 
   // Only finished requests: a still-open stream (the dev server's or a prefetch) has no complete body to read.
   const record=(request:Request)=>{responses.push(request.response().then(response=>response?response.text():'').catch(()=>''));};
   page.on('requestfinished',record);
-  await page.goto('/c/rs-learning/work/board');
-  // Opening an Agent from the sidebar: its tile leads to its empty Conversation.
-  await page.locator('.sidebar .agent-tile').filter({hasText:'Nour'}).click();
+  await page.goto('/c/rs-learning/work/kanban');
+  // Starting a Conversation with an Agent from the sidebar: the pen on its tile leads to its empty Conversation (#2080).
+  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .empty-chat h2')).toHaveText('Nour');
   const text=`Plan the launch week خطة الإطلاق ${Date.now()}`;
@@ -121,7 +121,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await page.reload();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   await page.unroute('**/_next/static/chunks/**',late);
-  await page.locator('.nav a[href$="/work/board"]').click();
+  await page.locator('.nav a[href$="/work/kanban"]').click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
@@ -279,7 +279,7 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
   {role:'assistant',content:`Turn ${at+1}\n${'About the launch week. '.repeat(30)}`,finish_reason:'stop',timestamp:start+at*120+60}]).flat()});
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Runs the ads.','${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${agent}','${company}','${randomUUID()}','Ads','${profile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}');
  end $$;`);
  try {
@@ -320,10 +320,10 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  let agents={};
  try {
   await ownerSignIn(page); agents=attachAgents(fake);
-  await page.goto('/c/rs-learning/work/board');
+  await page.goto('/c/rs-learning/work/kanban');
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');
-  // The chat a hovered tile leads to is prepared before the press, as navigation.spec.ts opens its pages. The hop carries
+  // The Team chat a hovered tile leads to is prepared before the press, as navigation.spec.ts opens its pages. The hop carries
   // to that page however long it takes to draw (#529), so a busy runner changes nothing here.
   await tile.hover(); await idle(page);
   // Each hop as it starts, with where its face is; a face that hops twice for one press is counted. A batch of records
@@ -338,14 +338,17 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
     hops.push(face.closest('.agent-tile')?'tile':face.closest('.empty-chat')?'chat':face.closest('.head-pill')?'pill':'other'); } })
     .observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-moment'],attributeOldValue:true}); });
   await tile.click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
-  // The tile's face hops as the press opens its chat, and every copy of the same Agent's face drawn on that page (its
-  // tile, the empty chat's face, the chat head's) hops once too; each hop is over after 620ms.
+  await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
+  // The tile's face hops as the press opens the Agent's Team chat (#2080), and every copy of the same Agent's face drawn on
+  // that page (its tile, the chat head's) hops once too; each hop is over after 620ms.
   const hops=()=>page.evaluate(()=>(window as unknown as {hops:string[]}).hops);
-  await expect.poll(async()=>(await hops()).includes('chat')).toBe(true);
+  await expect.poll(async()=>(await hops()).includes('pill')).toBe(true);
   expect((await hops())[0]).toBe('tile');
   expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
   await expect(page.locator('.face[data-moment]')).toHaveCount(0);
+  // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
+  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
   // Hovering a tile lifts its face 2px, after its 200ms transition.
   expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.2s cubic-bezier(0.2, 0, 0, 1)');
   await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).hover();
@@ -385,9 +388,9 @@ test('With reduced motion an Agent at work still shows its state and its end, an
  try {
   await page.emulateMedia({reducedMotion:'reduce'});
   await ownerSignIn(page); agents=attachAgents(fake);
-  await page.goto('/c/rs-learning/work/board');
+  await page.goto('/c/rs-learning/work/kanban');
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
-  await tile.click();
+  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
   await tile.hover();
   expect(await tile.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('none');

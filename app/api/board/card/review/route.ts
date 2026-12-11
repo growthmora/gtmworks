@@ -13,8 +13,8 @@ export async function POST(request:NextRequest) {
   const who=await writing(request,({db,company,person})=>routePermission(db,'app/api/board/card/review/route.ts','POST',company,person),cardTextWrite); if('answer' in who) return who.answer;
   const {action,card,reason}=who.sent;
   if(action!=='pass'&&action!=='sendBack') return reply({error:'cardInvalid'},400);
-  const done=action==='pass'?await passCard(who.db,{company:who.company,person:who.person,card})
-   :await sendBackCard(who.db,{company:who.company,person:who.person,card,reason});
+  const done=action==='pass'?await passCard(who.db,{company:who.company,person:who.person,card,board:who.board})
+   :await sendBackCard(who.db,{company:who.company,person:who.person,card,reason,board:who.board});
   if(done.state==='passed'||done.state==='sentBack') return await withBoard(who,{[done.state]:card});
   const [error,status]=done.state==='notInReview'?['cardNotInReview',409]:refusals[done.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

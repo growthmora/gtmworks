@@ -1,4 +1,11 @@
-| `board.spec.ts` | "Waiting on you" (/approvals) is the Company's Engine board opened on its first column, which holds the reader's own list (#16, ADR 0013, spec #831, #846): the Owner's items newest first and nobody else's, the column and the sidebar counting the same list, none of the old board; an Agent's question that opens its Conversation and leaves once answered, there or with a chip of the main Agent's question card (#138, #143), and an item of a new kind that opens nothing and leaves once resolved, with no mail sent. The board's Cards that wait are kanban-waiting.spec.ts's. | — | components/new-card.test.tsx, components/board-views.test.tsx | keep 2 of its cases; the old board's removed (#846, case by case below) |
+file: `board.spec.ts`
+promise: "Waiting on you" (/approvals) is the Company's Engine board opened on its first column, which holds the reader's own list (#16, ADR 0013, spec #831, #846): the Owner's items newest first and nobody else's, the column and the sidebar counting the same list, none of the old board; an Agent's question that opens its Conversation and leaves once answered, there or with a chip of the main Agent's question card (#138, #143)
+promise, and an item of a new kind that opens nothing and leaves once resolved, with no mail sent.
+promise: The board's Cards that wait are kanban-waiting.spec.ts's.
+runtime: —
+also guarded by: components/new-card.test.tsx
+decision: keep 2 of its cases
+decision; the old board's removed (#846, case by case below)
 
 ## Cases
 

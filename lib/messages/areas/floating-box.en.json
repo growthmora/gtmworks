@@ -1,0 +1,11 @@
+{
+  "boxFloat": "Float the box",
+  "boxFloatTitle": "Drag to float the box, or press it",
+  "boxFloatHint": "Drag it anywhere over the thread, or press it. While it floats, the arrow keys move it and Esc docks it.",
+  "boxMove": "Move the box",
+  "boxMoveTitle": "Drag to move it · arrow keys move it",
+  "boxMoveHint": "Drag the grip to move it. With the keyboard, the arrow keys move it (Shift for bigger steps), and Esc or Dock puts it back.",
+  "boxFloating": "Floating over the thread",
+  "boxFloatsSaid": "The box floats over the thread. The arrow keys move it, Esc docks it.",
+  "boxFloatsHereSaid": "The box floats here. The arrow keys move it, Esc docks it."
+}

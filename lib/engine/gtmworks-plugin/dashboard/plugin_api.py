@@ -12,16 +12,24 @@ sandbox through the profile's ssh workspace (#1263, library.py), which the Engin
 profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py); an
 Agent's profile given a new name to show, its id kept (#1569, names.py), which the Engine's management listener cannot
 write for a named profile; and a refresh of the stored system prompt of every Agent profile's open sessions, so a Company
-knowledge edit reaches them on their next turn (#1923, prompts.py). Only the hub check
+knowledge edit reaches them on their next turn (#1923, prompts.py); and many of the Engine's own read routes answered in
+one call, so a Settings part reads every Agent's profile with one request instead of one per profile and route (#2478,
+profile_reads.py), with the key and address of a provider that lists its own models among them (#2499); and an Agent's Team
+chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks live (#2081, team_watch.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
+import asyncio
+import hmac
 import importlib.util
 import json
+import os
 import pathlib
+from contextlib import asynccontextmanager
 from typing import Optional
+from urllib.parse import parse_qs, urlsplit
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -43,6 +51,9 @@ library = _beside("library")
 plan = _beside("plan")
 prompts = _beside("prompts")
 names = _beside("names")
+profile_reads = _beside("profile_reads")
+teamchat = _beside("teamchat")
+team_watch = _beside("team_watch")
 
 router = APIRouter()
 
@@ -99,6 +110,19 @@ def agent_name(body: AgentName):
         raise HTTPException(status_code=404, detail={"code": "missing"}) from None
 
 
+# A profile that shows no name given one, as the install's pass over Agents names a profile gtmworks made without one
+# (#2391); a profile that shows a name keeps it. Its own path, so an Engine whose plugin predates it answers 404 and no
+# unconditional rename is ever mistaken for this one. The same checks and refusals as a rename.
+@router.post("/agent-names/if-empty")
+def agent_name_if_empty(body: AgentName):
+    try:
+        return {"ok": True, **names.rename(body.target, body.name, only_if_empty=True)}
+    except names.Invalid as error:
+        raise HTTPException(status_code=422, detail={"code": error.code, "message": str(error)}) from None
+    except names.Unknown:
+        raise HTTPException(status_code=404, detail={"code": "missing"}) from None
+
+
 class PlanGrant(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     grant: str = Field(min_length=43, max_length=43)
@@ -135,6 +159,8 @@ class CardLine(BaseModel):
     # A line's slug, or null for Whole Company.
     line: Optional[str] = Field(default=..., max_length=lines.SLUG_MAX)
     person: str = Field(min_length=1, max_length=lines.PERSON_MAX)
+    # The board the Card is on (#2162), the default when none.
+    board: Optional[str] = Field(default=None, max_length=64)
 
 
 # A Card's line set and one counted comment left, in one write on the Engine's board (#1156). The Engine's own Kanban
@@ -142,7 +168,7 @@ class CardLine(BaseModel):
 @router.post("/card-lines")
 def card_line(body: CardLine):
     try:
-        return {"ok": True, **lines.change(body.card, body.line, body.person)}
+        return {"ok": True, **lines.change(body.card, body.line, body.person, board=body.board)}
     except lines.Unknown:
         raise HTTPException(status_code=404, detail=f"Card {body.card} not found")
     except lines.Archived:
@@ -270,6 +296,40 @@ async def prompt_refresh(request: Request):
         raise HTTPException(status_code=500, detail={"code": "unrecorded", "profiles": error.args[0]}) from None
 
 
+class Reads(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=profile_reads.MAX)
+
+
+# The Engine's own read routes of the list in profile_reads.py, answered in one call (#2478): each path is asked of the
+# dashboard's own application in process, with the headers this request came with (so the Engine's own key check and
+# profile scope are the ones every request meets), and answered as {path, status, body}. A path that is not on the list
+# is refused for the whole call, 422, before any is asked.
+@router.post("/reads")
+async def reads(request: Request, body: Reads):
+    try:
+        asked = profile_reads.check(body.paths)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    import httpx
+    kept = {name: value for name, value in request.headers.items()
+            if name.lower() not in ("content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
+    transport = httpx.ASGITransport(app=request.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False) as client:
+        async def call(path: str):
+            if path.startswith("/api/env/reveal?"):
+                # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499):
+                # the Engine's own reveal route, which answers a POST.
+                revealed = parse_qs(urlsplit(path).query)
+                answer = await client.post("/api/env/reveal", json={"key": revealed["key"][0], "profile": revealed["profile"][0]})
+            else:
+                answer = await client.get(path)
+            try:
+                return answer.status_code, answer.json()
+            except ValueError:
+                return answer.status_code, None
+        return {"ok": True, "answers": await profile_reads.read(asked, call)}
+
+
 class Restart(BaseModel):
     server: str = Field(pattern=servers.SERVER.pattern)
 
@@ -287,3 +347,46 @@ def oauth_relay(server: str, code: Optional[str] = None, state: Optional[str] = 
     dashboard's process. The port the plugin kept after the tool ran is the way in; the receiver checks the state itself.
     Answers whether a flow was found and what the receiver said, never the flow, its state or the person's code."""
     return connections.relay(server, {"code": code, "state": state, "error": error, "iss": iss})
+
+
+# An Agent's Team chat watched (#2081, ADR 0041 items 4 and 8, team_watch.py): a socket that attaches to the profile's own
+# Bot Chat with the Engine's gateway client and carries the chat's frames out. It is a WebSocket, which the dashboard's
+# plugin gate admits without a credential check of its own (hermes_cli/web_server_dashboard.py PluginApiWebSocketGate:
+# "the route's own credential check"), so the route checks the Engine's key itself, as /api/ws does, before it accepts. The
+# caller names a profile; the session is the profile's canonical Bot Chat, never a name from the caller.
+@asynccontextmanager
+async def _gateway(profile: str):
+    """The Engine's own viewer connection for the profile's gateway, as hermes_cli's dashboard dials it for a session edit
+    (web_server_sessions.py _mutate_via_gateway_owner): discovered, never started."""
+    from pathlib import Path
+    from hermes_cli.gateway_client import GatewayClientError, connect_gateway
+    from hermes_cli.gateway_runtime import attachable, discover_gateway_endpoint
+    from hermes_cli.web_server_cron import _cron_profile_home
+    home = Path(_cron_profile_home(profile)[1])
+    discovery = await asyncio.to_thread(discover_gateway_endpoint, home, timeout=5)
+    if not attachable(discovery) or discovery.endpoint is None:
+        raise GatewayClientError("Gateway not attachable")
+    async with connect_gateway(endpoint=discovery.endpoint) as client:
+        yield client
+
+
+@router.websocket("/team-chat-watch")
+async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="", max_length=64), token: str = Query(default="", max_length=512)):
+    key = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
+    if not key or not hmac.compare_digest(token.encode(), key.encode()):
+        await websocket.close(code=4401)
+        return
+    await websocket.accept()
+
+    async def chat_of(name: str):
+        return await asyncio.to_thread(teamchat._canonical, name)
+
+    try:
+        await team_watch.watch(websocket, profile, chat_of=chat_of, connect=_gateway)
+    except team_watch.Refused as refused:
+        await websocket.close(code=4004, reason=refused.reason)
+        return
+    except Exception:  # noqa: BLE001 - a gateway that cannot be reached or drops ends the watch; gtmworks attaches again
+        await websocket.close(code=1011, reason="gateway")
+        return
+    await websocket.close()

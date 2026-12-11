@@ -1,14 +1,14 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(37);
 -- #29: an Agent's model choice and its sub-agents switch are the Owner's, checked in the database; a member reads them;
 -- and the worker's list carries the switch so its profile is written with the policy's delegation variant. Since #1097 the
 -- stored choices are read by the previous release only: each Agent's models (company_agent_models) name its profile and
 -- whether it is choosable, and the choices are read here from the records the previous release's functions keep.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e9000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000001','Lead','General',true,'co-10000000000000000000000000000001'),
- ('e9000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','Writer','Writing',false,'co-10000000000000000000000000000001'),
- ('e9000000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002','e9000000-0000-0000-0000-000000000012','Lead two','General',true,'co-10000000000000000000000000000002');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e9000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
+ ('e9000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','Writer',false,'co-10000000000000000000000000000001'),
+ ('e9000000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002','e9000000-0000-0000-0000-000000000012','Lead two',true,'co-10000000000000000000000000000002');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true),
  ('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002',true,true);
@@ -18,8 +18,8 @@ insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values
  ('e9000000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002',true);
 update public.hermes_agents set profile=public.agent_engine_profile(id) where id='e9000000-0000-0000-0000-000000000002';
 -- An Agent the worker is moving: its record exists, but the Agent still names the Company's profile, so it is not choosable.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
- ('e9000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000013','Mover','Writing',false,'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+ ('e9000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000013','Mover',false,'co-10000000000000000000000000000001');
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values
  ('e9000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',true);
 set local role authenticated;
@@ -66,6 +66,8 @@ select is((select count(*)::int from public.engine_tools_due() where profile='co
  'the health check lists the main Agent''s Company profile in one row');
 select is((select count(*)::int from public.engine_tools_due() where profile=public.agent_engine_profile('e9000000-0000-0000-0000-000000000002')),1,
  'and an Agent on its own profile in its own row');
+select is((select name from public.engine_agent_names() where profile=public.agent_engine_profile('e9000000-0000-0000-0000-000000000002')),'Writer',
+ 'the names listing the install''s pass reads carries the name gtmworks keeps for the Agent (#2391)');
 select throws_ok($$select public.record_profile_tools('co-10000000000000000000000000000001',false)$$,
  '40001','agentProfileChanged','a health read-back without the main Agent''s sub-agents is never recorded as applied');
 select lives_ok($$select public.record_profile_tools('co-10000000000000000000000000000001',true)$$,'a read-back with them is recorded');

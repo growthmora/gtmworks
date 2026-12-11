@@ -1,4 +1,11 @@
-| `team-work.spec.ts` | Team-work rules on the database: a Member's note is their own and a secret or over-long one is refused, the Role is read again on every request, and the note form refuses a secret before sending. Queued turns, stop, authors and whose note goes with a Run were the old Conversation record's run layer, gone with #883 (conversation-send.spec.ts covers the Engine's). | 85.6 s | unknown-starts.test.mjs, hermes-runs.test.mjs (driver logic) | keep (#218, case by case above); flaky cause fixed (#83) |
+file: `team-work.spec.ts`
+promise: Team-work rules on the database: a Member's note is their own and a secret or over-long one is refused, the Role is read again on every request, and the note form refuses a secret before sending.
+promise: Queued turns, stop, authors and whose note goes with a Run were the old Conversation record's run layer, gone with #883 (conversation-send.spec.ts covers the Engine's).
+runtime: 85.6 s
+also guarded by: unknown-starts.test.mjs
+also guarded by, hermes-runs.test.mjs (driver logic)
+decision: keep (#218, case by case above)
+decision; flaky cause fixed (#83)
 
 ## Cases
 

@@ -18,7 +18,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
 
-export type DetailsAgent={id:string,connection_id:string,name:string,speciality?:string,main:boolean,made?:Made|null};
+export type DetailsAgent={id:string,connection_id:string,name:string,main:boolean,made?:Made|null};
 // The reference keeps the details beside the chat from 1024px up; below that they slide over it (design-reference:
 // overlayDetails, @media (max-width: 1023px) .details).
 const overlayQuery='(max-width: 1023px)';
@@ -38,12 +38,13 @@ export function useDetailsPanel():DetailsPanel {
 // The chat's floating title (design-reference: .head-pill). With an Agent, or a `details` label, it is the
 // button that shows the details. `corner` sits in the bar's end corner (design-reference: .chat__end), one slot for what a
 // Conversation's head ends with: a Project's folder and idea, the wake word's ear.
-// `before`: what stands before the title, the project of a Conversation in one (#1497).
-export function HeadPill({panel,agent,details,face,title,titleDir,corner,before}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode,before?:ReactNode}) {
+// `before`: what stands before the title, the project of a Conversation in one (#1497). `beside`: what stands next to the
+// pill, outside it: the Team chat's pen (#2080).
+export function HeadPill({panel,agent,details,face,title,titleDir,corner,before,beside}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode,before?:ReactNode,beside?:ReactNode}) {
  const {t}=useI18n();
  const inside=<>{face}{before}<span className="head-pill__title" dir={titleDir}>{title}</span></>;
  const label=details??(agent?t('chatDetailsOf',agent):undefined);
- return <div className="chat__top"><h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{corner&&<div className="chat__end">{corner}</div>}</div>;
+ return <div className="chat__top"><h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{beside}{corner&&<div className="chat__end">{corner}</div>}</div>;
 }
 
 const tabs=[{key:'activity',label:'chatTabActivity'},{key:'tasks',label:'chatTabTasks'},{key:'files',label:'chatTabFiles'},{key:'memory',label:'chatTabMemory'},{key:'log',label:'chatTabLog'}] as const;
@@ -88,7 +89,7 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
 // missing for a reader who may not write.
 export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
- const {t,language}=useI18n(); const about=useAgentAbout(agent.id)??agent.speciality;
+ const {t,language}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
  // Back from the Agent's settings the gear takes the focus again (reference: the overlay's close); over the chat the
  // panel starts closed, so it opens first. This runs after the panel's own focus on its close button. The first

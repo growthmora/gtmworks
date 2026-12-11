@@ -1,0 +1,12 @@
+{
+ "issue": 2158,
+ "date": "2026-12-09",
+ "en": {
+  "title": "The task window: every field and act in one place",
+  "body": "A task opens with its agent, priority, model, workspace, skills, goal mode, parents and each child’s result, its result, files, comments, activity, worker log and runs — and acts on it from one place, with your name on what you write."
+ },
+ "ar": {
+  "title": "نافذة المهمة: كل حقل وكل أمر في مكان واحد",
+  "body": "المهمة بتفتح بوكيلها وأولويّتها وموديلها ومساحة شغلها ومهاراتها ووضع هدفها والمهام اللي بتستناها ونتيجة كل مهمة تابعة، ونتيجتها وملفاتها وتعليقاتها ونشاطها وسجل شغلها ومرات تشغيلها — وبتتحكم فيها من مكان واحد، واسمك على اللي بتكتبه."
+ }
+}

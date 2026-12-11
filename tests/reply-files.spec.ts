@@ -5,7 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder in its reply, by a `MEDIA:` line. The reply shows
-// it as the file chip a person's message shows, an image as a thumbnail, and the chip downloads the same bytes; a tag
+// it as the file chip a person's message shows, an image drawn whole in the reply (#2481), and the chip downloads the same bytes; a tag
 // outside the Agent's folder shows no path, only a line saying that file could not be attached. The Agent's details list
 // the folder that holds it in its work folder. The Conversation is its Agent's Engine session (#883): the reply and its
 // files are read from there and from the work sandbox each time, with no copy in gtmworks.
@@ -35,7 +35,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   fake.settings.reply=()=>`The report is ready.\nMEDIA:/work/${profile}/report/market-vs-platform-report.pdf\nMEDIA:/work/${profile}/report/page-01.png\nMEDIA:/opt/data/auth.json`;
   query(`do $$ begin
     update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer','Training',true,'${profile}');
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer',true,'${profile}');
     insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${companyProfile}',true)
      on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    end $$;`);
@@ -50,7 +50,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   await expect(reply.locator('.bubble--agent')).toHaveText('The report is ready.',{timeout:30000});
   const chip=reply.locator('.msg-files a.file-chip',{hasText:'market-vs-platform-report.pdf'});
   await expect(chip).toBeVisible();
-  await expect(reply.locator('.msg-files a.file-thumb img')).toBeVisible();
+  await expect(reply.locator('.reply-media img.reply-media__image')).toBeVisible();
   await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^auth\.json couldn’t be attached\./);
   // No path reaches the page.
   await expect(page.locator('.turns')).not.toContainText('MEDIA:');
@@ -64,7 +64,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   expect(download.status()).toBe(200);
   expect(Buffer.from(await download.body()).equals(pdf)).toBe(true);
   expect(download.headers()['content-disposition']).toMatch(/^attachment;/);
-  const imageHref=await reply.locator('.msg-files a.file-thumb').getAttribute('href');
+  const imageHref=await reply.locator('img.reply-media__image').getAttribute('src');
   const image=await page.request.get(imageHref!);
   expect(Buffer.from(await image.body()).equals(png)).toBe(true);
   expect(image.headers()['content-type']).toBe('image/png');

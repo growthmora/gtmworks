@@ -29,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  for(const one of [main,profile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Social',false,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira',false,'${profile}');
   -- The Manager writes to Mira too (#1692): a project is the Agent's, shared by every Member who writes to it.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
@@ -172,10 +172,13 @@ test('IDEA.md is written and read back, and Generate idea fills it',async({page}
 });
 
 // #1692: a project is the Agent's, shared by every Member who writes to it, so one Member's change reaches another's
-// open sidebar with no reload, within the server's 15-second read behind the poll and the poll's 5 seconds.
+// open sidebar with no reload. The server reads each Agent's projects at most once per 15 seconds behind the sidebar's
+// 5-second poll, and the answer that carries a read's mark is the poll after the one that begins it: an act just after
+// a read waits 15 + 5 + 5 seconds, and then the page reads the projects itself (lib/project-marks.mjs, app/sidebar-live.tsx,
+// app/projects.tsx). 40 s leaves those 25 s plus 15 s for both reads on a loaded shard (#2070).
 test('a project another Member makes, renames, colours, hides or deletes shows in this person\'s sidebar without a reload',async({page,browser})=>{
- test.setTimeout(240000);
- const within={timeout:20000};
+ test.setTimeout(300000);
+ const within={timeout:40000};
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await expect(sidebar(page)).toBeVisible();
  const other=await browser.newContext(); const theirs=await other.newPage();

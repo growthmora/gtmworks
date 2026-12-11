@@ -33,9 +33,9 @@ test.beforeAll(async({},testInfo)=>{
  query(`do $$ begin
   update public.people set language='en' where id in ('${manager}','${contributor}','${viewer}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${agent}','${company}','${randomUUID()}','FAQ Tuesday','Answers questions',false,'${profile}'),
-   ('${other}','${company}','${randomUUID()}','Writer','Writes posts',false,'ag-${other.replaceAll('-','')}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${agent}','${company}','${randomUUID()}','FAQ Tuesday',false,'${profile}'),
+   ('${other}','${company}','${randomUUID()}','Writer',false,'ag-${other.replaceAll('-','')}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown the Agent, so the Contributor's refusal is their Role's, not an Agent they cannot see.
@@ -137,9 +137,9 @@ for(const [role,email] of [['Contributor','reviewer@example.com'],['Viewer','vie
 test('a Manager reads Name as a row for an Agent still on the Company\'s shared profile, whose rename the server refuses',async({page})=>{
  // The shared profile is kept by the Agent on it first (company_profile_keeper); the one after it is not on its own.
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile,created_at) values
-   ('${randomUUID()}','${company}','${randomUUID()}','Keeper','Keeps the profile',false,'co-'||replace('${company}','-',''),'2000-01-01'),
-   ('${sharing}','${company}','${randomUUID()}','Old Helper','Helps',false,'co-'||replace('${company}','-',''),now());
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,created_at) values
+   ('${randomUUID()}','${company}','${randomUUID()}','Keeper',false,'co-'||replace('${company}','-',''),'2000-01-01'),
+   ('${sharing}','${company}','${randomUUID()}','Old Helper',false,'co-'||replace('${company}','-',''),now());
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${sharing}');
  end $$;`);
  await signIn(page,'manager@example.com',`/c/rs-learning/settings?agent=${sharing}`);

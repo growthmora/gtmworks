@@ -20,6 +20,12 @@ answers (first removing any pid file left from before the VM restarted, see "Whe
 when `package-lock.json` changed since the last install (or `node_modules` is missing). It prints one line when it is
 done, after a `Removing the stale …` line for each pid file it removed.
 
+`.claude/settings.json` also runs `scripts/cloud-stop-hook.mjs` each time the session is about to end its turn (#2568).
+In a cloud session, on a branch other than `main` with commits not on `origin/main`, it blocks the stop once while the
+branch has no open pull request, only a draft, or a ready one with neither auto-merge armed nor a merge-queue entry; the
+reason says to finish the pull request as `AGENTS.md` says, or to name the proof it waits on. It lets the stop through
+when `stop_hook_active` is true, and whenever `git` or `gh` cannot say, so it never traps a session.
+
 ## 1. Bring it up: `npm run cloud:up`
 
 One command, about a minute and a half on a warm VM:
@@ -67,9 +73,9 @@ page and in the local database:
 2. signs out, signs back in with that email and password, answers "Alone" and lands in a Conversation with Lead;
 3. sends Lead a message and sees the reply on the page, and again after a reload, read from the Conversation's Engine session; the row names that session and `public.conversation_messages` holds nothing of it (#883);
 4. opens Numbers (the KPI dashboard) from the sidebar;
-5. puts the seed back, signs in as `omar@example.com`, opens RS Learning's Marketing board from the sidebar and finds,
-   in In progress with its "Working on it now" symbol, the Card the fake Engine holds (`scripts/cloud-hermes.mjs`): the
-   board is the Company's Engine's own Kanban board (spec #831), read through gtmworks;
+5. puts the seed back, signs in as `omar@example.com`, opens RS Learning's Kanban board from the sidebar and finds, in
+   Running with its "Working on it now" symbol, the Task the fake Engine holds (`scripts/cloud-hermes.mjs`): the board
+   is the Company's Engine's own Kanban board (#2154), its eight columns read from the Engine's own workflow;
 6. opens RS Learning's Settings → Apps and finds the catalogue the Company's Engine offers, none connected (#925): the
    apps are read from the Company's own profile, which the worker made again for the seed put back.
 7. makes a Routine on the Company's profile in the fake Engine, runs it from Settings → Recurring tasks, and opens its

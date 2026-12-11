@@ -32,14 +32,14 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','${contributor}');
-    insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,template) values
-   ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}',null),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}','meta'),
-   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}','writer'),('${nudge}','${company}','${id(4)}','${longName}','Follow-up','${profile}',null),
-   ('${wren}','${company}','${id(5)}','${middleName}','Reminders','${profile}',null);
+    insert into public.hermes_agents(id,company_id,connection_id,name,profile,template) values
+   ('${faye}','${company}','${id(1)}','Faye','${profile}',null),('${reach}','${company}','${id(2)}','Reach','${profile}','meta'),
+   ('${sage}','${company}','${id(3)}','Sage','${profile}','writer'),('${nudge}','${company}','${id(4)}','${longName}','${profile}',null),
+   ('${wren}','${company}','${id(5)}','${middleName}','${profile}',null);
   -- Ten more, so the Company has the 15 Agents a real one had when Karim's menu hid Attach a file below them (#1608).
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile)
+  insert into public.hermes_agents(id,company_id,connection_id,name,profile)
    select ('68153000-0000-0000-0000-'||lpad((15+n)::text,12,'0'))::uuid,'${company}',
-     ('68153002-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,x.name,'General','${profile}'
+     ('68153002-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,x.name,'${profile}'
    from unnest(array['Ada','Bram','Cleo','Dev','Eli','Fern','Gus','Hana','Iris','Jon']) with ordinality x(name,n);
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

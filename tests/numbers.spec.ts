@@ -26,7 +26,7 @@ test('the Numbers page lists what waits on its reader from their own list',async
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');
  await expect(tiles).toHaveCount(4);
- await page.locator('.nav a[href$="/work/board"]').click();
+ await page.locator('.nav a[href$="/work/kanban"]').click();
  await expect(page.locator('.board')).toBeVisible();
  await page.locator(`.nav a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
@@ -47,7 +47,7 @@ test('the Numbers page lists what waits on its reader from their own list',async
 // log needs one, of an Agent the reader sees, for the figures to wait. Written with triggers off, taken away after.
 const ads=(n:number)=>`6c000000-0000-0000-0000-00000000000${n}`;
 const agentWeek={
- set:`  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('${ads(2)}','10000000-0000-0000-0000-000000000001','${ads(1)}','Ads','Runs the ads.','slow-numbers');
+ set:`  insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${ads(2)}','10000000-0000-0000-0000-000000000001','${ads(1)}','Ads','slow-numbers');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
    ('10000000-0000-0000-0000-000000000001','${ads(2)}','agent','Ads','agent','${ads(2)}','agent_changed','{"agent_name":"Ads"}','hermes_agent_audit',691173,now()-interval '1 hour');`,
  unset:`delete from public.company_log where source='hermes_agent_audit' and source_id=691173;

@@ -33,12 +33,12 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${analyst}','${company}',true);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,template,profile) values
-   ('${lead}','${company}','${connection(1)}','Lead','General',true,null,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${connection(2)}','Meta Ads','Runs the Meta ads.',false,'writer','pick-ads'),
-   ('${seo}','${company}','${connection(3)}','SEO','Writes the blog.',false,null,'pick-seo'),
-   ('${copy}','${company}','${connection(4)}','Copy','Writes the copy.',false,null,'pick-copy'),
-   ('${analyst}','${company}','${connection(5)}','Analyst','Reads the numbers.',false,null,'${analystProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,template,profile) values
+   ('${lead}','${company}','${connection(1)}','Lead',true,null,'co-${company.replaceAll('-','')}'),
+   ('${ads}','${company}','${connection(2)}','Meta Ads',false,'writer','pick-ads'),
+   ('${seo}','${company}','${connection(3)}','SEO',false,null,'pick-seo'),
+   ('${copy}','${company}','${connection(4)}','Copy',false,null,'pick-copy'),
+   ('${analyst}','${company}','${connection(5)}','Analyst',false,null,'${analystProfile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values
    ('${company}','${reviewer}','${ads}'),('${company}','${reviewer}','${copy}'),('${company}','${reviewer}','${analyst}'),
    ('${company}','${viewer}','${ads}'),('${company}','${viewer}','${copy}'),('${company}','${viewer}','${analyst}');

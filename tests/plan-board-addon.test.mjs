@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
-import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
+import { planBoardLabels, planBoardTokens, labelsFile, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
@@ -14,7 +14,7 @@ import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comm
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { assetsPath } from '../addons/plan-board/assets.mjs';
-import { activityKinds, boardSettings, cameThroughGate, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
+import { activityKinds, boardSettings, cameThroughGate, companyNameOf, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
 import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
@@ -47,7 +47,7 @@ const cards={[openCard]:open.id,[planCard]:plan.id};
 // Each is read by every Member of its Company, a Company Administrator its Admin; a visitor reads the public one alone
 // (#1370: db.mjs works out who reads which).
 // Who watches each board's changes (db.mjs `watch`), which the tests hand changes to as the store does after a commit.
-const watching=new Map();
+const watching=new Map(), groundsSet=new Map();
 const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
@@ -69,6 +69,7 @@ const store={
  },
  contents:async(by,id)=>{ const read=await store.board(by,id); if(!read?.reads) throw new Refused(404,'notFound'); return {id,name:read.name,lists:[],archivedLists:[]}; },
  make:async(by,name)=>{ const made={company:by.company,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
+ setBackground:async(by,id,asked)=>{ groundsSet.set(id,asked); return {id,background:asked}; },
 };
 let addon;
 before(async()=>{
@@ -437,7 +438,7 @@ test('the Add-on refuses to start without the install\'s gate key, or with one t
  }
 });
 
-const form=(headers,name)=>fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',redirect:'manual',headers:{...headers,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({name}).toString()});
+const form=(headers,name,fields={})=>fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',redirect:'manual',headers:{...headers,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({name,...fields}).toString()});
 
 test('a Member sees their Company\'s boards and no other Company\'s, and a Member who may write makes one by its name (#1367)',async()=>{
  const home=await (await ask('/',gate())).text();
@@ -448,7 +449,7 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  assert.equal((await ask('/b/70000000-0000-4000-8000-000000000002',gate())).status,404,'another Company\'s board is the missing page');
  assert.equal((await ask('/b/not-a-board',gate())).status,404);
  const writer=gate({'x-gtmworks-role':'contributor'});
- assert.match(await (await ask('/',writer)).text(),/<form class="make" method="post" action="boards">/);
+ assert.match(await (await ask('/',writer)).text(),/<form class="pop-body make" method="post" action="boards">/);
  const made=await form(writer,'  Launch   week ');
  assert.equal(made.status,303);
  const at=made.headers.get('location');
@@ -456,6 +457,13 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  const page=await (await ask(at.replace('/c/rs-learning/plan/addon',''),writer)).text();
  assert.match(page,/<h1 id="board-name"><bdi>Launch week<\/bdi><\/h1>/);
  assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Open plan','Launch week']);
+ // A background picked in its Create board popover is painted on the board just made (#2360), and one not a colour is left out.
+ const painted=await form(writer,'  Painted   board ',{background:'ocean'});
+ assert.equal(painted.status,303);
+ assert.deepEqual(groundsSet.get(painted.headers.get('location').split('/').at(-1)),{colour:'ocean'});
+ const unpainted=await form(writer,'Plain board',{background:'not-a-colour'});
+ assert.equal(unpainted.status,303);
+ assert.equal(groundsSet.has(unpainted.headers.get('location').split('/').at(-1)),false);
  const empty=await form(writer,'   ');
  assert.equal(empty.status,400);
  assert.match(await empty.text(),/Give the board a name\./);
@@ -477,15 +485,20 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
+ assert.equal(readFileSync(labelsFile,'utf8'),planBoardLabels(),'node scripts/plan-board-tokens.mjs write');
 });
 
 test('a Plan board label\'s thirty colours each carry their name at AA contrast, 4.5:1 or more (#1372)',async()=>{
  const { colours } = await import('../addons/plan-board/labels.mjs');
  assert.equal(colours.length,30);
  const light=/** @param {string} hex */hex=>{ const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4); return 0.2126*r+0.7152*g+0.0722*b; };
+ /** The light and dark hexes of a `light-dark()` value, or the one hex twice. @param {string} value */
+ const pair=value=>{ const found=[...value.matchAll(/#[0-9a-f]{6}\b/gi)].map(match=>match[0]); return found.length===2?found:[found[0],found[0]]; };
+ const ratio=(/** @type {string} */ a,/** @type {string} */ b)=>{ const [x,y]=[light(a),light(b)]; return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
  for(const colour of colours) {
-  const [a,b]=[light(colour.value),light(colour.ink)];
-  assert.ok((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)>=4.5,`${colour.name}: ${colour.ink} on ${colour.value}`);
+  const [valueLight,valueDark]=pair(colour.value), [inkLight,inkDark]=pair(colour.ink);
+  for(const [theme,value,ink] of [['light',valueLight,inkLight],['dark',valueDark,inkDark]])
+   assert.ok(ratio(value,ink)>=4.5,`${colour.name} (${theme}): ${ink} on ${value} is ${ratio(value,ink).toFixed(2)}:1`);
  }
 });
 
@@ -590,9 +603,9 @@ test('a Plan card\'s cover takes a photo only as the gate read it from the libra
  /** @type {Array<{body:any}>} */
  const seen=[];
  const covering={...store,setCover:async(by,card,body)=>{ seen.push({body}); return {cover:{photo:body.photo,size:'half'}}; }};
- const coverPort=port+1001;
  const server=planBoardServer({key,store:covering});
- await new Promise(resolve=>server.listen(coverPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const coverPort=server.address().port;
  try {
   const card='70000000-0000-4000-8000-0000000000cc';
   const url=`http://127.0.0.1:${coverPort}/api/cards/${card}/cover`;
@@ -817,7 +830,7 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
  const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
  try {
   const guest=gate({'x-gtmworks-role':'guest'});
-  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/app.css','/qr.mjs','/sw.js']) {
+  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/styles/base.css','/qr.mjs','/sw.js']) {
    for(const address of [path,`/${assetsPath}${path}`]) {
     const served=await at(address,guest);
     assert.equal(served.status,200,address);
@@ -832,6 +845,21 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
    assert.deepEqual(asked.slice(0,2),[['arrived','guest'],['importedArrived','guest']],path);
   }
  } finally { own.closeAllConnections(); own.close(); }
+});
+
+test('the Company\'s name reaches the Add-on as the gate wrote it, in Arabic too, and a broken one is no name (#2360)',()=>{
+ const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
+ for(const name of ['RS Learning','شركة آر إس','  spaced  name  ']) {
+  const said=Buffer.from(name,'utf8').toString('base64url');
+  const read=cameThroughGate(headers({'x-gtmworks-company-name':said}),key);
+  assert.equal(read?.companyName,name.replace(/\s+/g,' ').trim());
+  assert.equal(companyNameOf(said),name.replace(/\s+/g,' ').trim());
+ }
+ assert.equal(cameThroughGate(headers(),key)?.companyName,'');
+ for(const broken of ['not base64!','a','%%%','']) assert.equal(companyNameOf(broken),'',broken);
+ // A name longer than 200 characters, or one whose bytes did not survive, is no name.
+ assert.equal(companyNameOf(Buffer.from('x'.repeat(201),'utf8').toString('base64url')),'');
+ assert.equal(companyNameOf(Buffer.from('x'.repeat(200),'utf8').toString('base64url')),'x'.repeat(200));
 });
 
 test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{
@@ -925,6 +953,9 @@ test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whateve
 test('a visitor of a public board is served every file its page links and every module those read, and nothing outside the page\'s own files (#1829)',async()=>{
  const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
  const html=await (await ask(`/b/${open.id}`,visitor)).text();
+ // The board's own look is one part per area under public/styles/, each linked (#2402).
+ const linked=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(found=>new URL(/** @type {string} */(found[1]),'http://plan-board/').pathname);
+ for(const name of readdirSync('addons/plan-board/public/styles')) assert.ok(linked.includes(`/${assetsPath}/styles/${name}`),name);
  // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
  // page/areas.js), by its path under the Add-on.
  const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
@@ -941,7 +972,7 @@ test('a visitor of a public board is served every file its page links and every 
    for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
   } else await answer.arrayBuffer();
  }
- for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/styles/board.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
  // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
  for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
  for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
@@ -1070,7 +1101,7 @@ test('a Guest who reads a board makes no copy of it, and a Member\'s copy is mad
 });
 
 test('every answer of the Add-on refuses to be framed by another site: a page, the API, its files and the missing page (#1954)',async()=>{
- for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/app.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
+ for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/styles/base.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
   const answer=await ask(path,headers);
   assert.equal(answer.status,status,path);
   assert.equal(answer.headers.get('content-security-policy'),"frame-ancestors 'self'",path);

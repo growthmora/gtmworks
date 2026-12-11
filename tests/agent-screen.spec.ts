@@ -31,8 +31,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.screenStartDelay=1200;
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${seo}','${company}');
-   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${ads}','${company}','Ads','Runs the ads.',false,'${adsProfile}'),
-    ('${seo}','${company}','Seo','Writes for search.',false,'${seoProfile}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${company}','Ads',false,'${adsProfile}'),
+    ('${seo}','${company}','Seo',false,'${seoProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) values

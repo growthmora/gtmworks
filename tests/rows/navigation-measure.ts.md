@@ -1,1 +1,6 @@
-| `navigation-measure.ts` | browser helper: navigation timing | — | — | helper, kept |
+file: `navigation-measure.ts`
+promise: browser helper: navigation timing
+runtime: —
+also guarded by: —
+decision: helper
+decision, kept

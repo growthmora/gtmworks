@@ -1,4 +1,9 @@
-| `agent-routine-face.spec.ts` | A running Routine is its Agent's work with no table and no worker loop (#1035, spec #1032): on the fake Engine, an Agent's face shows working while one of its Routines is listed as running and stops once it ends; the sidebar's poll answers at once while the Engine's Routine read is held for five seconds; and with no browser polling the Engine is asked for no Routine. | 83 s | routine-runs.test.mjs (the web read and the two-minute answer), supabase/tests/agent_face_states.sql (the database's own state read, unchanged) | new (#1035) |
+file: `agent-routine-face.spec.ts`
+promise: A running Routine is its Agent's work with no table and no worker loop (#1035, spec #1032): on the fake Engine, an Agent's face shows working while one of its Routines is listed as running and stops once it ends; the sidebar's poll answers at once while the Engine's Routine read is held for five seconds; and with no browser polling the Engine is asked for no Routine.
+runtime: 83 s
+also guarded by: routine-runs.test.mjs (the web read and the two-minute answer)
+also guarded by, supabase/tests/agent_face_states.sql (the database's own state read, unchanged)
+decision: new (#1035)
 
 ## Cases
 

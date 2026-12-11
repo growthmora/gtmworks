@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(13);
 -- #647. Ads in RS Learning: one Conversation of the Owner's and one message in the general channel, each with one Run
 -- that writes its answer so far and then asks, or asks to be allowed an action, in the same message.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile) values ('f6470000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f6470000-0000-0000-0000-000000000001','Ads','Ads','said-test');
+insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f6470000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f6470000-0000-0000-0000-000000000001','Ads','said-test');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('f6470000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','f6470000-0000-0000-0000-000000000002','Ads');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
  ('10000000-0000-0000-0000-000000000001','f6470000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000001','Omar','Which Agents do you advise?',gen_random_uuid(),'said-run');

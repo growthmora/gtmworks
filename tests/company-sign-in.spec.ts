@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import en from '../lib/messages/en.json';
-import ar from '../lib/messages/ar.json';
+import { messages as appMessages } from '../lib/i18n.mjs';
+const en = appMessages.en;
+const ar = appMessages.ar;
 
 // A company connects its own ChatGPT subscription on the root profile of its own Engine (#384, ADR 0018), and every
 // Agent of the Company uses it. Against a fake Hermes, the Owner sees the code and the link, the page says Connected
@@ -27,7 +28,7 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   query(`update public.people set language='en' where id in ('${omar}','${member}')`);
   await signIn(page,'omar@example.com','/c/aleem/settings?section=models');
   // Lead on the company's own profile of the bundled Hermes, with the profile recorded, as the worker leaves it.
-  query(`insert into public.hermes_agents(id,company_id,name,speciality,profile) values ('${agent}','${aleem}','Lead','General','${profile}')`);
+  query(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${aleem}','Lead','${profile}')`);
   query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${aleem}','${profile}',true)`);
 
   // A member: the state, no button, and the server refuses a start.

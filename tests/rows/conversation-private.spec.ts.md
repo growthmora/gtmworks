@@ -1,4 +1,9 @@
-| `conversation-private.spec.ts` | In a team a direct Conversation says it is private, and worked alone it does not, each Conversation its Agent's Engine session (#25, #883). (the case kept from `rule-suggestions.spec.ts`, whose other cases left with the rule record, #929) | — | — | moved (#929) |
+file: `conversation-private.spec.ts`
+promise: In a team a direct Conversation says it is private, and worked alone it does not, each Conversation its Agent's Engine session (#25, #883).
+promise: (the case kept from `rule-suggestions.spec.ts`, whose other cases left with the rule record, #929)
+runtime: —
+also guarded by: —
+decision: moved (#929)
 
 ## Cases
 

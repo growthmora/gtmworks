@@ -34,9 +34,9 @@ test.beforeAll(async({},testInfo)=>{
  },category_order:[]};
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('e9100000-0000-0000-0000-000000000001','${company}','e9100000-0000-0000-0000-000000000011','Lead','General',true,'${co}'),
-   ('${writer}','${company}','e9100000-0000-0000-0000-000000000012','Writer','Writing',false,'${writerProfile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('e9100000-0000-0000-0000-000000000001','${company}','e9100000-0000-0000-0000-000000000011','Lead',true,'${co}'),
+   ('${writer}','${company}','e9100000-0000-0000-0000-000000000012','Writer',false,'${writerProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
   insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills');
   -- The Manager and the Contributor are shown the Writer, so they read its own model and switch (#15).

@@ -21,7 +21,7 @@ test.beforeAll(async({},testInfo)=>{
   {role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60},
   {role:'assistant',content:'Make three Reels Ideas for تلات products',timestamp:Math.floor(Date.now()/1000)-30}]});
  query(`do $$ begin
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f1476000-0000-0000-0000-000000000001','Lead','General',true,'${profile}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f1476000-0000-0000-0000-000000000001','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
@@ -144,9 +144,9 @@ test('when the Engine does not answer, names and views still show and the box sa
   await expect(page.getByRole('option',{name:/Launch-week report/})).toBeVisible();
   await expect(page.getByText('Messages could not be searched just now.')).toBeAttached();
   await field.fill('board');
-  await expect(page.getByRole('option',{name:/Marketing board/})).toBeVisible();
-  await field.fill('new card');
-  await expect(page.getByRole('option',{name:/New card/})).toBeVisible();
+  await expect(page.getByRole('option',{name:/Kanban board/})).toBeVisible();
+  await field.fill('new task');
+  await expect(page.getByRole('option',{name:/New task/})).toBeVisible();
   await field.fill('account');
   await expect(page.getByRole('option',{name:/Your account/})).toBeVisible();
  } finally { fake.settings.sessionSearchStatus=null; }
@@ -162,5 +162,5 @@ test('a Viewer is offered no writing action',async({page})=>{
  await expect(page.getByRole('option')).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Ask /})).toHaveCount(0);
  await field.fill('board');
- await expect(page.getByRole('option',{name:/Marketing board/})).toBeVisible();
+ await expect(page.getByRole('option',{name:/Kanban board/})).toBeVisible();
 });

@@ -461,7 +461,7 @@ test('the Engine gives a company one main agent named Lead, never the Engine nam
  const latest=readdirSync('supabase/migrations').filter(file=>file.endsWith('.sql')&&!file.endsWith('.verify.sql')).sort()
   .map(file=>readFileSync(`supabase/migrations/${file}`,'utf8')).filter(sql=>/function public\.attach_company_profile\(/.test(sql)).at(-1);
  const body=latest.slice(latest.search(/function public\.attach_company_profile\(/));
- assert.match(body.slice(0,body.indexOf('$function$;')),/insert into public\.hermes_agents\(company_id,profile,name,speciality,is_default\) values\(c,public\.company_engine_profile\(c\),'Lead','General',true\)/);
+ assert.match(body.slice(0,body.indexOf('$function$;')),/insert into public\.hermes_agents\(company_id,profile,name,is_default\) values\(c,public\.company_engine_profile\(c\),'Lead',true\)/);
 });
 
 test('every Run goes to its Company\'s Engine on the profile it was pinned to, and a Company profile serves its own Company only', async () => {
@@ -524,10 +524,11 @@ test('the Engine management listener is on for web and worker with the Engine ke
  assert.equal(isHermesAddressAllowed('http://gtmworks-engine-first:9119'),true);
  // The public gateway proxies to the app, auth, rest and storage only.
  const gateway=readFileSync('scripts/install-nginx.conf','utf8');
- // The app takes three: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
+ // The app takes four: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
  // changes (ADR 0029, #840), and a Company's Hermes dashboard it gates (#869). Auth takes two: its API and the OAuth
  // authorization server's metadata an Outside assistant's client reads from the install's address (#2134, ADR 0051).
- assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web']);
+ // The app's fourth is the Conversation's live read, held open for an hour (#2512).
+ assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web']);
  assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\)\$ \{\s+set \$web web:3000;/);
  assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642/);
  // The install job proves it on the real release: an Agent made through the contract, refused from outside.

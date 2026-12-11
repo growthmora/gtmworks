@@ -30,15 +30,15 @@ test.beforeAll(async({},testInfo)=>{
  lead=randomUUID(); const profile=mainProfile;
  // The Agent on its own Engine profile, confirmed, as the worker leaves one it made (#121), and the Company's default so
  // every Member sees it.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profile}')`);
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Mona',true,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The Agent answers each turn with the sender's name, so the reply is seen to follow the right message.
  fake.settings.reply=(input:string)=>{ const name=/^Message from ([^:]+):/.exec(input)?.[1]; return name?`Got it, ${name}.`:'Got it.'; };
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed';
- for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
+ fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed';
+ for(const run of fake.settings.runs) { fake.settings.releaseWriting(run.id); if(!run.released) fake.settings.release(run.id); }
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 
@@ -117,21 +117,55 @@ test('a message whose writer row is gone is shown as a Member\'s, with no name',
  await expect(message.locator('.sender--user')).not.toHaveText('Omar');
 });
 
-test('while a Run is open the screen says the Agent is writing, no Stop is drawn, and the reply shows when it ends',async({page})=>{
+test('while a Run is open the screen says the Agent is writing and draws its Steps live, no Stop is drawn, and the reply shows when it ends',async({page})=>{
  test.setTimeout(120000);
- fake.settings.liveHold=true;
+ // #2081: the Engine's one watch of the chat (ADR 0041) draws a Turn's Steps with the Conversation's own parts. The Turn is
+ // held after its Steps and the first word of its reply, so the page is seen mid-Turn.
+ fake.settings.writingHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'},{tool:'web_search'}];
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Held hello');
- // The Member's message is drawn at once, before the Engine's session holds it, and the Agent is writing.
+ // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
- await expect(page.locator('[data-live] .activity__t')).toContainText('Writing the reply');
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
- // The one line says a team chat turn has no steps and no Stop, and a question or a permission cannot be answered here.
+ // The one line says a team chat turn cannot be stopped here, and a question or a permission cannot be answered here yet.
  await expect(page.locator('.note[data-outcome=team-chat]')).toContainText('question or a permission request');
  const run=runsIn().at(-1)!;
- fake.settings.liveHold=false; fake.settings.release(run.id);
- await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
  await expect(page.locator('[data-live]')).toHaveCount(0);
+});
+
+test('two Members on one team chat see the same Steps live, a Member who comes mid-Turn sees the earlier ones too, and a Viewer sees them with no control',async({page,browser})=>{
+ test.setTimeout(120000);
+ fake.settings.writingHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'},{tool:'web_search'}];
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Watch together');
+ const steps=(each:Page)=>each.locator('li[data-live] .steps__toggle');
+ await expect(steps(page)).toHaveText('Used 2 tools',{timeout:20000});
+ await expect(steps(second)).toHaveText('Used 2 tools',{timeout:20000});
+ // A Viewer who opens the chat now is a late joiner: it is told the Steps that happened and no control is drawn.
+ const viewer=await browser.newPage();
+ await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(steps(viewer)).toHaveText('Used 2 tools',{timeout:20000});
+ await expect(viewer.locator('.composer')).toHaveCount(0);
+ await expect(viewer.locator('.composer__send.is-stop')).toHaveCount(0);
+ // One watch for the three pages: the Engine holds one viewer on the chat, not one for each Member.
+ expect(fake.settings.teamWatches.filter(watch=>watch.socket.readyState===1).length).toBeLessThanOrEqual(1);
+ // A page closed mid-Turn finds the reply on return.
+ await second.close();
+ const run=runsIn().at(-1)!;
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
+ const back=await browser.newPage();
+ await signIn(back,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(back.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
+ await expect(back.locator('[data-live]')).toHaveCount(0);
+ await viewer.close(); await back.close();
 });
 
 test('a turn the Agent could not answer stops saying it is writing, and says it was not answered',async({page})=>{
@@ -150,6 +184,8 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  await expect(page.locator('.composer')).toHaveCount(0);
  await expect(page.getByText('Your account is view-only',{exact:false})).toBeVisible();
+ // No pen to a new private Conversation, in the header or on a face (#2080).
+ await expect(page.getByRole('link',{name:/^New private conversation with/})).toHaveCount(0);
  const before=runsIn().length;
  const response=await page.request.post('/api/team-chat',{data:{company,agent:lead,message:'not allowed',sendKey:randomUUID()}});
  expect(response.status()).toBe(403);
@@ -164,6 +200,22 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  const message=page.locator('.msg[data-author=person]').filter({hasText:'First hello'}).first();
  await message.getByRole('toolbar',{name:/^Actions for Omar’s .+ message$/}).getByRole('button',{name:'Copy'}).click();
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('First hello');
+});
+
+test('the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other',async({page})=>{
+ test.setTimeout(120000);
+ // Signed in on a page that opens no team chat, so no watch of this page's own is among the count.
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ const open=()=>fake.settings.teamWatches.filter(watch=>watch.socket.readyState===1).length;
+ // A watch an earlier case left ends a moment after its last reader went.
+ await expect.poll(open,{timeout:15000}).toBe(0);
+ const before=fake.settings.teamWatches.length;
+ // An Agent id that is no Agent of the Company, and a Company the reader is not in: neither opens a watch on the Engine.
+ expect((await page.request.get(`/api/team-chat-live?company=${company}&agent=${randomUUID()}`)).status()).toBe(404);
+ expect((await page.request.get(`/api/team-chat-live?company=${randomUUID()}&agent=${lead}`)).status()).toBeGreaterThanOrEqual(403);
+ expect((await page.request.get('/api/team-chat-live?company=x&agent=y')).status()).toBe(400);
+ // Each refusal was answered before any watch could be made, so the count is read with every request done.
+ expect(fake.settings.teamWatches.length).toBe(before);
 });
 
 test('a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden',async({page})=>{
@@ -197,11 +249,14 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
 });
 
-test('pressing an Agent opens the Member\'s private Conversation, which still has live steps and Stop',async({page})=>{
+test('the pen opens the Member\'s private Conversation with the Agent, which still has live steps and Stop',async({page})=>{
  test.setTimeout(120000);
  const runs=fake.settings.runs.length;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ // Pressing the Agent opens its Team chat (#2080); the pen on its face opens a new private Conversation.
  await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Mona'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
  // The private Conversation's message is a Turn on the Engine's socket, not a Run (#1511): its own lines call a tool and
  // then hold the Turn before its reply (tests/fake-hermes-socket.mjs: CALL, HOLD), so its Step and Stop are seen live.

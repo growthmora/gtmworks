@@ -16,13 +16,17 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 // `testing` holds, for each app whose test that list still waits for, the app as the list read it (`checking`), whether
 // it shows that or a kept state (#1948). `changed`: an app was changed since this list was read, so no state of it is
 // kept by the next one.
-type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean};
+// `kept`: the list is the web process's last good read (#2498), shown at once while the read behind it is on its way; no
+// test has been asked for it yet.
+type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean,kept?:boolean};
 let lists=0;
 export type Reader={company:string,person:string,language:string};
 const held=new Map<string,Held>();
 let readingFor:string|undefined;
 // Counts the sign-ins this tab has seen, so a read asked for before one is dropped even when the same person is back.
 let signIns=0;
+// Counts the changes made to an app in this tab, so a kept list asked for before one is never shown after it (#2498).
+let changes=0;
 const listeners=new Set<()=>void>();
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
 const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:${company}:`;
@@ -61,18 +65,44 @@ const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
   return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking').map(agent=>[agent.id,agent]))):item;
  });
 };
+// The list the web process last read for this reader (#2498), which answers with no call to the Engine: null when it kept
+// none, or did not answer within two seconds.
+const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&kept=1`,{cache:'no-store',signal:AbortSignal.timeout(2000)})
+ .then(response=>response.ok?response.json():null).then(body=>body?.kept===true&&Array.isArray(body.apps)?body.apps as AppItem[]:null).catch(()=>null);
 export async function readApps(reader:Reader) {
  if(!current(reader)) return;
  const asked=signIns;
- // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
- const apps=await fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})
-  .then(response=>response.ok?response.json():null).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
- if(!current(reader)||(reader.person&&asked!==signIns)) return;
  const key=keyOf(reader);
- if(!apps&&held.get(key)?.apps) return;
+ // A list this tab holds nothing of (a page just loaded) is first drawn from what the web process last read, whatever its
+ // age, so it never waits for the Engine's whole read; the read behind it replaces it. The ask goes out beside the read,
+ // never before it, so it holds the read back by none of its time. A write to the Company's Engine dropped that read
+ // there, so what is shown is never from before a change made through this web process.
+ const changesThen=changes;
+ let landed=false;
+ const shown=held.get(key)?.apps?Promise.resolve():keptApps(reader).then(kept=>{
+  // The read landed first, an app changed while the ask was on its way (the answer may be from before the change), or
+  // this is no longer the person's page: nothing is shown from it.
+  if(!kept||landed||changes!==changesThen||!current(reader)||(reader.person&&asked!==signIns)||held.get(key)?.apps) return;
+  held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener());
+ });
+ // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
+ let refused=false;
+ const read=await fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'})
+  .then(response=>{ refused=response.status===401||response.status===403; return response.ok?response.json():null; }).then(body=>Array.isArray(body?.apps)?body.apps as AppItem[]:null).catch(()=>null);
+ // A read that failed waits for the ask behind it, so that list is drawn before it is tested as if it were the read.
+ if(read) landed=true; else await shown;
+ if(!current(reader)||(reader.person&&asked!==signIns)) return;
+ const last=held.get(key);
+ // The read refused this person (signed out, or no longer a Member): what the web process kept for them is no longer
+ // theirs to see, and is dropped, not kept as an Engine that could not be read.
+ if(refused&&last?.kept) { held.set(key,{apps:null,at:0,list:++lists,testing:new Map()}); listeners.forEach(listener=>listener()); return; }
+ // A read that failed leaves a list this tab read as it is; one only the web process had read is tested as if it were
+ // the read, so its apps never stay checking.
+ if(!read&&last?.apps&&!last.kept) return;
+ const apps=read??last?.apps??null;
  const list=++lists;
  const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
- held.set(key,{apps:keepTestedStates(held.get(key),apps),at:Date.now(),list,testing});
+ held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing});
  listeners.forEach(listener=>listener());
  // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
  // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
@@ -118,6 +148,7 @@ export function retestApp(reader:Reader,app:string) {
 // An app was connected or disconnected: every language's read of this Company for this person is stale (no one else's
 // copy is held), and this one is read now.
 export function appsChanged(reader:Reader) {
+ changes++;
  const prefix=companyOf(reader);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  return readApps(reader);

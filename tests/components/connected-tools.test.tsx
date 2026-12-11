@@ -22,8 +22,8 @@ const drawn = (props: Partial<Parameters<typeof ConnectedTools>[0]>, language: '
  <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'}><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner={false} tools={tools} {...props}/></div></div>
 </LanguageProvider>);
 const rows = (screen: Awaited<ReturnType<typeof drawn>>) => [...screen.container.querySelectorAll('.panel-card > .panel-row')].map(row => [
- row.querySelector('.panel-row__t')?.textContent, row.querySelector('.panel-row__d')?.textContent, row.querySelector(':scope > .panel-row__meta, :scope > button')?.textContent,
- !!row.querySelector('.tool-tile'), !!row.querySelector(':scope > .panel-row__meta .gw-icon')]);
+ row.querySelector('.panel-row__t')?.textContent, row.querySelector('.panel-row__d')?.textContent, row.querySelector('.panel-row__meta, :scope > button')?.textContent,
+ !!row.querySelector('.tool-tile'), !!row.querySelector('.panel-row__meta .gw-icon')]);
 
 test('a reader sees each row\'s tile, name and use, ending in Connected with a check, Turned off for it, Needs attention or Not connected, and no Manage', async () => {
  const screen = await drawn({});
@@ -255,6 +255,37 @@ test('after a handoff to the sheet, a connect there is read back into the row', 
  } finally { vi.unstubAllGlobals(); }
 });
 
+// #2482: an app row's state line sits under its description, never beside it, so the description keeps the row's width
+// when the line is long and a button (Sign in) is at the row's end; at the panel's narrowest no word is broken. The
+// section sits in `.dp-sections`, as in the details, so its side padding narrows the column as it does there, and the
+// fixture sets Tailwind's `box-sizing: border-box` reset, which the app has and a bare component does not.
+const n8n = { en: 'Connect your n8n instance’s official server with browser OAuth.', ar: 'وصّل سيرفر n8n الرسمي بتاعك بـ OAuth من المتصفح.' };
+// Each word of an element's text laid out on one line only: a word split across lines has two or more boxes.
+const brokenWords = (element: Element) => {
+ const words: string[] = []; const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+ for (let node = walker.nextNode(); node; node = walker.nextNode()) for (const match of node.textContent!.matchAll(/\S+/g)) {
+  const range = document.createRange(); range.setStart(node, match.index!); range.setEnd(node, match.index! + match[0].length);
+  if (range.getClientRects().length > 1) words.push(match[0]);
+ }
+ return words;
+};
+for (const [language, width] of [['en', 280], ['ar', 280], ['en', 340], ['ar', 340]] as const) test(`${language}: at ${width}px a waiting row draws its state line under a description of at most 3 lines, with no word broken`, async () => {
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><LanguageProvider language={language}>
+  <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
+  <div className="gw"><div className="details is-open" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner
+   tools={[{ key: 'n8n-official', name: 'n8n official', mark: 'n8', state: 'waiting', use: n8n[language] }]}/></div></div></div>
+ </LanguageProvider></AppsContext.Provider>);
+ await expect.element(screen.getByRole('button', { name: language === 'en' ? 'Sign in to n8n official' : 'ادخل على n8n official' })).toBeVisible();
+ const row = screen.container.querySelector('.panel-card > .panel-row')!;
+ const text = row.querySelector('.panel-row__text')!; const description = row.querySelector('.panel-row__d')!.getBoundingClientRect();
+ const line = row.querySelector('.panel-row__meta--wait')!; const lineBox = line.getBoundingClientRect(); const button = row.querySelector('button')!;
+ expect(line.parentElement, 'the state line is in the text column').toBe(text);
+ expect(button.parentElement, 'the button is at the row\'s end').toBe(row);
+ expect(Math.round(description.height / parseFloat(getComputedStyle(row.querySelector('.panel-row__d')!).lineHeight)), 'description lines').toBeLessThanOrEqual(3);
+ expect(lineBox.top, 'the state line is below the description').toBeGreaterThanOrEqual(description.bottom - 0.5);
+ expect(brokenWords(text), 'broken words').toEqual([]);
+});
+
 // #770: the list shows at once; each connected app reads "Checking…", in the row's waiting style, until its own test
 // answers, and one slow test holds no other row. The last good list stays while a new read fails, and is read again.
 test('a connected app reads Checking… until its own test answers, and the rest of the list does not wait for it', async () => {
@@ -290,4 +321,3 @@ test('after one good read, a read that fails keeps the last good list and is tri
   expect(rows(again).length).toBe(4);
  } finally { fetch.mockRestore(); }
 });
-

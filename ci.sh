@@ -102,24 +102,58 @@ case "${1:-check}" in
   # Any further arguments go to the browser suite; CI passes --shard=<i>/<n>, n its matrix's count (#335, #404, #653, #710, #755), and the proxy suite runs in
   # shard 1 only. A shard runs the spec files scripts/browser-shards.mjs gives it, split by measured time, in place of
   # Playwright's own --shard, which splits by test count (#653).
+  # --light=<base> is for a session's own run (#2364): the specs the change touches or that import a changed file, chosen
+  # by the same script, with no image and no proxy suite. No CI job runs it: a pull request runs no browser suite and the
+  # queue runs every shard (#2494).
   shift
-  shard='' args=()
+  shard='' light='' args=()
   for arg in "$@"; do
     if [[ $arg == --shard=* ]]; then shard=${arg#--shard=}
+    elif [[ $arg == --light=* ]]; then light=${arg#--light=}; [[ -n $light ]] || { echo 'the light check takes its base as --light=<ref>' >&2; exit 2; }
+    elif [[ $arg == --light ]]; then light=origin/main
     elif [[ $arg == --shard ]]; then echo 'the browser suite takes its shard as --shard=<i>/<n>' >&2; exit 2
     else args+=("$arg"); fi
   done
   set -- "${args[@]}"
   # A shard is its spec files, which Playwright would add to any other filter given beside it rather than narrow.
   [[ -n $shard && $# -gt 0 ]] && { echo "the browser suite runs a shard with no other arguments: $*" >&2; exit 2; }
+  [[ -n $light && $# -gt 0 ]] && { echo "the light check runs the specs its change names, with no other arguments: $*" >&2; exit 2; }
+  [[ -n $shard && -n $light ]] && { echo 'the browser suite runs a shard or the light check, never both' >&2; exit 2; }
   proxy=true
   [[ -n $shard ]] && [[ $shard != 1/* ]] && proxy=false
+  [[ -n $light ]] && proxy=false
   files=()
-  if [[ -n $shard ]]; then
+  if [[ -n $shard && -n ${CI_REPEAT:-} ]]; then
+    # A manual run's `repeat` (#2566, scripts/ci-repeat.mjs): this shard runs its one entry, a spec file and perhaps a
+    # grep, CI_REPEAT_EACH times with no retry and a trace kept for a failed repeat, on the same image and lanes as the
+    # queue's shard. The proxy suite and the shard's own files are left out.
+    proxy=false
+    mapfile -t args < <(node scripts/ci-repeat.mjs args "$CI_REPEAT" "${shard%%/*}" "${CI_REPEAT_EACH:-}")
+    [[ ${#args[@]} -gt 0 ]] || { echo "browser shard $shard has no entry of the repeat input" >&2; exit 1; }
+    set -- "${args[@]}"
+    echo "browser shard $shard repeats: $*"
+  elif [[ -n $shard ]]; then
     list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard")
     [[ -n $list ]] || { echo "browser shard $shard has no spec files" >&2; exit 1; }
     mapfile -t files <<< "$list"
     echo "browser shard $shard: ${files[*]}"
+  elif [[ -n $light ]]; then
+    # The change against the base the changes job read, through the same suite list the shards use. A change no spec
+    # imports, or a diff that cannot be read, runs every spec: the light check never hides a journey it cannot place.
+    changed=$(mktemp)
+    if git diff --no-ext-diff --no-renames --name-only -z "$light...HEAD" > "$changed" 2> /dev/null; then
+      list=$(node scripts/browser-shards.mjs affected < "$changed") || list=all
+    else
+      echo "browser light check: cannot read the change against $light, every spec runs" >&2
+      list=all
+    fi
+    rm -f "$changed"
+    if [[ -z $list || $list == all ]]; then
+      echo 'browser light check: every spec file'
+    else
+      mapfile -t files <<< "$list"
+      echo "browser light check: ${files[*]}"
+    fi
   fi
   # CI restores the dependencies and the browser from the fast job's caches before this, and installs Chromium alone on
   # a miss: the runner image has its system packages and fonts, so nothing here reaches a package mirror (#404). A local
@@ -128,7 +162,9 @@ case "${1:-check}" in
   images_loaded
   start_lanes
   wait_lanes
-  if [[ "${CI:-}" == "true" ]]; then
+  # The image and the proxy suite run inside it belong to the full check (#403, #2364); the light check drives the app
+  # scripts/web.sh builds below.
+  if [[ "${CI:-}" == "true" && -z $light ]]; then
     bash scripts/ci-image.sh
   fi
   # The browser suite's build is made while lane 0 serves the proxy suite below; lane 0's web server then only starts it.
@@ -143,6 +179,79 @@ case "${1:-check}" in
   # TEMPORARY (#2295)
   files=(tests/conversation-seven-tasks.spec.ts); set -- --repeat-each=20 --retries=0 --trace off
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
+  ;;
+ specs)
+  # The browser specs a pull request adds or changes, each run ten times with no retry (#2342): a test that fails one run
+  # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
+  # --retries=0 makes every failed repeat count, and Playwright's own report names the spec, the line and how many
+  # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
+  # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
+  # whole suite once. A helper-only change has nothing to repeat
+  # and skips the stage, and so does a change to more spec files than the budget below. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
+  # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
+  # give it.
+  shift
+  base=${1:-}
+  [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
+  # The checkout is GitHub's pull request merge commit, "Merge <head> into <base>": its first parent is the base branch
+  # this run tests against. The event's base commit is where the branch was cut, so a branch that merged main would
+  # count main's own changes too.
+  tested=$base
+  if [[ $(git log -1 --format=%s HEAD) =~ ^Merge\ [0-9a-f]{40}\ into\ [0-9a-f]{40}$ ]]; then tested=$(git rev-parse HEAD^1); fi
+  # Added or changed spec files, never a deleted one (a path Playwright cannot find fails the run) nor the proxy suite's
+  # (`integration` runs those on the proxy stack). The diff's own status is read: a base the checkout lacks fails the
+  # stage, not a silent empty list.
+  changed_file=$(mktemp)
+  if ! git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"; then
+    rm -f "$changed_file"
+    echo "the specs stage cannot read the diff against $tested" >&2
+    exit 1
+  fi
+  changed=()
+  while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
+  rm -f "$changed_file"
+  if (( ${#changed[@]} == 0 )); then
+    echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2
+    exit 0
+  fi
+  # Past the budget the repeat cannot finish (#2317): ten repeats of ten spec files are about a thousand test runs (the Plan
+  # board's ten specs, 960 runs, took 55.5 minutes in run 48607156510), and the first job (scripts/ci-areas.mjs, which holds
+  # the number) has already asked such a pull request for the browser suite once, in its shards, instead of this stage.
+  budget=$(node scripts/ci-areas.mjs --spec-budget)
+  if (( ${#changed[@]} > budget )); then
+    echo "this pull request changes ${#changed[@]} browser specs, more than the $budget the repeat takes; its browser verdict is the sharded suite's" >&2
+    exit 0
+  fi
+  # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with
+  # a regex character still selects its own file. The files it lists are then checked against the pull request's before
+  # the repeats count as passed: a spec the filter missed would otherwise pass unrun.
+  filters=()
+  for spec in "${changed[@]}"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
+  expected=$(printf '%s\n' "${changed[@]##*/}" | sort)
+  listed=$(npx playwright test "${filters[@]}" --list --reporter=json | node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
+  [[ $listed == "$expected" ]] || { echo "the specs stage selected other files than the pull request's specs: $listed" >&2; exit 1; }
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
+  ;;
+ flaky-repeat)
+  # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
+  # workflow's `changes` job reads the closed issues and writes the tests as a JSON file (scripts/flaky-repeat.mjs plan);
+  # each is Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed,
+  # and exits 1 on one.
+  shift
+  tests=${1:-}
+  [[ -n $tests && -s $tests ]] || { echo 'the flaky-repeat stage takes the file of tests to repeat' >&2; exit 2; }
+  load_images
+  images_loaded
+  start_lanes
+  wait_lanes
+  LANE=0 bash scripts/web.sh build
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes node scripts/flaky-repeat.mjs run "$tests"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
@@ -290,5 +399,5 @@ case "${1:-check}" in
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | flaky-repeat | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

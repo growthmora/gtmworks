@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
+const {servedEnvs}=await import(`${process.cwd()}/lib/served-models.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
 const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool,madeAgentTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
@@ -123,6 +124,40 @@ const offered=async()=>{
   assert.equal((await manage(route,{},key)).status,401,`the plugin's route refuses a read with ${label}`);
  }
  assert.ok(!(await readOwnerSessions(connection)).sessions.some(one=>one.session==='forged'),'a refused call marks nothing');
+ // The batch route answers the Engine's own read routes in one call (#2478, gtmworks-plugin/profile_reads.py): each answer is
+ // the one the route gives alone, for every profile, and a path that is not a read route of its list, or no key, is refused.
+ const batch=(paths,key)=>manage('/api/plugins/gtmworks/reads?profile=default',{method:'POST',body:JSON.stringify({paths})},key);
+ const asked=[...new Set([profile,...agents,'default'])].flatMap(name=>[`/api/config?profile=${name}`,`/api/config?profile=${name}&include_defaults=false`,`/api/config/schema?profile=${name}`,
+  `/api/env?profile=${name}`,`/api/model/options?profile=${name}`,`/api/tools/toolsets/image_gen/config?profile=${name}`,`/api/providers/oauth?profile=${name}`,`/api/mcp/catalog?profile=${name}`]);
+ // Each route is asked alone once first: the Engine's model list is built from a catalog it fetches and keeps (a profile's
+ // first read can differ from its later ones), so a body compared with another taken before the catalog was kept would
+ // differ with no fault of the batch's.
+ for(const path of asked) await (await manage(path)).arrayBuffer();
+ const together=await batch(['/api/profiles','/api/config/defaults','/api/providers/oauth','/api/credentials/pool',...asked]);
+ assert.equal(together.status,200,'the batch route answers');
+ const answers=(await together.json()).answers;
+ assert.equal(answers.length,4+asked.length,'one answer for each path');
+ for(const one of answers) {
+  const alone=await manage(one.path);
+  assert.equal(one.status,alone.status,`${one.path}: the same status as alone`);
+  if(alone.ok) assert.deepEqual(one.body,await alone.json(),`${one.path}: the same body as alone`);
+ }
+ // The key and address a provider that lists its own models is read with (#2499, profile_reads.py REVEALED) come in the
+ // same call, each the answer of the Engine's own reveal route: a profile holding none is its 404 and detail, with no value.
+ const revealed=servedEnvs().map(key=>({key,path:`/api/env/reveal?profile=${profile}&key=${key}`}));
+ const revealing=await batch(revealed.map(one=>one.path));
+ assert.equal(revealing.status,200,'the batch route answers a reveal of the two variables');
+ for(const [at,one] of (await revealing.json()).answers.entries()) {
+  const alone=await manage('/api/env/reveal',{method:'POST',body:JSON.stringify({key:revealed[at].key,profile})});
+  assert.equal(one.status,alone.status,`${revealed[at].key}: the same status as the Engine's own reveal`);
+  assert.deepEqual(one.body,await alone.json(),`${revealed[at].key}: the same body`);
+ }
+ assert.equal((await batch([`/api/env/reveal?profile=${profile}&key=API_SERVER_KEY`])).status,422,'no other variable is revealed');
+ assert.ok(answers.filter(one=>one.path.startsWith('/api/config?profile=')&&!one.path.includes('include_defaults')).every(one=>one.status===200),'the Engine answered the settings of every profile');
+ assert.equal((await batch(['/api/env?profile=default','/api/plugins/gtmworks/owner-sessions'])).status,422,'a path outside the list is refused for the whole call');
+ assert.equal((await batch(['/api/env?profile=default;x'])).status,422,'a path with another query is refused');
+ assert.equal((await batch(['/api/profiles'],'')).status,401,'the batch route refuses no key');
+ assert.equal((await batch(['/api/profiles'],'install-check-wrong-key')).status,401,'the batch route refuses a wrong key');
  console.log(`main Agent plugin: offered on ${profile} with no copy or line in any profile, ${files.length} files, its route refuses no key and a wrong key`);
 };
 

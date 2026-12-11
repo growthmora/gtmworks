@@ -41,6 +41,11 @@
   /* 44px touch targets on a phone (PRODUCT.md), where the reference draws 36px rows and buttons. */
   .gw .circle-btn { width: 44px; height: 44px; }
   .gw .thread-more { width: 44px; height: 44px; }
+  /* The pen that opens a private Conversation (#2080) gets its own 44px place under the Agent's face instead of lying on it,
+     so it and the tile are two tap areas that do not overlap (the drawer's budget, tests/navigation.spec.ts), and it is
+     always drawn: a narrow window with a mouse has no hover to show it. */
+  .gw .agent-cell { display: flex; flex-direction: column; align-items: center; }
+  .gw .agent-cell__pen { position: static; opacity: 1; width: 44px; height: 44px; }
   .gw .thread-menu { top: 0; }
   .gw .sb-item { height: 44px; }
   .gw .menu__item { min-height: 44px; }

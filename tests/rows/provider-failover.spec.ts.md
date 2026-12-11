@@ -1,4 +1,12 @@
-| `provider-failover.spec.ts` | Three ChatGPT subscriptions on the Company's Engine, Lead on ChatGPT (#621): the Owner switches the second off in Settings and the Engine takes it at once; the first has no quota left, so one message is one Turn on the Engine's chat socket (#1511) that asks the first, then the third, never the second, and the person gets one reply, with no word of the move in the page or the database; the worker logs one entry by gtmworks naming ChatGPT and ChatGPT 3, the Activity log draws it, and Settings shows the first out of quota; no token, token tail or Engine label is drawn. The next message runs on the third alone and logs nothing; once every account switched on has run out a request fails and the Engine records no move. The Conversation's messages and the Turn's end are the Engine's (#883, #1511): the Turn every account ran out on ends on the Engine's rate limit, and the chat says it is sent again at the reset (#1493). | 40 s | provider-switches.test.mjs (the order sent and each move copied once); supabase/tests/provider_switches.sql (worker only, each move once, Members of the Company only); scripts/check-engine-pool-order.py (the pinned Engine, in the install job) | new |
+file: `provider-failover.spec.ts`
+promise: Three ChatGPT subscriptions on the Company's Engine, Lead on ChatGPT (#621): the Owner switches the second off in Settings and the Engine takes it at once; the first has no quota left, so one message is one Turn on the Engine's chat socket (#1511) that asks the first, then the third, never the second, and the person gets one reply, with no word of the move in the page or the database; the worker logs one entry by gtmworks naming ChatGPT and ChatGPT 3, the Activity log draws it, and Settings shows the first out of quota; no token, token tail or Engine label is drawn.
+promise: The next message runs on the third alone and logs nothing; once every account switched on has run out a request fails and the Engine records no move.
+promise: The Conversation's messages and the Turn's end are the Engine's (#883, #1511): the Turn every account ran out on ends on the Engine's rate limit, and the chat says it is sent again at the reset (#1493).
+runtime: 40 s
+also guarded by: provider-switches.test.mjs (the order sent and each move copied once)
+also guarded by; supabase/tests/provider_switches.sql (worker only, each move once, Members of the Company only)
+also guarded by; scripts/check-engine-pool-order.py (the pinned Engine, in the install job)
+decision: new
 
 ## Cases
 

@@ -30,8 +30,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.bundledPlugin=true;
  // The Company's main Agent, made as first run makes it when the seed has none yet.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
-  select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','General',true,'co-10000000000000000000000000000001'
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+  select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'
   where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default)`);
  profile=String(laneRows(`select profile from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`)[0].profile);
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -400,3 +400,31 @@ for(const language of ['en','ar'] as const) {
   } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); query(`update public.people set language='en' where id='${people.reviewer}'`); await author.context.close(); }
  });
 }
+
+// #2326: a card drawn again while a popover is open (an act's answer landing, a live change) must leave the focus on the
+// control in hand. The search box of a popover used to take it back on every redraw, wherever the person was: a control
+// they had just pressed lost its focus, and a word being put into another field went into the search box instead.
+test('a redraw while a popover is open keeps the focus on the control in hand, never on its search box (#2326)',async({browser})=>{
+ const author=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(author.request,'POST','boards',{name:'Focus'})).body.id as string;
+  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Focus card'})).body.id as string;
+  expect((await call(author.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'green'})).status).toBe(201);
+  await author.page.goto(`${frame}/c/${card}`);
+  const page=inside(author.page);
+  const open=page.getByRole('dialog',{name:'Focus card'});
+  await expect(open).toBeVisible();
+  await open.locator('[data-focus="labels-action"]').click();
+  const labels=open.getByRole('dialog',{name:en.labels});
+  const search=labels.getByRole('searchbox',{name:en.searchLabels});
+  await search.fill('vid');
+  const checkbox=labels.getByRole('checkbox',{name:'Video'});
+  await search.press('Tab');
+  await expect(checkbox).toBeFocused();
+  // Putting the label on the card draws the card again: the checkbox keeps the focus, and the search box does not take it.
+  await author.page.keyboard.press('Space');
+  await expect(labels.getByRole('checkbox',{name:'Video'})).toBeFocused();
+  await expect(labels.getByRole('checkbox',{name:'Video'})).toBeChecked();
+ } finally { await author.context.close(); }
+});

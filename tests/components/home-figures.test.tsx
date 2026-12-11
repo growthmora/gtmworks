@@ -14,18 +14,18 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // Home's four figures (spec #1554): "Waiting on you", "Published this week" and "Bookings this week" say why they have no
-// number, and "Stopped cards" counts the stopped and failed Cards of the same board read and opens the board. At 390 and
+// number, and "Stopped tasks" counts the stopped and failed Cards of the same board read and opens the board. At 390 and
 // in Arabic every label, number and reason is drawn.
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 let company = '';
 let companies = 0;
 const card = (more: Partial<BoardCard> & { id: string, title: string }): BoardCard =>
- ({ column: 'planned', symbol: null, agent: null, person: null, comments: 0, line: null, publishOn: null, ...more });
+ ({ column: 'ready', symbol: null, agent: null, comments: 0, line: null, ...more });
 const cards = [
  card({ id: 't_stopped', title: 'Parked', symbol: { kind: 'stopped' } }),
  card({ id: 't_failed', title: 'Gave up', symbol: { kind: 'failed' } }),
- card({ id: 't_question', title: 'Which month?', column: 'waiting', symbol: { kind: 'question' }, waits: { mine: true, person: null } }),
- card({ id: 't_working', title: 'Writing', column: 'progress', symbol: { kind: 'working' } }),
+ card({ id: 't_question', title: 'Which month?', column: 'blocked', symbol: { kind: 'question' }, waits: { mine: true, person: null } }),
+ card({ id: 't_working', title: 'Writing', column: 'running', symbol: { kind: 'working' } }),
  card({ id: 't_planned', title: 'Later' }),
 ];
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -40,19 +40,19 @@ const show = (language: Language, rows: number | null = 0) => render(<LanguagePr
 </div></main></div></LanguageProvider>);
 const statOf = (label: string) => [...document.querySelectorAll<HTMLElement>('.stats .stat')].find(article => article.textContent?.includes(label))!;
 
-test('Stopped cards counts the stopped and failed Cards from the board read and opens the board', async () => {
+test('Stopped tasks counts the stopped and failed Cards from the board read and opens the board', async () => {
  await show('en');
- await expect.poll(() => statOf('Stopped cards').querySelector('strong')?.textContent).toBe('2');
- expect(statOf('Stopped cards').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/board');
+ await expect.poll(() => statOf('Stopped tasks').querySelector('strong')?.textContent).toBe('2');
+ expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
  await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe('1');
 });
 
-test('with the board unreadable Stopped cards says it could not be read, as Waiting on you does, and still opens the board', async () => {
+test('with the board unreadable Stopped tasks says it could not be read, as Waiting on you does, and still opens the board', async () => {
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board?') ? answer({ error: 'boardUnavailable' }, 503) : answer({}, 404));
  await show('en', null);
- await expect.poll(() => statOf('Stopped cards').textContent).toContain(i18n('en').t('unavailable'));
+ await expect.poll(() => statOf('Stopped tasks').textContent).toContain(i18n('en').t('unavailable'));
  expect(statOf('Waiting on you').textContent).toContain(i18n('en').t('unavailable'));
- expect(statOf('Stopped cards').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/board');
+ expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
 });
 
 test('Published this week and Bookings this week say why they have no number, never a bare Unavailable', async () => {

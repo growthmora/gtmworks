@@ -29,6 +29,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
+ // The Engine's plugin answers the prompt refresh an instructions or Skill save asks for (#2538).
+ fake.settings.bundledPlugin=true;
  // Lead keeps the Company's own profile; the Writer has one of its own and no Skill yet.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
  fake.settings.profiles.set(writerProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -45,9 +47,9 @@ test.beforeAll(async({browser},testInfo)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
-   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-    ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}'),
-    ('${writer}','${company}','${randomUUID()}','Writer','Writing',false,'${writerProfile}');
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+    ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
+    ('${writer}','${company}','${randomUUID()}','Writer',false,'${writerProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);

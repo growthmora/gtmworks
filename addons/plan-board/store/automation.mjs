@@ -1,9 +1,11 @@
 import { guest } from '../contract.mjs';
 import { nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { actionsOf, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
+import { actionsOf, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
 import { boardFor, idOf, notFound, personReads, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { valueOf } from './custom-fields.mjs';
+import { refuseOff } from './features.mjs';
 import { iso } from './rows.mjs';
 
 // A board's automation rules (#1392, spec #1365 stories 29, 66, 78 and 81): made, changed, turned on and off and deleted
@@ -44,13 +46,20 @@ async function checked(db,by,board,trigger,actions) {
  const open=new Set((await db.query(`select board_id||':'||id as list from plan_board.lists where archived_at is null and board_id=any($1::uuid[]) and id=any($2::uuid[])`,
   [[...new Set(lists.map(([on])=>on))],lists.map(([,list])=>list)])).map(row=>row.list));
  if(lists.some(([on,list])=>!open.has(`${on}:${list}`))) throw new Refused(400,'listInvalid');
- const labels=did.flatMap(action=>action.label?[action.label]:[]);
+ const labels=[...did.flatMap(action=>action.label?[action.label]:[]),...kept.kind==='card'&&kept.label?[kept.label]:[]];
  const theirs=new Set((await db.query('select id from plan_board.labels where board_id=$1 and id=any($2::uuid[])',[board,labels])).map(row=>row.id));
  if(labels.some(label=>!theirs.has(label))) throw new Refused(400,'labelInvalid');
- for(const action of did) if(action.person&&!await personReads(db,by.company,board,action.person)) throw new Refused(400,'personInvalid');
- const fields=did.flatMap(action=>[action.field,action.then?.field].filter(Boolean));
+ const people=[...did.flatMap(action=>action.person?[action.person]:[]),...kept.kind==='card'&&kept.person?[kept.person]:[]];
+ for(const person of people) if(!await personReads(db,by.company,board,person)) throw new Refused(400,'personInvalid');
+ if((kept.kind==='card'&&fieldEvents.includes(kept.event))||did.some(action=>fieldActions.includes(action.do))) await refuseOff(db,board,'customFields');
+ const fields=[...did.flatMap(action=>[action.field,action.then?.field].filter(Boolean)),...kept.kind==='card'&&kept.field?[kept.field]:[]];
  const ours=new Set((await db.query('select id from plan_board.custom_fields where board_id=$1 and id=any($2::uuid[])',[board,fields])).map(row=>row.id));
  if(fields.some(field=>!ours.has(field))) throw new Refused(400,'fieldInvalid');
+ // A value a rule sets is one its field takes: a text, a number, a date, a tick, or an option of a dropdown.
+ for(const action of did) if(action.do==='setField') {
+  const [field]=await db.query('select id,kind from plan_board.custom_fields where id=$1',[action.field]);
+  await valueOf(db,field,action.value);
+ }
  const agents=did.flatMap(action=>action.agent?[action.agent]:[]);
  const picked=new Set(agents.length&&by.role!==guest?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by.person,agents])).map(row=>row.agent_id):[]);
  if(agents.some(agent=>!picked.has(agent))) throw new Refused(400,'agentInvalid');
@@ -116,15 +125,18 @@ export const automationStore=({inCompany})=>({
   /**
    * A rule made by one of the board's Admins (#1392), who becomes its maker: its name, its trigger and its actions,
    * checked against the board. An activity entry of the board. @param {Asker} by @param {string} boardId
-   * @param {{name?:unknown,trigger?:unknown,actions?:unknown}} body
+   * It is made on unless `enabled` is false (a copy of a rule that is off, made off in the same write, #2595).
+   * @param {{name?:unknown,trigger?:unknown,actions?:unknown,enabled?:unknown}} body
    */
   makeRule:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await boardFor(db,by,boardId,'admin');
    const name=ruleName(body.name);
    const {trigger,actions}=await checked(db,by,board.id,body.trigger,body.actions);
-   const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at)
-    values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9) returning id`,
-   [by.company,board.id,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board.id),nextOf(trigger)]);
+   if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
+   const enabled=body.enabled!==false;
+   const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at,enabled)
+    values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10) returning id`,
+   [by.company,board.id,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board.id),enabled?nextOf(trigger):null,enabled]);
    await recordActivity(db,by,{board:board.id,list:listOfTrigger(trigger),kind:'rule.made',after:{rule:made.id,name}});
    return ruleRead(db,made.id);
   }),

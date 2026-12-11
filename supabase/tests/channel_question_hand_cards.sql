@@ -4,8 +4,8 @@ select plan(63);
 -- #149. Ads in RS Learning's general channel, shown to the Manager (2) and the Contributors (3, 5); the Owner (1) sees
 -- every Agent and Viewer 4 none. Lead is the main Agent. A team channel "scripts" holds Contributor 3 and Viewer 4 and
 -- the hidden Ads; the Manager and another Contributor are outside it, and Karim is a Manager of Aleem only.
-insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values('e9150000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e9158000-0000-0000-0000-000000000001','Ads','Ads',false,'channel-question-ads'),
- ('e9150000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'e9158000-0000-0000-0000-000000000002', 'Lead', 'General', true, 'co-10000000000000000000000000000001');
+insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e9150000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e9158000-0000-0000-0000-000000000001','Ads',false,'channel-question-ads'),
+ ('e9150000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'e9158000-0000-0000-0000-000000000002', 'Lead', true, 'co-10000000000000000000000000000001');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e9150000-0000-0000-0000-000000000001' from generate_series(2,5) n;
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values

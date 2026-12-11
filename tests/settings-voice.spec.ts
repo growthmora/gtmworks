@@ -28,8 +28,8 @@ test.beforeAll(async({},testInfo)=>{
  query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${co}'),
-   ('${writer}','${company}','${randomUUID()}','Writer','Writing',false,'${own}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}'),
+   ('${writer}','${company}','${randomUUID()}','Writer',false,'${own}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
   -- The Company's shared space, where its keys and speech options are written (company_key_profiles names it).
@@ -88,3 +88,42 @@ test('a Manager reads the Voice page with no control and the server refuses thei
  await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Voice',exact:true})).toHaveCount(0);
  expect((await page.request.get(`/api/voice-settings?company=${company}`)).status()).toBe(403);
 });
+
+// #2500: a row's words keep their width beside the control. The selects and the vocabulary box take their own width, so a
+// row's text is never squeezed to a letter a line; under 600px each control goes under its words, at the row's width.
+// Checked in English and in Arabic (right to left), at 1280px and 1920px, and on a phone.
+for(const [language,widths] of [['en',[1280,1920]],['ar',[1280]]] as const)
+ test(`on Settings → Voice (${language}) each row keeps its words beside its control on a desktop and puts the control under them on a phone`,async({page})=>{
+  query(`update public.people set language='${language}' where id='${omar}'`);
+  try {
+   await voicePage(page,'omar@example.com');
+   // The dialog's name is in the person's language, so the page's own ids are used.
+   const box=async(selector:string)=>(await page.locator(selector).boundingBox())!;
+   const ids=['provider','model','language','vocabulary'];
+   await expect(page.locator('#vc-provider')).toBeVisible();
+   for(const width of widths){
+    await page.setViewportSize({width,height:900});
+    for(const id of ids){
+     const title=await box(`#vc-${id}-t`);
+     const hint=await box(`#vc-${id}-d`);
+     const words=await box(`#vc-${id}-row .panel-row__text`);
+     const control=await box(`#vc-${id}`);
+     // The title is an inline span as wide as its own text, so the words' column is what must keep its width.
+     expect(words.width).toBeGreaterThan(120);
+     expect(title.height).toBeLessThanOrEqual(2*24);
+     expect(hint.height).toBeLessThanOrEqual(3*20);
+     // Beside the words (at the row's end: right of them in English, left of them in Arabic), not under them.
+     expect(control.y).toBeLessThan(title.y+title.height);
+     if(language==='en') expect(control.x).toBeGreaterThanOrEqual(words.x+words.width-1); else expect(control.x+control.width).toBeLessThanOrEqual(words.x+1);
+    }
+   }
+   await page.setViewportSize({width:390,height:844});
+   for(const id of ids){
+    const title=await box(`#vc-${id}-t`);
+    const control=await box(`#vc-${id}`);
+    const row=await box(`#vc-${id}-row`);
+    expect(control.y).toBeGreaterThanOrEqual(title.y+title.height);
+    expect(control.width).toBeGreaterThan(row.width*0.7);
+   }
+  } finally { query(`update public.people set language='en' where id='${omar}'`); }
+ });

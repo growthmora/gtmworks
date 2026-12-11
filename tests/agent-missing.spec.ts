@@ -29,9 +29,9 @@ test.beforeAll(async({browser},testInfo)=>{
  // Writer's. A Company with no Agent profile is not a Company gtmworks lists (#1057).
  query(`do $$ begin
   set local session_replication_role=replica;
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','6e000000-0000-0000-0000-000000000001','Lead','General',true,'${profile}'),
-   ('${writer}','${company}','6e000000-0000-0000-0000-000000000002','Writer','Writes the launch posts.',false,'${own(writer)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','6e000000-0000-0000-0000-000000000001','Lead',true,'${profile}'),
+   ('${writer}','${company}','6e000000-0000-0000-0000-000000000002','Writer',false,'${own(writer)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);

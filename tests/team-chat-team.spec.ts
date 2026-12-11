@@ -35,9 +35,9 @@ test.beforeAll(async({},testInfo)=>{
  lead=randomUUID(); hidden=randomUUID();
  query(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${hidden}','${company}',true);
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ('${lead}','${company}','${randomUUID()}','Mona','Marketing',true,'${profileOf(lead)}'),
-   ('${hidden}','${company}','${randomUUID()}','Sami','Sales',false,'${profileOf(hidden)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
+   ('${lead}','${company}','${randomUUID()}','Mona',true,'${profileOf(lead)}'),
+   ('${hidden}','${company}','${randomUUID()}','Sami',false,'${profileOf(hidden)}');
  end $$;`);
  for(const id of [lead,hidden]) fake.settings.profiles.set(profileOf(id),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.reply=(input:string)=>{ const said=/^Message from ([^:]+): ([\s\S]*)$/.exec(input); return said?`Got it, ${said[1]}: ${said[2]}`:'Got it.'; };
@@ -48,7 +48,8 @@ test.afterEach(()=>{
  for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
-const entry=(page:Page,name:string)=>page.locator('#sb-team .thread-item').filter({hasText:name});
+// An Agent's face in the sidebar opens its Team chat and carries its new-arrival mark (#2080).
+const entry=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
 
 test('a Member who is not shown the Agent finds no team chat for it, on the page and on its routes',async({page})=>{
  test.setTimeout(120000);
@@ -78,6 +79,9 @@ test('two messages sent at the same moment are answered one after the other, eac
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ // A third Member only reads the chat: no Run of theirs, so the page knows an open turn only by the chat's own last message.
+ const reader=await browser.newPage();
+ await signIn(reader,'viewer@example.com',`/c/rs-learning/team/${lead}`);
  await Promise.all([send(page,'Plan the launch'),send(second,'Write the ad')]);
  // Each sender sees their own message at once, before its turn starts.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'})).toBeVisible();
@@ -92,6 +96,14 @@ test('two messages sent at the same moment are answered one after the other, eac
  // Only once the first turn ended does the second start.
  await expect.poll(()=>next.turnStarted===true,{timeout:15000}).toBe(true);
  expect(first.liveEnded).toBe(true);
+ // The second turn is still open, and the first one's reply is drawn once on every page: its live words go when the session
+ // holds the reply, whatever turn is queued behind it, so no page draws that reply twice (a bubble of the live words is
+ // marked `data-writing`).
+ const firstWords=first.input.includes('Omar')?'Got it, Omar: Plan the launch':'Got it, Nour: Write the ad';
+ for(const each of [page,second,reader]) {
+  await expect(each.locator('.msg[data-author=agent] .bubble:not([data-writing])').filter({hasText:firstWords})).toBeVisible({timeout:15000});
+  await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:firstWords})).toHaveCount(1);
+ }
  fake.settings.release(next.id);
  await expect.poll(()=>next.liveEnded===true,{timeout:15000}).toBe(true);
  // Each sender sees their own reply when its turn ended, each with its own words, and the other's message too.
@@ -107,7 +119,7 @@ test('two messages sent at the same moment are answered one after the other, eac
  await page.reload();
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Write the ad'}).locator('.sender--user')).toHaveText('Nour');
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'}).locator('.sender--user')).toHaveText('Omar');
- await second.close();
+ await second.close(); await reader.close();
 });
 
 test('the entry is marked when another Member wrote since the reader last opened the chat, and the mark goes when they open it',async({page,browser})=>{
@@ -126,8 +138,7 @@ test('the entry is marked when another Member wrote since the reader last opened
  await expect(second.locator('.msg[data-author=agent] .bubble').filter({hasText:'News for the team'})).toBeVisible({timeout:15000});
  // The sidebar's own reads bring the mark: the writer, who has the chat open, is not marked.
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(1,{timeout:45000});
- await expect(entry(page,'Mona')).toHaveClass(/is-unread/);
- await expect(entry(page,'Mona')).toContainText('New messages');
+ await expect(entry(page,'Mona')).toHaveAccessibleName(/ · New messages · /);
  await expect(entry(second,'Mona').locator('[data-new]')).toHaveCount(0);
  // Pointing at the entry prefetches the chat; that is no open, and the mark stays.
  const openedOf=()=>String(rows(`select opened_at from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)[0]?.opened_at);
@@ -156,7 +167,7 @@ test('the team chat offers no archive, rename or delete',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
- // The sidebar's entry has no menu, as a Conversation's row does, and the page has no such control.
+ // The sidebar's face has no menu, as a Conversation's row does, and the page has no such control.
  await expect(entry(page,'Mona').locator('xpath=..').locator('.thread-more')).toHaveCount(0);
  await expect(page.locator('main').getByRole('button',{name:/archive|rename|delete/i})).toHaveCount(0);
  await expect(page.locator('main').getByRole('menuitem')).toHaveCount(0);

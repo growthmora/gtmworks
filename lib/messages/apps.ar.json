@@ -11,6 +11,7 @@
  "category.communication": "تواصل",
  "category.analytics": "تحليلات",
  "groupOn": "متوصل",
+ "groupWait": "مستنيك",
  "groupOff": "تقدر توصّلها",
  "stateConnected": "متوصل",
  "stateAttention": "محتاج يتوصل تاني",
@@ -20,7 +21,6 @@
  "stateChecking": "بنتأكد…",
  "stateWaiting": "مستني الدخول",
  "signInDo": "ادخل",
- "signInDoLabel": "ادخل على {0}",
  "signInFor": "ادخل لـ{0}",
  "waitingNote": "لسه محدش دخل عليه، فالوكلاء مش قادرين يوصلوله. ادخل عشان يبدأ.",
  "countWaiting": "{0} مستني الدخول",
@@ -431,5 +431,13 @@
  "error.appsKeysOff": "السيرفر مقفول للوكيل ده واتشالت مفاتيحه: شغّله بقيمة كل مفتاح.",
  "testFailedFor": "مردّتش على {0}.",
  "connectAttention": "اتضاف، بس الأداة مردّتش على المحرك.",
- "addFor": "ضيف لـ{0}"
+ "addFor": "ضيف لـ{0}",
+ "reachSkills": "المهارات دي عند وكلائك دلوقتي، وممكن توصّل له:",
+ "reachOn": "الوكلاء اللي عندهم المهارة:",
+ "reachReading": "بندوّر في مهارات وكلائك…",
+ "reachUnread": "مش قادرين نقرا مهارات وكلائك دلوقتي، فممكن تكون في مهارة توصّل له. جرّب تاني كمان دقيقة.",
+ "reachNothing": "مفيش حاجة في gtmworks بتوصّل لـ«{0}» دلوقتي.",
+ "reachOwn": "لو ليه سيرفر MCP، ممكن تضيفه كـ«{0}».",
+ "reachOwnDo": "ضيف أداة بتاعتك",
+ "reachOwnAsk": "الأدمن هو اللي بيضيفه."
 }

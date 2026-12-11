@@ -37,11 +37,11 @@ test.beforeAll(async({browser},testInfo)=>{
  // days sleeps): the states below are waiting, working and idle.
  query(`do $$ begin
     insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${copy}','${company}');
-  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,created_at,requested_by,profile) values
-   ('${copy}','${company}','${copyConnection}','Copy','Writes the copy.',false,now(),null,'${profileOf(copy)}'),
-   ('${lead}','${company}','${leadConnection}','Lead','General',true,now(),null,'${rsProfile}'),
-   ('${ads}','${company}','${adsConnection}','Meta Ads','Runs the Meta ads.',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
-   ('${seo}','${company}','${seoConnection}','SEO','Writes the blog.',false,now(),null,'${profileOf(seo)}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,profile) values
+   ('${copy}','${company}','${copyConnection}','Copy',false,now(),null,'${profileOf(copy)}'),
+   ('${lead}','${company}','${leadConnection}','Lead',true,now(),null,'${rsProfile}'),
+   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
+   ('${seo}','${company}','${seoConnection}','SEO',false,now(),null,'${profileOf(seo)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${rsProfile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${id(9)}','${company}','${omar}','${lead}','Lead');
@@ -119,10 +119,10 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(tab(details,'Tasks')).toHaveAttribute('aria-selected','true');
  await expect(tab(details,'Activity')).toHaveAttribute('aria-selected','false');
  await expect(panel.locator('.dp-label')).toContainText('On the board');
- await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/board');
+ await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/kanban');
  const cards=panel.locator('a.panel-row');
  await expect(cards.locator('.panel-row__t')).toHaveText(['Retargeting ads','June campaign']);
- await expect(cards.locator('.panel-row__meta')).toHaveText(['Planned','In progress']);
+ await expect(cards.locator('.panel-row__meta')).toHaveText(['Ready','Running']);
  await expect(cards.filter({hasText:'Spring copy'}),'another Agent\'s Card is not this one\'s').toHaveCount(0);
 
  await page.keyboard.press('ArrowRight');
@@ -147,7 +147,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await tab(details,'Tasks').click();
  await cards.filter({hasText:'June campaign'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/board\\?card=${cardIds['June campaign']}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cardIds['June campaign']}$`));
  await expect(page.getByRole('dialog')).toContainText('June campaign');
 });
 
@@ -201,9 +201,9 @@ test('the Files tab lists no file the Agent handed over in a channel, even to a 
 // Lead and SEO nothing. The Contributor and the Viewer see Copy without the waiting dot, and not SEO, hidden from them.
 const tiles=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)');
 for(const [who,email,shown] of [
- ['the Owner','omar@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Waiting on you','waiting'],[/^Private chat with Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['Private chat with SEO · Writes the blog. · Idle','idle']]],
- ['a Contributor','reviewer@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Idle','idle'],['Private chat with Meta Ads · Runs the Meta ads. · Working','working']]],
- ['a Viewer','viewer@example.com',[['Private chat with Lead · Main · General · Idle','idle'],['Private chat with Copy · Writes the copy. · Idle','idle'],['Private chat with Meta Ads · Runs the Meta ads. · Working','working']]],
+ ['the Owner','omar@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Waiting on you','waiting'],[/^Team chat with Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['Team chat with SEO · Writes the blog. · Idle','idle']]],
+ ['a Contributor','reviewer@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Idle','idle'],['Team chat with Meta Ads · Runs the Meta ads. · Working','working']]],
+ ['a Viewer','viewer@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Idle','idle'],['Team chat with Meta Ads · Runs the Meta ads. · Working','working']]],
 ] as const) test(`the sidebar shows ${who} each Agent's state as a dot on its face and at the end of its name`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,email,`/c/rs-learning/chat/${lead}`);

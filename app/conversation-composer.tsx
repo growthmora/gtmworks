@@ -106,7 +106,7 @@ function useSendFlights() {
  const drawn=shown.map(({id,host,left,top,width,height})=>createPortal(<span key={id} className="gw send-fly" aria-hidden="true" style={{left,top,width,height}}><ShellIcon name="send"/></span>,host,String(id)));
  return {fly,drawn};
 }
-export type CallableAgent={id:string,connection_id:string,name:string,speciality?:string|null,status?:AgentFaceState};
+export type CallableAgent={id:string,connection_id:string,name:string,status?:AgentFaceState};
 const CallableAgents=createContext<CallableAgent[]>([]);
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
  return <CallableAgents value={agents}>{children}</CallableAgents>;
@@ -217,7 +217,7 @@ function MentionPop({listId,label,items,index,pick,slash,references,after}:{list
   if(item.kind!==section&&item.kind!=='args') rows.push(<div key={`label-${at}`} className="menu__label">{t(sectionLabels[item.kind])}</div>);
   section=item.kind;
   const status=item.agent&&(stateOf(item.agent.id)??item.agent.status);
-  const about=item.agent?(abouts[item.agent.id]??item.agent.speciality):undefined;
+  const about=item.agent?abouts[item.agent.id]:undefined;
   rows.push(<button key={`${item.kind}-${at}`} type="button" className="menu__item" role="option" id={`${listId}-${at}`} aria-selected={at===index} tabIndex={-1}
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>

@@ -1,1 +1,6 @@
-| `install-job.mjs` | helper: the install job as one proof step read in as its `run` — the whole `scripts/ci-install-check.sh` with `scripts/ci-install-lib.sh` read in where it is sourced, with the job's shared steps around it (#402, #406) | — | — | helper, kept |
+file: `install-job.mjs`
+promise: helper: the install job as one proof step read in as its `run` — the whole `scripts/ci-install-check.sh` with `scripts/ci-install-lib.sh` read in where it is sourced, with the job's shared steps around it (#402, #406)
+runtime: —
+also guarded by: —
+decision: helper
+decision, kept

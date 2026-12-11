@@ -49,7 +49,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.fileBytes.set(`${work}/logo.svg`,{body:svg,type:'image/svg+xml'});
  query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
-   insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${agent}','${company}','Librarian','Keeps the files.',false,'${profile}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Librarian',false,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) values

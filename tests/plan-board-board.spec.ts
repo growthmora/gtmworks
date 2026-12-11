@@ -108,6 +108,470 @@ test('through the gate, every write of a board, a list and a Plan card is made a
  } finally { await context.close(); }
 });
 
+test('the board is drawn at Trello\'s measured sizes, and a press on a card front\'s badge row opens it (#2351)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/a/board.html, MEASURE.md 01-board): 48 px top bar, 56 px board
+ // header, the first list at x 12 and y 116, 272 px wide, and a 246 px card front. Measured on the Add-on's own page.
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello sizes'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  const steps=(await call(request,'POST',`cards/${card.id}/checklists`,{name:'Steps'})).body.made.id as string;
+  await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'});
+  await page.goto(`${addon}/b/${made.id}`);
+  const inner=page;
+  await expect(inner.locator('.card',{hasText:'A card'})).toBeVisible();
+  const box=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
+  const topbar=await box('.top-bar'), header=await box('.board-head'), at=await box('.list:not(.collapsed)'), front=await box('.card');
+  expect(Math.abs(topbar.height-48),'the top bar is 48 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(header.height-56),'the board header is 56 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.x-12),'the first list is at x 12').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
+  // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
+  // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
+  await inner.locator('#board-menu-button').click();
+  const menu=await box('#board-menu');
+  expect(Math.abs(menu.width-354),'the board menu is 354 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.y-44),'the board menu is 44 from the top').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.x+menu.width-1428),'the board menu ends 12 from the board side').toBeLessThanOrEqual(2);
+  expect(Math.abs((await box('#board-menu .panel-head')).height-48),'the menu header is 48 high').toBeLessThanOrEqual(2);
+  await inner.locator('#menu-about').click();
+  // The About panel is drawn again when its people arrive, which can detach the button a box was just asked of: ask again.
+  let back=null as Awaited<ReturnType<typeof box>>|null;
+  await expect.poll(async()=>(back=await inner.locator('#board-menu-back').boundingBox())!==null,{message:'the back arrow is drawn'}).toBe(true);
+  back=back!;
+  expect(Math.abs(back.width-32),'the back arrow is 32 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(back.x-(menu.x+8)),'the back arrow is 8 in from the menu').toBeLessThanOrEqual(2);
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-export').click();
+  expect(Math.abs((await box('#board-menu')).width-304),'Print and export is 304 wide').toBeLessThanOrEqual(2);
+  await inner.locator('#board-menu .close').click();
+  // A press on the badge row, not only the title, opens the card.
+  await inner.locator('.card',{hasText:'A card'}).locator('.badges').click();
+  await expect(inner.locator('.card-window')).toBeVisible();
+  await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',card.id);
+ } finally { await context.close(); }
+});
+
+
+test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its comments pane 459 wide (#2355)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card.html, MEASURE.md 10-card-back): the dialog 1080 wide, at
+ // x 180 and y 48 on a 1440 × 741 page, the left column 620 and the comments pane 459. Measured on the Add-on's own page.
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello card'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  await page.goto(`${addon}/c/${card.id}`);
+  const open=page.locator('.card-window.card-back');
+  await expect(open).toBeVisible();
+  const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
+  const dialog=await box('.card-window.card-back'), main=await box('.card-main'), side=await box('.card-side');
+  expect(Math.abs(dialog.x-180),'the card is at x 180').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.y-48),'the card is at y 48').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.width-1080),'the card is 1080 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(dialog.height-(741-128)),'the card is 613 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(main.width-620),'its main column is 620 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(side.width-459),'its comments pane is 459 wide').toBeLessThanOrEqual(2);
+  expect(side.x).toBeGreaterThan(main.x);
+  // The Comments toggle puts the pane away and the card narrows to 768 (#2355); pressed again, the pane is back.
+  await page.locator('[data-focus="nav-comments"]').click();
+  await expect(page.locator('.card-side')).toHaveCount(0);
+  expect(Math.abs((await box('.card-window.card-back')).width-768),'without its pane the card is 768 wide').toBeLessThanOrEqual(2);
+  await page.locator('[data-focus="nav-comments"]').click();
+  await expect(page.locator('.card-side')).toBeVisible();
+  // The compact band follows the title once the main column scrolls past it (#2355).
+  await page.locator('.card-main').evaluate(main => { main.scrollTop = 520; });
+  await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
+  // At 800 the two columns share the narrower dialog, so the comments pane keeps at least 300 px (#2355).
+  await page.setViewportSize({ width: 800, height: 741 });
+  const narrower = await box('.card-window.card-back'), narrowerMain = await box('.card-main'), narrowerSide = await box('.card-side');
+  expect(Math.abs(narrower.width-752),'at 800 the card is 752 wide').toBeLessThanOrEqual(2);
+  expect(narrowerMain.width).toBeGreaterThan(300);
+  expect(narrowerSide.width).toBeGreaterThanOrEqual(299);
+  await page.setViewportSize({ width: 1440, height: 741 });
+  // In Arabic the dialog is centred on the same page and the comments pane stands on the other side.
+  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  const mirrored=await box('.card-window.card-back'), mirroredMain=await box('.card-main'), mirroredSide=await box('.card-side');
+  expect(Math.abs(mirrored.x-180),'the card is at x 180 in Arabic too').toBeLessThanOrEqual(2);
+  expect(Math.abs(mirrored.width-1080),'the card is 1080 wide in Arabic too').toBeLessThanOrEqual(2);
+  expect(mirroredSide.x).toBeLessThan(mirroredMain.x);
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, each laid out at its measured sizes, in English and Arabic (#2356)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card-popovers.html, MEASURE.md 11-card-add-menu to 18-attachment):
+ // every popover is 304 wide, its start edge on its button's and 8 px under it (mirrored in Arabic), kept 4 px inside the
+ // window; its head is 48 high with a 32 px back arrow and close; Labels and Add stand under Add, Dates holds a 270 x 292
+ // calendar over 90 x 36 date boxes and a 270 x 40 select, Checklist's Add button, a member's row and the link's box are
+ // 280 wide (32, 40 and 36 high), and Cover's colours are 50 x 32 tiles on a 270 x 76 palette. The capture of 11 holds
+ // nothing inside Add's popover, so only its width and its anchor are held.
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello popovers'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  await call(request,'POST',`boards/${made.id}/labels`,{name:'Video',colour:'green'});
+  const open=page.locator('.card-window.card-back');
+  const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; }).toBe(true); return found!; };
+  const rect=(of:{x:number,y:number,width:number,height:number})=>({left:of.x,right:of.x+of.width,top:of.y,bottom:of.y+of.height});
+  for(const language of ['en','ar'] as const) {
+   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   const rtl=language==='ar';
+   // Where Trello stands a popover: the button's start edge on its own, 4 px inside the window at most, 8 px under it.
+   const stands=async(popover:string,button:string,name:string)=>{
+    const pop=rect(await box(popover)), at=rect(await box(button));
+    near(pop.right-pop.left,304,`${name}: 304 wide in ${language}`);
+    const want=rtl?Math.min(Math.max(4,at.right-304),1440-304-4):Math.min(Math.max(4,at.left),1440-304-4);
+    near(pop.left,want,`${name}: its start edge on its button's in ${language}`);
+    near(pop.top,Math.min(at.bottom+8,741-4-(pop.bottom-pop.top)),`${name}: 8 under its button in ${language}`);
+    return pop;
+   };
+   const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); };
+   const closePopover=async()=>{ await page.keyboard.press('Escape'); await expect(page.locator('.card-back .popover')).toHaveCount(0); };
+   await reopen();
+   await expect(page.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
+   // Add's menu, and the head every popover has: 48 high, the title between a back arrow's place and the close, 32 px each.
+   await page.locator('.card-actrow [data-focus="add-action"]').click();
+   const menu=await stands('.card-add-menu','.card-actrow [data-focus="add-action"]','Add');
+   near((await box('.card-add-menu .popover-head')).height,48,'the head is 48 high');
+   near((await box('.card-add-menu .popover-head .close')).width,32,'the close is 32 wide');
+   near(rect(await box('.card-add-menu .popover-head .close')).left-menu.left,rtl?8:304-8-32,'the close is 8 in from the end side');
+   // Labels, opened from Add, stands under Add, and its edit step has the back arrow in its head.
+   await page.locator('.card-add-row[data-focus="labels-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="add-action"]','Labels');
+   await expect(page.locator('.card-back .popover .picks.labels .chip').first()).toBeVisible();
+   await page.locator('.card-back .popover .edit').first().click();
+   const labels=rect(await box('.card-back .popover')), back=await box('.card-back .popover .popover-head .back');
+   near(back.width,32,'the back arrow is 32 wide');
+   near(rtl?labels.right-(back.x+back.width):back.x-labels.left,8,'the back arrow is 8 in from the start side');
+   await closePopover();
+   // Dates: its calendar 270 x 292, its boxes 90 x 36, its selects 270 x 40, the content 12 in from the start side.
+   await page.locator('.card-actrow [data-focus="add-action"]').click();
+   await page.locator('.card-add-row[data-focus="dates-action"]').click();
+   const dates=await stands('.dates-popover','.card-actrow [data-focus="add-action"]','Dates');
+   const calendar=await box('.dates-popover .dp-cal');
+   near(calendar.width,270,'the calendar is 270 wide'); near(calendar.height,292,'the calendar is 292 high');
+   near(rtl?dates.right-(calendar.x+calendar.width):calendar.x-dates.left,12,'the calendar is 12 in from the start side');
+   for(const which of ['startDateDay','dueDateDay']) {
+    const field=await page.getByLabel(catalogues[language][which]).boundingBox();
+    near(field!.width,90,`${which} is 90 wide`); near(field!.height,36,`${which} is 36 high`);
+   }
+   const select=await box('.dates-popover select');
+   near(select.width,270,'a select is 270 wide'); near(select.height,40,'a select is 40 high');
+   // A day pressed in the calendar sets the due date, and checks its box.
+   await page.locator('.dates-popover .dp-day:not(.outside)').nth(14).click();
+   await expect(page.getByRole('checkbox',{name:catalogues[language].dueDate,exact:true})).toBeChecked();
+   await expect(page.getByLabel(catalogues[language].dueDateDay)).toHaveValue(/^\d{4}-\d{2}-15$/);
+   // Another month has its one tab stop too, and a greyed day of its neighbour, pressed, takes its month and keeps the focus (so Escape still closes).
+   await page.getByRole('button',{name:catalogues[language].nextMonth}).click();
+   await expect(page.locator('.dates-popover .dp-day[tabindex="0"]')).toHaveCount(1);
+   await page.locator('.dates-popover .dp-day.outside').first().click();
+   await expect(page.locator('.dates-popover .dp-day:focus')).toHaveCount(1);
+   await closePopover();
+   // Checklist, Members and Attachment stand under their own buttons, with their content 280 wide.
+   await page.locator('.card-actrow [data-focus="checklist-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="checklist-action"]','Checklist');
+   const add=await box('.card-back .popover .row button');
+   near(add.width,280,'Checklist\'s Add is 280 wide'); near(add.height,32,'Checklist\'s Add is 32 high');
+   await closePopover();
+   await page.locator('.card-actrow [data-focus="members-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="members-action"]','Members');
+   const person=await box('.card-back .popover .picks button');
+   near(person.width,280,'a member row is 280 wide'); near(person.height,40,'a member row is 40 high');
+   await closePopover();
+   await page.locator('.card-actrow [data-focus="attach-action"]').click();
+   await stands('.card-back .popover','.card-actrow [data-focus="attach-action"]','Attachment');
+   const link=await box('.card-back .popover input[type="url"]');
+   near(link.width,278,'the link box is 278 wide'); near(link.height,36,'the link box is 36 high');
+   await closePopover();
+   // Cover: against the window's end, its colours 50 x 32 on a 270 x 76 palette.
+   await page.locator('.card-window-cover [data-focus="cover-action"], .card-tools [data-focus="cover-action"]').first().click();
+   await stands('.card-back .popover','.card-tools [data-focus="cover-action"]','Cover');
+   const palette=await box('.card-back .popover .cover-colours'), tile=await box('.card-back .popover .cover-colours .swatch');
+   near(palette.width,270,'the palette is 270 wide'); near(palette.height,76,'the palette is 76 high');
+   near(tile.width,50,'a colour tile is 50 wide'); near(tile.height,32,'a colour tile is 32 high');
+   await closePopover();
+  }
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+
+test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at the ⋯\'s start edge, 304 wide panels with a back arrow, the archived banner\'s 32 px buttons, in English and Arabic (#2357)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/b/card-actions.html, MEASURE.md 16-card-actions): each row of the menu
+ // is 232 x 32 at the Actions button's start edge, in a headless popover 8 px under it (Join y 112, Move 144, Copy 176,
+ // Watch 272, Share 321 and Archive 353 on a 1440 x 741 page), the two groups 17 px apart; Trello's Jira row is not drawn,
+ // and Merge, which Trello lacks, stands last. Each panel it opens is the shared 304 px popover with a back arrow to the menu.
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
+ const request=page.request;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello actions'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  const open=page.locator('.card-window.card-back');
+  const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; },{message:`${selector} is drawn`}).toBe(true); return found!; };
+  for(const language of ['en','ar'] as const) {
+   query(`update public.people set language='${language}' where id='${reviewer}'`);
+   const rtl=language==='ar';
+   await page.goto(`${addon}/c/${card.id}`);
+   await expect(open).toBeVisible();
+   await expect(page.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
+   const button=await box('.card-tools [data-focus="actions"]');
+   if(!rtl) near(button.x,1172,'the Actions button is at x 1172');
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   const menu=await box('.card-menu-popover');
+   near(menu.width,232,`the menu is 232 wide in ${language}`);
+   near(menu.x,rtl?button.x+button.width-232:button.x,`the menu's start edge is the button's in ${language}`);
+   near(menu.y,button.y+button.height+8,`the menu is 8 under the button in ${language}`);
+   await expect(page.locator('.card-menu-popover .popover-head')).toHaveCount(0);
+   const row=async(focus:string)=>await box(`.card-menu-popover [data-focus="${focus}"]`);
+   const rows:Record<string,number>={'join-action':112,'move-action':144,'copy-action':176,'watch-action':272,'share-action':321,archive:353,'merge-action':385};
+   for(const [focus,top] of Object.entries(rows)) {
+    const at=await row(focus);
+    near(at.width,232,`${focus} is 232 wide in ${language}`); near(at.height,32,`${focus} is 32 high in ${language}`);
+    near(at.y,top,`${focus} is at y ${top} in ${language}`);
+    near(at.x,menu.x,`${focus} is on the menu's start edge in ${language}`);
+   }
+   await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
+   near((await row('share-action')).y-((await row('watch-action')).y+32),17,'the groups are 17 apart');
+   near(menu.height,325,'the menu is 325 high');
+   // A panel is the shared 304 px popover under the same button, with a back arrow that puts the menu back.
+   await page.locator('.card-menu-popover [data-focus="move-action"]').click();
+   const panel=await box('.card-back .popover');
+   near(panel.width,304,`Move is 304 wide in ${language}`);
+   near(panel.y,Math.min(button.y+button.height+8,741-4-panel.height),`Move is 8 under the button, or 4 above the window's foot, in ${language}`);
+   near((await box('.card-back .popover .popover-head .back')).width,32,'its back arrow is 32 wide');
+   const listBox=await box('.card-back .popover .place-row label:first-child select'), position=await box('.card-back .popover .place-row label:last-child select');
+   expect(Math.abs(listBox.y-position.y),'List and Position stand side by side').toBeLessThanOrEqual(2);
+   await page.locator('.card-back .popover .popover-head .back').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   // Narrow (Trello's one-column layout, measured at 500): the menu and its panels keep 232 and 304, clamped 4 px inside the window.
+   await page.setViewportSize({width:500,height:800});
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   const narrowButton=await box('.card-tools [data-focus="actions"]'), narrowMenu=await box('.card-menu-popover');
+   near(narrowMenu.width,232,`the menu stays 232 wide at 500 in ${language}`);
+   near(narrowMenu.x,rtl?Math.max(4,narrowButton.x+narrowButton.width-232):Math.min(narrowButton.x,500-4-232),`the menu stands under the ⋯ at 500 in ${language}`);
+   await page.locator('.card-menu-popover [data-focus="copy-action"]').click();
+   const narrowPanel=await box('.card-back .popover');
+   near(narrowPanel.width,304,`Copy stays 304 wide at 500 in ${language}`);
+   expect(narrowPanel.x,'clamped inside the window').toBeGreaterThanOrEqual(3);
+   expect(narrowPanel.x+narrowPanel.width,'clamped inside the window').toBeLessThanOrEqual(497+1);
+   await page.locator('.card-back .popover .popover-head .back').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   await page.setViewportSize({width:1440,height:741});
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   await expect(page.locator('.card-menu-popover')).toBeVisible();
+   // Archived: the banner says so and holds Send to board and Delete as 32 px buttons.
+   const saved=()=>page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes(`/cards/${card.id}`));
+   const archiving=saved();
+   await page.locator('.card-menu-popover [data-focus="archive"]').click();
+   await expect(page.locator('.archived-note')).toBeVisible();
+   const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
+   near(send.height,32,'Send to board is 32 high'); near(remove.height,32,'Delete is 32 high');
+   // The measured widths are 140 and 89 with the drawing's font and English words; the font and the language decide the
+   // words' own width, so the test holds what the page decides: 46 px of icon, gap and padding around each button's words.
+   for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
+    const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
+    near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
+    // The card redraws as the archive is saved, so the words are found again at each look.
+    await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize).catch(()=>''),{message:`${focus}'s words are 14 px, the size the 140 and 89 were measured at`}).toBe('14px');
+   }
+   await archiving;
+   // The banner's Delete asks under its own button, and Escape gives the focus back to it.
+   await page.locator('.archived-note [data-focus="delete-banner"]').click();
+   const sure=await box('.card-back .popover');
+   near(sure.y,remove.y+remove.height+8,`Delete's question stands 8 under the banner's button in ${language}`);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-back .popover')).toHaveCount(0);
+   await expect(page.locator('.archived-note [data-focus="delete-banner"]')).toBeFocused();
+   // Asked from the menu, it stands under the ⋯, and Escape gives the focus back to that.
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   await page.locator('.card-menu-popover [data-focus="delete-action"]').click();
+   near((await box('.card-back .popover')).y,button.y+button.height+8,`Delete asked from the menu stands under the ⋯ in ${language}`);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-back .popover')).toHaveCount(0);
+   await expect(page.locator('.card-tools [data-focus="actions"]')).toBeFocused();
+   const restoring=saved();
+   await page.locator('.archived-note [data-focus="restore"]').click();
+   await expect(page.locator('.archived-note')).toHaveCount(0);
+   await restoring;
+  }
+ } finally {
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+
+test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, in English and Arabic, light and dark (#2353)',async({browser})=>{
+ // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
+ // its button, Create and the account menu 304, the information 360, the notifications 432, the Share dialog 584, and the
+ // search drop as wide as its box. Every popover starts on its button's start edge and 8 px under it, clamped 4 px inside
+ // the window, mirrored in Arabic; the theme changes the popover's colour without changing a size.
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
+ const request=page.request;
+ const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
+ const clamp=(start:number,width:number)=>Math.min(Math.max(4,start),1440-width-4);
+ const rightOf=(buttonRight:number,width:number)=>clamp(buttonRight-width,width)+width;
+ const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
+ const openFilter=async()=>{ await page.locator('#filter-button').click(); await expect(page.locator('#filter-panel')).toBeVisible(); };
+ try {
+  const made=(await call(request,'POST','boards',{name:'Trello menus'})).body as {id:string};
+  const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
+  await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'});
+  await page.goto(`${addon}/b/${made.id}`);
+  await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
+  // The filter: 384 px, its start edge on the button's, eight under it.
+  await openFilter();
+  let button=await box('#filter-button'), panel=await box('#filter-panel');
+  near(panel.width,384,'the filter is 384 wide');
+  near(panel.x,clamp(button.x,384),'the filter starts on its button');
+  near(panel.y,Math.min(button.y+button.height+8,900-4-panel.height),'the filter is 8 under its button');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#filter-panel')).toBeHidden();
+  // Create, the information and the account menu: 304, 360 and 304 px, eight under their buttons.
+  for(const [anchor,width,name] of [['#tb-create',304,'create'],['#tb-info',360,'info'],['#tb-account',304,'account']] as const) {
+   await page.locator(anchor).click();
+   const pop=page.locator(`#menu-pop[data-kind="${name}"]`);
+   await expect(pop).toBeVisible();
+   button=await box(anchor); panel=await box('#menu-pop');
+   near(panel.width,width,`the ${name} menu is ${width} wide`);
+   near(panel.x,clamp(button.x,width),`the ${name} menu starts on its button`);
+   near(panel.y,button.y+button.height+8,`the ${name} menu is 8 under its button`);
+   await page.keyboard.press('Escape');
+   await expect(pop).toBeHidden();
+  }
+  // The account menu's Theme sub-menu is the same 304 px popover, over the account's.
+  await page.locator('#tb-account').click();
+  await page.getByRole('button',{name:en.theme,exact:true}).click();
+  const theme=page.getByRole('dialog',{name:en.theme});
+  await expect(theme).toBeVisible();
+  near((await theme.boundingBox())!.width,304,'the Theme menu is 304 wide');
+  await page.keyboard.press('Escape');
+  // The notifications: 432 px, four from the window's end, starting at the top bar's bottom.
+  await page.locator('#bell').click();
+  await expect(page.locator('#bell-panel')).toBeVisible();
+  panel=await box('#bell-panel');
+  near(panel.width,432,'the notifications are 432 wide');
+  near(panel.x+panel.width,1436,'the notifications sit 4 from the end');
+  near(panel.y,48,'the notifications start at the top bar');
+  await page.locator('#bell-close').click();
+  // The Share dialog: 584 px, centred, 48 down.
+  await page.locator('#share-button').click();
+  await expect(page.locator('.share')).toBeVisible();
+  panel=await box('.share');
+  near(panel.width,584,'the Share dialog is 584 wide');
+  near(panel.x,(1440-584)/2,'the Share dialog is centred');
+  near(panel.y,48,'the Share dialog starts under the top bar');
+  // The dialog takes the focus, and keeps it from its first control to its last (#2460).
+  await expect(page.locator('#invite-who')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
+  await page.locator('.share .close').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(()=>page.evaluate(()=>Boolean(document.activeElement?.closest('#share')))).toBe(true);
+  await page.locator('.share .close').click();
+  // The search drop: its box's width, eight under it, with the recent boards before anything is typed.
+  await page.locator('#search-q').focus();
+  await expect(page.locator('#search-suggestions')).toBeVisible();
+  await expect(page.locator('#search-suggestions h2').first()).toHaveText(en.searchRecentBoards);
+  const search=await box('#search-box'), drop=await box('#search-suggestions');
+  near(drop.width,search.width,'the search drop is as wide as its box');
+  near(drop.x,search.x,'the search drop starts on its box');
+  near(drop.y,search.y+search.height+8,'the search drop is 8 under its box');
+  await page.keyboard.press('Escape');
+  // Arabic mirrors every anchor: the start edge is the right one, and no width changes.
+  query(`update public.people set language='ar' where id='${reviewer}'`);
+  await page.goto(`${addon}/b/${made.id}`);
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  // The board is read before the button is measured: its members move the button along the head.
+  await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
+  await openFilter();
+  button=await box('#filter-button'); panel=await box('#filter-panel');
+  near(panel.width,384,'the Arabic filter is 384 wide');
+  near(panel.x+panel.width,rightOf(button.x+button.width,384),'the Arabic filter starts on its button\'s right edge');
+  await page.keyboard.press('Escape');
+  await page.locator('#tb-create').click();
+  await expect(page.locator('#menu-pop')).toBeVisible();
+  button=await box('#tb-create'); panel=await box('#menu-pop');
+  near(panel.width,304,'the Arabic Create menu is 304 wide');
+  near(panel.x+panel.width,rightOf(button.x+button.width,304),'the Arabic Create menu starts on its button\'s right edge');
+  await page.keyboard.press('Escape');
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  // Dark: the same sizes, Trello's overlay surface.
+  query(`update public.people set theme='dark' where id='${reviewer}'`);
+  await page.goto(`${addon}/b/${made.id}`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await openFilter();
+  panel=await box('#filter-panel');
+  near(panel.width,384,'the dark filter is 384 wide');
+  await expect.poll(()=>page.locator('#filter-panel').evaluate(element=>getComputedStyle(element).backgroundColor)).toBe('rgb(43, 44, 47)');
+ } finally {
+  query(`update public.people set language='en', theme='light' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
+
+test('the account menu\'s Theme sub-menu saves the person\'s theme and the page takes it at once (#2353)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
+ try {
+  await page.goto(`${addon}/`);
+  // A page with body padding opens the notifications under its bell, not at a fixed 48 (#2460).
+  const bell=await page.locator('#bell').boundingBox();
+  await page.locator('#bell').click();
+  await expect(page.locator('#bell-panel')).toBeVisible();
+  const panel=await page.locator('#bell-panel').boundingBox();
+  expect(Math.abs(panel!.y-(bell!.y+bell!.height+8))).toBeLessThanOrEqual(2);
+  await page.locator('#bell-close').click();
+  await page.locator('#tb-account').click();
+  await page.getByRole('button',{name:en.theme,exact:true}).click();
+  await page.getByRole('radio',{name:en.themeDark}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'dark'}]);
+  // Saved on the person: the next page opened is dark too.
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  // Another choice, and the light theme back.
+  await page.locator('#tb-account').click();
+  await page.getByRole('button',{name:en.theme,exact:true}).click();
+  await page.getByRole('radio',{name:en.themeSystem}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+  // A save that fails puts the saved theme back, and the open Theme sub-menu checks it again (#2460).
+  await page.route('**/api/theme',route=>route.fulfill({status:500,body:'{}'}));
+  await page.getByRole('radio',{name:en.themeDark}).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
+  await expect(page.getByRole('radio',{name:en.themeSystem})).toBeChecked();
+  await expect(page.getByRole('radio',{name:en.themeDark})).not.toBeChecked();
+  await expect.poll(()=>laneRows(`select theme from public.people where id='${reviewer}'`)).toEqual([{theme:'device'}]);
+ } finally {
+  query(`update public.people set theme='light' where id='${reviewer}'`);
+  await context.close();
+ }
+});
+
 test('through the gate, Plan cards dropped again and again into one gap stay where they were dropped, their list spread out again',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
@@ -340,8 +804,10 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
    ['POST',`boards/${board}/labels`],['PATCH',`labels/${sky}`],['DELETE',`labels/${sky}`]]) {
    expect(await call(viewer.page.request,method,path,method==='DELETE'?undefined:{person:reviewer}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
   }
-  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true});
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true,shortcuts:true});
   expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:'yes'})).body).toEqual({error:'colourBlindInvalid'});
+  expect((await call(viewer.page.request,'PUT','me/settings',{shortcuts:'yes'})).body).toEqual({error:'shortcutsInvalid'});
+  expect((await call(viewer.page.request,'PUT','me/settings',{})).body).toEqual({error:'settingsInvalid'});
   // A card opens at its own address, and none that is not one.
   expect((await page.request.get(`${addon}/c/${card.id}`)).status()).toBe(200);
   expect((await page.request.get(`${addon}/c/0b0a0000-0000-4000-8000-00000000dead`)).status()).toBe(404);
@@ -563,8 +1029,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   try {
    await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // Making a board.
-   await board.getByLabel(t.boardName).fill(`${t.planBoards} ${language}`);
-   await board.getByRole('button',{name:t.makeBoard}).click();
+   await board.locator('#create-board-button').click();
+   await board.getByLabel(t.boardTitle).fill(`${t.planBoards} ${language}`);
+   await board.locator('form button.btn-block').click();
    await expect(board.getByRole('heading',{level:1,name:`${t.planBoards} ${language}`})).toBeVisible();
    await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
    const boardId=page.url().split('/b/')[1];
@@ -636,9 +1103,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect(await cardNames(board,'Doing')).toEqual(['Two']);
    await page.screenshot({path:test.info().outputPath(`plan-board-board-${language}.png`)});
    // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
-   // the way the pointer goes.
+   // the way the pointer goes. The point is the canvas's own top padding: empty of lists, and clear of the floating bar.
    const canvas=await middle(board.locator('#canvas'));
-   const empty={x:canvas.x,y:canvas.box.y+canvas.box.height-20};
+   const empty={x:canvas.x,y:canvas.box.y+5};
    await page.mouse.move(empty.x,empty.y);
    await page.keyboard.down('Shift');
    await page.mouse.wheel(0,300);
@@ -871,11 +1338,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await open.focus();
    // Space joins the card; the Members popover adds another and the face removes them.
    await page.keyboard.press(' ');
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
-   await open.getByRole('button',{name:t.addMembers}).click();
+   await open.getByRole('dialog',{name:t.addToCard}).getByRole('button',{name:t.members,exact:true}).click();
    await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
    await open.getByRole('button',{name:'مدير'}).click();
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toBeVisible();
+   await page.keyboard.press('Escape');
    await open.getByRole('button',{name:fill(t.removeCardMember,'مدير')}).click();
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toHaveCount(0);
    await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();
@@ -904,6 +1373,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(chips).toHaveCount(2);
    expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
    // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
    await open.getByRole('button',{name:t.dates,exact:true}).click();
    const dates=open.getByRole('dialog',{name:t.dates});
    await dates.getByRole('checkbox',{name:t.startDate,exact:true}).check();
@@ -944,6 +1414,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     const seen=inside(viewer.page).getByRole('dialog',{name:'Two drafts'});
     await expect(seen).toBeVisible();
     await expect(seen.locator('.chip.label')).toHaveCount(2);
+    await expect(seen.getByRole('button',{name:t.cardAdd,exact:true})).toHaveCount(0);
     await expect(seen.getByRole('button',{name:t.join})).toHaveCount(0);
     await expect(seen.getByRole('textbox')).toHaveCount(0);
    } finally { await viewer.context.close(); }
@@ -959,8 +1430,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(renamed).toHaveCount(0);
    await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"] .card-title-text`)).toHaveText('Two final');
    await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
-   const kinds=(await activity(request,board)).map(entry=>entry.kind);
-   expect(kinds.slice(0,17)).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
+   // The title redraws before its save lands, so the log is read until it holds the rename: the same list, not a looser one.
+   await expect.poll(async()=>(await activity(request,board)).map(entry=>entry.kind).slice(0,17),{message:'the card\'s changes are in the board\'s activity, newest first'}).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
     'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
     'card.created','card.created']);
   } finally {
@@ -1217,6 +1688,52 @@ test('through the gate, a Plan card keeps its members, labels and dates when its
  } finally { await context.close(); }
 });
 
+test('through the gate, the labels a list\'s move makes on a board keep the order they had on the board it came from, those made in one transaction included, and the labels that board had stay put (#2247)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const from=(await call(request,'POST','boards',{name:'Order from'})).body.id as string;
+  const to=(await call(request,'POST','boards',{name:'Order to'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${from}/lists`,{name:'Ordered'})).body.id as string;
+  const there=(await call(request,'POST',`boards/${to}/lists`,{name:'There'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  const labelsOf=async(board:string)=>(await call(request,'GET',`boards/${board}`)).body.labels as {id:string,name:string,colour:string}[];
+  // Seven labels made in one statement, so they share a creation time and the board orders them by their random ids; a card
+  // takes each, in an order of its own.
+  const names=['Golf','Alpha','Echo','Charlie','Foxtrot','Bravo','Delta'];
+  query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+   select '${company}','${from}',n,'sky_bold','${reviewer}',now() from unnest(array[${names.map(one=>`'${one}'`).join(',')}]) as n`);
+  const source=(await labelsOf(from)).filter(label=>names.includes(label.name));
+  expect(source).toHaveLength(names.length);
+  for(const label of [...source].reverse()) expect((await call(request,'POST',`cards/${card}/labels`,{label:label.id})).status).toBe(200);
+  // The other board has one of them already, made before: it is reused and keeps its place before the new ones.
+  const had=source[3].name;
+  const old=(await call(request,'POST',`boards/${to}/labels`,{name:had,colour:'sky_bold'})).body.id as string;
+  const before=(await labelsOf(to)).map(label=>label.id);
+
+  expect((await call(request,'PATCH',`lists/${list}`,{board:to,position:2**47})).status).toBe(200);
+  const placed=await labelsOf(to);
+  // The six it started with and the one it had stay in their order, and the six made come after them in the source's order.
+  expect(placed.slice(0,before.length).map(label=>label.id)).toEqual(before);
+  expect(placed.slice(before.length).map(label=>label.name)).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+  expect(placed.filter(label=>label.name===had).map(label=>label.id)).toEqual([old]);
+  const read=(await call(request,'GET',`boards/${to}`)).body.lists.find((one:{id:string})=>one.id===list).cards[0];
+  expect(new Set(read.labels)).toEqual(new Set(placed.filter(label=>names.includes(label.name)).map(label=>label.id)));
+  expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>(entry.after as {name:string}).name).filter(name=>name!==had).reverse()).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+  // Cards moved together make their labels in one transaction, a call each: the second card's come after the first's.
+  const second=(await call(request,'POST',`boards/${from}/lists`,{name:'Together'})).body.id as string;
+  const pair=[(await call(request,'POST',`lists/${second}/cards`,{name:'One'})).body.id as string,(await call(request,'POST',`lists/${second}/cards`,{name:'Two'})).body.id as string];
+  const groups=[['Lima','Kilo','Mike'],['Juliet','India','Hotel']];
+  for(const group of groups) query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+   select '${company}','${from}',n,'pink_bold','${reviewer}',now() from unnest(array[${group.map(one=>`'${one}'`).join(',')}]) as n`);
+  const made=(await labelsOf(from)).filter(label=>label.colour==='pink_bold');
+  for(const [at,group] of groups.entries()) for(const label of made.filter(one=>group.includes(one.name))) expect((await call(request,'POST',`cards/${pair[at]}/labels`,{label:label.id})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${from}/cards/bulk`,{cards:pair,act:'move',board:to,list:there,positions:[2**47,2**47+16384]})).status).toBe(200);
+  expect((await labelsOf(to)).filter(label=>label.colour==='pink_bold').map(label=>label.name))
+   .toEqual([...groups.map(group=>made.filter(one=>group.includes(one.name)).map(one=>one.name))].flat());
+ } finally { await context.close(); }
+});
+
 test('through the gate, a private board\'s Plan cards take as members only people who read the board, and only its Members and Admins change them (#1370, #1372)',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');
@@ -1292,6 +1809,7 @@ test('a label made on an open card while a member change is still on its way sta
   await context.route('**/plan/addon/api/cards/*/labels',async route=>{ if(route.request().method()==='POST') await labels.held; await route.continue(); });
   await page.goto(`${frame}/c/${card}`);
   const open=inside(page).getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.join}).click();
   await open.getByRole('button',{name:en.labels,exact:true}).click();
   await open.getByRole('button',{name:en.createLabel}).click();
@@ -1302,7 +1820,8 @@ test('a label made on an open card while a member change is still on its way sta
   const answered=page.waitForResponse(response=>response.url().endsWith('/members')&&response.request().method()==='POST');
   members.open();
   await answered;
-  await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
+  // The member is on the card: their face stands in its Members.
+  await expect(open.locator('.faces .face:not(.add)')).toHaveCount(1);
   await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
   // Taken off before its putting on is saved, the label ends off the card: both writes are answered, in order, and the
   // board as saved has it off.
@@ -1331,6 +1850,7 @@ test('a label taken off an open card before the board has saved it is taken off 
   const card=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].id;
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.labels,exact:true}).click();
   await dialog.getByRole('button',{name:en.createLabel}).click();
   await dialog.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Urgent');
@@ -1369,6 +1889,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
    await expect(inside(page).locator('#status')).toHaveText(en.saveFailed);
   };
   // The Dates form: a due date typed while Join waits stays typed after the refusal, and Save saves it.
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.join}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await dialog.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
@@ -1380,6 +1901,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
   await dialog.getByRole('button',{name:en.save,exact:true}).click();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].due).toBe(new Date('2027-03-10T15:45:00').toISOString());
   // The Move form: a list chosen while Join waits stays chosen after the refusal, and Move moves the card there.
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.join}).click();
   await dialog.getByRole('button',{name:fill(en.moveFromList,'Ideas')}).click();
   await dialog.getByLabel(en.list,{exact:true}).selectOption(doing);
@@ -1413,6 +1935,7 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
   // Clicked once: a repeating card is not left marked done.
   await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   const answered=page.waitForResponse(response=>response.url().endsWith(`/cards/${card}`)&&response.request().method()==='PATCH');
@@ -1446,6 +1969,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
   await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   await dialog.getByLabel(en.dueDateTime).fill('09:00');
@@ -1455,6 +1979,7 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
   // next occurrence the card has.
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0],{timeout:20000})
    .toMatchObject({due:'2027-01-14T08:30:00.000Z',repeat:'weekly'});
+  await dialog.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-14');
  } finally { await context.close(); }
@@ -1505,7 +2030,7 @@ test('a press that closes a list menu or ends a rename still does what was press
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Presses'})).body.id;
-  for(const name of ['Ideas','Doing']) await call(page.request,'POST',`boards/${board}/lists`,{name});
+  for(const name of ['Ideas','Doing','Later']) await call(page.request,'POST',`boards/${board}/lists`,{name});
   const ideas=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].id;
   await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Launch (Q3)!'});
   await page.goto(`${frame}/b/${board}`);
@@ -1513,17 +2038,17 @@ test('a press that closes a list menu or ends a rename still does what was press
   // An English name on the Arabic page reads left to right.
   await expect(inner.locator('.card',{hasText:'Launch (Q3)!'})).toHaveAttribute('dir','auto');
   expect(await inner.locator('.card',{hasText:'Launch (Q3)!'}).evaluate(card=>getComputedStyle(card).direction)).toBe('ltr');
-  // With Ideas's menu open, one press on Doing's "Add a card" closes the menu and opens the composer.
+  // With Ideas's menu open, one press on Later's "Add a card" closes the menu and opens the composer.
   await inner.getByRole('button',{name:fill(ar.listActions,'Ideas')}).click();
   await expect(inner.getByRole('menu')).toBeVisible();
-  await inner.locator('[data-list] .add-card').nth(1).click();
+  await inner.locator('[data-list] .add-card').nth(2).click();
   await expect(inner.getByRole('menu')).toHaveCount(0);
   await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
   await inner.getByRole('textbox',{name:ar.cardName}).press('Escape');
-  // Renaming Ideas, one press on Doing's "Add a card" saves the name and opens the composer.
+  // Renaming Ideas, one press on Later's "Add a card" saves the name and opens the composer.
   await inner.getByRole('button',{name:fill(ar.renameList,'Ideas')}).click();
   await inner.getByRole('textbox',{name:ar.listName}).fill('Ideas later');
-  await inner.locator('[data-list] .add-card').nth(1).click();
+  await inner.locator('[data-list] .add-card').nth(2).click();
   await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
   await expect(inner.locator('.list-name',{hasText:'Ideas later'})).toBeVisible();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].name).toBe('Ideas later');
@@ -1550,11 +2075,12 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
   await page.goto(frame);
   // Among the Company's boards (it is in their recently viewed too, #1395).
   await expect(inner.locator('ul.boards').getByRole('link',{name:fill(en.openBoard,'Looked at')})).toBeVisible();
-  await expect(inner.getByRole('button',{name:en.makeBoard})).toHaveCount(0);
+  await expect(inner.locator('#create-board-button')).toHaveCount(0);
+  await expect(inner.locator('#create-board')).toHaveCount(0);
  } finally { await context.close(); }
 });
 
-test('the board menu drawer opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
+test('the board menu opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
  const board=inside(page);
  try {
@@ -1565,21 +2091,25 @@ test('the board menu drawer opened over the Visibility button takes every press 
   await call(page.request,'PATCH',`cards/${card}`,{archived:true});
   await page.goto(`${frame}/b/${made}`);
   await expect(board.locator('#visibility-button')).toBeVisible();
-  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
-  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  // A press the page took before its scripts were all there opens nothing: the menu is pressed again until Archived items is in it.
+  await expect(async()=>{
+   if(!await board.locator('#board-menu').isVisible()) await board.getByRole('button',{name:en.boardMenu,exact:true}).click({timeout:3000});
+   await board.getByRole('button',{name:en.archivedItems,exact:true}).click({timeout:3000});
+  }).toPass({timeout:20000});
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
   // The head's tools sit after its name at a width the font decides. Give the name the width, measured from this page,
   // that keeps the tools on the head's first line and puts the Visibility button under the drawer's left edge; a real
   // name of that width does the same, without this test depending on the font's text widths. At 1280 by 720 a press at
   // that edge is then the drawer's, not the button's.
   const layout=await board.locator('.board-head').evaluate(head=>{
-   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
+   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, views=document.getElementById('views-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
    const button=document.getElementById('visibility-button')!, drawer=document.getElementById('board-menu')!;
    const width=(element:Element)=>element.getBoundingClientRect().width, gap=parseFloat(getComputedStyle(head).columnGap)||0;
    const box=drawer.getBoundingClientRect(), shown=button.getBoundingClientRect();
    const filter=shown.left-tools.getBoundingClientRect().left;
-   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(role)-width(tools)-3*gap-4,
-    box.left+1-head.getBoundingClientRect().left-3*gap-width(star)-width(role)-filter-shown.width/2));
+   // The name, the star, the views button, the role and the tools are the head's own line, four gaps between them.
+   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(views)-width(role)-width(tools)-4*gap-4,
+    box.left+1-head.getBoundingClientRect().left-4*gap-width(star)-width(views)-width(role)-filter-shown.width/2));
    h1.style.width=`${name}px`;
    const placed=button.getBoundingClientRect();
    const at=document.elementFromPoint(box.left+1,placed.top+placed.height/2);
