@@ -74,7 +74,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
   if (!foundOf(id) || id.startsWith('pending-')) return;
   if (!held.opened) held.windowKept = document.activeElement;
   // A card opened whole from its own quick editor (Back) starts its history as one opened anew does.
-  const another = held.opened !== id || held.quick;
+  const another = held.opened !== id || held.quick || Boolean(held.cell);
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);

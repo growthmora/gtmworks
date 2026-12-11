@@ -44,7 +44,8 @@ export function drawCell(card, list) {
   // What the person was doing in the popover goes on in the one drawn in its place: the focused control, a search's caret.
   const kept = cardWindow.querySelector('.popover input[type="search"]');
   const keptAt = kept && kept === document.activeElement ? [kept.selectionStart, kept.selectionEnd] : null;
-  const focused = cardWindow.contains(document.activeElement) ? document.activeElement.dataset.focus ?? null : null;
+  const focusedIn = cardWindow.contains(document.activeElement);
+  const focused = focusedIn ? document.activeElement.dataset.focus ?? null : null;
   const close = () => endCell();
   const host = el('div', { class: 'card-back cell-host', 'data-open-cell': card.id, onkeydown: event => {
     if (event.key === 'Escape') { event.preventDefault(); close(); return; }
@@ -63,6 +64,8 @@ export function drawCell(card, list) {
   const searchInput = host.querySelector('.popover input[type="search"]');
   if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
   else if (focused) host.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+  // A control with no key of its own (the popover's Close) is drawn again: the keyboard stays in the popover.
+  else if (focusedIn) host.querySelector('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')?.focus();
 }
 
 /** The List cell's popover: the board's lists, the card's own marked, each putting the card at its end. */

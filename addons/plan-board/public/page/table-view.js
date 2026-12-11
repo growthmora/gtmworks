@@ -99,8 +99,9 @@ function stepRow(card, by) {
   if (moveCardTo(card, target, place)) say(t('rowMoved', nameOf(card), target.name, String(place + 1)));
 }
 /** A card put at the end of a list by its row's List cell: as it moves on the board, with its undo and its refusal (moveCardTo). */
-function moveRowToEnd(card, target) {
-  const from = held.board.lists.find(list => list.cards.includes(card));
+function moveRowToEnd(id, target) {
+  // The card as the board has it now: a board read again while the popover was open has new objects in place of the old.
+  const card = cardOf(id)?.card, from = card && held.board.lists.find(list => list.cards.includes(card));
   if (!from || !held.board.lists.includes(target)) return;
   const index = target === from ? target.cards.length - 1 : target.cards.length;
   if (moveCardTo(card, target, index)) say(t('rowMoved', nameOf(card), target.name, String(index + 1)));
@@ -198,8 +199,8 @@ function addListRow(columns) {
     const typed = name.value.trim();
     if (!typed) { name.focus(); return; }
     held.tableListDraft = '';
-    addList(typed);
-    say(t('listAdded', typed));
+    // Said once the store has made it: a list refused is told by the write itself.
+    addList(typed).then(made => { if (made) say(t('listAdded', typed)); });
     focusNext('table-list-name');
     draw();
   };
@@ -289,7 +290,7 @@ function drawRow(card, list, fields, movable) {
     if (!canChange || !onStore || (kind !== 'list' && card.mirrorOf)) return el('td', {}, el('span', { class: classes }, content));
     const key = `cell-${kind}-${card.id}`;
     return el('td', {}, el('button', { type: 'button', class: `${classes} table-cell-button`, 'data-key': key, 'aria-haspopup': 'dialog', 'aria-label': `${t(word, name)}: ${said}`,
-      onclick: () => { if (!held.dragged) openCell(card, popover, key, kind === 'list' ? target => moveRowToEnd(card, target) : null); } }, content));
+      onclick: () => { if (!held.dragged) openCell(card, popover, key, kind === 'list' ? target => moveRowToEnd(card.id, target) : null); } }, content));
   };
   const row = el('tr', { class: complete ? 'complete' : undefined, 'data-row': card.id },
     el('td', { class: 'row-handle-cell' }, movable && onStore && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,

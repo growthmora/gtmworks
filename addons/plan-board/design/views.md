@@ -119,6 +119,8 @@ spacing:
   pb-inbox-w: 274px
   pb-planner-w: 402px
   pb-switch-w: 400px
+  # The Table's Add menu (#2453): its Card and List, over the Add button.
+  pb-view-add-menu-w: 200px
   pb-inbox-add-h: 36px
   # The Switch boards popover's rows, head, search and tile (#2359), and the Planner's hour.
   pb-switch-row-h: 48px

@@ -407,5 +407,8 @@ export const saved = (item, made, attribute) => {
   }
   if (held.composer?.after === was) held.composer.after = made.id;
   if (held.composer?.list === was) held.composer.list = made.id;
+  // The Table's Add row, with a list made a moment ago chosen, saves into it by its saved id.
+  if (held.tableAddList === was) held.tableAddList = made.id;
+  for (const option of canvas.querySelectorAll(`[data-key="table-add-list"] option[value="${was}"]`)) option.value = made.id;
 };
 

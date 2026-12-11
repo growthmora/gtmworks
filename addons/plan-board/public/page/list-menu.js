@@ -351,12 +351,12 @@ export function drawComposer(list) {
       el('button', { type: 'button', class: 'close', 'aria-label': t('cancelNewCard'), text: '×', onclick: close })), fromImage);
 }
 
-/** A list made at the board's end, on the page at once and saved: the board's own composer and the Table's Add menu make one this way. */
+/** A list made at the board's end, on the page at once and saved: the board's own composer and the Table's Add menu make one this way. Answers the store's, once the list on the page has its saved id. */
 export function addList(name) {
   // The store puts it after every list of the board, and says where.
   const list = { id: `pending-${++held.pending}`, name, archivedAt: null, colour: null, collapsed: false, pinned: false, cardLimit: null, watching: false, cards: [] };
   held.board.lists.push(list);
-  write('POST', `boards/${held.board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); });
+  return write('POST', `boards/${held.board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); return made; });
 }
 
 export function drawAddList() {

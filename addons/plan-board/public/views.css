@@ -109,7 +109,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .table-cell-button:focus-visible { outline: 2px solid var(--pb-field-focus); outline-offset: -2px; }
 /* The Add menu (#2453): the switcher's popover look, standing over the Add button. */
 .table-add-place { position: relative; display: inline-flex; }
-.table-add-menu { inset-block-start: auto; inset-block-end: calc(100% + 4px); display: grid; gap: 4px; width: 200px; padding: 8px; }
+.table-add-menu { inset-block-start: auto; inset-block-end: calc(100% + 4px); display: grid; gap: 4px; width: var(--pb-view-add-menu-w); padding: 8px; }
 .table-add-menu .views-item { width: 100%; }
 /* A cell's popover (#2453) stands over the Table with no blanket: it is the card's own popover, its card behind it shut (table-cells.js). */
 .card-backdrop.is-cell, .card-backdrop.is-cell:has(> .card-back) { padding: 0; background: none; }
