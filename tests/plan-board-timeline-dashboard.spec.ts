@@ -74,6 +74,7 @@ test('through the gate, a board\'s Dashboard starts with four tiles that its Mem
   expect((await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,{chart:'pie'})).body.tiles[1]).toEqual({...tiles[1],chart:'pie'});
   // The database refuses what the store does, beneath it: a tile with any other chart is not kept.
   expect(()=>query(`update plan_board.dashboards set tiles=jsonb_set(tiles,'{0,chart}','"area"') where board_id='${board}'`)).toThrow(/dashboards_tile_charts/);
+  expect(()=>query(`update plan_board.dashboards set tiles=jsonb_set(tiles,'{0,chart}','["bar"]') where board_id='${board}'`)).toThrow(/dashboards_tile_charts/);
   for(const body of [{chart:'area'},{chart:'Line'},{data:'card'},{},{chart:'pie',filter:'mine'}]) {
    expect(await call(admin.request,'PATCH',`boards/${board}/dashboard/tiles/${tiles[1].id}`,body),JSON.stringify(body)).toEqual({status:400,body:{error:'tileInvalid'}});
   }
