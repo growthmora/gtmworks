@@ -99,3 +99,41 @@ test('Settings → Models holds each id once at every change of its load, a relo
  expect(seen,'ids two elements held at one moment').toEqual({});
  expect(changes,'the watcher saw the page change').toBeGreaterThan(100);
 });
+
+// #2564's cause: React's server puts a finished part of more than 500 bytes in a hidden segment after the page's first
+// bytes, and the browser reveals it later: each segment's script marks its part queued and React's reveal ($RV) runs the
+// queue a frame, or up to 300 ms, on. A part told to draw again while queued (its own read landing, or the Agents' Abouts
+// every Company page reads) was drawn by the browser while the server's copy still waited in its segment: every section
+// twice. Here the reveal is held until the browser's reads of the page have landed and been drawn, so that moment happens
+// on every run, and then let go.
+declare global { interface Window { __reveal?: ()=>void } }
+const holdReveals=()=>{
+ let reveal:((batch:unknown[])=>void)|undefined; const queued=new Set<unknown[]>(); let held=true;
+ Object.defineProperty(window,'$RV',{configurable:true,set:(value:(batch:unknown[])=>void)=>{ reveal=value; },
+  get:()=>reveal&&((batch:unknown[])=>{ if(held) queued.add(batch); else reveal!(batch); })});
+ window.__reveal=()=>{ held=false; for(const batch of queued) reveal!(batch); queued.clear(); };
+};
+test('Settings → Models holds each id once while its parts wait for their reveal, its reads and the Agents\' Abouts landed first',async({page,context})=>{
+ test.setTimeout(3*60*1000);
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // A first open, whose reads the web process keeps (#2477): the next load is drawn with them, its parts in full.
+ const read=(part:string)=>page.waitForResponse(response=>{ const url=new URL(response.url()); return url.pathname==='/api/settings-parts'&&url.searchParams.get('part')===part&&!url.searchParams.has('kept'); },{timeout:60000});
+ const first=Promise.all([read('models'),read('speech')]);
+ await page.goto('/c/rs-learning/settings?section=models');
+ await first;
+ await context.addInitScript(watchEveryChange);
+ await context.addInitScript(holdReveals);
+ const landed=Promise.all([read('models'),read('speech'),read('abouts')]);
+ await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'load'});
+ await landed;
+ // What the reads brought has been drawn (the page has stopped changing), and the parts still wait, queued, in their hidden segments.
+ await settled(page);
+ await expect(page.locator('div[hidden][id^="S:"] > section').first(),'a part waits, hidden, for its reveal').toBeAttached();
+ const waiting=await take(page);
+ await page.evaluate(()=>window.__reveal!());
+ await expect(page.locator('div[hidden][id^="S:"]'),'every part was revealed').toHaveCount(0);
+ await expect(section(page)).toBeVisible();
+ await settled(page);
+ expect({waiting:waiting.twice,revealed:(await take(page)).twice},'ids two elements held at one moment').toEqual({waiting:{},revealed:{}});
+});
