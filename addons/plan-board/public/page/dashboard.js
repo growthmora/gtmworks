@@ -79,46 +79,50 @@ const barColour = (tile, part) => tile.data === 'due' || tile.data === 'label' ?
 
 /**
  * The grid a bar graph and a line graph share, as Trello draws them: its numbers, a slot per part with the part's name
- * under it, and the box that holds the chart and the counts said to a screen reader as a table. `mark` draws what a part
- * adds in its slot (a bar, or a point of the line) and `after` what goes over all of them (the line).
+ * under it, and the box that holds the chart and the counts said to a screen reader as a table. `marks` draws what the
+ * parts add over the grid (the bars, or the line and its points) from `place`: where a count and a part's slot stand.
  */
-function gridChart(tile, parts, mark, after) {
+function gridChart(tile, parts, marks) {
   const width = 600, height = 340, left = 36, right = 8, top = 12, bottom = 84;
   const plot = width - left - right, plotHeight = height - top - bottom;
   const most = Math.max(1, ...parts.map(part => part.count));
   const step = niceStep(most), ceiling = Math.max(step * 4, Math.ceil(most / step) * step);
   const x = at => rtl ? width - at : at;
-  const marks = [];
+  const slot = plot / Math.max(parts.length, 1);
+  const place = { x, y: count => top + plotHeight * (1 - count / ceiling), base: top + plotHeight, slot, left, middle: at => x(left + at * slot + slot / 2) };
+  const grid = [];
   for (let value = 0; value <= ceiling + 1e-9; value += step) {
-    const y = top + plotHeight * (1 - value / ceiling);
+    const y = place.y(value);
     const ticks = svg('text', { x: String(rtl ? width - left + 14 : left - 14), y: String(y + 4), 'text-anchor': rtl ? 'start' : 'end' });
     ticks.textContent = String(+value.toFixed(1));
-    marks.push(svg('line', { class: 'grid-line', x1: String(x(left)), x2: String(x(width - right)), y1: String(y), y2: String(y) }), ticks);
+    grid.push(svg('line', { class: 'grid-line', x1: String(x(left)), x2: String(x(width - right)), y1: String(y), y2: String(y) }), ticks);
   }
-  const slot = plot / Math.max(parts.length, 1);
-  const place = { x, y: count => top + plotHeight * (1 - count / ceiling), base: top + plotHeight, slot, left };
-  const drawn = [];
   for (const [at, part] of parts.entries()) {
-    const middle = x(left + at * slot + slot / 2);
-    drawn.push(mark(part, at, place));
-    const label = svg('text', { x: String(middle), y: String(top + plotHeight + 14), 'text-anchor': rtl ? 'start' : 'end', transform: `rotate(${rtl ? 40 : -40} ${middle} ${top + plotHeight + 14})` });
+    const middle = place.middle(at);
+    const label = svg('text', { x: String(middle), y: String(place.base + 14), 'text-anchor': rtl ? 'start' : 'end', transform: `rotate(${rtl ? 40 : -40} ${middle} ${place.base + 14})` });
     label.textContent = part.name.length > 16 ? `${part.name.slice(0, 15)}…` : part.name;
-    marks.push(label);
+    grid.push(label);
   }
-  marks.push(svg('line', { class: 'axis', x1: String(x(left)), x2: String(x(width - right)), y1: String(top + plotHeight), y2: String(top + plotHeight) }));
+  grid.push(svg('line', { class: 'axis', x1: String(x(left)), x2: String(x(width - right)), y1: String(place.base), y2: String(place.base) }));
   const chart = svg('svg', { class: 'chart', viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
-  chart.append(...marks, ...(after ? after(parts, place) : []), ...drawn);
+  chart.append(...grid, ...marks(place));
   return el('div', { class: 'tile-chart-box' }, chart, countsTable(tile, parts));
+}
+/** A graph's mark of one part: a shape that says the part's name and count to a screen reader and on hover. */
+function partMark(tag, attributes, part) {
+  const said = t('tilePart', part.name, cardsText(part.count));
+  const mark = svg(tag, { ...attributes, role: 'img', 'aria-label': said });
+  const title = svg('title', {});
+  title.textContent = said;
+  mark.append(title);
+  return mark;
 }
 /** A bar graph, as Trello draws it: a bar per part, with the part's name under it. */
 function barChart(tile, parts) {
-  return gridChart(tile, parts, (part, at, { x, y, base, slot, left }) => {
-    const barWidth = Math.min(34, slot * 0.7), barLeft = left + at * slot + (slot - barWidth) / 2, barHeight = base - y(part.count);
-    const bar = svg('rect', { class: 'bar', x: String(x(barLeft + barWidth)), y: String(y(part.count)), width: String(barWidth), height: String(Math.max(barHeight, 0)), rx: '2', fill: barColour(tile, part),
-      role: 'img', 'aria-label': t('tilePart', part.name, cardsText(part.count)) });
-    const title = svg('title', {}); title.textContent = t('tilePart', part.name, cardsText(part.count)); bar.append(title);
-    return bar;
-  });
+  return gridChart(tile, parts, ({ x, y, base, slot, left }) => parts.map((part, at) => {
+    const barWidth = Math.min(34, slot * 0.7), barLeft = left + at * slot + (slot - barWidth) / 2;
+    return partMark('rect', { class: 'bar', x: String(x(barLeft + barWidth)), y: String(y(part.count)), width: String(barWidth), height: String(Math.max(base - y(part.count), 0)), rx: '2', fill: barColour(tile, part) }, part);
+  }));
 }
 /**
  * A line graph, as Trello draws it (#2452): the same grid, a point per part at its count in the part's slot, and one line
@@ -126,16 +130,12 @@ function barChart(tile, parts) {
  * bar has.
  */
 function lineChart(tile, parts) {
-  const middle = (at, { x, slot, left }) => x(left + at * slot + slot / 2);
-  const points = [];
-  return gridChart(tile, parts, (part, at, place) => {
-    const dot = svg('circle', { class: 'point', cx: String(middle(at, place)), cy: String(place.y(part.count)), r: '5', fill: barColour(tile, part),
-      role: 'img', 'aria-label': t('tilePart', part.name, cardsText(part.count)) });
-    const title = svg('title', {}); title.textContent = t('tilePart', part.name, cardsText(part.count)); dot.append(title);
-    points.push(`${middle(at, place)},${place.y(part.count)}`);
-    return dot;
-  }, () => [svg('polyline', { class: 'line', points: points.join(' '), fill: 'none' })]);
+  return gridChart(tile, parts, ({ y, middle }) => [
+    svg('polyline', { class: 'line', fill: 'none', points: parts.map((part, at) => `${middle(at)},${y(part.count)}`).join(' ') }),
+    ...parts.map((part, at) => partMark('circle', { class: 'point', cx: String(middle(at)), cy: String(y(part.count)), r: '5', fill: barColour(tile, part) }, part))]);
 }
+/** The drawer of each chart a tile may keep (tileCharts, ../tiles.mjs). */
+const drawers = { bar: barChart, pie: pieChart, line: lineChart };
 /** The counts a chart draws, as a table for a screen reader. */
 function countsTable(tile, parts) {
   return el('table', { class: 'visually-hidden tile-bars' }, el('caption', { text: t(`tileTitle_${tile.data}`) }),
@@ -222,7 +222,7 @@ function drawTile(tile) {
     menuOpen ? el('div', { class: 'tile-menu', role: 'menu' },
       el('button', { type: 'button', role: 'menuitem', 'data-key': `tile-edit-${tile.id}`, text: t('tileEdit'), onclick: () => { dashboard.menu = null; dashboard.chosen = null; dashboard.editing = tile.id; focusNext(`tile-chart-${tile.chart}`); draw(); } }),
       el('button', { type: 'button', role: 'menuitem', class: 'danger', text: t('tileDelete'), onclick: () => removeTile(tile) })) : null,
-    emptyOf(tile, parts) ? el('p', { class: 'empty tile-empty', text: t(`tileEmpty_${tile.data}`) }) : tile.chart === 'pie' ? pieChart(tile, parts) : tile.chart === 'line' ? lineChart(tile, parts) : barChart(tile, parts),
+    emptyOf(tile, parts) ? el('p', { class: 'empty tile-empty', text: t(`tileEmpty_${tile.data}`) }) : drawers[tile.chart](tile, parts),
     parts.shown ? el('p', { class: 'note tile-note', text: t('tileDisplaying', String(parts.shown), String(parts.of)) }) : null);
 }
 
