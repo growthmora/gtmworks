@@ -329,10 +329,21 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  page.on('console',m=>{ if(m.type()==='error'||m.type()==='warning') log.push(`console.${m.type()}@${stamp()}ms ${m.text().slice(0,200)}`); });
  page.on('pageerror',e=>log.push(`pageerror@${stamp()}ms ${String(e).slice(0,200)}`));
  await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; w.__lt=[]; w.__raf=0; new PerformanceObserver(list=>{ for(const e of list.getEntries()) w.__lt.push([Math.round(e.startTime),Math.round(e.duration)]); }).observe({type:'longtask',buffered:true}); const tick=()=>{ w.__raf++; requestAnimationFrame(tick); }; tick(); });
+ await page.evaluate(()=>{
+  const w=window as unknown as {__nav:string[]}; w.__nav=[]; const t0=performance.now();
+  const note=(kind:string,detail:string)=>{ w.__nav.push(`${Math.round(performance.now()-t0)}ms ${kind} ${detail} len=${history.length}`); };
+  for(const method of ['pushState','replaceState'] as const) {
+   const original=history[method].bind(history);
+   history[method]=(state:unknown,unused:string,url?:string|URL|null)=>{ note(method,`${String(url)} <- ${(new Error().stack??'').split('\n').slice(2,5).map(line=>line.trim().replace(/^at /,'').slice(0,90)).join(' | ')}`); return original(state,unused,url); };
+  }
+  addEventListener('popstate',()=>note('popstate',location.pathname));
+  const nav=(window as unknown as {navigation?:{addEventListener:(name:string,run:(event:{navigationType:string,destination:{url:string},userInitiated:boolean})=>void)=>void}}).navigation;
+  nav?.addEventListener('navigate',event=>note('navigate',`${event.navigationType} ${event.destination.url} user=${event.userInitiated}`));
+ });
  await page.getByRole('dialog',{name:'Branch into a new Conversation?'}).getByRole('button',{name:'Branch',exact:true}).click();
  try { await expect(page).not.toHaveURL(new RegExp(conversation),{timeout:20000}); console.log(`DIAG navigated after ${stamp()}ms; requests: ${log.length}`); }
  catch(error) {
-  const inPage=await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; return JSON.stringify({now:Math.round(performance.now()),raf:w.__raf,longtasks:w.__lt.slice(-25),visible:document.visibilityState,url:location.href,history:history.length,dialogs:document.querySelectorAll('dialog[open]').length}); }).catch(e=>'evaluate failed '+e);
+  const inPage=await page.evaluate(()=>{ const w=window as unknown as {__lt:number[][],__raf:number}; return JSON.stringify({now:Math.round(performance.now()),raf:w.__raf,longtasks:w.__lt.slice(-25),visible:document.visibilityState,url:location.href,history:history.length,dialogs:document.querySelectorAll('dialog[open]').length,nav:(window as unknown as {__nav:string[]}).__nav}); }).catch(e=>'evaluate failed '+e);
   const server=(()=>{ try { return readFileSync(serverLogOf(),'utf8').split('\n').slice(-40).join('\n'); } catch(e) { return 'no log '+e; } })();
   console.log(`DIAG STALL after ${stamp()}ms\nin page: ${inPage}\nfinished/failed requests:\n${log.join('\n')}\nstill pending:\n${[...alive.values()].join('\n')}\nserver log tail:\n${server}`);
   throw error;
