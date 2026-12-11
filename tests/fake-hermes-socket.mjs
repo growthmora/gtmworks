@@ -56,7 +56,7 @@ export function chatSocket(settings,engine) {
  const {state,findRequest}=sessions;
  // The Bot Chat's watch (#2079): a viewer's calls on a Bot Chat's stored id, and the turn a Run of it plays.
  const watch=watchOf(ctx);
- const watched=new Map(watch.calls().flatMap(([names,answer])=>names.map(name=>[name,answer])));
+ const viewerCalls=new Map(watch.calls().flatMap(([names,answer])=>names.map(name=>[name,answer])));
  state.watch={...watch.state,turn:watch.turn};
 
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
@@ -64,7 +64,7 @@ export function chatSocket(settings,engine) {
  async function call(ws,method,params,ok,fail) {
   const chatOf=()=>{ const chat=state.live.get(String(params.session_id??'')); if(!chat) fail(4001,'session not found'); return chat; };
   // A call about a Bot Chat's stored id is the viewer's: the same method names as a private Conversation's, another wire.
-  const viewer=watch.isBotChat(params.session_id)?watched.get(method):undefined;
+  const viewer=watch.isBotChat(params.session_id)?viewerCalls.get(method):undefined;
   if(viewer) return viewer({ws,method,params,ok,fail});
   const answer=methods.get(method);
   return answer?answer({ws,method,params,ok,fail,chatOf}):false;

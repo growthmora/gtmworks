@@ -101,21 +101,22 @@ question 1: an image part (image_url) -> 409 permission_denied
 question 1: a file part (input_file) -> 409 permission_denied
 question 1: text parts only -> 409 permission_denied
 question 1: the same message as a string -> ran completed; as a list with string content -> ran completed
-question 1: the chat gained 4 rows, all from the two accepted Runs: ["Message from Mona: only words e288eb29.","Message from Mona: only words e288eb29."]
+question 1: the same image part on a Run with no session -> accepted, ran completed
+question 1: the chat gained 4 rows, all from the two accepted Runs: ["Message from Mona: only words 3ab963d2.","Message from Mona: only words 3ab963d2."]
 YES question 1-run-parts: a Run in a Bot Chat takes its message as words and nothing else: any input made of content parts (an image, a file, even text alone) is refused 409 permission_denied before it reaches the chat, while a string, or a list whose content is a string, runs
 question 2: session.resume of the Bot Chat on the management socket answered a socket session of its own (resumed true, running false)
 question 2: brief answered {"attached":true,"name":"brief.txt","path":"/opt/data/profiles/alpha/attachments/brief.txt","ref_path":"profiles/alpha/attachments/brief.txt","uploaded":true}
 question 2: again answered {"attached":true,"name":"brief-2.txt","path":"/opt/data/profiles/alpha/attachments/brief-2.txt","ref_path":"profiles/alpha/attachments/brief-2.txt","uploaded":true}
 question 2: picture answered {"attached":true,"name":"picture.png","path":"/opt/data/profiles/alpha/attachments/picture.png","ref_path":"profiles/alpha/attachments/picture.png","uploaded":true}
-question 2: image answered {"attached":true,"name":"upload_g95iqzjr.png","path":"/opt/data/profiles/alpha/images/upload_g95iqzjr.png"}
-question 2: on the Engine's disk: /opt/data/profiles/alpha/attachments: | brief-2.txt | brief.txt | picture.png |  | /opt/data/profiles/alpha/images: | upload_g95iqzjr.png
+question 2: image answered {"attached":true,"name":"upload_680axj4k.png","path":"/opt/data/profiles/alpha/images/upload_680axj4k.png"}
+question 2: on the Engine's disk: /opt/data/profiles/alpha/attachments: | brief-2.txt | brief.txt | picture.png |  | /opt/data/profiles/alpha/images: | upload_680axj4k.png
 YES question 2-where-it-lands: a file put on a resumed Bot Chat with file.attach lands in the profile's own attachments folder, not in a folder of the session, and is named by a path to read from the Engine's home, `@file:profiles/<profile>/attachments/<name>`; a second file of the same name is numbered, never written over the first
-question 3: the Run ended completed with the socket closed; the stored message: "@file:profiles/alpha/attachments/brief.txt\n\nMessage from Mona: what does the file say a57216cd?\nREPLY got it a57216cd\n\n--- Attached Context ---\n\n📄 @file:profiles/alpha/attachments/brief.txt (5 tokens)\n```\nthe brief says hello\n```"
+question 3: the Run ended completed with the socket closed; the stored message: "@file:profiles/alpha/attachments/brief.txt\n\nMessage from Mona: what does the file say 511b9f87?\nREPLY got it 511b9f87\n\n--- Attached Context ---\n\n📄 @file:profiles/alpha/attachments/brief.txt (5 tokens)\n```\nthe brief says hello\n```"
 question 3: the model's call held the file's words: 1 of its kept requests
 question 3: the second file of the same name was not read: 0 of its kept requests
 question 3: an image named by an @file: line: the Run ended completed; the stored message: "--- Attached Context ---\n\n📎 @file:profiles/alpha/attachments/picture.png (image/png, 70 B) — binary file, not inlined as text. It is available on disk at `~/.hermes/attachments/picture.png`. Use your tools to work with it (read or convert it, extract its text, or view/render it as needed); do not tell the user the file type is "
 YES question 3-the-reference: a Run in a Bot Chat whose words open with the `@file:` line takes the file: the Engine reads it from its own disk, the model's call holds a text file's words and the stored message keeps the line and the words after it under "--- Attached Context ---", also with the socket that put the file there already closed; an image or another binary file is named with where it is on disk, "binary file, not inlined as text", for the Agent's tools to open
-question 4: image.attach_bytes answered {"attached":true,"path":"/opt/data/profiles/alpha/images/upload_g95iqzjr.png","text":"[User attached image: upload_g95iqzjr.png]"}; the next Run ended completed; its model call held a note of the image in 0 kept requests; the stored message: "Message from Mona: after the staged image cd30d65c."
+question 4: image.attach_bytes answered {"attached":true,"path":"/opt/data/profiles/alpha/images/upload_680axj4k.png","text":"[User attached image: upload_680axj4k.png]"}; the next Run ended completed; its model call held a note of the image in 0 kept requests; the stored message: "Message from Mona: after the staged image 86f71191."
 YES question 4-staged-image: an image staged with image.attach_bytes waits for the next prompt.submit of that socket session, and a Run in the Bot Chat does not take it: the model's call holds no note of it and the stored message names none
 
 VERDICT a file in a Bot Chat Run's input: no — the door takes words only; a Run whose input is made of content parts is refused 409 permission_denied, an image part included.

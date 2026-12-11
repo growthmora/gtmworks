@@ -172,13 +172,13 @@ test('a question and a Permission request wait on the session until a viewer ans
  assert.deepEqual(snapshot.prompts.map(prompt=>prompt.prompt_id),[asked.payload.prompt_id]);
  assert.equal((await readRun(run)).status,'running');
  const answer=(who,text)=>who.call('clarify.respond',{session_id:chat,execution_generation:asked.execution_generation,prompt_id:asked.payload.prompt_id,answer:text});
- assert.deepEqual((await answer(watching,'Team')).result,{status:'ok'});
+ assert.deepEqual((await answer(watching,'Team')).result,{status:'resolved',prompt_id:asked.payload.prompt_id});
  assert.deepEqual((await answer(late,'Starter')).result,{status:'expired'},'the first answer settles it');
  const permission=await until(()=>watching.frames.find(frame=>frame.type==='approval.request'),'the Permission request');
  assert.equal(permission.payload.command,'rm -rf /work/x');
  assert.equal((await readRun(run)).status,'waiting_for_approval');
  const choose=(who,choice)=>who.call('approval.respond',{session_id:chat,execution_generation:permission.execution_generation,prompt_id:permission.payload.prompt_id,choice});
- assert.deepEqual((await choose(late,'once')).result,{status:'ok'});
+ assert.deepEqual((await choose(late,'once')).result,{status:'resolved',prompt_id:permission.payload.prompt_id});
  assert.deepEqual((await choose(watching,'deny')).result,{status:'expired'});
  assert.equal((await waitRun(run)).status,'completed');
  assert.equal(fake.settings.runs.find(each=>each.id===run).asked[0].answer,'Team');

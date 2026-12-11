@@ -81,10 +81,14 @@ await main(async()=>{
   const plain=await run(`Message from Mona: only words ${tag}.\nREPLY seen plain`);
   const listed=await run([{role:'user',content:`Message from Mona: only words ${tag}.\nREPLY seen listed`}]);
   say(`question 1: the same message as a string -> ${plain.refused?plain.refused.status:`ran ${plain.done.status}`}; as a list with string content -> ${listed.refused?listed.refused.status:`ran ${listed.done.status}`}`);
+  // And the same image part on a Run with no session: the door that refuses it is the Bot Chat's, not the part's kind.
+  const apart=await startRun(ALPHA,shapes['an image part (input_image)']);
+  const apartDone=await waitRun(ALPHA,apart.run_id);
+  say(`question 1: the same image part on a Run with no session -> accepted, ran ${apartDone.status}`);
   await sleep(500);
   const after=(await messages(ALPHA,chat)).slice(before);
   say(`question 1: the chat gained ${after.length} rows, all from the two accepted Runs: ${JSON.stringify(after.filter(row=>row.role==='user').map(row=>first(text(row))))}`);
-  record('1-run-parts',refusals.every(one=>one.refused)&&!plain.refused&&plain.done.status==='completed'&&!listed.refused&&after.filter(row=>row.role==='user').length===2,
+  record('1-run-parts',refusals.every(one=>one.refused)&&!plain.refused&&plain.done.status==='completed'&&!listed.refused&&apartDone.status==='completed'&&after.filter(row=>row.role==='user').length===2,
    'a Run in a Bot Chat takes its message as words and nothing else: any input made of content parts (an image, a file, even text alone) is refused 409 permission_denied before it reaches the chat, while a string, or a list whose content is a string, runs');
  }
 

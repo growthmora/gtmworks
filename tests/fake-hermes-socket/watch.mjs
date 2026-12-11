@@ -18,7 +18,10 @@ import { hex } from './words.mjs';
 // `tool.complete`; after the calls `agent.step` and `session.usage`; the reply a piece at a time as `message.delta`;
 // `session.info` (idle) and `message.complete`. A turn that is stopped sends `agent.print` "⚡ Interrupted during API
 // call." and a `message.complete` of outcome `cancelled`, and leaves the Engine's own line as the Agent's message.
-// Not played, because the probe did not record them: the frames the Engine adds around a turn (`platforms.changed`, a
+// Not played: a question with no viewer attached is declined at once and a flagged command waits and is refused
+// (bot-mode.md, 7a and 7c): here a prompt waits for the Run API's route as before, whoever is attached. A Run's own stop
+// only ends the Run while the turn finishes (question 2), which the fake plays as the turn's end with the words so far.
+// Not played either, because the probe did not record them: the frames the Engine adds around a turn (`platforms.changed`, a
 // title's `session.info`, a second `session.usage`).
 
 /**
@@ -112,14 +115,15 @@ export function watchOf(ctx) {
     return ok({execution_state:'running'}),true;
    }],
    // The viewer answers the prompt a turn waits on, by its id and the turn's generation. The first answer settles it; a
-   // later one is told it was already settled (`expired`, as `request.answer` tells one for a request gone).
+   // later one is told `expired`, as `request.answer` tells one for a request gone: the probe recorded only the answer that settles
+   // (`{status: "resolved", prompt_id}`, bot-mode.md), so a refused later answer's words are the fake's own.
    [['clarify.respond'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);
     if(params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
     const asked=chat.run?.asked.find((/** @type {any} */ one)=>one.prompt_id===params.prompt_id&&one.live);
     if(!asked||asked.settled) return ok({status:'expired'}),true;
     asked.settled='answered'; asked.answer=String(params.answer??'');
-    return ok({status:'ok'}),true;
+    return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
    }],
    [['approval.respond'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);
@@ -127,7 +131,7 @@ export function watchOf(ctx) {
     const asking=chat.run?.approvals.find((/** @type {any} */ one)=>one.request_id===params.prompt_id&&one.live);
     if(!asking||asking.settled) return ok({status:'expired'}),true;
     asking.settled='answered'; asking.choice=String(params.choice??'deny');
-    return ok({status:'ok'}),true;
+    return ok({status:'resolved',prompt_id:params.prompt_id}),true;
    }],
   ]),
   isBotChat,
