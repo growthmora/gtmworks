@@ -26,6 +26,7 @@ promise: A Plan card's description (#1373): through the gate, the Markdown writt
 promise; a description is counted in characters, so one of emoji only is refused for its length, not its size; a copied card's images are renamed in its description where they are images, and the same id in a link elsewhere is left as written, served as nothing but that image to whoever reads its board, a visitor a public board's, and the missing page to anyone else; each save and each image an activity entry; a copied list's cards keep it, their images copied as their own files; a Viewer reads it and changes nothing.
 promise: In the browser, in English and Arabic: the `/` commands, a mention from `@`, an emoji from `:`, an image chosen and one pasted, Ctrl+Enter saving it as the Markdown written, read back as headings, a list, a mention and images, the card front's badge, Escape leaving it as it was, a draft kept through the card closing, and the Viewer reading it; an image still on its way when the card closes lands in the draft kept for it, the card opened again waiting for it before it saves; a save that fails keeps what was written as the card's draft, and of two that fail the later; a mention of someone not on the board reads as the Markdown it is.
 promise: Archived items open from the board menu (#1381).
+promise: A card added from the composer, moved, copied or mirrored from an open card's forms, moved or copied from the selection's panel, or pasted at a list's end, is saved among the saved cards in the order the person made when the card beside it is still being added and its add is refused, and a card moved from its Move form whose move is refused is put back before the next move works out its place (#2279).
 promise: Description images in the install's storage (#1719): stored there through the gate, nothing of them in the Add-on's schema but their rows; a card or a list copied gives each image a file of its own, the bucket's copy written by the worker; deleting the source card from the archive takes its image alone, a copy made just before keeping its source until it is written; a closed board deleted takes its cards' images; an image from before, waiting with its bytes, shows at once and is carried to the storage.
 runtime: 60 s
 also guarded by: plan-board-addon.test.mjs (the Add-on with no database)
@@ -34,6 +35,7 @@ also guarded by, the install proof's proxy area (scripts/check-install-plan-boar
 decision: new (#1368)
 decision, extended (#1373, #1381, #1719)
 decision, extended (#2247)
+decision, extended (#2279)
 
 ## Cases
 | `plan-board-board.spec.ts` "through the gate, every write of a board, a list and a Plan card is made and is an activity entry with its author, time and before and after" | stays | The gate passes who the person is from the real sign-in, and the Add-on writes in its own schema of the real database with its own role: only the running stack shows both. |
