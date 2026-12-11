@@ -233,21 +233,21 @@ function startAccount() {
   const dialog = document.getElementById('account-delete-dialog'), form = document.getElementById('account-delete-form');
   const confirmButton = document.getElementById('account-delete-confirm'), cancel = document.getElementById('account-delete-cancel');
   const failure = document.getElementById('account-delete-error'), opener = document.getElementById('account-delete');
-  const say_ = word => { failure.textContent = word; failure.hidden = !word; };
-  opener.addEventListener('click', () => { say_(''); dialog.showModal(); cancel.focus(); });
+  const tell = word => { failure.textContent = word; failure.hidden = !word; };
+  opener.addEventListener('click', () => { tell(''); dialog.showModal(); cancel.focus(); });
   cancel.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => opener.focus());
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    say_('');
+    tell('');
     confirmButton.disabled = cancel.disabled = true;
     try {
       const answer = await fetch(accountRoute, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
       const sent = await answer.json().catch(() => ({}));
       if (answer.ok) { openInWindow('/sign-in'); return; }
-      say_(sent.error === 'lastOwner' && Array.isArray(sent.companies) && sent.companies.length ? t('deleteAccountLastOwner', sent.companies.join(locale.startsWith('ar') ? '، ' : ', ')) : t('deleteAccountFailed'));
+      tell(sent.error === 'lastOwner' && Array.isArray(sent.companies) && sent.companies.length ? t('deleteAccountLastOwner', sent.companies.join(locale.startsWith('ar') ? '، ' : ', ')) : t('deleteAccountFailed'));
     } catch {
-      say_(t('deleteAccountFailed'));
+      tell(t('deleteAccountFailed'));
     } finally {
       confirmButton.disabled = cancel.disabled = false;
     }
@@ -271,7 +271,7 @@ function startSwitch() {
       const here = company.slug === list.dataset.current;
       const link = el('a', { class: 'sw-company', href: `/c/${encodeURIComponent(company.slug)}/plan`, target: '_top' });
       link.append(el('span', { class: 'sw-name', text: company.name }));
-      if (here) { link.setAttribute('aria-current', 'true'); link.insertAdjacentHTML('beforeend', `<span class="sw-check">${document.getElementById('switch-me').querySelector('.sw-check').innerHTML}</span>`); }
+      if (here) { link.setAttribute('aria-current', 'true'); link.append(document.querySelector('#switch-me .sw-check').cloneNode(true)); }
       return el('li', {}, [link]);
     }));
   });

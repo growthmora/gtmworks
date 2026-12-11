@@ -40,11 +40,12 @@ export async function GET() {
   const companies = await companiesOf(db, user.id);
   if (!companies) return reply({ error: 'accountReadFailed' }, 500);
   // The Companies whose Plan board they are a Guest of count too: they switch to those boards as a Member does to theirs.
-  const { data: guestOf } = await db.rpc('guest_companies');
+  const { data: guestOf, error: guestError } = await db.rpc('guest_companies');
+  if (guestError) return reply({ error: 'accountReadFailed' }, 500);
   const guest = (Array.isArray(guestOf) ? guestOf : []).map((row: { slug: string; name: string }) => ({ slug: String(row.slug), name: String(row.name) }));
   const seen = new Set(companies.map(row => row.slug));
   const all = [...companies.map(({ slug, name }) => ({ slug, name })), ...guest.filter(row => !seen.has(row.slug))].sort((a, b) => a.name.localeCompare(b.name));
-  return reply({ person: user.id, email: user.email ?? '', companies: all });
+  return reply({ email: user.email ?? '', companies: all });
  } catch { return reply({ error: 'accountReadFailed' }, 500); }
 }
 
