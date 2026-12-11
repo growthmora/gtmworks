@@ -343,6 +343,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const section=open.locator('.card-custom-fields');
    await expect(section.getByRole('heading',{name:t.customFields})).toBeVisible();
    await expect(section.locator('.custom-field label')).toHaveText(['Budget','Hook line','Approved','Platform']);
+   // Add's menu offers Custom Fields (#2356): the board's fields in a popover, each taking the person to its control.
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
+   await open.getByRole('button',{name:t.customFields,exact:true}).click();
+   const picker=open.getByRole('dialog',{name:t.customFields});
+   await expect(picker.locator('.picks button bdi')).toHaveText(['Budget','Hook line','Approved','Platform']);
+   await picker.getByRole('button',{name:/Platform/}).click();
+   await expect(section.getByLabel('Platform')).toBeFocused();
    await expect(open.locator('[data-focus="vote"]')).toBeHidden();
    await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
    await section.getByLabel('Platform').selectOption({label:`Instagram (${t.huePink})`});

@@ -189,6 +189,20 @@ spacing:
   pb-notif-w: 432px
   pb-share-w: 584px
   pb-pop-h: 48px
+  # The open card's popovers (#2356), read from the approved drawing (decision 0158; sections 11 to 18 of MEASURE.md):
+  # 304 px wide, a 32 px back and close button either side of the 48 px head, rows 12 px in (280 wide), the Dates
+  # calendar and its fields 270 wide, a 90 x 36 date field, 40 px rows and inputs, and Cover's 54 x 36 cell of a 50 x 32 tile.
+  pb-pop-btn: 32px
+  pb-pop-gap: 8px
+  pb-pop-pad: 12px
+  pb-pop-dates-w: 270px
+  pb-pop-cal-h: 292px
+  pb-pop-field-w: 90px
+  pb-pop-field-h: 36px
+  pb-pop-row-h: 40px
+  pb-pop-cell-w: 54px
+  pb-pop-tile-w: 50px
+  pb-pop-tile-h: 32px
 shadows:
   pb-shadow-raised: '#1E1F2140 0px 1px 1px, #1E1F214F 0px 0px 1px'
   pb-shadow-raised-dark: '#00000000 0px 0px 0px 1px, #01040480 0px 1px 1px, #01040480 0px 0px 1px'

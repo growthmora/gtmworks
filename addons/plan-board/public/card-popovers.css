@@ -1,0 +1,124 @@
+/* The open card's popovers (#2356, spec #2350): Trello's 304 px surface on its overlay shadow, a 48 px head (back, the
+   title, close), rows 12 px in, and each popover's own layout: Add, Labels with its colour grid, Dates with its
+   calendar, Checklist, Members, Attachment, Cover and Custom Fields. Where a popover stands is popover-place.js's
+   (8 px under its button, the button's start edge on its own). Values are tokens.css's, written by
+   scripts/plan-board-tokens.mjs from the part's DESIGN.md (#808); logical properties keep it mirrored in Arabic. */
+.popover-body { display: grid; gap: var(--pb-space-sm); min-height: 0; }
+.popover-head .back, .popover-head .close { display: inline-grid; place-items: center; width: var(--pb-pop-btn); height: var(--pb-pop-btn); padding: 0; border: 0; border-radius: var(--pb-r-4); background: none; color: var(--pb-pop-title); }
+.popover-head .back:hover, .popover-head .close:hover { background: var(--pb-hover); }
+.popover-head .back svg, .popover-head .close svg { display: block; }
+[dir="rtl"] .popover-head .back svg, [dir="rtl"] .dp-step svg { transform: scaleX(-1); }
+
+.card-back .popover { position: fixed; inset: auto; z-index: 30; display: flex; flex-direction: column; box-sizing: border-box; width: var(--pb-pop-w); max-width: calc(100vw - 8px); max-height: calc(100vh - 16px);
+  padding: 0; gap: 0; overflow: hidden; border-radius: var(--pb-r-8); background: var(--pb-pop-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay);
+  font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.card-back .popover-head { display: grid; grid-template-columns: var(--pb-pop-btn) minmax(0, 1fr) var(--pb-pop-btn); align-items: center; flex: none; box-sizing: border-box; height: var(--pb-pop-h); padding: 8px; color: var(--pb-pop-title); }
+.card-back .popover-head h3 { margin: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }
+.card-back .popover-body { display: grid; gap: var(--pb-pop-gap); align-content: start; overflow-y: auto; padding: 0 var(--pb-pop-pad) 8px; overscroll-behavior: contain; }
+.card-back .popover h4 { margin: 0; font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }
+.card-back .popover .hint, .card-back .popover .empty, .card-back .popover .field-name, .card-back .popover legend { margin: 0; font: var(--pb-fw-400) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
+.card-back .popover .field, .card-back .popover .field-name { font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-20) var(--pb-font); color: var(--pb-pop-title); }
+.card-back .popover .field { display: grid; gap: 0; }
+.card-back .popover .error { margin: 0; color: var(--pb-text-danger); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
+
+/* Inputs: a 36 px box in a 40 px row, Trello's. */
+.card-back .popover input:not([type="checkbox"], [type="radio"], [type="file"]), .card-back .popover select, .card-back .popover textarea {
+  box-sizing: border-box; width: calc(100% - 2px); height: 36px; margin: 2px 1px; padding: 0 var(--pb-pop-gap); border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4);
+  background: var(--pb-input-bg); color: var(--pb-card-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.card-back .popover textarea { height: auto; min-height: 56px; padding-block: 6px; }
+.card-back .popover select { width: 100%; height: var(--pb-pop-row-h); margin: 0; }
+.card-back .popover input:hover, .card-back .popover select:hover { background: var(--pb-input-hover); }
+.card-back .popover input:focus-visible, .card-back .popover select:focus-visible, .card-back .popover textarea:focus-visible { outline: 2px solid var(--pb-field-focus); outline-offset: -1px; }
+.card-back .popover input:disabled, .card-back .popover select:disabled { opacity: .6; }
+
+/* Buttons: the neutral one, the blue one, the red one, each 32 px. */
+.card-back .popover .row { display: flex; flex-wrap: wrap; gap: var(--pb-pop-gap); margin: 0; }
+.card-back .popover button:where(:not(.back, .close, .edit, .face, .swatch, .dp-day, .dp-step, .cover-image, .sticker-pick, .act, .card-add-row, .picks button, .menu button)) {
+  box-sizing: border-box; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-3); background: var(--pb-btn-bg); color: var(--pb-card-fg);
+  font: var(--pb-fw-500) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: center; }
+.card-back .popover button:where(:not(.back, .close, .edit, .face, .swatch, .dp-day, .dp-step, .cover-image, .sticker-pick, .act, .card-add-row, .picks button, .menu button)):hover { background: var(--pb-btn-hover); }
+.card-back .popover button.wide { width: 100%; }
+.card-back .popover button.primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.card-back .popover button.primary:hover { background: var(--pb-primary-bg-hover); }
+.card-back .popover button.danger { margin-inline-start: 0; background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
+.card-back .popover button.danger:hover { background: var(--pb-danger-hover); }
+.card-back .popover .row .primary:only-child { width: 100%; }
+.card-back .popover button:focus-visible, .card-back .popover .picks button:focus-visible { outline: 2px solid var(--pb-field-focus); outline-offset: 1px; }
+.card-back .popover .switch { display: flex; align-items: center; gap: var(--pb-pop-gap); font-size: var(--pb-fs-14); }
+
+/* Add, and the other lists of rows: Trello's 40 px row, its icon, its name. */
+.card-back .card-add-menu .popover-body { padding-inline: 0; gap: 0; }
+.card-back .card-add-row { display: flex; align-items: center; gap: var(--pb-pop-pad); box-sizing: border-box; min-height: var(--pb-pop-row-h); width: 100%; padding: 8px var(--pb-pop-pad); border: 0; border-radius: 0; background: none;
+  color: var(--pb-card-fg); text-align: start; font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.card-back .card-add-row:hover { background: var(--pb-hover); }
+.card-back .card-add-row[aria-pressed="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); }
+.card-back .popover .picks { gap: 0; }
+.card-back .popover .picks button { display: flex; align-items: center; gap: var(--pb-pop-pad); box-sizing: border-box; width: 100%; height: var(--pb-pop-row-h); padding: 0 var(--pb-pop-gap); border: 0; border-radius: var(--pb-r-3);
+  background: none; color: var(--pb-card-fg); text-align: start; font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.card-back .popover .picks button:hover { background: var(--pb-hover); }
+.card-back .popover .picks button[aria-pressed="true"] { background: var(--pb-selected-bg); }
+.card-back .popover .picks .tick { margin-inline-start: auto; color: var(--pb-selected-fg); }
+.card-back .popover .picks .muted { margin-inline-start: auto; color: var(--pb-text-subtlest); font-size: var(--pb-fs-12); }
+
+/* Labels: a checkbox, the label as a 32 px bar, and its pencil. */
+.card-back .popover .picks.labels { gap: 4px; }
+.card-back .popover .picks.labels li { display: flex; align-items: center; gap: 4px; }
+.card-back .popover .picks.labels label { display: flex; flex: 1 1 auto; align-items: center; gap: var(--pb-pop-gap); min-width: 0; cursor: pointer; }
+.card-back .popover .picks.labels input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--pb-primary-bg); }
+.card-back .popover .picks.labels .chip { flex: 1 1 auto; box-sizing: border-box; min-height: 32px; padding: 6px 12px; border-radius: var(--pb-r-3); font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.card-back .popover .picks .edit { display: inline-grid; place-items: center; flex: none; width: var(--pb-pop-btn); height: var(--pb-pop-btn); padding: 0; border: 0; border-radius: var(--pb-r-3); background: none; color: var(--pb-pop-title); }
+.card-back .popover .picks .edit:hover { background: var(--pb-hover); }
+.card-back .popover .preview { margin-inline: calc(-1 * var(--pb-pop-pad)); padding: 32px var(--pb-pop-pad); justify-items: center; border-radius: 0; background: var(--pb-surface-sunken); }
+.card-back .popover .preview .chip { min-width: 0; max-width: 100%; border-radius: var(--pb-r-3); }
+.card-back .popover .colours { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.card-back .popover .colours .swatch { height: 32px; border-radius: var(--pb-r-3); }
+.card-back .popover .colours .swatch[aria-checked="true"] { outline: 2px solid var(--pb-field-focus); outline-offset: 1px; }
+
+/* Dates: the calendar, its boxes, and how it repeats. */
+.dates-popover .popover-body > * { width: var(--pb-pop-dates-w); max-width: 100%; }
+.dates-popover .dp-cal { box-sizing: border-box; height: var(--pb-pop-cal-h); }
+.dates-popover .dp-head { display: grid; grid-template-columns: var(--pb-pop-btn) minmax(0, 1fr) var(--pb-pop-btn); align-items: center; height: 40px; }
+.dates-popover .dp-month { margin: 0; text-align: center; font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-card-fg); }
+.dates-popover .dp-step { display: inline-grid; place-items: center; width: var(--pb-pop-btn); height: var(--pb-pop-btn); padding: 0; border: 0; border-radius: var(--pb-r-3); background: none; color: var(--pb-pop-title); }
+.dates-popover .dp-step:hover { background: var(--pb-hover); }
+.dates-popover .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 30px repeat(6, 37px); }
+.dates-popover .dp-week { display: grid; place-items: center; font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
+.dates-popover .dp-day { display: grid; place-items: center; box-sizing: border-box; padding: 0; border: 0; border-radius: var(--pb-r-3); background: none; color: var(--pb-card-fg); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.dates-popover .dp-day:hover { background: var(--pb-hover); }
+.dates-popover .dp-day.outside { color: var(--pb-text-subtlest); }
+.dates-popover .dp-day.today { font-weight: var(--pb-fw-600); color: var(--pb-selected-fg); box-shadow: inset 0 -2px 0 var(--pb-selected-fg); }
+.dates-popover .dp-day.between { background: var(--pb-selected-bg); border-radius: 0; }
+.dates-popover .dp-day.on { background: var(--pb-primary-bg); color: var(--pb-primary-fg); box-shadow: none; }
+.dates-popover .dp-day:focus-visible { outline: 2px solid var(--pb-field-focus); outline-offset: -2px; }
+.dates-popover .date-group + .date-group { margin-block-start: 4px; }
+.dates-popover .date-group .field-name { font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-20) var(--pb-font); color: var(--pb-pop-title); }
+.dates-popover .date-row { display: flex; align-items: center; gap: 10px; }
+.dates-popover .date-row input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--pb-primary-bg); }
+.dates-popover .date-row input:not([type="checkbox"]) { flex: none; width: var(--pb-pop-field-w); height: var(--pb-pop-field-h); margin: 0; padding-inline: 6px; font-size: var(--pb-fs-12); }
+.dates-popover .date-row input[type="time"] { width: 104px; }
+.card-back .dates-popover .field { margin-block-start: 4px; gap: 8px; }
+.dates-popover .hint { margin-block-start: -4px; }
+.dates-popover .date-actions { display: grid; gap: var(--pb-pop-gap); margin-block-start: 4px; }
+.dates-popover .date-actions button { width: 100%; }
+
+/* Attachment, Checklist and Members share the 280 px column: a label over a 40 px field. */
+.card-back .popover .link-preview:empty { display: none; }
+.card-back .popover .picker { display: block; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.card-back .popover .picker button { width: 100%; }
+
+/* Cover: its size, its ten colours as 50 x 32 tiles in 54 x 36 cells, its pictures and its photos. */
+.card-back .popover .cover-sizes { gap: var(--pb-pop-gap); }
+.card-back .popover .cover-size { min-height: 56px; padding: 6px; border-radius: var(--pb-r-3); background: var(--pb-btn-bg); }
+.card-back .popover .cover-size[aria-checked="true"], .card-back .popover .cover-image[aria-checked="true"] { outline: 2px solid var(--pb-field-focus); outline-offset: 0; background: var(--pb-selected-bg); }
+.card-back .popover .cover-colours { grid-template-columns: repeat(5, var(--pb-pop-cell-w)); gap: 4px; width: var(--pb-pop-dates-w); }
+.card-back .popover .cover-colours .swatch { width: var(--pb-pop-tile-w); height: var(--pb-pop-tile-h); margin: 2px; padding: 0; border-radius: var(--pb-r-3); }
+.card-back .popover .cover-colours .swatch[aria-checked="true"] { outline: 2px solid var(--pb-field-focus); outline-offset: 2px; }
+.card-back .popover .cover-images { gap: var(--pb-pop-gap); }
+
+@media (max-width: 749px) {
+  .card-back .popover { inset-inline: 12px; width: auto; max-width: none; }
+  .dates-popover .popover-body > * { width: auto; }
+}
+
+/* The Location popover's map is 280 wide: its layer buttons stand one above the other, so the controls leave the map's centre free to press. */
+.card-back .popover .map-layers { flex-direction: column; }
