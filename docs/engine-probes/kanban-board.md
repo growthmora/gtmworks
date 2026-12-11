@@ -32,7 +32,7 @@ install sets to the Engine key). With no `?board=` every route is the Engine's d
 | `GET/POST /tasks/{id}/attachments`, `GET/DELETE /attachments/{id}` | a person's file on a Card |
 | `POST /runs/{run}/terminate`, `POST /tasks/{id}/reclaim` | stop the open Run |
 | `POST /dispatch?max=N` | one dispatcher tick now; answers what it spawned, reclaimed, crashed, blocked |
-| `DELETE /tasks/{id}` | deletes for good: the task and its links, comments, events and Runs go in one transaction, then `recompute_ready` promotes what waited for it; answers `{deleted: true, task_id}`, or 404 `task <id> not found`. Read in the pinned image on 2026-12-10 (`plugin_api.py delete_task`, `kanban_db.py delete_task`). gtmworks asks it only for an Administrator's or a Manager's delete (spec #2118, #2161; ADR 0050 item 3), once for each Task, as the Engine's own page does (it has no bulk delete) |
+| `DELETE /tasks/{id}` | deletes for good: gtmworks never calls it (spec #831) |
 | `GET /events` (WebSocket, ticket) | the board's event stream (docs/engine-probes/engine-dashboard.md) |
 
 ## 2. The lifecycle, step by step
@@ -356,23 +356,3 @@ What is left is narrower than the race it closes: the PATCH writes the Agent (`a
 (schedule_task), each in its own transaction, so a tick that claims the Card in the moment between the two would still
 be parked by it. The issue's race needs a tick in the milliseconds between two HTTP calls; this needs one in the
 microseconds inside one.
-
-## 13. The boards (#2162)
-
-Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/kanban_db_boards.py`,
-`hermes_cli/kanban_transfer.py`), unmodified:
-
-| Route | What it does |
-| --- | --- |
-| `GET /boards` | `{boards:[{slug,name,total,is_current,…}], current}`: the default board first, then every board under `<root>/kanban/boards/<slug>/` holding a `board.json`, archived ones left out; `total` counts the Tasks that are not archived |
-| `POST /boards` | `{slug,name?,…}`; idempotent under an existing slug; `switch` in the body would set the Engine's current board — gtmworks never sends it, and never calls `/boards/{slug}/switch` |
-| `PATCH /boards/{slug}` | the display metadata, its name among it; the slug never changes |
-| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived. `default` cannot be removed |
-| `POST /boards/{slug}/export` | `{output?,attachments?,logs?}`; writes a `tar.gz` and answers `{board,archive,size,counts}`. A path is exchanged, not bytes: the archive is read back through the Engine's managed files route (`GET /api/files/download?path=`) |
-| `POST /boards/import` | `{archive,slug?,switch?}`; a new board from an archive on the Engine's disk, its slug suffixed when taken; answers `{board,requested_board,name,counts,…}` |
-
-Every other board route takes `?board=<slug>` (absent: the Engine's current board), and so does the event WebSocket
-(`/events?board=`). gtmworks sends the slug a person chose on every call and never calls `/boards/{slug}/switch`; the
-person's choice stays in their browser. A board archive is put on the Engine through `POST /api/files/upload-stream`
-(`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`); gtmworks's
-own 40 MiB cap stays under the install's gateway (51m) and middleware limits (`lib/board-archive-limit.mjs`).

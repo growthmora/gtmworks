@@ -1,6 +1,0 @@
-{
- "issue": 2353,
- "date": "2026-12-10",
- "en": { "title": "The Plan board's filter and top bar are easier to find", "body": "The filter opens a popover with the board-wide count of matching cards; its applied chip and each list's count are in the board header. Create, the notifications, information and account menus with Theme, Share and the search results are where you expect them." },
- "ar": { "title": "فلتر بورد الخطة والشريط اللي فوق بقوا أوضح", "body": "الفلتر بيفتح قايمة صغيرة فيها عدد الكارت المطابق في البورد، والشيب بتاعه وعدد كل لستة في هيدر البورد. وقوايم جديد والإشعارات والمعلومات والحساب بالشكل، والـ Share ونتايج البحث في مكانهم اللي متعوّد عليه." }
-}

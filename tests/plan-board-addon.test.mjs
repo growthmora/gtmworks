@@ -14,7 +14,7 @@ import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comm
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { assetsPath } from '../addons/plan-board/assets.mjs';
-import { activityKinds, boardSettings, cameThroughGate, companyNameOf, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
+import { activityKinds, boardSettings, cameThroughGate, photoHeaders, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 import { boardMenuStore } from '../addons/plan-board/store/board-menu.mjs';
 import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
@@ -47,7 +47,7 @@ const cards={[openCard]:open.id,[planCard]:plan.id};
 // Each is read by every Member of its Company, a Company Administrator its Admin; a visitor reads the public one alone
 // (#1370: db.mjs works out who reads which).
 // Who watches each board's changes (db.mjs `watch`), which the tests hand changes to as the store does after a commit.
-const watching=new Map(), groundsSet=new Map();
+const watching=new Map();
 const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
  boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
@@ -69,7 +69,6 @@ const store={
  },
  contents:async(by,id)=>{ const read=await store.board(by,id); if(!read?.reads) throw new Refused(404,'notFound'); return {id,name:read.name,lists:[],archivedLists:[]}; },
  make:async(by,name)=>{ const made={company:by.company,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
- setBackground:async(by,id,asked)=>{ groundsSet.set(id,asked); return {id,background:asked}; },
 };
 let addon;
 before(async()=>{
@@ -438,7 +437,7 @@ test('the Add-on refuses to start without the install\'s gate key, or with one t
  }
 });
 
-const form=(headers,name,fields={})=>fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',redirect:'manual',headers:{...headers,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({name,...fields}).toString()});
+const form=(headers,name)=>fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',redirect:'manual',headers:{...headers,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({name}).toString()});
 
 test('a Member sees their Company\'s boards and no other Company\'s, and a Member who may write makes one by its name (#1367)',async()=>{
  const home=await (await ask('/',gate())).text();
@@ -449,7 +448,7 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  assert.equal((await ask('/b/70000000-0000-4000-8000-000000000002',gate())).status,404,'another Company\'s board is the missing page');
  assert.equal((await ask('/b/not-a-board',gate())).status,404);
  const writer=gate({'x-gtmworks-role':'contributor'});
- assert.match(await (await ask('/',writer)).text(),/<form class="pop-body make" method="post" action="boards">/);
+ assert.match(await (await ask('/',writer)).text(),/<form class="make" method="post" action="boards">/);
  const made=await form(writer,'  Launch   week ');
  assert.equal(made.status,303);
  const at=made.headers.get('location');
@@ -457,13 +456,6 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  const page=await (await ask(at.replace('/c/rs-learning/plan/addon',''),writer)).text();
  assert.match(page,/<h1 id="board-name"><bdi>Launch week<\/bdi><\/h1>/);
  assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Open plan','Launch week']);
- // A background picked in its Create board popover is painted on the board just made (#2360), and one not a colour is left out.
- const painted=await form(writer,'  Painted   board ',{background:'ocean'});
- assert.equal(painted.status,303);
- assert.deepEqual(groundsSet.get(painted.headers.get('location').split('/').at(-1)),{colour:'ocean'});
- const unpainted=await form(writer,'Plain board',{background:'not-a-colour'});
- assert.equal(unpainted.status,303);
- assert.equal(groundsSet.has(unpainted.headers.get('location').split('/').at(-1)),false);
  const empty=await form(writer,'   ');
  assert.equal(empty.status,400);
  assert.match(await empty.text(),/Give the board a name\./);
@@ -845,21 +837,6 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
    assert.deepEqual(asked.slice(0,2),[['arrived','guest'],['importedArrived','guest']],path);
   }
  } finally { own.closeAllConnections(); own.close(); }
-});
-
-test('the Company\'s name reaches the Add-on as the gate wrote it, in Arabic too, and a broken one is no name (#2360)',()=>{
- const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
- for(const name of ['RS Learning','شركة آر إس','  spaced  name  ']) {
-  const said=Buffer.from(name,'utf8').toString('base64url');
-  const read=cameThroughGate(headers({'x-gtmworks-company-name':said}),key);
-  assert.equal(read?.companyName,name.replace(/\s+/g,' ').trim());
-  assert.equal(companyNameOf(said),name.replace(/\s+/g,' ').trim());
- }
- assert.equal(cameThroughGate(headers(),key)?.companyName,'');
- for(const broken of ['not base64!','a','%%%','']) assert.equal(companyNameOf(broken),'',broken);
- // A name longer than 200 characters, or one whose bytes did not survive, is no name.
- assert.equal(companyNameOf(Buffer.from('x'.repeat(201),'utf8').toString('base64url')),'');
- assert.equal(companyNameOf(Buffer.from('x'.repeat(200),'utf8').toString('base64url')),'x'.repeat(200));
 });
 
 test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{

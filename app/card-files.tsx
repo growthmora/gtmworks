@@ -2,7 +2,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import type { CardFile } from '@/lib/company-card.mjs';
-import { boardChoice, boardQuery } from '@/app/board-read';
 import './card-files.css';
 import { counted } from '@/lib/i18n.mjs';
 
@@ -52,13 +51,12 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
   // A file past the cap is never sent: it is named with the cap, and the rest go on.
   const over=chosen.filter(file=>file.size>limit); const going=chosen.filter(file=>file.size<=limit&&file.size>0);
   const lines:string[]=over.map(file=>c('cwFileTooLarge',file.name,limitMb));
-  const board=boardChoice(company);
   setAdding(true); setSaid(going.length?{text:c(...counted('cwFilesAdding',going.length,going.length,going[0].name)),bad:false}:null);
   let added=0;
   for(const file of going) {
    const form=new FormData(); form.append('file',file,file.name);
    let answer:Response|null=null;
-   try { answer=await fetch(`/api/board/card/files?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}&board=${encodeURIComponent(board)}`,{method:'POST',body:form}); } catch { answer=null; }
+   try { answer=await fetch(`/api/board/card/files?company=${encodeURIComponent(company)}&card=${encodeURIComponent(card)}`,{method:'POST',body:form}); } catch { answer=null; }
    const body=await answer?.json().catch(()=>null) as {error?:string}|null;
    if(answer?.ok) { added++; continue; }
    lines.push(body?.error==='cardFileTooLarge'?c('cwFileTooLarge',file.name,limitMb):body?.error==='cardNotAllowed'?c('cwFileNotAllowed'):c('cwFileFailed',file.name));
@@ -70,7 +68,7 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
  async function remove(file:CardFile) {
   setSaid(null);
   let answer:Response|null=null;
-  try { answer=await fetch(`/api/board/card/files?${boardQuery(company)}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
+  try { answer=await fetch('/api/board/card/files',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,file:file.key})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as {error?:string}|null;
   if(answer?.ok) { onRemoved?.(); return; }
   setSaid({text:body?.error==='cardNotAllowed'?c('cwFileNotAllowed'):c('cwFileRemoveFailed',file.name),bad:true});

@@ -1,9 +1,4 @@
-file: `contrast-measure.spec.ts`
-promise: The contrast measure names a quiet label below 4.5:1 or one it cannot find and passes one at 4.5:1 weaker than the body text; names dark text below 4.5:1 and passes text at 4.5:1 or more, also on the canvas the dark scheme draws when no element sets a background.
-promise: (moved from visual-lane-guards.spec.ts, #257, #805)
-runtime: —
-also guarded by: —
-decision: new (#805)
+| `contrast-measure.spec.ts` | The contrast measure names a quiet label below 4.5:1 or one it cannot find and passes one at 4.5:1 weaker than the body text; names dark text below 4.5:1 and passes text at 4.5:1 or more, also on the canvas the dark scheme draws when no element sets a background. (moved from visual-lane-guards.spec.ts, #257, #805) | — | — | new (#805) |
 
 ## Cases
 

@@ -1,13 +1,4 @@
-file: `chat-motion.spec.ts`
-promise: The chat moves as the approved reference does (#132)
-promise, on the lane's fake Hermes holding a Run open: in a Conversation the sent message and the reply rise once (the Conversation its Agent's Engine session since #883; the made-Agent card left with the old record) and a reload moves nothing; the live working line's words breathe (#646)
-promise, and are still with reduced motion.
-promise: The general channel's case left with Channels (#922).
-runtime: 30 s
-also guarded by: message-box.test.tsx (the send arrow and the icon)
-also guarded by, conversation.test.tsx (the rise, the breathing)
-also guarded by, motion.test.tsx (each part moves and stops under reduced motion)
-decision: new (#132)
+| `chat-motion.spec.ts` | The chat moves as the approved reference does (#132), on the lane's fake Hermes holding a Run open: in a Conversation the sent message and the reply rise once (the Conversation its Agent's Engine session since #883; the made-Agent card left with the old record) and a reload moves nothing; the live working line's words breathe (#646), and are still with reduced motion. The general channel's case left with Channels (#922). | 30 s | message-box.test.tsx (the send arrow and the icon), conversation.test.tsx (the rise, the breathing), motion.test.tsx (each part moves and stops under reduced motion) | new (#132) |
 
 ## Cases
 

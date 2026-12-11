@@ -6,12 +6,11 @@ import { matchesSetting } from '../lib/setting-search.mjs';
 import { engineOwnsSetting } from '../lib/engine-settings.mjs';
 import { managedSettings } from '../lib/agent-toolsets.mjs';
 import { engineServing } from './engine-records.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 // An Agent's Advanced settings (#1211): every setting the Engine describes for its profile, drawn from the Engine's own
 // description and the profile's values, with nothing listed in gtmworks (docs/engine-probes/settings-schema.md).
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=JSON.parse(readFileSync(new URL('../lib/messages/en.json',import.meta.url),'utf8'));
+const ar=JSON.parse(readFileSync(new URL('../lib/messages/ar.json',import.meta.url),'utf8'));
 const company='10000000-0000-0000-0000-000000000001';
 const writer='3a000000-0000-0000-0000-000000000021';
 const hidden='3a000000-0000-0000-0000-000000000031';

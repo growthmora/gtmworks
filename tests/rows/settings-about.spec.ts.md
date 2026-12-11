@@ -1,10 +1,4 @@
-file: `settings-about.spec.ts`
-promise: #616, through the server for a Viewer: Your account's Appearance offers Light, Dark and System; System follows the device's own setting as it changes, and Light or Dark is saved to the account and stays after a reload whatever the device shows, by pointer and by keyboard.
-promise: About names the version the server runs as, lists What's new from `lib/whats-new/` and `lib/whats-new.json` newest first with the earlier ones opened in place, in English and then in Arabic right to left with no sideways scroll on a phone, and opens gtmworks's license and the third-party notices as plain text from the app, which answers no other name.
-runtime: —
-also guarded by: components/settings-overlay.test.tsx (the same choices and page without the server)
-also guarded by, theme.spec.ts (the account menu's choices across sessions and devices)
-decision: new (#616)
+| `settings-about.spec.ts` | #616, through the server for a Viewer: Your account's Appearance offers Light, Dark and System; System follows the device's own setting as it changes, and Light or Dark is saved to the account and stays after a reload whatever the device shows, by pointer and by keyboard. About names the version the server runs as, lists What's new from `lib/whats-new/` and `lib/whats-new.json` newest first with the earlier ones opened in place, in English and then in Arabic right to left with no sideways scroll on a phone, and opens gtmworks's license and the third-party notices as plain text from the app, which answers no other name. | — | components/settings-overlay.test.tsx (the same choices and page without the server), theme.spec.ts (the account menu's choices across sessions and devices) | new (#616) |
 
 ## Cases
 

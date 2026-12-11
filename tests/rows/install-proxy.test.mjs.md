@@ -1,6 +1,1 @@
-file: `install-proxy.test.mjs`
-promise: The proxied install check follows first run to the Company home, joins a Person by Invite link on the public origin, and fails without the setup code; an older release without the Invite link table skips that step and still passes; the install defines no mailbox service and no SMTP or mailer setting; a gateway location that sets its own headers (the Screen's stream) repeats Host and the address stripping; a Company's Hermes dashboard and its sockets go to the web server, unbuffered, and the gateway names no Engine.
-promise: (#40, #50, #713, #869, #948)
-runtime: 3.3 s
-also guarded by: install job
-decision: keep (decision #50)
+| `install-proxy.test.mjs` | The proxied install check follows first run to the Company home, joins a Person by Invite link on the public origin, and fails without the setup code; an older release without the Invite link table skips that step and still passes; the install defines no mailbox service and no SMTP or mailer setting; a gateway location that sets its own headers (the Screen's stream) repeats Host and the address stripping; a Company's Hermes dashboard and its sockets go to the web server, unbuffered, and the gateway names no Engine. (#40, #50, #713, #869, #948) | 3.3 s | install job | keep (decision #50) |

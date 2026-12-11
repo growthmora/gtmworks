@@ -5,7 +5,7 @@ import { engineName } from './ui-words.mjs';
 
 // A person never reads the Engine's name (#286). Message keys may keep it; no value may, and a What's new entry is read
 // in Update ready and Settings › About (#1734).
-const catalogues=readdirSync('lib/messages',{recursive:true}).filter(file=>file.endsWith('.json')).sort().map(file=>`lib/messages/${file}`);
+const catalogues=readdirSync('lib/messages').filter(file=>file.endsWith('.json')).sort().map(file=>`lib/messages/${file}`);
 const entries=readdirSync('lib/whats-new').filter(file=>file.endsWith('.json')).sort().map(file=>`lib/whats-new/${file}`);
 const files=[...catalogues,...entries,'lib/whats-new.json'];
 function values(node,path,found) {
@@ -18,7 +18,7 @@ const texts=path=>values(JSON.parse(readFileSync(path,'utf8')),path,[]);
 const named=list=>list.filter(([,text])=>engineName.test(text)).map(([path])=>path);
 
 test('every message catalogue and What\'s new entry is checked, English and Arabic included', () => {
- for(const file of ['lib/messages/areas/common.en.json','lib/messages/areas/common.ar.json','lib/messages/areas/settings.en.json','lib/messages/areas/settings.ar.json']) assert.ok(catalogues.includes(file),file);
+ for(const file of ['lib/messages/en.json','lib/messages/ar.json']) assert.ok(catalogues.includes(file),file);
  assert.ok(entries.length>0,'lib/whats-new/ holds at least one entry');
  for(const path of files) assert.ok(texts(path).length>0,path);
 });

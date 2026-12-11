@@ -1,5 +1,1 @@
-file: `hermes-keys.test.mjs`
-promise: Hermes never receives gtmworks's own secrets.
-runtime: 0.9 s
-also guarded by: install job
-decision: keep
+| `hermes-keys.test.mjs` | Hermes never receives gtmworks's own secrets. | 0.9 s | install job | keep |

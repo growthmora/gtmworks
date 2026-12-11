@@ -77,7 +77,7 @@ test('every Card on the Engine is in its column with its title, its Agent and it
   // The board was read on the management listener with the Engine's key, and nothing was written there: the board, and
   // the Card that may wait for another read whole for the Cards it still waits for (#906).
   const asked=fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban'));
-  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board?board=default','GET /api/plugins/kanban/workflow?board=default',`GET /api/plugins/kanban/tasks/${waits}?board=default`].sort());
+  assert.deepEqual(asked.map(request=>`${request.method} ${request.path}`).sort(),['GET /api/plugins/kanban/board','GET /api/plugins/kanban/workflow',`GET /api/plugins/kanban/tasks/${waits}`].sort());
   for(const request of asked) assert.equal(request.authorization,`Bearer ${fake.settings.key}`);
  } finally { await fake.close(); }
 });
@@ -255,7 +255,7 @@ test('a Card waits for its open parents only', async () => {
   assert.deepEqual((await readCompanyCard(windowReader,{company,me:omar,card:waits})).card.symbol,{kind:'waits',count:1});
   assert.equal((await readCompanyCard(windowReader,{company,me:omar,card:free})).card.symbol,null);
   // A Card the Engine does not answer for whole waits for one, never the board's count of every link.
-  fake.settings.managedFail=(method,path)=>path.startsWith(`/api/plugins/kanban/tasks/${waits}`)?500:null;
+  fake.settings.managedFail=(method,path)=>path===`/api/plugins/kanban/tasks/${waits}`?500:null;
   const unread=Object.fromEntries((await readCompanyBoard(reader(),{company,me:omar})).cards.map(found=>[found.id,found.symbol]));
   assert.deepEqual(unread[waits],{kind:'waits',count:1});
   kanban.link(card({title:'Logo',status:'ready'}),waits);

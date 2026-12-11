@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { load } from 'js-yaml';
-import { designParts, designSections, ownerOf, readDesign, readPart } from '../lib/design-parts.mjs';
 
 // The design system's values, held as values (Omar, 2026-11-25, #805, #808): DESIGN.md's front matter is the one source
 // of them, the custom properties in app/tokens.css carry exactly those values in light and dark, the Paperclip tokens
@@ -369,44 +367,11 @@ test('the Paperclip values DESIGN.md names are the ones its stylesheet, Tailwind
   }), []);
 });
 
-test('every component the design names, in DESIGN.md or a part, refers only to values it names', () => {
-  const design = readDesign('.');
+test('every component DESIGN.md names refers only to values it names', () => {
+  const design = frontMatter(read('DESIGN.md'));
   for (const [name, component] of Object.entries(design.components ?? {})) for (const [property, value] of Object.entries(component)) {
-    for (const [, section, key] of String(value).matchAll(/\{(\w+)\.([\w-]+)\}/g)) assert.ok(design[section]?.[key] !== undefined, `components.${name}.${property} names ${section}.${key}, which the design does not have`);
+    for (const [, section, key] of String(value).matchAll(/\{(\w+)\.([\w-]+)\}/g)) assert.ok(design[section]?.[key] !== undefined, `components.${name}.${property} names ${section}.${key}, which DESIGN.md does not have`);
   }
-});
-
-// The design is kept in parts (ADR 0054, #2524): a screen's tokens and components sit in its own file, so a ticket on one
-// screen never edits the lines of another's, and the shared file holds none of a part's names.
-test('each part of the design keeps only its own names, and no name is in two parts', () => {
-  for (const { name } of designParts) {
-    const part = readPart('.', name);
-    for (const section of designSections) for (const key of Object.keys(part[section] ?? {}))
-      assert.equal(ownerOf(key), name, `${section}.${key} is in the ${name} part and belongs to the ${ownerOf(key)} part (the one with the longest prefix it starts with, lib/design-parts.mjs)`);
-  }
-  assert.equal(ownerOf('pb-qe-example'), 'plan-board-card');
-  assert.equal(ownerOf('pb-card-bg-dark'), 'plan-board');
-  assert.equal(ownerOf('pb-card-w'), 'plan-board');
-  assert.equal(ownerOf('pb-card-warn-bg'), 'plan-board-card');
-  assert.equal(ownerOf('pb-card-pane'), 'plan-board-card');
-  assert.equal(ownerOf('gw-text-1'), 'shared');
-  assert.doesNotThrow(() => readDesign('.'));
-  const shared = frontMatter(read('DESIGN.md'));
-  assert.deepEqual(Object.keys(shared.colors).filter(key => key.startsWith('pb-')), [], 'DESIGN.md keeps no Plan board token');
-});
-
-test('the parts read as one design, and a name two parts both keep is an error', async () => {
-  const design = readDesign('.');
-  assert.equal(design.colors['pb-board-bg'], '#0079BF');
-  assert.equal(design.colors['gw-text-1'], '#1C1C1C');
-  assert.ok(design.components['plan-board-topbar'] && design.components.button);
-  const { designTokens: shared } = await import('../lib/design-tokens.mjs');
-  assert.deepEqual(Object.keys(shared.colors).filter(key => key.startsWith('pb-')), [], 'lib/design-tokens.mjs holds the shared part only');
-  const root = mkdtempSync(join(tmpdir(), 'design-parts-'));
-  try {
-    for (const part of designParts) { mkdirSync(dirname(join(root, part.file)), { recursive: true }); writeFileSync(join(root, part.file), "---\ncolors:\n  same: '#000000'\n---\n"); }
-    assert.throws(() => readDesign(root), /colors\.same is in DESIGN\.md and in addons\/plan-board\/DESIGN\.md: a value has one home/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('no stylesheet under app/ writes a colour, shadow, radius or font that is not a token, past the listed exceptions', () => {
@@ -455,6 +420,10 @@ function rawValueExceptions() {
     ['app/board.css', '.gw .card-detail .lg-edit .btn--secondary', 'box-shadow', 'var(--gw-btn2-ring) 0 0 0 1px inset'],
     ['app/board.css', '.gw .bt-search input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
     ['app/board.css', '.gw .board-view .arch-none', 'box-shadow', 'var(--gw-border-2) 0 0 0 1px inset'],
+    ['app/board.css', '.gw .board-view .kcard[class] > .kt-check', 'box-shadow', 'var(--gw-border-1) 0 0 0 1.5px inset'],
+    ['app/board.css', '.gw .board-view .kcard:has(.kcard__pick[aria-pressed="true"])', 'box-shadow', '0 0 0 2px var(--gw-text-1)'],
+    ['app/board.css', '.gw .board-view .bsel', 'box-shadow', 'var(--b-shadow-card, #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px)'],
+    ['app/board.css', '.gw .board-view .sel-box > span', 'box-shadow', 'var(--gw-border-1) 0 0 0 1.5px inset'],
     ['app/face.css', '.gw .face', '--veilc', '#2B2E3A'],
     ['app/face.css', '.gw .f-shadow::before', 'background', 'radial-gradient(closest-side, color-mix(in srgb, var(--c4) 55%, #000) 0%, color-mix(in srgb, var(--c4) 20%, transparent) 60%, transparent 100%)'],
     ['app/face.css', '.gw .f-flows', 'background', 'radial-gradient(30% 30% at 24% 20%, color-mix(in srgb, var(--c1) 86%, #fff) 0%, color-mix(in srgb, var(--c1) 60%, transparent) 45%, transparent 100%), radial-gradient(34% 34% at 76% 80%, var(--c4) 0%, color-mix(in srgb, var(--c4) 55%, transparent) 45%, transparent 100%), radial-gradient(26% 26% at 82% 30%, color-mix(in srgb, var(--c2) 80%, var(--c1)) 0%, transparent 100%)'],

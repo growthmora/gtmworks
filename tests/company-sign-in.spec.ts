@@ -3,9 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { messages as appMessages } from '../lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+import en from '../lib/messages/en.json';
+import ar from '../lib/messages/ar.json';
 
 // A company connects its own ChatGPT subscription on the root profile of its own Engine (#384, ADR 0018), and every
 // Agent of the Company uses it. Against a fake Hermes, the Owner sees the code and the link, the page says Connected

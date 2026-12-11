@@ -247,9 +247,6 @@ test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian 
   await page.keyboard.press('?');
   await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeVisible();
   await page.screenshot({path:test.info().outputPath('plan-board-ar.png')});
-  // The dialog is modal now, with a blanket over the page (#2362): Escape closes it, and the page is reachable again.
-  await page.keyboard.press('Escape');
-  await expect(inside(page).getByRole('dialog',{name:'اختصارات الكيبورد'})).toBeHidden();
   await inside(page).getByRole('link',{name:'كل بوردات الخطة'}).click();
   await expect(page).toHaveURL(frame);
   await expect(inside(page).getByRole('heading',{name:'بوردات الخطة'})).toBeVisible();

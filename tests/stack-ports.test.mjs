@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { freePort, mailOf, maxLanes, portOf, stackPorts } from './lane.mjs';
+import { mailOf, maxLanes, portOf, stackPorts } from './lane.mjs';
 import { supabaseSettings } from '../lib/supabase-settings.mjs';
 
 // The local stack's ports are written in supabase/config.toml alone (#1651): every script, library and agent doc reads
@@ -63,8 +63,7 @@ test('the guard fails on a stack port planted in a temporary copy of the tree', 
 // scripts/web.sh asks `supabase status` for the stack's addresses; the Plan board gets its database's host and port from
 // the database URL it reports, with its own role and password kept as they are (#1367, #1651). A port of null stands for
 // a status that reports no database URL.
-async function planBoardDatabase(t, lane, { port = portOf('db', lane), databaseUrl } = {}) {
- const addonPort = await freePort();
+function planBoardDatabase(t, lane, { port = portOf('db', lane), databaseUrl } = {}) {
  const dir = mkdtempSync(join(tmpdir(), `gtmworks-web-${lane}-`));
  t.after(() => rmSync(dir, { recursive: true, force: true }));
  const bin = join(dir, 'bin');
@@ -72,14 +71,11 @@ async function planBoardDatabase(t, lane, { port = portOf('db', lane), databaseU
  const stub = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
  const found = join(dir, 'database');
  stub('npx', 'printf \'%s\\n\' "$GTMWORKS_TEST_STATUS"');
- // The Plan board writes the address it was given, then listens on its own, as web.sh waits for it (#2555); the worker
- // stays up; the app's server waits for the address, so the script never exits first.
- stub('node', `if [[ \${1:-} == addons/plan-board/server.mjs ]]; then printf '%s\\n' "\${PLAN_BOARD_DATABASE_URL:-}" > "$GTMWORKS_TEST_DB"
- exec "$GTMWORKS_TEST_NODE" -e 'require("net").createServer().listen(+process.env.PORT, process.env.HOST); setTimeout(() => {}, 30000)'; fi
-if [[ \${1:-} == worker/index.mjs ]]; then exec sleep 30; fi
+ // The Plan board writes the address it was given; the app's server waits for it, so the script never exits first.
+ stub('node', `if [[ \${1:-} == addons/plan-board/server.mjs ]]; then printf '%s\\n' "\${PLAN_BOARD_DATABASE_URL:-}" > "$GTMWORKS_TEST_DB"; fi
 if [[ \${1:-} == scripts/web-server.mjs ]]; then for _ in $(seq 1 500); do [[ -s "$GTMWORKS_TEST_DB" ]] && break; sleep 0.01; done; fi`);
- const run = spawnSync('bash', ['scripts/web.sh'], { encoding: 'utf8', timeout: 60000, env: {
-  ...process.env, LANE: String(lane), PATH: `${bin}:${process.env.PATH}`, GTMWORKS_TEST_DB: found, GTMWORKS_TEST_NODE: process.execPath, PLAN_BOARD_ADDRESS: `http://127.0.0.1:${addonPort}`,
+ const run = spawnSync('bash', ['scripts/web.sh'], { encoding: 'utf8', env: {
+  ...process.env, LANE: String(lane), PATH: `${bin}:${process.env.PATH}`, GTMWORKS_TEST_DB: found,
   ...(databaseUrl === undefined ? {} : { PLAN_BOARD_DATABASE_URL: databaseUrl }),
   GTMWORKS_TEST_STATUS: [
    'API_URL="http://127.0.0.1:1"', 'ANON_KEY="anon"', 'SERVICE_ROLE_KEY="service"',
@@ -91,16 +87,16 @@ if [[ \${1:-} == scripts/web-server.mjs ]]; then for _ in $(seq 1 500); do [[ -s
 }
 const planBoardUrl = port => `postgresql://plan_board:plan-board-local@127.0.0.1:${port}/postgres`;
 
-test('the Plan board\'s database address comes from the port the stack reports', async t => {
- assert.equal(await planBoardDatabase(t, 0), planBoardUrl(portOf('db', 0)));
- assert.equal(await planBoardDatabase(t, 1), planBoardUrl(portOf('db', 1)));
+test('the Plan board\'s database address comes from the port the stack reports', t => {
+ assert.equal(planBoardDatabase(t, 0), planBoardUrl(portOf('db', 0)));
+ assert.equal(planBoardDatabase(t, 1), planBoardUrl(portOf('db', 1)));
  // A stack on another port is reached there: the address follows the status, not a copy of the lane formula.
- assert.equal(await planBoardDatabase(t, 0, { port: portOf('db', 1) }), planBoardUrl(portOf('db', 1)));
+ assert.equal(planBoardDatabase(t, 0, { port: portOf('db', 1) }), planBoardUrl(portOf('db', 1)));
 });
 
-test('PLAN_BOARD_DATABASE_URL wins, even when the status reports no database URL', async t => {
+test('PLAN_BOARD_DATABASE_URL wins, even when the status reports no database URL', t => {
  const databaseUrl = planBoardUrl(26000);
- assert.equal(await planBoardDatabase(t, 0, { port: null, databaseUrl }), databaseUrl);
+ assert.equal(planBoardDatabase(t, 0, { port: null, databaseUrl }), databaseUrl);
 });
 
 test('cloud:up prints the local database and inbox addresses from the stack\'s ports (#1651)', () => {

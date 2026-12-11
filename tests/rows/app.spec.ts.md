@@ -1,12 +1,4 @@
-file: `app.spec.ts`
-promise: Sign-in and its return to the asked page, an expired session refreshed, Company isolation, members and Invite links, the Owner's landing in each Company, the old agent API answering not found, the fonts served by the app itself, and a page error reported from the built app.
-promise: The old board's designs, approvals, caption and publishing date left with it (#846).
-runtime: —
-also guarded by: The two removed tests below
-decision: keep 9 of its 27 cases and its font width loop as one case
-decision; 15 moved and 3 removed (#218, case by case above)
-decision; its agent API case removed and replaced by the old-API not-found case (#341)
-decision; its old board's 4 removed (#846)
+| `app.spec.ts` | Sign-in and its return to the asked page, an expired session refreshed, Company isolation, members and Invite links, the Owner's landing in each Company, the old agent API answering not found, the fonts served by the app itself, and a page error reported from the built app. The old board's designs, approvals, caption and publishing date left with it (#846). | — | The two removed tests below | keep 9 of its 27 cases and its font width loop as one case; 15 moved and 3 removed (#218, case by case above); its agent API case removed and replaced by the old-API not-found case (#341); its old board's 4 removed (#846) |
 
 ## Cases
 

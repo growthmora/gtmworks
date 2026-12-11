@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 // #384, ADR 0018: a Company signs in once on the root profile of its own Engine. The code that told an install with one
 // Company from an install with several, the "shared sign-in" state and the warning that two Companies share an Engine
@@ -25,7 +24,7 @@ test('the one-Company-or-several sign-in, the shared sign-in state and the share
 });
 
 test('the sign-in page says one account serves one Company, in both languages, and Settings shows the Claude command', () => {
- const en=appMessages.en; const ar=appMessages.ar;
+ const en=JSON.parse(readFileSync('lib/messages/en.json','utf8')); const ar=JSON.parse(readFileSync('lib/messages/ar.json','utf8'));
  assert.equal(en.signInOneAccount,'One account serves one Company.');
  assert.match(ar.signInOneAccount,/^[^A-Za-z]+$/,'the Arabic line is Arabic');
  const client=readFileSync('app/settings-providers.tsx','utf8');

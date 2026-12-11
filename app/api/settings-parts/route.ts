@@ -1,13 +1,10 @@
-import { after, NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { visibleSections } from '@/lib/settings-overlay.mjs';
-import { companyEngine, inReadScope, seenAgents } from '@/lib/engine/handle.mjs';
-import { engineOf } from '@/lib/company-engine.mjs';
-import { keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
-import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
+import { companyEngine } from '@/lib/engine/handle.mjs';
 import { readCompanySignIns } from '@/lib/company-sign-in.mjs';
 import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyKeys } from '@/lib/provider-keys.mjs';
@@ -40,9 +37,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // (lib/call-gate.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
 // with the reader's own session, so an Agent the reader is not shown reads as not found. `readAt` is when the read
 // started, so a save the page holds from after it stands (app/settings-saved.ts). A part the Engine did not answer comes
-// back as its unread shape, and the browser keeps its last good read. So does the web process (#2477,
-// lib/settings-part-kept.mjs): `kept=1` asks only for what it last read of the part, at once, and each read writes a
-// settings_part_read line (docs/production-logs.md).
+// back as its unread shape, and the browser keeps its last good read.
 const file='app/api/settings-parts/route.ts';
 const skillName=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -86,7 +81,6 @@ const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boole
  agentModel:{section:'agents',agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:roleAtLeast(role,'owner')}).catch(()=>({models:null}))},
 };
 export async function GET(request:NextRequest) {
- const began=performance.now();
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'settingNotAllowed'},401);
@@ -98,24 +92,7 @@ export async function GET(request:NextRequest) {
   const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
   const role=String(member?.role??'');
   if(!visibleSections(role).some(([key])=>key===part.section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
-  const days=query.get('period')==='30'?30:7;
-  // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
-  const [seen,record]=await Promise.all([seenAgents(db,company),engineOf(company)]);
-  // Usage reads every Company the reader manages, which no one Company's key stands for (#2477): it is never kept.
-  const key=seen&&record&&name!=='usage'?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
-  const written=(source:'engine'|'kept',profiles:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
-  // The browser's first ask for a part it shows nothing of: what was last read, with no Engine call, or nothing kept.
-  if(query.get('kept')==='1') {
-   const entry=key?keptRead(key):null;
-   if(!entry) return reply({kept:false});
-   written('kept',entry.profiles);
-   return reply({data:entry.data,readAt:entry.readAt,kept:true});
-  }
   const readAt=Date.now();
-  // The Engine reads of a part for every Agent are asked of gtmworks's plugin in one call (#2478), kept for this read alone.
-  const read=await measuredRead(()=>inReadScope(()=>part.read({db,company,role,person:user.id,agent,skill,days})));
-  if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:read.good,company,person:user.id,section:part.section});
-  written('engine',read.profiles);
-  return reply({data:read.value,readAt,...(read.good?{}:{partial:true})});
+  return reply({data:await part.read({db,company,role,person:user.id,agent,skill,days:query.get('period')==='30'?30:7}),readAt});
  } catch { return reply({error:'settingFailed'},502); }
 }

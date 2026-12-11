@@ -6,7 +6,6 @@ import { valueWords } from './activity-words.js';
 import { closed, drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { featureOn } from './features.js';
 import { held } from './state.js';
-import { icon } from '../card-icons.js';
 
 /** When this area starts: its panel is in the board menu before the menu is first drawn, after Board features', where it is turned on (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels', after: ['features'] };
@@ -105,9 +104,8 @@ function controlOf(card, field, live) {
 export function drawCardFields(card, live) {
   const fields = held.board.fields ?? [];
   if (!fields.length || card.mirrorOf) return null;
-  return el('section', { class: 'card-custom-fields card-section', 'aria-labelledby': 'card-custom-fields', 'data-feature': 'customFields', hidden: !featureOn('customFields') },
-    el('div', { class: 'card-section-head' }, icon('textField', 20), el('h3', { id: 'card-custom-fields', text: t('customFields') })),
-    el('div', { class: 'custom-fields-grid card-section-body' }, fields.map(field => el('div', { class: `custom-field ${field.kind}` },
+  return el('section', { class: 'card-custom-fields', 'aria-labelledby': 'card-custom-fields', 'data-feature': 'customFields', hidden: !featureOn('customFields') }, el('h3', { id: 'card-custom-fields', text: t('customFields') }),
+    el('div', { class: 'custom-fields-grid' }, fields.map(field => el('div', { class: `custom-field ${field.kind}` },
       el('label', { id: `card-field-${field.id}-name`, for: `card-field-${field.id}`, dir: 'auto', text: field.name }), controlOf(card, field, live)))));
 }
 
@@ -251,9 +249,6 @@ function drawFields(body) {
 /** The panel added to the board menu, before it is first drawn (start.js): this module is read deep in the page's imports. */
 export const start = () => morePanels.push({
   name: 'fields', title: 'customFields', draw: drawFields, open: () => { editing = null; confirming = false; },
-  // A field being made or edited is a panel of its own, as the reference's New field is; Back returns to the list.
-  titleOf: () => editing === 'new' ? 'newField' : editing ? fieldOf(editing)?.name ?? 'customFields' : 'customFields',
-  back: () => { if (editing) list(); else showPanel('menu'); },
   // Its list follows the board's fields as they change; a field being made or edited is not drawn again under the person's hands.
   live: () => editing === null,
   // Offered while the board has Custom Fields on, and nowhere while it is off.

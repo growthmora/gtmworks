@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { backupIncludes, backupExcludes, backupCommands } from '../lib/backup.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 // #33: the Backup section in Settings lists what the install's backup archives. The list is the contract: it must be
 // exactly the paths scripts/install.sh puts in its archive, so the section can never promise more or less than backup does.
@@ -34,8 +33,8 @@ test('the Backup section holds exactly what scripts/install.sh archives', () => 
 });
 
 test('every archive path belongs to one item the section names, and every item names a message in both catalogues', () => {
-  const en = appMessages.en;
-  const ar = appMessages.ar;
+  const en = JSON.parse(readFileSync('lib/messages/en.json', 'utf8'));
+  const ar = JSON.parse(readFileSync('lib/messages/ar.json', 'utf8'));
   const paths = backupIncludes.flatMap(item => item.paths);
   assert.equal(new Set(paths).size, paths.length, 'no path is listed twice');
   for (const item of [...backupIncludes, ...backupExcludes]) {

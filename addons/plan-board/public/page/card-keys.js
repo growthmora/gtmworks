@@ -17,7 +17,7 @@ export function keepFocusIn(event) {
   // With an attachment open in the viewer, the focus stays in the viewer.
   const box = cardWindow.querySelector(held.viewing ? '.viewer' : '.card-window') ?? cardWindow.querySelector('.card-window');
   const stops = [...box.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
-    .filter(one => !one.disabled && one.getClientRects().length && !one.closest('[aria-hidden="true"]'));
+    .filter(one => !one.disabled && one.getClientRects().length);
   if (!stops.length) { event.preventDefault(); return; }
   const first = stops[0], last = stops[stops.length - 1];
   if (event.shiftKey ? event.target === first || event.target === box : event.target === last) {
@@ -32,9 +32,7 @@ export function cardKeys(event, card, list, archived = false) {
   if (event.key === 'Escape') {
     event.preventDefault();
     if (held.viewing) { const was = held.viewing.attachment; held.viewing = null; drawCard(); (cardWindow.querySelector(`[data-focus="open-${was}"]`) ?? cardWindow.querySelector('.card-window')).focus(); }
-    else if (held.popover) { held.popover = null; held.popoverFor = null; held.editing = null; drawCard(); cardWindow.querySelector('.card-window').focus(); }
-    else if (held.actionsOpen) { held.actionsOpen = false; drawCard(); cardWindow.querySelector('[data-focus="actions"]')?.focus(); }
-    else closeCard();
+    else if (held.popover) { held.popover = null; held.popoverFor = null; held.editing = null; drawCard(); cardWindow.querySelector('.card-window').focus(); } else closeCard();
     return;
   }
   if (held.viewing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); stepViewer(card, (event.key === 'ArrowRight') !== rtl ? 1 : -1); return; }

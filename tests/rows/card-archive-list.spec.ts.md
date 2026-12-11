@@ -1,10 +1,4 @@
-file: `card-archive-list.spec.ts`
-promise: The board's archived Cards on the Company's Engine's own Kanban board (spec #831, #842): the archive icon shows them in place of the columns, each with its Assignee and when it was made, counts them on its button, and Restore puts one back in its column; with more archived Cards than one page holds, the list shows fifty, newest made first, "Show more" adds the rest, and its search asks the server for every archived title, Arabic marks and tatweel aside, so a Card past the first page is found and opens archived.
-promise: The cases #834 removed from the old board (the archive icon's list in card-archive.spec.ts and the pages and search here) return on the Engine's board.
-runtime: 25 s
-also guarded by: company-board-archive.test.mjs (the list's pages, order and search through the handle)
-also guarded by; arabic-search.test.mjs (how a search reads text)
-decision: new (#842)
+| `card-archive-list.spec.ts` | The board's archived Cards on the Company's Engine's own Kanban board (spec #831, #842): the archive icon shows them in place of the columns, each with its Assignee and when it was made, counts them on its button, and Restore puts one back in its column; with more archived Cards than one page holds, the list shows fifty, newest made first, "Show more" adds the rest, and its search asks the server for every archived title, Arabic marks and tatweel aside, so a Card past the first page is found and opens archived. The cases #834 removed from the old board (the archive icon's list in card-archive.spec.ts and the pages and search here) return on the Engine's board. | 25 s | company-board-archive.test.mjs (the list's pages, order and search through the handle); arabic-search.test.mjs (how a search reads text) | new (#842) |
 
 ## Cases
 

@@ -222,8 +222,8 @@
 }
 @media (max-width: 767px) {
   .gw .board-view { --b-col-w: 264px; }
-  /* One row of tools on a phone (#1780; design-reference-card: .bt-desk, .bt-filter, .bt-new__t when narrow): the filters and
-     Archived are one Filter menu, a finger swipes the columns so the pager goes, and New card
+  /* One row of tools on a phone (#1780; design-reference-card: .bt-desk, .bt-filter, .bt-new__t when narrow): the filters,
+     Archived and "Select several cards" are one Filter menu, a finger swipes the columns so the pager goes, and New card
      shows its plus. */
   .gw .board-view .board-tools { position: relative; padding-block: var(--s3); gap: var(--s2); flex-wrap: nowrap; }
   .gw .board-view .board-tools .bt-desk, .gw .board-view .board-tools .board-nav { display: none; }
@@ -340,15 +340,34 @@
   .gw .board-view .ib { min-width: 44px; height: 44px; }
   .gw .board-view .arch-more { height: 44px; }
 }
-/* The archive list's rows and the left line keep the Engine's own list tools; a Task's box, a column's box and the bulk bar are in
-   app/board-bulk.css (#2160). */
+/* Select mode (#672; design-reference-card: .board.is-selecting, .kcard.is-sel, .kt-check, .bsel, .sel-box, .col__act):
+   each Card is one toggle over its whole face with its box at the top end, the bar above the columns counts the
+   selection, and the archive list's rows take a 44px box before them. */
+.gw .board-view .kcard.is-sel { cursor: pointer; }
+.gw .board-view .kcard .kcard__pick { display: block; width: 100%; padding: 0; padding-inline-end: 28px; border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; }
+.gw .board-view .kcard:has(.kcard__pick:focus-visible) { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .board-view .kcard[class] > .kt-check {
+  position: absolute; top: 12px; inset-inline-end: 12px; width: 20px; height: 20px; border-radius: var(--gw-r-xs);
+  display: inline-flex; align-items: center; justify-content: center; background: var(--gw-bg-pane); box-shadow: var(--gw-border-1) 0 0 0 1.5px inset; pointer-events: none;
+}
+.gw .board-view .kcard:has(.kcard__pick[aria-pressed="true"]) { box-shadow: 0 0 0 2px var(--gw-text-1); }
+.gw .board-view .kcard:has(.kcard__pick[aria-pressed="true"]) > .kt-check { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
+.gw .board-view .kt-check .gw-icon, .gw .board-view .sel-box .gw-icon { width: 14px; height: 14px; }
+.gw .board-view .bsel { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: 0 var(--s8) var(--s4); padding-block: var(--s2); padding-inline: var(--s4) var(--s2); border-radius: var(--gw-r-full); background: var(--gw-bg-pane); box-shadow: var(--b-shadow-card, #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px); font-size: var(--gw-fs-sm); }
+.gw .board-view .bsel__n b { font-weight: var(--gw-fw-semibold); }
+.gw .board-view .bsel .btn .gw-icon { width: 14px; height: 14px; }
 .gw .board-view .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-sm); color: var(--gw-text-2); cursor: pointer; }
 @media (hover: hover) { .gw .board-view .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .board-view .bsel-left { margin: 0 var(--s8) var(--s4); }
+.gw .board-view .sel-box { width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--gw-r-sm); background: none; color: inherit; cursor: pointer; }
+.gw .board-view .sel-box > span { width: 20px; height: 20px; border-radius: var(--gw-r-xs); display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--gw-border-1) 0 0 0 1.5px inset; }
+.gw .board-view .sel-box[aria-checked="true"] > span { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
+@media (hover: hover) { .gw .board-view .sel-box:hover { background: var(--gw-bg-hover); } }
 .gw .board-view .col__head .col__act { margin-inline-start: auto; min-width: 28px; height: 28px; padding: 0; color: var(--gw-text-3); }
-@media (max-width: 1023px) { .gw .board-view .bsel-left { margin-inline: var(--s5); } }
+@media (max-width: 1023px) { .gw .board-view :is(.bsel, .bsel-left) { margin-inline: var(--s5); } }
 @media (max-width: 767px) {
-  .gw .board-view .bsel-left { margin-inline: var(--s4); }
+  .gw .board-view :is(.bsel, .bsel-left) { margin-inline: var(--s4); }
+  .gw .board-view .bsel { border-radius: var(--gw-r-lg); }
   .gw .board-view .col__head .col__act { min-width: 44px; height: 44px; }
   .gw .board-view .link-btn { min-height: 44px; }
 }
@@ -438,36 +457,6 @@
 .gw .board-view .col.is-blocked .col__note { display: block; }
 .gw .board-view .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 767px) { .gw .board-view .bf-menu { width: min(340px, calc(100vw - 16px)); } }
-
-/* The board switcher (#2162): the Engine's boards, their counts and the acts of an Administrator or a Manager. */
-.gw .board-view .bsw__button { gap: var(--s2); }
-.gw .board-view .bsw__button .gw-icon { --b-icon: 16px; }
-.gw .board-view .bsw__label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-.gw .board-view .bsw__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw .board-view .bsw { width: min(440px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 48px)); }
-.gw .board-view .bsw__head { display: flex; align-items: center; gap: var(--s3); }
-.gw .board-view .bsw__head h2 { flex: 1 1 auto; margin: 0; font-size: var(--gw-fs-lg); }
-.gw .board-view .bsw__list { display: flex; flex-direction: column; gap: 2px; margin: var(--s3) 0 0; padding: 0; list-style: none; overflow-y: auto; max-height: 46vh; }
-.gw .board-view .bsw__row { display: flex; align-items: center; gap: var(--s1); border-radius: var(--gw-r-md); }
-.gw .board-view .bsw__row.is-current { background: var(--gw-bg-active); }
-.gw .board-view .bsw__pick { display: flex; align-items: center; gap: var(--s2); flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-1); font: inherit; text-align: start; }
-.gw .board-view .bsw__pick .gw-icon { --b-icon: 18px; color: var(--gw-text-2); }
-.gw .board-view .bsw__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gw .board-view .bsw__acts { display: flex; align-items: center; gap: 2px; padding-inline-end: var(--s1); }
-.gw .board-view .bsw__more { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
-.gw .board-view .bsw__form { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s3); }
-.gw .board-view .bsw__form h3 { margin: 0 0 var(--s1); font-size: var(--gw-fs-base); }
-.gw .board-view .bsw__form label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
-.gw .board-view .bsw__form input { min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); color: var(--gw-text-1); font: inherit; }
-.gw .board-view .bsw__form input[type="file"] { padding: var(--s2); }
-.gw .board-view .bsw__hint, .gw .board-view .bsw__note { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
-.gw .board-view .bsw__buttons { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); }
-@media (hover: hover) { .gw .board-view .bsw__pick:hover { background: var(--gw-bg-elevated-hover); } }
-@media (max-width: 767px) {
-  /* The switcher is a mark and the chevron on a phone, where the one row of tools has no room for a board's name (#2162). */
-  .gw .board-view .bsw__button .bsw__label, .gw .board-view .bsw__button .bsw__n, .gw .board-view .bsw__button > .gw-icon:last-child { display: none; }
-  .gw .board-view .bsw__pick { min-height: 48px; }
-}
 
 /* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156). */
 .gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; }

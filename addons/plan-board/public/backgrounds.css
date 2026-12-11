@@ -33,9 +33,12 @@ body:is([data-ground="colour"], [data-ground="image"]) > .status, body:is([data-
 .photo button[aria-checked="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photo-by { margin: 2px 0 0; font-size: var(--pb-fs-xs); color: var(--pb-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Print and export (#1382): its panel's look is the board menu's (styles/board-menu.css). */
+/* Print and export (#1382): its links read as the menu's other items. */
 .board-background .wide { display: block; width: 100%; font-size: var(--pb-fs-sm); }
 .board-background .photo-search button { font-size: var(--pb-fs-sm); }
+.board-export .board-menu-items a.button { display: block; padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); background: none; color: inherit; font: inherit; font-weight: var(--pb-fw-regular); text-decoration: none; }
+.board-export .board-menu-items a.button:hover { background: var(--pb-hover); }
+.board-export .field { margin-block-start: var(--pb-space-md); }
 .board-export > button { margin-block-start: var(--pb-space-sm); width: 100%; font-size: var(--pb-fs-sm); }
 .board-export .qr { display: block; margin: var(--pb-space-md) auto 0; }
 /* A board printed (#1382): its name and its lists with their Plan cards, every list on the paper, and nothing that

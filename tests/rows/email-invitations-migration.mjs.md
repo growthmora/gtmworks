@@ -1,6 +1,1 @@
-file: `email-invitations-migration.mjs`
-promise: replays the two email invitation migrations (#953, ADR 0023): the first step leaves a pending invitation open and the previous release still writes one during the update, and the cutover ends both, makes no Member when claimed, refuses a Member's invitation and the maker, keeps the Agent switch for the older shape, and leaves no policy a Manager writes through (tests/db.sh)
-runtime: —
-also guarded by: —
-decision: helper
-decision, new
+| `email-invitations-migration.mjs` | replays the two email invitation migrations (#953, ADR 0023): the first step leaves a pending invitation open and the previous release still writes one during the update, and the cutover ends both, makes no Member when claimed, refuses a Member's invitation and the maker, keeps the Agent switch for the older shape, and leaves no policy a Manager writes through (tests/db.sh) | — | — | helper, new |

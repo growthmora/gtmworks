@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(17);
 -- Spec #831 (#836, #2155; ADR 0050 items 4 and 5): gtmworks keeps one small row beside a Task on the Engine's Kanban board,
 -- only when it has something to hold: the Company, the Engine's task id and the person who made it (ADR 0004: a Company on
 -- the row, its policies by Role). Nothing about a Member Assignee or a publishing date stays. RS Learning: Omar (1) Owner,
@@ -39,12 +39,5 @@ reset role;
 select is((select tasks from public.kanban_card_tasks() where company_id='10000000-0000-0000-0000-000000000001'),array['t_rs000001','t_rs000002','t_rs000005'],'the worker lists a Company''s rows by task id');
 select is(public.forget_kanban_cards('10000000-0000-0000-0000-000000000001',array['t_rs000002','t_aleem001']),1,'and forgets the ones it names of that Company only');
 select is((select count(*)::int from public.kanban_cards),3,'every other row stays');
--- A Task id is the Engine's within its board (#2162): the same id on another board is another row, and only that board's
--- row is forgotten.
-select lives_ok($$insert into public.kanban_cards(company_id,board,task_id,made_by) values ('10000000-0000-0000-0000-000000000001','launch','t_rs000001','20000000-0000-0000-0000-000000000001')$$,'the same task id on another board is another row');
-select is((select tasks from public.kanban_card_boards() where company_id='10000000-0000-0000-0000-000000000001' and board='launch'),array['t_rs000001'],'the worker lists each board''s rows by its board');
-select is(public.forget_kanban_cards('10000000-0000-0000-0000-000000000001','launch',array['t_rs000001']),1,'a board''s row is forgotten by its board');
-select is((select count(*)::int from public.kanban_cards where board='launch'),0,'and the same task id on the default board stays');
-select is((select count(*)::int from public.kanban_cards where board='default'),3,'with every default-board row');
 select * from finish();
 rollback;

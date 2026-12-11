@@ -28,8 +28,6 @@ const selectSearch = { members: '', labels: '' };
 const shownMembers = 3, shownLabels = 4;
 /** The cards shown under the filter when the board was last drawn, to see when time has changed them. */
 let drawn = '';
-/** Whether the open panel was drawn with a board: one opened while the board is still read is drawn again once it is. */
-let panelHadBoard = false;
 const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.cards).filter(card => shown(card)).map(card => card.id).join();
 
 /** Whether a Plan card is shown under the board's filter. */
@@ -39,22 +37,10 @@ export const shown = card => shownBy(card.name == null && card.mirror?.name ? { 
   personName: id => personOf(id).name,
 });
 
-/** Trello's filter glyph: three narrowing lines, 16 px. */
-const filterIcon = () => {
-  const drawn = document.createElement('span');
-  drawn.className = 'filter-icon';
-  drawn.setAttribute('aria-hidden', 'true');
-  drawn.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" focusable="false"><path d="M3 5h14M6 9h8M8 13h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  return drawn;
-};
 const button = el('button', { type: 'button', class: 'filter-button', id: 'filter-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'filter-panel',
-  onclick: () => (panelOpen ? closeFilter() : openFilter()) }, filterIcon(), el('span', { class: 'filter-count', 'aria-hidden': 'true', hidden: true }));
-// The filter on: Trello's chip in the board's head, its count and Clear all beside the button.
-const clearButton = el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', hidden: true, text: t('filterClearAll'), onclick: () => clearFilter() });
-const holder = el('span', { class: 'filter-chip', id: 'filter-chip' }, button, clearButton);
+  onclick: () => (panelOpen ? closeFilter() : openFilter()) });
 const panel = el('section', { class: 'filter-panel', id: 'filter-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'filter-title', hidden: true });
-// The count stays for a screen reader, where Trello's chip shows it to the eye (#2353).
-const banner = el('div', { class: 'filter-banner visually-hidden', id: 'filter-banner', role: 'status', hidden: true });
+const banner = el('div', { class: 'filter-banner', id: 'filter-banner', role: 'status', hidden: true });
 // No card matches: the reading's words for it, in the panel under the keyword.
 const nothing = el('p', { class: 'filter-nothing', id: 'filter-nothing', hidden: true });
 
@@ -79,24 +65,26 @@ const toggle = (part, value, on) => { const next = copy(); next[part] = on ? [..
 
 /** The button's words and the banner, for the filter and the board as they are now. */
 function drawState() {
-  const on = filterOn(held.filter), count = filterCount(held.filter);
-  button.querySelector('.filter-count').textContent = String(count);
-  button.querySelector('.filter-count').hidden = !on;
-  clearButton.hidden = !on;
-  holder.classList.toggle('on', on);
-  button.classList.toggle('on', on);
-  button.setAttribute('aria-label', on ? t('boardFilterOn', String(count)) : t('boardFilterLabel'));
+  const on = filterOn(held.filter);
+  button.replaceChildren(el('span', { text: t('boardFilter') }), on ? el('span', { class: 'filter-count', 'aria-hidden': 'true', text: String(filterCount(held.filter)) }) : '');
+  button.setAttribute('aria-label', on ? t('boardFilterOn', String(filterCount(held.filter))) : t('boardFilterLabel'));
   // Its tooltip names its key, F (shortcuts.js).
   button.title = on ? t('filterApplied') : t('boardFilterTitle');
+  button.classList.toggle('on', on);
   banner.hidden = !on || !held.board;
   if (banner.hidden) { banner.replaceChildren(); nothing.hidden = true; return; }
   const cards = held.board.lists.flatMap(list => list.cards), matching = cards.filter(shown).length;
-  banner.replaceChildren(el('p', { text: t('filterShowing', String(matching), String(cards.length)) }));
+  banner.replaceChildren(el('p', { text: t('filterShowing', String(matching), String(cards.length)) }),
+    el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', text: t('clearFilters'), onclick: () => clearFilter() }));
   nothing.hidden = matching !== 0;
   nothing.replaceChildren(el('strong', { text: t('filterNothing') }), ' ', t('filterNothingSaid'), ' ', t('filterTryAnother'));
 }
-/** How many of a list's cards match the filter, and how many it holds (#2353: Trello's `m/n` in the list's head). */
-export const matchesOf = list => list.cards.filter(shown).length;
+/** Under a list's head while the filter is on: how many of its cards match (#1390). */
+export const listMatches = list => {
+  if (!filterOn(held.filter)) return null;
+  const count = list.cards.filter(shown).length;
+  return el('p', { class: 'filter-list-count', text: t(count === 1 ? 'filterListMatch' : 'filterListMatches', String(count)) });
+};
 /** Whether the filter draws a list collapsed on this page: it is on, Collapse lists is chosen, and no card of it matched (#1866). */
 export const collapsedByFilter = list => filterOn(held.filter) && held.filter.collapse && !list.cards.some(shown);
 
@@ -161,22 +149,11 @@ function closeSelect(redraw = true, focus = false) {
 }
 const group = (title, ...options) => el('fieldset', { class: 'filter-group' }, el('legend', { text: title }), el('ul', {}, options.flat(Infinity)));
 const memberOption = person => [el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: person.name })];
-/** Trello's round mark before a due-date choice: a calendar for none, a clock for the rest, coloured by its state. */
-const dueIcon = value => {
-  const drawn = document.createElement('span');
-  drawn.className = `filter-icon-tile ${value === 'overdue' ? 'overdue' : value === 'day' ? 'soon' : 'plain'}`;
-  drawn.setAttribute('aria-hidden', 'true');
-  drawn.innerHTML = value === 'none'
-    ? '<svg viewBox="0 0 20 20" width="16" height="16"><rect x="3" y="4.5" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 8h14M7 3v3M13 3v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
-    : '<svg viewBox="0 0 20 20" width="16" height="16"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
-  return drawn;
-};
 
 /** The panel drawn for the board as it is: its members and labels are the board's, by name, the first few as checkboxes and the rest in a dropdown (#1866). */
 function drawPanel() {
   const board = held.board;
-  panelHadBoard = Boolean(board);
-  const people = board ? [...(board.members?.length ? board.members : (board.people ?? []).map(person => person.id)).map(personOf)]
+  const people = board ? [...(board.members.length ? board.members : board.people.map(person => person.id)).map(personOf)]
     .sort((one, other) => one.name.localeCompare(other.name, locale)) : [];
   const memberFirst = people.slice(0, shownMembers), memberRest = people.slice(shownMembers);
   const labels = [...(board?.labels ?? [])].sort((one, other) => labelText(one).localeCompare(labelText(other), locale));
@@ -186,34 +163,26 @@ function drawPanel() {
   // The match mode, about labels and members: its words say what the chosen one does.
   const matchSaid = el('p', { class: 'note', id: 'filter-match-said', text: t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid') });
   const match = el('select', { id: 'filter-match', 'aria-describedby': 'filter-match-said', onchange: event => apply({ ...copy(), exact: event.target.value === 'exact' }) },
-    el('option', { value: 'any', selected: !held.filter.exact, text: `${t('filterAnyMatch')}: ${t('filterAnyMatchSaid')}` }),
-    el('option', { value: 'exact', selected: held.filter.exact, text: `${t('filterExactMatch')}: ${t('filterExactMatchSaid')}` }));
-  // The cards that match, as Trello's count under the panel's choices, with Clear all while anything is chosen.
-  const cards = board?.lists.flatMap(list => list.cards) ?? [], matching = cards.filter(shown).length;
-  const summary = el('div', { class: 'filter-summary', hidden: !filterCount(held.filter) },
-    el('span', { class: 'filter-summary-count', text: t('filterCardsMatch', String(matching)) }),
-    el('button', { type: 'button', class: 'filter-clear-all', id: 'filter-clear-all', text: t('filterClearAll'), onclick: () => clearFilter() }));
+    el('option', { value: 'any', selected: !held.filter.exact, text: t('filterAnyMatch') }), el('option', { value: 'exact', selected: held.filter.exact, text: t('filterExactMatch') }));
   panel.replaceChildren(
     el('header', { class: 'filter-head' }, el('h2', { id: 'filter-title', text: t('filterTitle') }),
+      el('button', { type: 'button', class: 'filter-clear-all', id: 'filter-clear-all', text: t('filterClearAll'), onclick: () => clearFilter() }),
       el('button', { type: 'button', class: 'filter-close', 'aria-label': t('filterClose'), text: '×', onclick: () => closeFilter() })),
-    el('div', { class: 'filter-body' },
-      el('div', { class: 'filter-field' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword,
-        el('p', { class: 'note filter-help', id: 'filter-keyword-said', text: t('filterKeywordSaid') }), nothing),
-      group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
-        visitor || !board ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
-        memberFirst.map(person => option('members', person.id, memberOption(person))),
-        memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: person.name, words: memberOption(person) }))) : null),
-      group(t('filterStatus'), option('complete', 'yes', el('span', { text: t('statusComplete') })), option('complete', 'no', el('span', { text: t('statusOpen') }))),
-      group(t('filterDue'), filterChoices.due.map(value => option('due', value, dueIcon(value),
-        el('span', { text: t({ none: 'datesNone', overdue: 'overdue', day: 'dueNextDay', week: 'filterDueWeek', month: 'dueNextMonth' }[value]) })))),
-      group(t('labels'), option('labels', 'none', el('span', { text: t('filterNoLabels') })),
-        labelFirst.map(label => option('labels', label.id, chip(label))),
-        labelRest.length ? selectOf('labels', labelRest.map(label => ({ value: label.id, name: labelText(label), words: [chip(label)] }))) : null),
-      group(t('filterActive'), filterChoices.active.map(value => option('active', value, el('span', { text: t({ week: 'activeWeek', twoWeeks: 'filterActiveTwoWeeks', fourWeeks: 'filterActiveFourWeeks', stale: 'filterStale' }[value]) })))),
-      el('div', { class: 'filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match, matchSaid),
-      el('label', { class: 'filter-option filter-collapse' }, el('input', { type: 'checkbox', id: 'filter-collapse', checked: held.filter.collapse,
-        onchange: event => apply({ ...copy(), collapse: event.target.checked }) }), el('span', { text: t('filterCollapseLists') })),
-      summary));
+    el('div', { class: 'filter-group' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword,
+      el('p', { class: 'note', id: 'filter-keyword-said', text: t('filterKeywordSaid') }), nothing),
+    group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
+      visitor ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
+      memberFirst.map(person => option('members', person.id, memberOption(person))),
+      memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: person.name, words: memberOption(person) }))) : null),
+    group(t('filterStatus'), option('complete', 'yes', el('span', { text: t('statusComplete') })), option('complete', 'no', el('span', { text: t('statusOpen') }))),
+    group(t('filterDue'), filterChoices.due.map(value => option('due', value, el('span', { class: value === 'overdue' ? 'due-mark overdue' : value === 'none' ? '' : 'due-mark soon', text: t({ none: 'datesNone', overdue: 'overdue', day: 'dueNextDay', week: 'filterDueWeek', month: 'dueNextMonth' }[value]) })))),
+    group(t('labels'), option('labels', 'none', el('span', { text: t('filterNoLabels') })),
+      labelFirst.map(label => option('labels', label.id, chip(label))),
+      labelRest.length ? selectOf('labels', labelRest.map(label => ({ value: label.id, name: labelText(label), words: [chip(label)] }))) : null),
+    group(t('filterActive'), filterChoices.active.map(value => option('active', value, el('span', { text: t({ week: 'activeWeek', twoWeeks: 'filterActiveTwoWeeks', fourWeeks: 'filterActiveFourWeeks', stale: 'filterStale' }[value]) })))),
+    el('div', { class: 'filter-group filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match, matchSaid),
+    el('label', { class: 'filter-option filter-collapse' }, el('input', { type: 'checkbox', id: 'filter-collapse', checked: held.filter.collapse,
+      onchange: event => apply({ ...copy(), collapse: event.target.checked }) }), el('span', { text: t('filterCollapseLists') })));
 }
 /** The panel's boxes as the filter is now, the keyword's too unless it is being typed. */
 function syncPanel() {
@@ -231,34 +200,14 @@ function syncPanel() {
   if (match) { match.value = held.filter.exact ? 'exact' : 'any'; panel.querySelector('#filter-match-said').textContent = t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid'); }
   const keyword = panel.querySelector('#filter-keyword');
   if (keyword && document.activeElement !== keyword) keyword.value = held.filter.keyword;
-  const summary = panel.querySelector('.filter-summary');
-  if (summary) {
-    summary.hidden = !filterOn(held.filter);
-    const cards = held.board?.lists.flatMap(list => list.cards) ?? [];
-    summary.querySelector('.filter-summary-count').textContent = t('filterCardsMatch', String(cards.filter(shown).length));
-  }
 }
 
-/** Puts the panel under its button as Trello does: its start edge on the button's, 8 px under it, inside the window (#2353). */
-function placePanel() {
-  const at = button.getBoundingClientRect();
-  const width = panel.offsetWidth, vw = document.documentElement.clientWidth, vh = innerHeight;
-  let left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
-  left = Math.min(Math.max(4, left), vw - width - 4);
-  // Trello's stick: the panel hangs 8 px under its button and gives the rest of the window to its scrolling body.
-  const top = at.bottom + 8, avail = vh - top - 4;
-  panel.style.maxHeight = '';
-  if (avail < 240) panel.style.top = `${Math.max(4, vh - 4 - panel.offsetHeight)}px`;
-  else { panel.style.maxHeight = `${avail}px`; panel.style.top = `${top}px`; }
-  panel.style.left = `${left}px`;
-}
 /** Opens the filter, its keyword box with the focus (F). */
 export function openFilter() {
   panelOpen = true;
   drawPanel();
   panel.hidden = false;
   button.setAttribute('aria-expanded', 'true');
-  placePanel();
   panel.querySelector('#filter-keyword').focus();
 }
 export function closeFilter(focus = true) {
@@ -286,30 +235,11 @@ export function clearFilter() {
 
 /** What this area sets going once every area of the page is read: its button, its panel and its banner. */
 export function start() {
-  // Trello puts the filter after the board's people, before its visibility and Share (#2353).
-  const members = tools.querySelector('#board-members');
-  if (members) members.after(holder); else tools.prepend(holder);
-  holder.after(panel);
+  tools.prepend(button);
+  button.after(panel);
   boardPage.querySelector('.board-head').after(banner);
-  addEventListener('resize', () => { if (panelOpen) placePanel(); });
-  // Drawn with the board's head, each time the board is drawn. An open panel keeps the field being typed in, and its
-  // summary follows the cards a due-date or activity filter has changed (#2460).
-  heads.push(() => {
-    drawn = shownNow();
-    drawState();
-    if (!panelOpen) return;
-    // A panel opened before the board was read is drawn again with its people and labels, keeping the field it had (#2460).
-    if (!panelHadBoard && held.board) {
-      const at = panel.contains(document.activeElement) ? document.activeElement : null;
-      const keep = at ? { id: at.id, start: at.selectionStart, end: at.selectionEnd } : null;
-      drawPanel();
-      const again = keep?.id ? panel.querySelector(`#${keep.id}`) : null;
-      again?.focus();
-      if (again && keep.start != null) again.setSelectionRange(keep.start, keep.end);
-    } else if (panel.contains(document.activeElement)) syncPanel(); else drawPanel();
-    // The board's head was drawn again, and its button may have moved with it: the panel stays under the button (#2460).
-    placePanel();
-  });
+  // Drawn with the board's head, each time the board is drawn.
+  heads.push(() => { drawn = shownNow(); drawState(); if (panelOpen && !panel.contains(document.activeElement)) { drawPanel(); } });
   drawState();
   // A due-date or activity filter changes what it shows as time passes: each minute the board is drawn again when the
   // cards it shows are no longer those drawn, so the fronts, the counts and the arrows agree (#1878).

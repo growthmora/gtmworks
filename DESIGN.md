@@ -124,6 +124,235 @@ colors:
   gw-idle-dot-dark: '#5C5C5C'
   gw-wait: '#DA830E'
   gw-wait-dark: '#E8962A'
+  # The Plan board's Trello look (#2351, ADR 0045 as amended by decision 0158): its own named set, read from
+  # design-reference-plan-board/MEASURE.md section 01-board and shared/tokens.css. Sizes never change between themes.
+  pb-board-bg: '#0079BF'
+  pb-board-bg-dark: '#015486'
+  pb-topbar-bg: '#005180'
+  pb-topbar-bg-dark: '#1F1F21'
+  pb-topbar-fg: '#FFFFFF'
+  pb-topbar-fg-dark: '#A9ABAF'
+  pb-topbar-hover: '#FFFFFF33'
+  pb-topbar-hover-dark: '#CECED912'
+  pb-topbar-pressed: '#FFFFFF52'
+  pb-topbar-pressed-dark: '#E3E4F21F'
+  pb-search-bg: '#FFFFFF33'
+  pb-search-bg-dark: '#242528'
+  pb-search-border: '#FFFFFF29'
+  pb-search-border-dark: '#7E8188'
+  pb-search-fg: '#FFFFFF'
+  pb-search-fg-dark: '#CECFD2'
+  pb-create-bg: '#FFFFFF33'
+  pb-create-bg-dark: '#669DF1'
+  pb-create-hover: '#FFFFFF5C'
+  pb-create-hover-dark: '#8FB8F6'
+  pb-create-fg: '#FFFFFF'
+  pb-create-fg-dark: '#1F1F21'
+  pb-logo-fg: '#FFFFFF'
+  pb-logo-fg-dark: '#A9ABAF'
+  pb-notif-bg: '#F87168'
+  pb-notif-bg-dark: '#F87168'
+  pb-notif-fg: '#1E1F21'
+  pb-notif-fg-dark: '#1F1F21'
+  pb-boardbar-bg: '#0000003D'
+  pb-boardbar-fg: '#FFFFFF'
+  pb-boardbar-hover: '#FFFFFF33'
+  pb-boardbar-active-bg: '#DCDFE4'
+  pb-boardbar-active-fg: '#172B4D'
+  pb-share-bg: '#DCDFE4'
+  pb-share-hover: '#C7CCD3'
+  pb-share-fg: '#172B4D'
+  pb-star-on: '#E2B203'
+  pb-list-bg: '#F1F2F4'
+  pb-list-bg-dark: '#101204'
+  pb-list-fg: '#292A2E'
+  pb-list-fg-dark: '#CECFD2'
+  pb-list-fg-subtle: '#505258'
+  pb-list-fg-subtle-dark: '#A9ABAF'
+  pb-text-subtlest: '#6B6E76'
+  pb-text-subtlest-dark: '#96999E'
+  pb-addlist-bg: '#FFFFFF3D'
+  pb-addlist-hover: '#FFFFFF29'
+  pb-addlist-fg: '#FFFFFF'
+  pb-card-bg: '#FFFFFF'
+  pb-card-bg-dark: '#242528'
+  pb-card-fg: '#292A2E'
+  pb-card-fg-dark: '#CECFD2'
+  pb-card-hover-ring: '#388BFF'
+  pb-card-hover-ring-dark: '#8FB8F6'
+  pb-placeholder-bg: '#0B120E24'
+  pb-placeholder-bg-dark: '#E3E4F21F'
+  pb-hover: '#0515240F'
+  pb-hover-dark: '#CECED912'
+  pb-pressed: '#0B120E24'
+  pb-pressed-dark: '#E3E4F21F'
+  pb-btn-bg: '#0515240F'
+  pb-btn-bg-dark: '#CECED912'
+  pb-btn-hover: '#0B120E24'
+  pb-btn-hover-dark: '#E3E4F21F'
+  pb-btn-fg: '#505258'
+  pb-btn-fg-dark: '#A9ABAF'
+  pb-primary-bg: '#1868DB'
+  pb-primary-bg-dark: '#669DF1'
+  pb-primary-hover: '#1558BC'
+  pb-primary-hover-dark: '#8FB8F6'
+  pb-primary-fg: '#FFFFFF'
+  pb-primary-fg-dark: '#1F1F21'
+  pb-selected-bg: '#E9F2FE'
+  pb-selected-bg-dark: '#1C2B42'
+  pb-selected-fg: '#1868DB'
+  pb-selected-fg-dark: '#669DF1'
+  pb-danger-bg: '#C9372C'
+  pb-danger-bg-dark: '#F87168'
+  pb-danger-hover: '#AE2E24'
+  pb-danger-hover-dark: '#FD9891'
+  pb-danger-fg: '#FFFFFF'
+  pb-danger-fg-dark: '#1F1F21'
+  pb-focus: '#4688EC'
+  pb-focus-dark: '#8FB8F6'
+  pb-input-bg: '#FFFFFF'
+  pb-input-bg-dark: '#242528'
+  pb-input-border: '#8C8F97'
+  pb-input-border-dark: '#7E8188'
+  pb-divider: '#0B120E24'
+  pb-divider-dark: '#E3E4F21F'
+  pb-due-soon-bg: '#FBC828'
+  pb-due-soon-fg: '#292A2E'
+  pb-due-soon-fg-dark: '#1F1F21'
+  pb-due-over-bg: '#C9372C'
+  pb-due-over-bg-dark: '#F87168'
+  pb-due-over-fg: '#FFFFFF'
+  pb-due-over-fg-dark: '#1F1F21'
+  pb-due-done-bg: '#5B7F24'
+  pb-due-done-bg-dark: '#94C748'
+  pb-due-done-fg: '#FFFFFF'
+  pb-due-done-fg-dark: '#1F1F21'
+  pb-check-done-bg: '#5B7F24'
+  pb-check-done-bg-dark: '#94C748'
+  pb-check-done-fg: '#FFFFFF'
+  pb-check-done-fg-dark: '#1F1F21'
+  pb-nav-bg: '#FFFFFF'
+  pb-nav-bg-dark: '#18191B'
+  pb-nav-active-bg: '#E9F2FE'
+  pb-nav-active-bg-dark: '#1C2B42'
+  pb-nav-active-fg: '#1868DB'
+  pb-nav-active-fg-dark: '#669DF1'
+  # The quick card editor (#2352): its scrim over the board, and its floating side buttons.
+  pb-qe-overlay: '#00000099'
+  pb-qe-overlay-dark: '#000000B2'
+  pb-qe-btn-bg: '#F1F2F4'
+  pb-qe-btn-bg-dark: '#2B2C2F'
+  pb-qe-btn-hover: '#DCDFE4'
+  pb-qe-btn-hover-dark: '#303134'
+  pb-qe-btn-fg: '#292A2E'
+  pb-qe-btn-fg-dark: '#CECFD2'
+  pb-scroll-thumb: '#FFFFFF66'
+  pb-scroll-thumb-dark: '#FFFFFF4D'
+  pb-scroll-track: '#00000026'
+  pb-scroll-track-dark: '#00000040'
+  pb-list-scroll-thumb: '#8C8F97'
+  pb-list-scroll-thumb-dark: '#63666B'
+  # The Inbox panel's blue wash (#2359), top and bottom (design-reference-plan-board/c/inbox-planner.html,
+  # shared/views.css's --vw-inbox-a and --vw-inbox-b).
+  pb-inbox-a: '#EEF4FE'
+  pb-inbox-a-dark: '#1C2B42'
+  pb-inbox-b: '#D8E6FC'
+  pb-inbox-b-dark: '#16243A'
+  # A label's ten hues, subtle, plain and bold, and the ink on each (Trello's measured accents).
+  pb-acc-green-1: '#BAF3DB'
+  pb-acc-green-1-dark: '#164B35'
+  pb-acc-green-2: '#4BCE97'
+  pb-acc-green-2-dark: '#216E4E'
+  pb-acc-green-3: '#1F845A'
+  pb-acc-green-3-dark: '#4BCE97'
+  pb-acc-green-t: '#164B35'
+  pb-acc-green-t-dark: '#BAF3DB'
+  pb-acc-yellow-1: '#F5E989'
+  pb-acc-yellow-1-dark: '#533F04'
+  pb-acc-yellow-2: '#EED12B'
+  pb-acc-yellow-2-dark: '#7F5F01'
+  pb-acc-yellow-3: '#946F00'
+  pb-acc-yellow-3-dark: '#DDB30E'
+  pb-acc-yellow-t: '#533F04'
+  pb-acc-yellow-t-dark: '#F5E989'
+  pb-acc-orange-1: '#FCE4A6'
+  pb-acc-orange-1-dark: '#693200'
+  pb-acc-orange-2: '#FCA700'
+  pb-acc-orange-2-dark: '#9E4C00'
+  pb-acc-orange-3: '#BD5B00'
+  pb-acc-orange-3-dark: '#FCA700'
+  pb-acc-orange-t: '#693200'
+  pb-acc-orange-t-dark: '#FCE4A6'
+  pb-acc-red-1: '#FFD5D2'
+  pb-acc-red-1-dark: '#5D1F1A'
+  pb-acc-red-2: '#F87168'
+  pb-acc-red-2-dark: '#AE2E24'
+  pb-acc-red-3: '#C9372C'
+  pb-acc-red-3-dark: '#F87168'
+  pb-acc-red-t: '#5D1F1A'
+  pb-acc-red-t-dark: '#FFD5D2'
+  pb-acc-purple-1: '#EED7FC'
+  pb-acc-purple-1-dark: '#48245D'
+  pb-acc-purple-2: '#C97CF4'
+  pb-acc-purple-2-dark: '#803FA5'
+  pb-acc-purple-3: '#964AC0'
+  pb-acc-purple-3-dark: '#C97CF4'
+  pb-acc-purple-t: '#48245D'
+  pb-acc-purple-t-dark: '#EED7FC'
+  pb-acc-blue-1: '#CFE1FD'
+  pb-acc-blue-1-dark: '#123263'
+  pb-acc-blue-2: '#669DF1'
+  pb-acc-blue-2-dark: '#1558BC'
+  pb-acc-blue-3: '#1868DB'
+  pb-acc-blue-3-dark: '#669DF1'
+  pb-acc-blue-t: '#123263'
+  pb-acc-blue-t-dark: '#CFE1FD'
+  pb-acc-sky-1: '#C6EDFB'
+  pb-acc-sky-1-dark: '#164555'
+  pb-acc-sky-2: '#6CC3E0'
+  pb-acc-sky-2-dark: '#206A83'
+  pb-acc-sky-3: '#227D9B'
+  pb-acc-sky-3-dark: '#6CC3E0'
+  pb-acc-sky-t: '#164555'
+  pb-acc-sky-t-dark: '#C6EDFB'
+  pb-acc-lime-1: '#D3F1A7'
+  pb-acc-lime-1-dark: '#37471F'
+  pb-acc-lime-2: '#94C748'
+  pb-acc-lime-2-dark: '#4C6B1F'
+  pb-acc-lime-3: '#5B7F24'
+  pb-acc-lime-3-dark: '#94C748'
+  pb-acc-lime-t: '#37471F'
+  pb-acc-lime-t-dark: '#D3F1A7'
+  pb-acc-pink-1: '#FDD0EC'
+  pb-acc-pink-1-dark: '#50253F'
+  pb-acc-pink-2: '#E774BB'
+  pb-acc-pink-2-dark: '#943D73'
+  pb-acc-pink-3: '#AE4787'
+  pb-acc-pink-3-dark: '#E774BB'
+  pb-acc-pink-t: '#50253F'
+  pb-acc-pink-t-dark: '#FDD0EC'
+  pb-acc-black-1: '#DDDEE1'
+  pb-acc-black-1-dark: '#4B4D51'
+  pb-acc-black-2: '#8C8F97'
+  pb-acc-black-2-dark: '#63666B'
+  pb-acc-black-3: '#6B6E76'
+  pb-acc-black-3-dark: '#96999E'
+  pb-acc-black-t: '#1E1F21'
+  pb-acc-black-t-dark: '#F5F5F5'
+  pb-acc-on-bold: '#FFFFFF'
+  pb-acc-on-bold-dark: '#1F1F21'
+  # The Plan board's views (#2358, spec #2350): Trello's values for the view switcher and the five views, from
+  # design-reference-plan-board/c/ and shared/views.css. The rest of a view's values are the `pb-` tokens above.
+  pb-view-panel: '#FFFFFF'
+  pb-view-panel-dark: '#1F1F21'
+  pb-view-off: '#F8F8F8'
+  pb-view-off-dark: '#18191A'
+  pb-view-soon: '#E2B203'
+  pb-view-soon-dark: '#DDB30E'
+  pb-view-later: '#E06C00'
+  pb-view-later-dark: '#FCA700'
+  pb-done-icon: '#6A9A23'
+  pb-done-icon-dark: '#82B536'
 typography:
   body:
     fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
@@ -240,6 +469,43 @@ typography:
     fontWeight: 500
   gw-fw-semibold:
     fontWeight: 600
+  pb-font:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  pb-body:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  pb-board-name:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 653
+    lineHeight: 32px
+  pb-list-name:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+  pb-logo:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 17px
+    fontWeight: 700
+    lineHeight: 24px
+  pb-label:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 16px
+  pb-badge:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 20px
+  pb-button:
+    fontFamily: '"InterVariable", "Inter", var(--font-arabic), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 14px
+    fontWeight: 500
+    lineHeight: 20px
 rounded:
   sm: 4.8px
   md: 6.4px
@@ -258,6 +524,11 @@ rounded:
   gw-r-composer: 22px
   gw-r-card: 24px
   gw-r-full: 9999px
+  pb-r-4: 4px
+  pb-r-6: 6px
+  pb-r-8: 8px
+  pb-r-12: 12px
+  pb-r-full: 9999px
 spacing:
   unit: 4px
   xs: 4px
@@ -276,6 +547,22 @@ spacing:
   gw-details-w: 320px
   gw-chat-col: 620px
   gw-head-h: 64px
+  pb-topbar-h: 48px
+  pb-boardbar-h: 56px
+  pb-list-w: 272px
+  pb-card-w: 246px
+  pb-panel-h: 56px
+  # The Inbox and Planner panels (#2359), and the Switch boards popover, at Trello's measured widths.
+  pb-inbox-w: 274px
+  pb-planner-w: 402px
+  pb-switch-w: 400px
+  pb-inbox-add-h: 36px
+  # The Switch boards popover's rows, head, search and tile (#2359), and the Planner's hour.
+  pb-switch-row-h: 48px
+  pb-switch-input-h: 36px
+  pb-switch-thumb-w: 40px
+  pb-switch-thumb-h: 32px
+  pb-planner-hour-h: 48px
 shadows:
   hint: 0 1px 2px 0 rgb(0 0 0 / 0.05)
   card-hover: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)
@@ -303,6 +590,10 @@ shadows:
   gw-ring-strong-dark: '#F5F5F538 0 0 0 1px inset'
   gw-shadow-card: '#1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px'
   gw-shadow-card-dark: '#F5F5F51A 0 0 0 0.5px'
+  pb-shadow-raised: '#1E1F2140 0px 1px 1px, #1E1F214F 0px 0px 1px'
+  pb-shadow-raised-dark: '#00000000 0px 0px 0px 1px, #01040480 0px 1px 1px, #01040480 0px 0px 1px'
+  pb-shadow-overlay: '#1E1F2126 0px 8px 12px, #1E1F214F 0px 0px 1px'
+  pb-shadow-overlay-dark: '#BDBDBD1F 0px 0px 0px 1px, #0104045C 0px 8px 12px, #01040480 0px 0px 1px 1px'
 motion:
   gw-dur-fast: 150ms
   gw-dur: 200ms
@@ -365,6 +656,90 @@ components:
     rounded: '{rounded.gw-r-lg}'
     padding: 0px
     shadow: '{shadows.gw-shadow-modal}'
+  # The Plan board's Trello look (#2351): the board's own components, measured from design-reference-plan-board.
+  plan-board-topbar:
+    backgroundColor: '{colors.pb-topbar-bg}'
+    textColor: '{colors.pb-topbar-fg}'
+    padding: 8px
+    height: '{spacing.pb-topbar-h}'
+    typography: '{typography.pb-body}'
+  plan-board-header:
+    backgroundColor: '{colors.pb-boardbar-bg}'
+    textColor: '{colors.pb-boardbar-fg}'
+    padding: 12px
+    height: '{spacing.pb-boardbar-h}'
+    typography: '{typography.pb-body}'
+  plan-board-list:
+    backgroundColor: '{colors.pb-list-bg}'
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 0px 0px 4px
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-card:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 8px 12px 4px
+    shadow: '{shadows.pb-shadow-raised}'
+    typography: '{typography.pb-body}'
+  plan-board-label:
+    backgroundColor: '{colors.pb-acc-green-2}'
+    textColor: '{colors.pb-acc-green-t}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 0px 8px
+    height: 16px
+    typography: '{typography.pb-label}'
+  plan-board-badge:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-4}'
+    padding: 2px
+    height: 24px
+    typography: '{typography.pb-badge}'
+  plan-board-add-card:
+    backgroundColor: transparent
+    textColor: '{colors.pb-list-fg-subtle}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 6px 12px 6px 8px
+    height: 32px
+    typography: '{typography.pb-button}'
+  plan-board-bottom-bar:
+    backgroundColor: '{colors.pb-nav-bg}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-12}'
+    padding: 6px
+    shadow: '{shadows.pb-shadow-overlay}'
+  # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
+  # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.
+  plan-board-view-switcher:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    padding: 4px 12px 12px
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-view-panel:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-raised}'
+  plan-board-view-bar:
+    backgroundColor: '{colors.pb-view-panel}'
+    textColor: '{colors.pb-list-fg}'
+    padding: 8px
+    height: 49px
+  # The list menu, the card composer and the quick editor (#2352), measured from design-reference-plan-board a/list-menu.html
+  # and a/composer.html: a 304 px popover on Trello's raised overlay shadow, and its 32 px menu rows.
+  plan-board-popover:
+    backgroundColor: '{colors.pb-card-bg}'
+    textColor: '{colors.pb-card-fg}'
+    rounded: '{rounded.pb-r-8}'
+    shadow: '{shadows.pb-shadow-overlay}'
+  plan-board-menu-item:
+    backgroundColor: transparent
+    textColor: '{colors.pb-card-fg}'
+    padding: 6px 12px
+    height: 32px
+    typography: '{typography.pb-body}'
 ---
 
 # Design System: gtmworks Look
@@ -388,19 +763,11 @@ Only existing screens are ported: sign-in, company shell, Home, Work board/list/
 - Every interactive target is at least 44px on mobile, contrast meets WCAG AA, and reduced motion is respected.
 - Every departure from Paperclip is listed with its reason in "Deviations and their reasons" below.
 
-## Parts
-
-This file keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The rules and tokens that belong to one screen or Add-on live in a part of their own (a file, or a file per area where the screen has many), with its own front matter and its own generated output, so a ticket on that screen edits that part only and tickets on different screens never edit the same lines (ADR 0054, #2524):
-
-- **The Plan board** (the Trello look, its `pb-` tokens and `plan-board-` components), a part per area: `addons/plan-board/DESIGN.md` (the board, lists, cards, bars, popovers and menus, and its rules), `addons/plan-board/design/card.md` (the open card and the quick card editor), `addons/plan-board/design/home.md` (the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups) and `addons/plan-board/design/views.md` (the views, the Inbox and Planner panels and the labels). All four are written into `addons/plan-board/public/tokens.css` by `scripts/plan-board-tokens.mjs`.
-
-A new screen's part is a file beside the screen (an Add-on's folder, or `design/<screen>.md`) in the same shape: a front matter of the same sections and a body of its rules; add its line here and to `lib/design-parts.mjs`. A value two screens share belongs in this file, read by its `gw-` name.
-
 ## Colors
 
 A neutral palette with no brand accent. The shell (the signed-in app layout) runs in Paperclip's Coordinator workspace scope; dialogs, drawers, menus and the standalone panels render in portals and keep the root scope. Token values are in the frontmatter above and are normative; this section says where each is used.
 
-**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to this front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does. That file holds this front matter only: a screen's part (see Parts) is read from its own file, and a change to it never rewrites this one.
+**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to the front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does.
 
 ### Primary
 
@@ -463,7 +830,7 @@ Direction follows the language: the layout mirrors at the inline axis (sidebar, 
 
 ### Named Rules
 
-**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`). A screen's own part keeps the exceptions of that screen (the Plan board's map is in `addons/plan-board/DESIGN.md`).
+**The Logical Axis Rule.** Prefer inline-start and inline-end properties to left and right, so one stylesheet serves both languages. Physical coordinates stay only where they are already a mirrored pair or a centring idiom: the copied dialog centres with `left: 50%` and a -50% translate (`components/paperclip/ui/dialog.tsx`), and the native select places its caret from the left or the right according to `:dir(rtl)` (`components/paperclip/theme.css`). A map's ground is the third: the earth is not mirrored in Arabic, so the Plan board's map tiles and pins are placed from its top left (`addons/plan-board/public/map.css`), while its buttons and attribution keep to inline-start and inline-end.
 
 ## Elevation & Depth
 
@@ -578,7 +945,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 
 - **Do** read a value from `components/paperclip/theme.css` or the copied component before inventing one; the pinned Paperclip commit is the source.
 - **Do** keep chrome grey and use a hue only for stage, role, label or error meaning.
-- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both languages, in its area's pair of files (`lib/messages/areas/<area>.en.json`, `<area>.ar.json`).
+- **Do** use logical properties and check every new screen mirrored in Arabic as well as in English; add every interface string to both catalogues.
 - **Do** keep targets at 44px or more on mobile and text at WCAG AA contrast.
 - **Do** put a new Paperclip-less screen (conversation, agent face, agent page) on the same tokens and radius ladder, with design freedom inside them (`PRODUCT.md`).
 - **Do** record any new departure from Paperclip under "Deviations and their reasons" with its reason.

@@ -1,8 +1,4 @@
-file: `skill-hub.spec.ts`
-promise: The Skills screen's hub (#1259): an Administrator searches, reads a Skill and its install check before installing it, installs it for every Agent, sees and takes its update and removes it, each one Activity log row; a Skill the check blocks offers no install; a Manager is offered no hub and the route refuses them.
-runtime: —
-also guarded by: skill-hub.test.mjs (the driver and the service)
-decision: new
+| `skill-hub.spec.ts` | The Skills screen's hub (#1259): an Administrator searches, reads a Skill and its install check before installing it, installs it for every Agent, sees and takes its update and removes it, each one Activity log row; a Skill the check blocks offers no install; a Manager is offered no hub and the route refuses them. | — | skill-hub.test.mjs (the driver and the service) | new |
 
 ## Cases
 

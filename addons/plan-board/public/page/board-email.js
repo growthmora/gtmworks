@@ -38,7 +38,6 @@ async function change(method, path, body, said) {
   drawBoardMenu();
 }
 function drawEmail(body) {
-  body.classList.add('board-email-panel');
   if (!adds()) { body.append(el('p', { class: 'note', id: 'board-email-disabled', text: t('boardEmailNoComment') })); return; }
   if (!address) { body.append(el('p', { class: 'empty', text: t('boardEmailLoading') })); return; }
   const field = el('input', { type: 'text', id: 'board-email-address', readonly: true, dir: 'ltr', value: address.address, 'aria-describedby': 'board-email-said' });

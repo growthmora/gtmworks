@@ -1,15 +1,4 @@
-file: `numbers.spec.ts`
-promise: The Numbers page lists what waits on its reader.
-promise: While its log is slow, opened from the sidebar and again after a period change, it keeps its title and period switch over the busy placeholder "Loading the numbers", the figures take the first tile's place, and the focus stays on the chosen period; arriving whole, opened at sign-in, reached from the sidebar or for another period, it never shows the placeholder.
-promise: (#172)
-runtime: —
-also guarded by: numbers.test.mjs (figures and sources)
-also guarded by, components/numbers.test.tsx (the empty state and the period switch)
-also guarded by; components/loading.test.tsx (the placeholder's look and its 400ms hold)
-decision: keep 1 of its 2 cases
-decision; 1 moved (#218, case by case above)
-decision; extended (#172)
-decision, its case of the seeded data folded into the waiting list's (#172)
+| `numbers.spec.ts` | The Numbers page lists what waits on its reader. While its log is slow, opened from the sidebar and again after a period change, it keeps its title and period switch over the busy placeholder "Loading the numbers", the figures take the first tile's place, and the focus stays on the chosen period; arriving whole, opened at sign-in, reached from the sidebar or for another period, it never shows the placeholder. (#172) | — | numbers.test.mjs (figures and sources), components/numbers.test.tsx (the empty state and the period switch); components/loading.test.tsx (the placeholder's look and its 400ms hold) | keep 1 of its 2 cases; 1 moved (#218, case by case above); extended (#172), its case of the seeded data folded into the waiting list's (#172) |
 
 ## Cases
 

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { load } from 'js-yaml';
 import type { Page } from '@playwright/test';
-import { readDesign } from '../lib/design-parts.mjs';
 
-// The components DESIGN.md names (the shared file and each screen's part, lib/design-parts.mjs), read from the drawn page (#808): each component's front-matter values, resolved for a
+// The components DESIGN.md names, read from the drawn page (#808): each component's front-matter values, resolved for a
 // theme and a language, against the computed styles of the element that draws it. Nothing is compared as a picture.
 
 type Design = Record<string, Record<string, unknown>>;
@@ -11,7 +12,7 @@ export type Language = 'en' | 'ar';
 // A component's values as CSS: background, text colour, radius, padding, height, width, shadow and the font.
 export type Expected = Partial<Record<'backgroundColor' | 'color' | 'borderRadius' | 'padding' | 'height' | 'width' | 'boxShadow' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing', string>>;
 
-export const design = readDesign('.') as Design;
+export const design = load(readFileSync('DESIGN.md', 'utf8').match(/^---\n([\s\S]*?)\n---\n/)![1]) as Design;
 
 /** One front-matter reference ({section.name}) or literal, as its value in a theme; a dark value is the name with -dark. */
 const resolve = (value: unknown, theme: Theme): string => String(value).replace(/\{(\w+)\.([\w-]+)\}/g, (_, section: string, name: string) => {
@@ -107,17 +108,6 @@ const board = '/c/rs-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
 const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
-const planBoardHome = '/c/rs-learning/plan/addon/';
-// The workspace's Table and Calendar (#2360): its own page, not a board's.
-const planBoardWorkspace = '/c/rs-learning/plan/addon/views';
-// The open card (#2355), on the seed's first Plan card, at its own address.
-const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
-/** The open card's Add menu (#2356), opened from the action row's Add before its popover and head are read. */
-async function openCardAdd(page: Page) { await page.locator('.card-actrow [data-focus="add-action"]').click(); await page.locator('.card-back .popover').waitFor({ state: 'visible' }); }
-/** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
-async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
-// The account pages (#2362) are the Add-on's own, signed in as the same Member.
-const planBoardAccount = '/c/rs-learning/plan/addon/settings';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
@@ -154,71 +144,6 @@ export const placements: Record<string, Placement> = {
   'plan-board-badge': { path: planBoard, selector: '.card .checklist-badge' },
   'plan-board-add-card': { path: planBoard, selector: '.add-card' },
   'plan-board-bottom-bar': { path: planBoard, selector: '.split-bar' },
-  // The boards home and the workspace Table and Calendar (#2360): the left navigation's item, a board's tile, Create new
-  // board's tile and the popover it opens, a section's title, the table's head and a calendar card.
-  'plan-board-home-nav-item': { path: planBoardHome, selector: '.hm-nav a:not([aria-current])' },
-  'plan-board-home-tile': { path: planBoardHome, selector: '.btile' },
-  'plan-board-home-create-tile': { path: planBoardHome, selector: '.btile-create' },
-  'plan-board-home-section-title': { path: planBoardHome, selector: '.hm-sec-h h3' },
-  'plan-board-create-popover': { path: planBoardHome, selector: '.create-pop', open: async page => {
-    await page.locator('#create-board-button').evaluate(button => (button as HTMLElement).click());
-    await page.locator('.create-pop').waitFor({ state: 'visible' });
-  } },
-  'plan-board-workspace-table-head': { path: planBoardWorkspace, selector: '.wt th', open: async page => {
-    if (await page.locator('#view-table').getAttribute('aria-pressed') !== 'true') await page.locator('#view-table').click();
-    await page.locator('.wt').first().waitFor();
-  } },
-  'plan-board-workspace-calendar-card': { path: planBoardWorkspace, selector: '.cal .cal-card', open: async page => {
-    if (await page.locator('#view-calendar').getAttribute('aria-pressed') !== 'true') await page.locator('#view-calendar').click();
-    await page.locator('.cal .cal-card').first().waitFor();
-  } },
-  // The open card (#2355): its dialog, one of its sections and the box a comment is written in, at the card's own address.
-  'plan-board-card-dialog': { path: planCard, selector: '.card-window.card-back' },
-  'plan-board-card-section': { path: planCard, selector: '.card-window .card-description.card-section' },
-  'plan-board-card-composer': { path: planCard, selector: '.card-window .comment-write' },
-  // The open card's popovers (#2356): the shared 304 px surface and its 48 px head, read from Add's menu.
-  'plan-board-card-popover': { path: planCard, selector: '.card-back .popover', open: openCardAdd },
-  'plan-board-card-popover-head': { path: planCard, selector: '.card-back .popover .popover-head', open: openCardAdd },
-  // The board menu (#2354): its popover, its 48 px header and a 36 px row, opened from the board's ⋯.
-  'plan-board-menu': { path: planBoard, selector: '#board-menu', open: openBoardMenu },
-  'plan-board-menu-head': { path: planBoard, selector: '#board-menu .panel-head', open: openBoardMenu },
-  'plan-board-menu-row': { path: planBoard, selector: '#menu-settings', open: openBoardMenu },
-  // The account pages and the shortcuts dialog (#2362): the settings frame's marked sidebar item and page title, and
-  // the dialog ? opens with its keys.
-  'plan-board-settings-nav': { path: planBoardAccount, selector: '.st-nav a[aria-current="page"]' },
-  'plan-board-settings-title': { path: planBoardAccount, selector: '.st-main h1.st-title' },
-  'plan-board-shortcuts-dialog': { path: planBoardAccount, selector: '#shortcuts', open: async page => {
-    await page.keyboard.press('?');
-    await page.locator('#shortcuts:not([hidden])').waitFor();
-  } },
-  'plan-board-shortcuts-key': { path: planBoardAccount, selector: '.sc-row .kbd', open: async page => {
-    await page.keyboard.press('?');
-    await page.locator('#shortcuts:not([hidden])').waitFor();
-  } },
-  // Automation and Power-Ups (#2361): the panel over the board, its sunken side, a rule's card and a Power-Up's card
-  // and icon.
-  'plan-board-automation-panel': { path: planBoard, selector: '#automation-panel .au-panel', open: async page => {
-    await page.locator('#automation-button').click();
-    await page.locator('#automation-panel .au-panel').waitFor({ state: 'visible' });
-  } },
-  'plan-board-automation-side': { path: planBoard, selector: '#automation-panel .au-side', open: async page => {
-    await page.locator('#automation-button').click();
-    await page.locator('#automation-panel .au-side').waitFor({ state: 'visible' });
-  } },
-  'plan-board-automation-rule': { path: planBoard, selector: '#automation-panel .rule', open: async page => {
-    await page.locator('#automation-button').click();
-    await page.locator('#automation-panel .rule').first().waitFor({ state: 'visible' });
-  } },
-  'plan-board-power-up-card': { path: planBoard, selector: '#power-ups-directory .pu-card', open: async page => {
-    await page.locator('#power-ups-button').click();
-    await page.locator('#power-ups-add').click();
-    await page.locator('#power-ups-directory .pu-card').first().waitFor({ state: 'visible' });
-  } },
-  'plan-board-power-up-icon': { path: planBoard, selector: '#power-ups-directory [data-power-up="calendarSync"] .pu-ico', open: async page => {
-    await page.locator('#power-ups-button').click();
-    await page.locator('#power-ups-add').click();
-    await page.locator('#power-ups-directory [data-power-up="calendarSync"] .pu-ico').waitFor({ state: 'visible' });
-  } },
   // The view switcher and the panel a view is drawn in (#2358): Trello's 304 px popover, its white panel and 49 px bar.
   'plan-board-view-switcher': { path: planBoardViews, selector: '.views-menu', open: async page => {
     await page.locator('#views-button').click();

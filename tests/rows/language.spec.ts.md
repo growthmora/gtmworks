@@ -1,10 +1,4 @@
-file: `language.spec.ts`
-promise: English by default, the account language across sessions and devices, automatic content direction, and Arabic sign-in.
-runtime: —
-also guarded by: components/settings-overlay.test.tsx (one language save at a time)
-decision: keep 2 of its 3 cases
-decision; 1 moved (#218, case by case above)
-decision; keeps the direction checks
+| `language.spec.ts` | English by default, the account language across sessions and devices, automatic content direction, and Arabic sign-in. | — | components/settings-overlay.test.tsx (one language save at a time) | keep 2 of its 3 cases; 1 moved (#218, case by case above); keeps the direction checks |
 
 ## Cases
 

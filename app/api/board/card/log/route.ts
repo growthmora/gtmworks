@@ -15,10 +15,10 @@ export async function GET(request:NextRequest) {
   const who=await reading(request,({db,company,person})=>routePermission(db,file,'GET',company,person)); if('answer' in who) return who.answer;
   const card=request.nextUrl.searchParams.get('card');
   if(!isTaskId(card)) return reply({error:'cardInvalid'},400);
-  const open=await openCompanyCard(who.db,{company:who.company,card,me:who.person,board:who.board});
+  const open=await openCompanyCard(who.db,{company:who.company,card,me:who.person});
   if(open.state==='missing'||open.state==='invalid') return reply({error:'cardNotFound'},404);
   if(open.state!=='found') return reply({error:open.state==='noEngine'?'cardNoEngine':'cardUnreachable'},503);
-  const log=await readTaskLog(who.company,open.card.id,{tail:100000,board:who.board});
+  const log=await readTaskLog(who.company,open.card.id,{tail:100000});
   if(log.state==='found') return reply({exists:log.exists,content:log.content,size:log.size,truncated:log.truncated});
   if(log.state==='missing') return reply({error:'cardNotFound'},404);
   return reply({error:log.state==='noEngine'?'cardNoEngine':'cardUnreachable'},503);

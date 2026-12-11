@@ -127,13 +127,4 @@ export const homeStore=({inCompany})=>({
      or (p.role<>'viewer' and exists(select 1 from plan_board.members m where m.board_id=a.board_id and m.person_id=$2 and m.role='admin')))))
     order by a.id desc limit $4`,
    [by.company,person(by),before??null,activityPage,adminsAlone]),{snapshot:true}),
-
-  /**
-   * The person's own name (#2362), for Profile and Visibility: gtmworks's people view keeps it, and nothing else of their
-   * account is read here. A name the view does not have is ''. @param {Asker} by
-   */
-  myName:(by)=>inCompany(by,async db=>{
-   const [row]=await db.query('select name from plan_board.people where person_id=$1',[person(by)]);
-   return row?.name??'';
-  },{snapshot:true}),
 });

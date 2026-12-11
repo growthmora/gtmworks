@@ -61,7 +61,7 @@ export function ChatMore({slug,company,conversation,title,unnamed,archived,chang
   if(await writeClipboard(read.session)) toast(t('conversationSessionCopied'),{icon:'check'});
   else toast(t('conversationSessionNotCopied'),{icon:'x'});
  };
- return <div className="chat__start"><MoreMenu area=".chat__top" label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
+ return <div className="chat__start"><MoreMenu label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
   ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
   :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},

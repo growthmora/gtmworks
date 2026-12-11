@@ -1,6 +1,5 @@
 import { libraryUploadLimit } from './lib/library-rules.mjs';
 import { foreignFormRoom, foreignLogLimit } from './lib/foreign-log.mjs';
-import { boardArchiveFormRoom, boardArchiveLimit } from './lib/board-archive-limit.mjs';
 
 // The CI image build sets NEXT_SKIP_CHECKS=true: the fast job already ran the lint and the type check, and `next build`
 // runs both by default (#403). A release image and a local build leave it unset, so both keep the checks.
@@ -25,7 +24,7 @@ const nextConfig = {
   // The middleware passes a request's body on only up to this size, and cuts the rest (Next's default is 10 MB): a file
   // uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session file brought from another
   // app (#1498) up to the Engine's importer's, with its form, so the middleware passes either whole.
-  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
+  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, middlewareClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom) },
   ...(skipChecks ? { eslint: { ignoreDuringBuilds: true }, typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;

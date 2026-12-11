@@ -23,12 +23,12 @@ const cardOf = (fields: Partial<CompanyCard> = {}): CompanyCard => ({
  id: 't_1', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: { id: 'a1', name: 'Ads' },
  question: null, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true,
  priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null,
- waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...fields,
+ waitsFor: [], waitedBy: [], childResults: [], comments: [], review: null, activity: [], runs: [], files: [], ...fields,
 });
 const drawn = async (language: Language, children: React.ReactNode) => render(
  <LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">{children}</div></LooksProvider></LanguageProvider>);
 const refused = (path: string, posted: unknown[]) => vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
- if (!url.startsWith(path)) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+ if (url !== path) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
  posted.push(JSON.parse(String(init?.body)));
  return new Response(JSON.stringify({ error: 'cardTooLong' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
 });

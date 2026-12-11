@@ -10,20 +10,16 @@
 // install proof was not asked for. The chat's open time is one stage (#421): its job runs with a machine to itself
 // whenever the full browser suite is asked for, and it is skipped only when it is not. The cloud walk is one
 // stage the same way (#1221, vault decision 0100): the walk a cloud session runs before a push (`npm run cloud:verify`) runs in
-// its own job whenever the full browser suite is asked for, and asked for and not green is red. A pull request runs the
-// light stage only (#2494): it asks for no browser shard, image, chat's open time, cloud walk or install area, so each
-// passes skipped there, and the merge queue, main and a manual run with `full=true` ask for them all.
+// its own job whenever the full browser suite is asked for, and asked for and not green is red. A pull request's light
+// check (#2364) asks only for one browser job, so the image, the chat's open time and the cloud walk pass skipped there.
 // The repeated specs stage is one stage too (#2342, #2432): it runs only on a pull request that adds or changes a
-// browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs.
-// The flaky repeat is one too (#2545): a pull request that closes an issue labelled `flaky` repeats its tests 50 times in a
-// job of its own, which `changes` asks for once it has read the closed issues; it is red when asked for and not green, and
-// passes skipped when nothing asked for it (every event but a pull request answers `false`). A draft pull request runs
-// what a ready one runs (#405, replacing the draft rule
+// browser spec, and it is skipped on main, in the merge queue and on a manual run, where the whole suite already runs. A
+// draft pull request runs what a ready one runs (#405, replacing the draft rule
 // of #333), so there is no draft state to read: a suite a draft's files need must succeed like any other. A failed or
 // cancelled stage is always red.
 const env = process.env;
 // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
 console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
 const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

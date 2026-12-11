@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { columnText } from '@/lib/board-columns.mjs';
-import { boardQuery, useBoard, useWaitingCards } from '@/app/board-read';
+import { useBoard, useWaitingCards } from '@/app/board-read';
 import { CardWindow } from '@/app/card-window';
 import { useArchive } from '@/app/board-archive';
 import type { WaitingItem } from '@/lib/approval-queue';
@@ -51,7 +51,7 @@ export default function Waiting({company,slug,writer,reviewer,me,items,people,me
   {archiving.left}
   {open&&<CardWindow key={company} company={company} id={open} me={me} seen={read.board?.cards.find(card=>card.id===open)??null} writer={writer} reviewer={reviewer}
    board={read.board?.cards??[]} lines={read.board?.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}
-   fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company)}`} showCard={showCard} onBoard={accept}
+   fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} onClose={closeCard}/>}
   {archiving.confirm}
  </div></div>;

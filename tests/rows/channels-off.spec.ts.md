@@ -1,16 +1,4 @@
-file: `channels-off.spec.ts`
-promise: Channels are switched off (#922, spec #921): in RS Learning, worked as a team, whose database still holds the general channel, the Owner's and a Manager's sidebar has no Channels group, no New channel button and no link to a channel, and the composer's "+" menu has no New channel; an old Channel address, with or without `?new=channel`, opens the Company's Conversations page with no error, and `?new=channel` elsewhere opens its page with no dialog; the former Channel API route and a Channel file's route answer 404 and write nothing.
-promise: Nothing a person reads lists, counts or names a Channel (#923): with a Channel message and an archived team channel in the database, All conversations, its search and its Archived list hold no Channel row; an item of each Channel kind (a mention, a question, a handed step, a permission request)
-promise, which waiting_list no longer returns (#1093)
-promise, is neither in the "Waiting on you" column, nor in the sidebar's count, nor on Numbers (the Good morning card, which no Conversation draws since #883, reads the same filtered items: components/approval-queue.test.tsx)
-promise; dictation and an Agent's face refuse a Channel as any unknown place, a Conversation's face answers, and the steps route is gone; a log row about a Channel reads in English and Arabic, with no link.
-runtime: —
-also guarded by: components/plus-menu-items.test.tsx (no Role's menu has New channel)
-also guarded by, components/sidebar-live.test.tsx (the poll carries no channels)
-also guarded by, components/approval-queue.test.tsx (each Channel kind left out)
-also guarded by, agent-face-states.test.mjs (a Channel failure names no place)
-decision: new (#922)
-decision, extended (#923)
+| `channels-off.spec.ts` | Channels are switched off (#922, spec #921): in RS Learning, worked as a team, whose database still holds the general channel, the Owner's and a Manager's sidebar has no Channels group, no New channel button and no link to a channel, and the composer's "+" menu has no New channel; an old Channel address, with or without `?new=channel`, opens the Company's Conversations page with no error, and `?new=channel` elsewhere opens its page with no dialog; the former Channel API route and a Channel file's route answer 404 and write nothing. Nothing a person reads lists, counts or names a Channel (#923): with a Channel message and an archived team channel in the database, All conversations, its search and its Archived list hold no Channel row; an item of each Channel kind (a mention, a question, a handed step, a permission request), which waiting_list no longer returns (#1093), is neither in the "Waiting on you" column, nor in the sidebar's count, nor on Numbers (the Good morning card, which no Conversation draws since #883, reads the same filtered items: components/approval-queue.test.tsx); dictation and an Agent's face refuse a Channel as any unknown place, a Conversation's face answers, and the steps route is gone; a log row about a Channel reads in English and Arabic, with no link. | — | components/plus-menu-items.test.tsx (no Role's menu has New channel), components/sidebar-live.test.tsx (the poll carries no channels), components/approval-queue.test.tsx (each Channel kind left out), agent-face-states.test.mjs (a Channel failure names no place) | new (#922), extended (#923) |
 
 ## Cases
 

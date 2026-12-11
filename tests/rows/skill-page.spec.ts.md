@@ -1,14 +1,4 @@
-file: `skill-page.spec.ts`
-promise: A learned Skill's page inside Settings › Learning (#181): the Agent page's row and the Learning list both open it, Back returns to Learning with that row's link focused, the page shows the description under the Skill's name and the Engine's text as plain steps in one column with whose Skill it is and no Before, After, version, Why or restore (#2037)
-promise, a Contributor and a Manager read it, and a Viewer has no Learning section, no link and no page at its address; the Activity log row an Agent's own save wrote opens that Skill's page too (#2066).
-runtime: —
-also guarded by: company-skill-page.test.mjs (the read and the role check)
-also guarded by; components/skill-page.test.tsx (the page)
-also guarded by; components/activity-log.test.tsx (the log row's link and Roles)
-also guarded by; hermes-skill-content.test.mjs (the driver)
-decision: new (#181)
-decision; extended (#2037)
-decision, extended (#2066)
+| `skill-page.spec.ts` | A learned Skill's page inside Settings › Learning (#181): the Agent page's row and the Learning list both open it, Back returns to Learning with that row's link focused, the page shows the description under the Skill's name and the Engine's text as plain steps in one column with whose Skill it is and no Before, After, version, Why or restore (#2037), a Contributor and a Manager read it, and a Viewer has no Learning section, no link and no page at its address; the Activity log row an Agent's own save wrote opens that Skill's page too (#2066). | — | company-skill-page.test.mjs (the read and the role check); components/skill-page.test.tsx (the page); components/activity-log.test.tsx (the log row's link and Roles); hermes-skill-content.test.mjs (the driver) | new (#181); extended (#2037), extended (#2066) |
 
 ## Cases
 

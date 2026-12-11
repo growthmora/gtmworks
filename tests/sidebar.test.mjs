@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { readFileSync } from 'node:fs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 test('the Inbox entry is named at zero too, so it stays reachable when nothing waits', () => {
  assert.deepEqual(waitingLabel(0), ['nothingWaitingOnYou']);
@@ -10,7 +10,7 @@ test('the Inbox entry is named at zero too, so it stays reachable when nothing w
 });
 
 test('the Inbox count takes the singular for one thing, and Arabic\'s dual and plural forms after it (#1358)', () => {
- const en = appMessages.en, ar = appMessages.ar;
+ const en = JSON.parse(readFileSync('lib/messages/en.json', 'utf8')), ar = JSON.parse(readFileSync('lib/messages/ar.json', 'utf8'));
  const say = (catalogue, count) => { const [key, ...values] = waitingLabel(count); return catalogue[key].replace(/\{(\d+)\}/g, (_, i) => values[i]); };
  assert.equal(say(en, 1), 'One thing waiting on you');
  assert.equal(say(en, 2), 'Two things waiting on you');
@@ -92,7 +92,7 @@ test('a day with no chats has no group', () => {
 test('"More sections" reaches every existing section the reference has no place for, each named in both languages', () => {
  assert.deepEqual(moreSections.map(([path]) => path), ['home', 'skills', 'approvals', 'usage', 'agents']);
  for (const language of ['en', 'ar']) {
-  const catalogue = appMessages[language];
+  const catalogue = JSON.parse(readFileSync(new URL(`../lib/messages/${language}.json`, import.meta.url), 'utf8'));
   for (const [path, key] of moreSections) assert.ok(catalogue[key], `${language}: ${path} has a name`);
  }
 });

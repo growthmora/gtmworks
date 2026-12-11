@@ -1,9 +1,4 @@
-file: `home-agents.spec.ts`
-promise: Home lists the Company's real Agents, the same ones in the same order the sidebar shows this reader, each with the Card it is working on now: its newest In progress on the Company's Engine board, read in the browser (#460, #846).
-promise: Pressing an Agent's card opens the person's Conversation with it, the same place as its tile in the menu, and the Card it works on stays a link of its own (#1550).
-runtime: —
-also guarded by: supabase/tests/member_agent_visibility.sql (which Agents a reader sees)
-decision: new
+| `home-agents.spec.ts` | Home lists the Company's real Agents, the same ones in the same order the sidebar shows this reader, each with the Card it is working on now: its newest In progress on the Company's Engine board, read in the browser (#460, #846). Pressing an Agent's card opens the person's Conversation with it, the same place as its tile in the menu, and the Card it works on stays a link of its own (#1550). | — | supabase/tests/member_agent_visibility.sql (which Agents a reader sees) | new |
 
 ## Cases
 

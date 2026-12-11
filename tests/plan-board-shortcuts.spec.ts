@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 
 // #1391 (spec #1365 story 77): the Plan board's keyboard shortcuts, among them undo (Z), redo (Shift+Z) and repeat (R),
 // read from the activity record. First at the Add-on's HTTP interface through gtmworks's gate (each an activity entry,
@@ -288,24 +287,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('?');
    const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
    await expect(list).toBeVisible();
-   // The reading's shortcuts, in its order, the board's filter's and search's F, /, Q and X among them (#1877), each
-   // with its keys and what it does, as Trello's dialog lists them (#2362).
-   const rows=shortcutRows.map(row=>({title:t[row.title],keys:row.keys.map(key=>key==='@click'?t.keyClick:key),said:t[row.said]}));
-   await expect(list.locator('.sc-row')).toHaveCount(rows.length);
-   for(const [index,row] of rows.entries()) {
-    const said=list.locator('.sc-row').nth(index);
-    await expect(said.locator('h3')).toHaveText(row.title);
-    await expect(said.locator('kbd')).toHaveText(row.keys);
-    await expect(said.locator('p')).toHaveText(row.said.split('\n'));
-   }
-   // The dialog names every shortcut the old list named, from a list of its own (#2362), so a row lost from the
-   // renderer's data fails here too; the 1-9 label keys keep the help they had.
-   const required=['scBulkTitle','scNavigateCardsTitle','scCardBacksTitle','scCopyCardTitle','scMoveCardTitle','scPasteTextTitle',
-    'scBoardMenuTitle','scBoardsMenuTitle','scSearchTitle','scArchiveTitle','scDueTitle','scChecklistTitle','scQuickEditTitle',
-    'scEscapeTitle','scSaveTextTitle','scOpenCardTitle','scFilterTitle','scLabelTitle','scLabelNamesTitle','scLabelNumberTitle',
-    'scMembersTitle','scNewCardTitle','scMoveBesideTitle','scMyCardsTitle','scWatchTitle','scAssignSelfTitle','scTitleTitle',
-    'scVoteTitle','scClearFiltersTitle','scShortcutsTitle','scMentionTitle','scUndoTitle','scScrollTitle'];
-   for(const key of required) await expect(list.getByRole('heading',{name:t[key],exact:true})).toBeVisible();
+   // The reading's shortcuts, in its order, the board's filter's and search's F, /, Q and X among them (#1877).
+   const rows=['shortcutSelect','shortcutArrows','shortcutCardBacks','shortcutCopy','shortcutCut','shortcutPasteText','shortcutPasteLink','shortcutBoardMenu',
+    'shortcutBoards','shortcutSearch','shortcutArchive','shortcutDates','shortcutChecklist','shortcutQuickEdit','shortcutEscape','shortcutComment','shortcutOpen',
+    'shortcutFilter','shortcutLabels','shortcutLabelNumber','shortcutLabelNames','shortcutMembers','shortcutNewCard','shortcutMoveBeside','shortcutMoveTop',
+    'shortcutMine','shortcutWatch','shortcutSpace','shortcutTitle','shortcutVote','shortcutClearFilters','shortcutHelp','shortcutMention','shortcutUndo',
+    'shortcutRedo','shortcutRepeat','shortcutScroll'];
+   await expect(list.locator('dd')).toHaveText(rows.map(said=>t[said]));
    await page.screenshot({path:test.info().outputPath(`plan-board-shortcuts-${language}.png`)});
    await page.keyboard.press('Escape');
    await expect(list).toBeHidden();
@@ -651,23 +639,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body.id as string;
    const away=(await call(request,'POST',`lists/${there}/cards`,{name:'Away'})).body.id as string;
    expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
-   const myInner=inside(page);
-   const myList=myInner.getByRole('dialog',{name:t.shortcutsTitle});
-   const myEnabled=myList.getByRole('checkbox',{name:t.shortcutsEnabled});
-   // The person's own setting: on by default, turned off from the shortcuts list the Settings page opens, and saved for
-   // them alone.
+   // The person's own setting: on by default, turned off in Settings, and saved for them alone.
    await page.goto(`${frame}/settings`);
    const mine=inside(page);
-   await mine.getByRole('button',{name:t.shortcutsTitle}).click();
-   await expect(myList).toBeVisible();
-   await expect(myEnabled).toBeChecked();
-   await myEnabled.uncheck();
+   const setting=mine.getByRole('checkbox',{name:t.enableShortcuts});
+   await expect(setting).toBeChecked();
+   await setting.uncheck();
    await expect(mine.locator('#status')).toHaveText(t.settingSaved);
    expect(cell(`select shortcuts from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
    // The first setting of the person's row keeps the other at its own default, colour-blind mode off.
    expect(cell(`select colour_blind from plan_board.person_settings where person_id='${reviewer}'`)).toBe('f');
-   await mine.locator('#shortcuts-close').click();
-   await expect(myList).toBeHidden();
    // On a board, Z, N, E and the other keys answer nothing: no composer, no quick editor, no label, no archive.
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
@@ -740,11 +721,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await other.page.keyboard.press('e');
    await expect(theirs.locator('.quick-editor')).toBeVisible();
    await other.page.keyboard.press('Escape');
-   // Kept for the person: the settings page opens again with the shortcuts still off, in the list its button opens.
+   // Kept for the person: the settings page opens again with the shortcuts still off.
    await page.goto(`${frame}/settings`);
-   const again=inside(page);
-   await again.getByRole('button',{name:t.shortcutsTitle}).click();
-   await expect(again.getByRole('dialog',{name:t.shortcutsTitle}).getByRole('checkbox',{name:t.shortcutsEnabled})).not.toBeChecked();
+   await expect(inside(page).getByRole('checkbox',{name:t.enableShortcuts})).not.toBeChecked();
   } finally {
    await call(request,'PUT','me/settings',{shortcuts:true});
    await Promise.all([context.close(),other.context.close()]);

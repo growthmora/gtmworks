@@ -1,10 +1,4 @@
-file: `kanban-face.spec.ts`
-promise: A Task's face and the Kanban board's toolbar on the fake Engine (spec #2118, #2156): the face shows its id, warning badge, priority above 0, Business line, children done of all, "Needs assignee", title, Agent's name and face, comment and link counts and age, and the Engine's amber or red border by its status and age; the attention strip lists the Tasks the Engine flags and opens one's window; search finds a Task by id, title or description; the Business line (from the Company's Skills) and Assignee filters offer only what the reader sees; "Lanes by profile", Clear filters and Refresh work; "Nudge dispatcher" asks the Engine for one tick for a Member who may write, a Viewer has no button and the server refuses it; a phone keeps one row of tools with the same acts in its Filter menu; and every word is in Egyptian Arabic with the board read right to left.
-runtime: 60 s
-also guarded by: board-face.test.mjs (the thresholds and the age words)
-also guarded by, company-board.test.mjs (the face fields)
-also guarded by, company-board-dispatch.test.mjs (the Role rule on the server)
-decision: new (#2156)
+| `kanban-face.spec.ts` | A Task's face and the Kanban board's toolbar on the fake Engine (spec #2118, #2156): the face shows its id, warning badge, priority above 0, Business line, children done of all, "Needs assignee", title, Agent's name and face, comment and link counts and age, and the Engine's amber or red border by its status and age; the attention strip lists the Tasks the Engine flags and opens one's window; search finds a Task by id, title or description; the Business line (from the Company's Skills) and Assignee filters offer only what the reader sees; "Lanes by profile", Clear filters and Refresh work; "Nudge dispatcher" asks the Engine for one tick for a Member who may write, a Viewer has no button and the server refuses it; a phone keeps one row of tools with the same acts in its Filter menu; and every word is in Egyptian Arabic with the board read right to left. | 60 s | board-face.test.mjs (the thresholds and the age words), company-board.test.mjs (the face fields), company-board-dispatch.test.mjs (the Role rule on the server) | new (#2156) |
 
 ## Cases
 

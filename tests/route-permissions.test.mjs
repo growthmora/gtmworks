@@ -110,24 +110,6 @@ test('each route and action checks its own entry where it runs', () => {
   assert.deepEqual(unguarded([...routeFiles(), ...actionFiles()], read), []);
 });
 
-// #2162: a Company's boards are read by every Member and changed by an Administrator or a Manager alone; the route
-// table is what the server reads before anything reaches the Engine.
-test('a board act is an Administrator\'s or a Manager\'s alone, and every Member lists the boards', async () => {
- const boards='app/api/board/boards/route.ts';
- assert.equal(requiredFor(routePermissions, boards, 'GET'), 'viewer');
- for (const method of ['POST', 'PATCH', 'DELETE']) assert.equal(requiredFor(routePermissions, boards, method), 'manager', method);
- assert.equal(requiredFor(routePermissions, 'app/api/board/boards/export/route.ts', 'POST'), 'manager');
- assert.equal(requiredFor(routePermissions, 'app/api/board/boards/import/route.ts', 'POST'), 'manager');
- const company = '10000000-0000-0000-0000-000000000001';
- assert.equal(await permitted(members(['viewer']).db, 'viewer', company), true);
- for (const role of ['contributor', 'viewer']) for (const method of ['POST', 'PATCH', 'DELETE']) {
-  assert.equal(await permitted(members([role]).db, requiredFor(routePermissions, boards, method), company), false, `${role} ${method}`);
- }
- for (const role of ['manager', 'owner']) for (const method of ['POST', 'PATCH', 'DELETE']) {
-  assert.equal(await permitted(members([role]).db, requiredFor(routePermissions, boards, method), company), true, `${role} ${method}`);
- }
-});
-
 // #2134 (ADR 0051): /mcp is an Outside assistant's door. Its level needs a signed-in caller, and the route itself proves
 // the token is an OAuth client's live session; the tools then ask the Company's Role with the browser's own levels.
 test('the /mcp route is an Outside assistant\'s: a signed-in caller reaches it and nobody else', async () => {
@@ -250,24 +232,4 @@ test('a Guest of the Company reaches the Plan board alone, and every Member reac
   for (const method of Object.keys(routePermissions[file])) assert.notEqual(await permission(never, requiredFor(routePermissions, file, method), company), 'allowed', `${file} ${method}`);
  }
  assert.deepEqual(Object.entries(routePermissions).filter(([, entry]) => Object.values(entry).includes('guest')).map(([file]) => file), ['app/c/[slug]/plan/addon/[[...path]]/route.ts']);
-});
-
-// #2160: the bulk bar writes several Tasks at once, so its route is a Member's who may write: the Owner, a Manager and a
-// Contributor are let through and a Viewer is refused before the Engine is asked.
-test('the board\'s bulk route lets the Owner, a Manager and a Contributor write and refuses a Viewer', async () => {
- const company = '10000000-0000-0000-0000-000000000001';
- const level = requiredFor(routePermissions, 'app/api/board/bulk/route.ts', 'POST');
- const outcomes = [];
- for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
- assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', true], ['viewer', false]]);
-});
-
-// #2161: a Task deleted for good has no way back, so the route is the Owner's and a Manager's alone: a Contributor and a Viewer are
-// refused before the Engine is asked, whatever the browser sends.
-test('the board\'s delete route lets the Owner and a Manager delete and refuses a Contributor and a Viewer', async () => {
- const company = '10000000-0000-0000-0000-000000000001';
- const level = requiredFor(routePermissions, 'app/api/board/delete/route.ts', 'DELETE');
- const outcomes = [];
- for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
- assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', false], ['viewer', false]]);
 });

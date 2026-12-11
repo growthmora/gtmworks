@@ -102,9 +102,8 @@ case "${1:-check}" in
   # Any further arguments go to the browser suite; CI passes --shard=<i>/<n>, n its matrix's count (#335, #404, #653, #710, #755), and the proxy suite runs in
   # shard 1 only. A shard runs the spec files scripts/browser-shards.mjs gives it, split by measured time, in place of
   # Playwright's own --shard, which splits by test count (#653).
-  # --light=<base> is for a session's own run (#2364): the specs the change touches or that import a changed file, chosen
-  # by the same script, with no image and no proxy suite. No CI job runs it: a pull request runs no browser suite and the
-  # queue runs every shard (#2494).
+  # On a pull request it passes --light=<base> instead (#2364): one job on the specs the change touches or that import a
+  # changed file, chosen by the same script; no image and no proxy suite, which the full check runs in the queue.
   shift
   shard='' light='' args=()
   for arg in "$@"; do
@@ -176,10 +175,10 @@ case "${1:-check}" in
   # in three passed a pull request's one run too often, then failed the merge queue and every pull request behind it.
   # --retries=0 makes every failed repeat count, and Playwright's own report names the spec, the line and how many
   # repeats failed. Only the pull request's own spec files repeat, never the specs that import a changed helper (#2432):
-  # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the merge queue runs the
-  # whole suite once. A helper-only change has nothing to repeat
+  # that selection is often the whole suite, whose ten repeats cannot fit this job's hour, and the light `integration`
+  # job already runs those specs once; the merge queue runs the whole suite. A helper-only change has nothing to repeat
   # and skips the stage. `alone` and `measured` stay in: their projects run one worker, so a changed chat-steps,
-  # message-drawn, face-frames, settings-engine-fanout or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
+  # message-drawn, face-frames or navigation spec is repeated with the machine to itself, as `chat-open` and `budgets`
   # give it.
   shift
   base=${1:-}
@@ -202,7 +201,7 @@ case "${1:-check}" in
   while IFS= read -r -d '' spec; do [[ $spec == tests/proxy/* ]] || changed+=("$spec"); done < "$changed_file"
   rm -f "$changed_file"
   if (( ${#changed[@]} == 0 )); then
-    echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2
+    echo 'this pull request adds or changes no browser spec; the light integration job runs the specs its change touches' >&2
     exit 0
   fi
   # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with
@@ -220,21 +219,6 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   wait_lanes
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${filters[@]}" --repeat-each=10 --retries=0
-  ;;
- flaky-repeat)
-  # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
-  # workflow's `changes` job reads the closed issues and writes the tests as a JSON file (scripts/flaky-repeat.mjs plan);
-  # each is Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed,
-  # and exits 1 on one.
-  shift
-  tests=${1:-}
-  [[ -n $tests && -s $tests ]] || { echo 'the flaky-repeat stage takes the file of tests to repeat' >&2; exit 2; }
-  load_images
-  images_loaded
-  start_lanes
-  wait_lanes
-  LANE=0 bash scripts/web.sh build
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes node scripts/flaky-repeat.mjs run "$tests"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
@@ -382,5 +366,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   export INSTALL_LANE_FOREIGN_OWNER=1
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | flaky-repeat | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
+  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | specs | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure]' >&2; exit 2;;
 esac

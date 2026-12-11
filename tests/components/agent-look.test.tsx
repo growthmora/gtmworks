@@ -172,17 +172,3 @@ test('in Arabic the arrows walk the other way, chosen is never shown by colour a
  await expect.element(sheet.getByRole('button', { name: 'اقفل' })).toBeVisible();
  expect(sheet.getByRole('button', { name: 'اقفل' }).element().getBoundingClientRect().height).toBe(44);
 });
-
-// The faces' outlines and rim light are drawn once on a page (#2554): the outermost provider draws them, a provider inside
-// it does not, and Settings, drawn beside the Shell, is given `outlines={false}` where the Shell's provider holds them.
-test('the outlines every face draws from are drawn once, by the outermost provider, and a provider that says it is beside one draws none', async () => {
-  const looks: CompanyLooks = { agents: {}, removed: {} };
-  const count = (id: string) => document.querySelectorAll(`[id="${id}"]`).length;
-  await render(<>
-    <LooksProvider looks={looks}><LooksProvider looks={looks}><span>inside</span></LooksProvider></LooksProvider>
-    <LooksProvider looks={looks} outlines={false}><span>beside</span></LooksProvider>
-  </>);
-  await expect.element(page.getByText('beside')).toBeInTheDocument();
-  expect(count('gw-rim-light')).toBe(1);
-  expect(count('gw-shape-circle')).toBe(1);
-});

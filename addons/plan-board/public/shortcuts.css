@@ -1,35 +1,3 @@
-/* The keyboard shortcuts dialog (#1391, #2362), drawn as design-reference-plan-board draws Trello's: a blanket over the
-   page, a 674 px dialog with the title, the "Shortcuts enabled" switch and a close button at its head, and one row per
-   shortcut with its keys and what it does. Logical properties keep it mirrored in Arabic; the keys stay left to right.
-   The board finder (B) and the flag that offers to undo a person's own act (#1391) are drawn here too. */
-.shortcut-blanket { position: fixed; inset: 0; z-index: 29; background: var(--pb-blanket); }
-.shortcut-blanket[hidden] { display: none; }
-.shortcuts { position: fixed; z-index: 30; inset-block-start: var(--pb-topbar-h); left: 50%; transform: translateX(-50%); width: min(var(--pb-shortcuts-w), calc(100vw - 32px));
-  max-height: calc(100vh - 2 * var(--pb-topbar-h)); overflow-y: auto; padding: 24px 32px 32px; border-radius: var(--pb-r-12); background: var(--pb-surface-overlay); color: var(--pb-list-fg);
-  box-shadow: var(--pb-shadow-overlay); font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
-.shortcuts[hidden] { display: none; }
-.sc-head { display: flex; align-items: center; gap: 16px; padding: 24px 4px 24px; margin-block-start: -24px; border-block-end: 1px solid var(--pb-divider);
-  position: sticky; inset-block-start: -24px; background: var(--pb-surface-overlay); z-index: 1; }
-.sc-head h2 { flex: 1; margin: 0; font-size: var(--pb-fs-20); line-height: var(--pb-lh-24); font-weight: var(--pb-fw-600); }
-.sc-toggle { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
-.sc-close { width: 32px; height: 32px; padding: 8px; border: 0; border-radius: var(--pb-r-6); display: grid; place-items: center; background: none; color: var(--pb-list-fg-subtle); flex: none; }
-.sc-close:hover { background: var(--pb-hover); }
-.sc-row { padding: 16px 0; border-block-end: 1px solid var(--pb-divider); }
-.sc-row:last-child { border-block-end: 0; padding-block-end: 0; }
-.sc-row-h { display: flex; align-items: center; gap: 16px; margin-block-end: 8px; }
-.sc-row-h h3 { flex: 1; margin: 0; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
-.sc-keys { display: inline-flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
-.sc-row p { margin: 0; color: var(--pb-list-fg); line-height: var(--pb-lh-20); }
-.sc-row p + p { margin-block-start: 8px; }
-.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--pb-r-4);
-  background: var(--pb-background-neutral); box-shadow: inset 0 -2px 0 var(--pb-divider); color: var(--pb-list-fg);
-  font: var(--pb-fw-600) var(--pb-fs-16)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; }
-/* The "Shortcuts enabled" switch: Trello's 32 x 20 toggle, not a browser checkbox. */
-.sc-toggle-input, .st-toggle { appearance: none; width: 32px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: var(--pb-r-full); background: var(--pb-input-border); position: relative; flex: none; cursor: pointer; transition: background-color 150ms; }
-.sc-toggle-input::after, .st-toggle::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: inset-inline-start 150ms; }
-.sc-toggle-input:checked, .st-toggle:checked { background: var(--pb-icon-success); }
-.sc-toggle-input:checked::after, .st-toggle:checked::after { inset-inline-start: 14px; }
-
 /* The board finder (B) and the flag that offers to undo a person's own act (#1391). */
 .board-finder { position: fixed; z-index: 8; inset-block-start: 15vh; inset-inline-start: 50%; translate: -50% 0; width: min(420px, calc(100vw - 2 * var(--pb-space-lg))); padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 [dir="rtl"] .board-finder { translate: 50% 0; }
@@ -39,9 +7,3 @@
 .board-finder li.active a { background: var(--pb-hover); }
 .board-finder li.empty { padding: 4px var(--pb-space-sm); }
 .undo-flag { position: fixed; z-index: 25; inset-block-end: var(--pb-space-lg); inset-inline-start: var(--pb-space-lg); display: flex; align-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm) var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); font-size: var(--pb-fs-sm); }
-
-/* Under 750 px the dialog takes the width it is given and its keys wrap under the title. */
-@media (max-width: 749px) {
-  .shortcuts { padding: 16px; max-height: calc(100vh - var(--pb-topbar-h) - 16px); }
-  .sc-row-h { flex-wrap: wrap; }
-}

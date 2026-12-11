@@ -214,34 +214,6 @@ test('a folder that the Engine resolves outside the work folder is missing, for 
  } finally { await fake.close(); }
 });
 
-// #2481: the Company's shared space is a folder of the same work folder, `/work/cs-<company>`, which every Agent of the
-// Company reads through its own profile's key: listed on the Engine's mount, its bytes read in the sandbox.
-test('a file of the Company\'s shared folder is fetched on the shared space\'s own work root, through the Agent\'s own profile, and no other space is', async () => {
- const {fake,at}=await engine();
- try {
-  const space=`cs-${company.replaceAll('-','')}`;
-  const bytes=new Uint8Array([137,80,78,71]);
-  fake.settings.files.set(`/opt/data/work/${space}`,[{name:'marketing',isFolder:true}]);
-  fake.settings.files.set(`/opt/data/work/${space}/marketing`,[{name:'slide-1.png',size:bytes.length,mtime}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${space}/marketing/slide-1.png`,{body:bytes,type:'image/png'});
-  const file=await downloadAgentFile(at,{folder:'marketing',name:'slide-1.png',space});
-  assert.equal(file.state,'found');
-  if(file.state!=='found') return;
-  assert.deepEqual([file.name,file.type,[...file.body]],['slide-1.png','image/png',[...bytes]]);
-  assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/fs/download?path=${encodeURIComponent(`/work/${space}/marketing/slide-1.png`)}&profile=${profile}`),'read in the sandbox, with the Agent\'s own profile');
-  assert.deepEqual((await listAgentFiles(at,'marketing','work',space)).entries?.map(entry=>entry.name),['slide-1.png']);
-  // The Agent's own folder does not hold it, and a name that is no shared space, or a space with a root other than work, is refused before the Engine is asked.
-  assert.deepEqual(await downloadAgentFile(at,{folder:'marketing',name:'slide-1.png'}),{state:'missing'});
-  const before=downloaded(fake).length;
-  for(const bad of [profile,otherProfile,'cs-XYZ',`${space}/..`,'cs-00000000000000000000000000000000x',null,5]) {
-   assert.deepEqual(await downloadAgentFile(at,{folder:'marketing',name:'slide-1.png',space:/** @type {any} */(bad)}),{state:'invalid'},String(bad));
-   assert.deepEqual(await listAgentFiles(at,'marketing','work',bad),{state:'invalid',entries:null},String(bad));
-  }
-  assert.deepEqual(await downloadAgentFile(at,{folder:'marketing',name:'slide-1.png',root:'images',space}),{state:'invalid'});
-  assert.equal(downloaded(fake).length,before,'nothing was asked for');
- } finally { await fake.close(); }
-});
-
 test('one file of the work folder is fetched through gtmworks, with its type and size, and never by a path the browser sent', async () => {
  const {fake,at}=await engine();
  try {

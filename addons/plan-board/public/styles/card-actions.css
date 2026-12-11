@@ -11,7 +11,7 @@
 .popover .danger.strong { margin-inline-start: 0; }
 .template-note, .mirror-note { margin: 0 0 var(--pb-space-sm); font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
 .vote-count { margin: 0 0 var(--pb-space-xs); }
-.card-menu button[aria-pressed="true"] { background: var(--pb-active); }
+.card-actions button[aria-pressed="true"], .card-menu button[aria-pressed="true"] { background: var(--pb-active); }
 .popover textarea { font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); }
 .popover .switch { font-size: var(--pb-fs-sm); }
 /* A QR code reads as dark on light in either theme, so every camera reads it. */
@@ -26,9 +26,9 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
  body { padding: 0; background: none; }
  body:not(.printing-board) > :not(main), body:not(.printing-board) .board > :not(.card-backdrop) { display: none !important; }
  .card-backdrop { position: static; padding: 0; background: none; overflow: visible; }
- .card-window { width: 100%; height: auto; box-shadow: none; }
+ .card-window { width: 100%; box-shadow: none; }
  /* What the card says stays, its list and its members drawn as text; what changes it goes. */
- .card-window .card-tools, .card-window .card-nav, .card-window .card-side, .card-window .card-actrow, .card-window .face.add, .card-window .chip.add,
- .card-window .popover, .card-window .card-menu, .card-window .card-menu-panel, .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
+ .card-window .card-close, .card-window .face.add, .card-window .chip.add, .card-window .popover, .card-window .card-actions, .card-window .card-menu,
+ .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
  .card-window button { border: none; background: none; padding: 0; color: inherit; }
 }

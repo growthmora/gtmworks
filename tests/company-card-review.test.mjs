@@ -5,7 +5,6 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 import { passCard, sendBackCard } from '../lib/company-card-review.mjs';
 import { commentLimit } from '../lib/company-card-talk.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Spec #831 (#839): a Card that needs review is passed or sent back, by an Agent as Hermes does it or by a person, on the
 // Company's fake Engine through the Engine handle (docs/engine-probes/kanban-board.md). A person's pass completes the
@@ -185,21 +184,6 @@ test('a reviewing Agent that returns or passes the work is named the same way, a
  } finally { await fake.close(); }
 });
 
-test('a return whose reason was saved but whose Card left its review meanwhile says so, and the comment stays', async () => {
- const fake=await engineServing(company);
- try {
-  const kanban=fake.settings.kanban;
-  const id=handedIn(kanban);
-  // The Card is reopened and made to wait for another just after this return reads it, so the move back is refused.
-  const racing=reader();
-  const from=racing.from;
-  racing.from=table=>{ if(table==='people') if(!kanban.links.length) { kanban.move(id,'ready'); kanban.link(kanban.task({title:'Pricing page',status:'todo',assignee:profileOf(ads)}).id,id); } return from(table); };
-  const answer=await sendBackCard(racing,{company,person:omar,card:id,reason:'Shorter headline.'});
-  assert.deepEqual(answer,{state:'notInReview',commented:true});
-  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Abdo','Shorter headline.']]);
- } finally { await fake.close(); }
-});
-
 test('a Card that waits on no review is neither passed nor sent back, and one of an Agent hidden from the person is missing', async () => {
  const fake=await engineServing(company);
  try {
@@ -228,7 +212,7 @@ test('no word of the Card window\'s catalogues, or of a board symbol\'s name, sa
  const words={en:/approv|version/i,ar:/موافق|وافق|نسخة|نسخه|النسخ/};
  for(const language of ['en','ar']) {
   const card=JSON.parse(await readFile(new URL(`../lib/messages/card-window.${language}.json`,import.meta.url),'utf8'));
-  const shell=appMessages[language];
+  const shell=JSON.parse(await readFile(new URL(`../lib/messages/${language}.json`,import.meta.url),'utf8'));
   const symbols=Object.entries(shell).filter(([key])=>/^sym[A-Z]/.test(key));
   assert.ok(symbols.some(([key])=>key==='symPassed'));
   for(const [key,value] of [...Object.entries(card),...symbols]) assert.doesNotMatch(String(value),words[language],`${language} ${key}`);

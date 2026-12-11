@@ -1,5 +1,4 @@
 import { el, say, t } from './shared.js';
-import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';
@@ -65,8 +64,8 @@ export function drawMarkdown(markdown, known = [], agents = []) {
 
 /** A card's description (#1373), written in its editor only where the card may be changed: never once archived (#1379). */
 export function drawDescription(card, editable) {
-  const section = el('section', { class: 'card-description card-section', 'aria-labelledby': 'card-description' });
-  const head = el('div', { class: 'description-head card-section-head' }, icon('desc', 20), el('h3', { id: 'card-description', text: t('description') }));
+  const section = el('section', { class: 'card-description', 'aria-labelledby': 'card-description' });
+  const head = el('div', { class: 'description-head' }, el('h3', { id: 'card-description', text: t('description') }));
   section.append(head);
   if (editable && drafts.has(card.id)) { section.append(editorFor(card).root); return section; }
   if (card.description) {

@@ -6,8 +6,7 @@
     "addons/*/server.mjs",
     "addons/*/routes/*.mjs",
     "addons/*/store/*.mjs",
-    "playwright.install.config.ts",
-    "addons/*/public/*.mjs"
+    "playwright.install.config.ts"
   ],
   "project": [
     "app/**/*.{ts,tsx}",

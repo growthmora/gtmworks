@@ -73,7 +73,7 @@ test('the glossary says what a Routine does, under one word', () => {
 // #2164: every screen says Routine, so no current message catalogue says Recurring task or «مهمة متكررة»; «مهمة» is only
 // a Task. A released What's new entry keeps the name its release used, as the record.
 test('no message catalogue says Recurring task or «مهمة متكررة»', () => {
- for (const file of readdirSync('lib/messages', { recursive: true }).filter(file => file.endsWith('.json'))) {
+ for (const file of readdirSync('lib/messages').filter(file => file.endsWith('.json'))) {
   const catalogue = JSON.parse(readFileSync(`lib/messages/${file}`, 'utf8'));
   for (const [key, value] of Object.entries(catalogue)) assert.doesNotMatch(String(value), /recurring|متكرر/i, `${file}: ${key}`);
  }

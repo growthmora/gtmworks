@@ -12,7 +12,7 @@ test('the Skills page strings exist in both languages and stay out of the browse
  // each trust, verdict and policy the Engine answers.
  const hub = readFileSync('app/skill-hub.tsx', 'utf8');
  const named = [...hub.matchAll(/\bs\('(hub[A-Za-z]+)'/g), ...hub.matchAll(/'(hubError[A-Za-z]+)'/g)].map(match => match[1]);
- for (const key of [...named, ...['builtin', 'trusted', 'community'].map(one => `hubTrust${one}`), ...['safe', 'caution', 'dangerous'].map(one => `hubVerdict${one}`), ...['One', 'Two', 'Few', 'Many'].map(one => `hubVerdictsafe${one}`), ...['allow', 'ask', 'block'].map(one => `hubPolicy${one}`)]) {
+ for (const key of [...named, ...['builtin', 'trusted', 'community'].map(one => `hubTrust${one}`), ...['safe', 'caution', 'dangerous'].map(one => `hubVerdict${one}`), ...['allow', 'ask', 'block'].map(one => `hubPolicy${one}`)]) {
   assert.ok(en[key] && ar[key], `${key} in both languages`);
  }
  assert.ok(named.length > 30, 'the hub\'s words are read');

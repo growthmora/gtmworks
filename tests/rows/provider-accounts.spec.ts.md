@@ -1,9 +1,4 @@
-file: `provider-accounts.spec.ts`
-promise: Two ChatGPT subscriptions, a Claude one and an API key are four Providers of one Company (#618): the Owner names the second ChatGPT and the key, reloads, and each name stays with its own Provider in the page and the database, with no credential, token tail or Engine label drawn; a Manager reads the names with no control and the server refuses their rename and their disconnect; another Company reads none of them.
-runtime: 15 s
-also guarded by: provider-names.test.mjs and supabase/tests/provider_names.sql (the rename per Role and Company)
-also guarded by; company-profiles.test.mjs (the accounts the server reads)
-decision: new
+| `provider-accounts.spec.ts` | Two ChatGPT subscriptions, a Claude one and an API key are four Providers of one Company (#618): the Owner names the second ChatGPT and the key, reloads, and each name stays with its own Provider in the page and the database, with no credential, token tail or Engine label drawn; a Manager reads the names with no control and the server refuses their rename and their disconnect; another Company reads none of them. | 15 s | provider-names.test.mjs and supabase/tests/provider_names.sql (the rename per Role and Company); company-profiles.test.mjs (the accounts the server reads) | new |
 
 ## Cases
 

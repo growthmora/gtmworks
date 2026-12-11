@@ -133,8 +133,7 @@ test('a Card that waited for an archived Card no longer waits, and waits again a
 test('a Viewer reads the archived list and an archived Card with no control to archive or restore, and the server refuses them both',async({page})=>{
  await signIn(page,'viewer@example.com',board);
  await expect(inColumn(page,'todo',cards.email)).toBeVisible();
- await expect(page.locator('#board-cols .kt-pick')).toHaveCount(0);
- await expect(page.getByRole('region',{name:'Selected tasks'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Select several tasks'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:/^Archive everything/})).toHaveCount(0);
  await page.locator(`#board-cols .kcard[data-card="${cards.email}"] a`).click();
  await expect(windowOf(page).getByRole('heading',{level:2})).toHaveText('Email to old subscribers');

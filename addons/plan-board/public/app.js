@@ -1,4 +1,4 @@
-import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './page/shared.js';
+import { saveSettings, shortcutsOn, showShortcuts } from './page/shared.js';
 
 // The Plan board's page script (#1366): its keyboard shortcut, on every page of the Add-on.
 //
@@ -8,23 +8,11 @@ import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './pag
 // its file alone.
 
 // ---------- keyboard shortcuts ----------
-// The list is Trello's dialog (#2362): a blanket over the page, the shortcuts at its head, a press outside or Escape
-// closes it, and the keyboard goes back where it was.
 const shortcuts = document.getElementById('shortcuts');
-const blanket = document.getElementById('shortcut-blanket');
-const toggle = toggleShortcuts;
+const toggle = open => { shortcuts.hidden = !open; if (open) document.getElementById('shortcuts-close').focus(); };
 document.getElementById('shortcuts-close').addEventListener('click', () => toggle(false));
-blanket?.addEventListener('click', () => toggle(false));
-// The account Settings page's button opens the list (#2362); the top bar's information menu does too (#2353, menus.js).
-for (const button of document.querySelectorAll('[data-open-shortcuts]')) button.addEventListener('click', () => toggle(true));
-// Tab stays in the dialog while it is open, as Trello's does.
-shortcuts.addEventListener('keydown', event => {
-  if (event.key !== 'Tab') return;
-  const stops = [...shortcuts.querySelectorAll('button, input')].filter(stop => !stop.disabled && stop.getClientRects().length);
-  if (!stops.length) return;
-  const first = stops[0], last = stops[stops.length - 1];
-  if (event.shiftKey ? event.target === first : event.target === last) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
-});
+// The app bar's information opens the shortcuts list (#2351), the help gtmworks already has.
+document.getElementById('tb-info')?.addEventListener('click', () => toggle(shortcuts.hidden));
 // The shortcuts page's "Shortcuts enabled" box (#1841): it reads the person's setting, and a press saves it for them
 // alone, on every board. It is applied once saved, so a refusal leaves the page on the setting the person still has.
 const enabled = document.getElementById('shortcuts-enabled');
@@ -34,9 +22,8 @@ if (enabled) enabled.addEventListener('change', () => {
 });
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-  // Escape closes the list from its own switch too; the input guard below is for the keys that write (#2362).
-  if (event.key === 'Escape' && !shortcuts.hidden) { event.preventDefault(); toggle(false); return; }
   if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
   // ? opens the list with shortcuts off too, where the person turns them back on.
   if (event.key === '?') { event.preventDefault(); toggle(shortcuts.hidden); }
+  else if (event.key === 'Escape' && !shortcuts.hidden) { event.preventDefault(); toggle(false); }
 });

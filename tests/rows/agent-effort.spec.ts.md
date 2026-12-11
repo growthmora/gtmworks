@@ -1,13 +1,4 @@
-file: `agent-effort.spec.ts`
-promise: The Owner picks one of the Engine's eight thinking levels under the Agent's model rows and saves it with the bar; the Agent's own profile holds it, every key it did not change stays, and the Company log has one row with the old and the new level; reloaded, the page shows what the Engine kept.
-promise: "Subscription and models" reads each Agent's level beside its model, and its default level is the read-only Medium with its line for every Role.
-promise: A Manager reads the level as text with no control and the server refuses their save.
-promise: (#179)
-runtime: —
-also guarded by: agent-effort.test.mjs (the service)
-also guarded by; components/agent-effort.test.tsx (the control, its line and its arrows)
-also guarded by; supabase/tests/agent_effort.sql (each Role and the log row)
-decision: new
+| `agent-effort.spec.ts` | The Owner picks one of the Engine's eight thinking levels under the Agent's model rows and saves it with the bar; the Agent's own profile holds it, every key it did not change stays, and the Company log has one row with the old and the new level; reloaded, the page shows what the Engine kept. "Subscription and models" reads each Agent's level beside its model, and its default level is the read-only Medium with its line for every Role. A Manager reads the level as text with no control and the server refuses their save. (#179) | — | agent-effort.test.mjs (the service); components/agent-effort.test.tsx (the control, its line and its arrows); supabase/tests/agent_effort.sql (each Role and the log row) | new |
 
 ## Cases
 

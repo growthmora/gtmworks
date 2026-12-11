@@ -609,10 +609,6 @@
 .gw .sov .vctl { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 /* The reference's select (.vsel): its own width beside the row's words, never the whole row. */
 .gw .sov select.set-input.vsel { width: auto; min-width: 168px; flex: none; appearance: auto; padding-inline-end: 6px; cursor: pointer; }
-/* Settings → Voice (#2500): each control sits beside its row's words with its own width, as the select above does; the
-   vocabulary box takes the room the words leave and keeps its Save button beside it, never the whole row. */
-.gw .sov .vc-words { display: flex; align-items: center; gap: 8px; flex: 0 1 280px; min-width: 168px; }
-.gw .sov .vc-words .vc-input { flex: 1 1 0; width: auto; min-width: 0; }
 .gw .sov .vplay { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--gw-text-2); }
 .gw .sov .sbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex: none; }
 .gw .sov .sbars i { display: block; width: 2px; height: 100%; border-radius: var(--gw-r-full); background: currentColor; transform-origin: 50% 100%; animation: gw-speak-bar 900ms var(--gw-ease-out) infinite; }
@@ -620,9 +616,8 @@
 .gw .sov .sbars i:nth-child(3) { animation-delay: -600ms; }
 @media (prefers-reduced-motion: reduce) { .gw .sov .sbars i { animation: none; } }
 @media (max-width: 599px) {
-  .gw .sov .panel-row:has(.vctl, .vc-words, select) { flex-wrap: wrap; }
-  .gw .sov .panel-row:has(.vctl, .vc-words, select) > .panel-row__text { flex-basis: 100%; }
-  .gw .sov .vc-card select.set-input.vsel, .gw .sov .vc-words { width: 100%; flex: 1 1 100%; }
+  .gw .sov .panel-row:has(.vctl, select) { flex-wrap: wrap; }
+  .gw .sov .panel-row:has(.vctl, select) > .panel-row__text { flex-basis: 100%; }
   .gw .sov .vctl { width: 100%; }
   .gw .sov .vctl select.set-input.vsel { flex: 1 1 0; }
   .gw .sov select.set-input.vsel { height: 44px; }

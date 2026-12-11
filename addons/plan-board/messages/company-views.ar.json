@@ -11,7 +11,5 @@
   "companyViewsTable": "كروت البوردات اللي اخترتها",
   "companyViewsCardOn": "{0}، على {1}",
   "companyViewsSaved": "بيبان {0} كارت.",
-  "companyViewsMore": "ظاهر أول {0} كارت حسب الميعاد النهائي. اختار بوردات أقل عشان تشوف الباقي.",
-  "filter": "فلتر",
-  "companyViewsCount": "{0} كارت"
+  "companyViewsMore": "ظاهر أول {0} كارت حسب الميعاد النهائي. اختار بوردات أقل عشان تشوف الباقي."
 }

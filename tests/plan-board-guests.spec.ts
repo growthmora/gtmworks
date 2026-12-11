@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRows, type BrowserContext } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
@@ -7,7 +8,6 @@ import WebSocket from 'ws';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -26,7 +26,7 @@ const home='/c/rs-learning/home';
 const line=5000;
 const en=catalogues.en;
 const ar=catalogues.ar;
-const app={en:appMessages.en,ar:appMessages.ar};
+const app={en:JSON.parse(readFileSync('lib/messages/en.json','utf8')) as Record<string,string>,ar:JSON.parse(readFileSync('lib/messages/ar.json','utf8')) as Record<string,string>};
 /** An email as the page writes it inside a sentence: isolated, so it keeps its own direction. */
 const isolated=(text:string)=>`\u2068${text}\u2069`;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -401,7 +401,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   const inside=page.frameLocator('iframe');
   await expect(inside.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-  await expect(inside.getByRole('heading',{name:words.planBoards})).toBeAttached();
+  await expect(inside.getByRole('heading',{name:words.planBoards})).toBeVisible();
   // Their board and no other; no form to make one; nothing of gtmworks around it: no Shell, no Agent, no Conversation.
   await expect(inside.locator('.boards li')).toHaveCount(1);
   await expect(inside.getByRole('link',{name:fill(words.openBoard,boardName)})).toBeVisible();
@@ -514,7 +514,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   // Settings: their own, not the Admin's, who turned colour-blind mode on for themself; saved for them and kept on a reload.
   expect((await call(admin.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
   await page.goto(`${frame}/settings`);
-  await expect(inside.getByRole('heading',{name:en.settingsTab,exact:true})).toBeVisible();
+  await expect(inside.getByRole('heading',{name:en.settingsTab})).toBeVisible();
   const box=inside.getByRole('checkbox',{name:en.colourBlind});
   await expect(box).not.toBeChecked();
   await box.check();
@@ -524,31 +524,15 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await expect(inside.getByRole('checkbox',{name:en.colourBlind})).toBeChecked();
   await page.screenshot({path:test.info().outputPath('plan-board-guest-settings.png')});
 
-  // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload. Home and
-  // the Company views are reached from Home's own way; the account pages (#2362) are drawn in Trello's settings frame, so
-  // they lead to one another through its Personal Settings sidebar, and its close leads back Home.
+  // Each tab of theirs leads to a page that opens, at its own address in the frame, which opens again on a reload.
   await page.goto(frame);
-  const tabs=async(nav:'home'|'personal',tab:keyof typeof en,path:string,heading:keyof typeof en)=>{
-   const way=nav==='home'?inside.getByRole('navigation',{name:en.yourPages}):inside.getByRole('navigation',{name:en.personalSettings});
-   await way.getByRole('link',{name:en[tab],exact:true}).click();
+  for(const [tab,path,heading] of [['myCards','/cards','myCards'],['myActivity','/activity','myActivity'],['companyViews','/views','companyViews'],['settingsTab','/settings','settingsTab'],['homeTab','','planBoards']] as const) {
+   await inside.locator('nav.me-nav').getByRole('link',{name:en[tab],exact:true}).click();
    await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
-   if(path==='') await expect(inside.getByRole('link',{name:en.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
-   else await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
+   await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
    expect((await page.reload())?.status(),path).toBe(200);
    await expect(inside.getByRole('heading',{name:en[heading],exact:true})).toBeVisible();
-  };
-  await tabs('home','companyViews','/views','viewTable');
-  // The workspace's Table and Calendar (#2360) are drawn on their own page, whose way back is Home's.
-  await page.goto(frame);
-  await tabs('home','myCards','/cards','myCards');
-  await tabs('personal','myActivity','/activity','myActivity');
-  await tabs('personal','settingsTab','/settings','settingsTab');
-  await tabs('personal','myCards','/cards','myCards');
-  await inside.getByRole('link',{name:en.close,exact:true}).click();
-  await expect(page).toHaveURL(new RegExp(`${frame}$`));
-  await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
-  expect((await page.reload())?.status()).toBe(200);
-  await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
+  }
  } finally {
   const id=guestStanding('pages.guest@example.com')?.id;
   if(id) query(`update public.company_guests set removed_at=now() where person_id='${id}'`);

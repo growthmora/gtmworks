@@ -18,7 +18,7 @@ const refusals:Record<string,string>={waits:'cardMoveWaits',link:'cardWaitRefuse
 export async function PATCH(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'PATCH',company,person)); if('answer' in who) return who.answer;
-  const changed=await changeCompanyCard(who.db,{company:who.company,person:who.person,card:who.sent.card,change:who.sent.change as CardChange,board:who.board});
+  const changed=await changeCompanyCard(who.db,{company:who.company,person:who.person,card:who.sent.card,change:who.sent.change as CardChange});
   if(changed.state==='changed') return await withBoard(who,{changed:who.sent.card});
   if(changed.state==='refused') return reply({error:refusals[changed.why]},409);
   const [error,status]=failures[changed.state]; return reply({error},status);

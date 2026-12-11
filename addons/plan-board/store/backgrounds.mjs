@@ -16,7 +16,7 @@ import { listDropped, takeFile } from './copies.mjs';
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
 /** The colours a background may be, a list's (DESIGN.md), and its gradients, as the database checks them (0015_backgrounds.sql). */
-export const backgroundColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate','dawn','ocean','meadow','dusk']);
+const backgroundColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate','dawn','ocean','meadow','dusk']);
 /**
  * A board's background as the page draws it: null for none, else `{colour}`, `{image}` (its file's id, read at
  * api/files/<id>) or `{photo}` (as photoOf keeps it).

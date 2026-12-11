@@ -12,13 +12,12 @@ import { load } from 'js-yaml';
 import { signInMessage, signInFailure } from '../lib/sign-in-message.mjs';
 import { FORGED_IDENTITY_HEADERS, forgedIdentity } from '../scripts/forged-identity.mjs';
 import { installJob } from './install-job.mjs';
-import { messages as appMessages } from '../lib/i18n.mjs';
 
 // Repeated wrong passwords are limited by the auth service's own setting (#41). GoTrue applies its limit per value of
 // the header GOTRUE_RATE_LIMIT_HEADER names, and not at all when that header is missing; the gateway writes it from the
 // connection address and passes on no client-supplied address, as it does for X-Forwarded-Host (issue #40).
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=JSON.parse(readFileSync('lib/messages/en.json','utf8'));
+const ar=JSON.parse(readFileSync('lib/messages/ar.json','utf8'));
 
 test('the sign-in page says to try again later when the auth service answers 429, and nothing else does', () => {
  assert.equal(signInMessage({status:429,code:'over_request_rate_limit'}),'tooManySignInAttempts');

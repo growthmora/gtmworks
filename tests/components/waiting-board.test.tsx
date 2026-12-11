@@ -35,7 +35,7 @@ const item: WaitingItem = { kind: 'test_kind', id: 9, title: 'Another kind', bod
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
- vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith(`/api/board?company=${company}`) ? { cards: [mine, theirs, planned], main: null, columns, manual } : {}), { status: url.startsWith('/api/board?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === `/api/board?company=${company}` ? { cards: [mine, theirs, planned], main: null, columns, manual } : {}), { status: url.startsWith('/api/board?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const show = (which: 'board' | 'waiting') => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
@@ -57,10 +57,7 @@ test('the board draws the Engine\'s eight columns in its order and with its labe
  await expect.poll(() => [...document.querySelectorAll('#board-cols .col__name')].map(node => node.textContent)).toEqual(['Triage', 'Todo', 'Scheduled', 'Ready', 'Running', 'Blocked', 'Review', 'Done']);
  await expect.element(screen.getByRole('article', { name: /^Which month\?/ })).toBeVisible();
  await expect.element(screen.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
- // A writer chooses Tasks with the box on each (#2160); the bulk bar counts them and "Select all visible" takes every Task shown.
- await screen.getByRole('checkbox', { name: /^Select Mona decides the copy/ }).click();
- await expect.element(screen.getByRole('region', { name: 'Selected tasks' })).toBeVisible();
- await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('1 selected');
- await screen.getByRole('button', { name: 'Select all visible' }).click();
- await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('3 selected');
+ await screen.getByRole('button', { name: 'Select several tasks' }).click();
+ await screen.getByRole('button', { name: 'Select all shown' }).click();
+ await expect.poll(() => document.querySelector('.bsel__n b')?.textContent).toBe('3');
 });

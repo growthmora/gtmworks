@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachedLink, attachmentHeaders, isPlayable, engineImagePath, imageMarkerRefusal, imageMarkerWords, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
+import { attachedLink, attachmentHeaders, engineImagePath, imageMarkerRefusal, imageMarkerWords, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
 
 test('a raster image is shown in the page; any other type is downloaded as opaque bytes', () => {
  for(const type of ['image/png','image/jpeg','image/gif','image/webp']) {
@@ -14,27 +14,6 @@ test('a raster image is shown in the page; any other type is downloaded as opaqu
   const headers=attachmentHeaders({name:'a.bin',content_type:type});
   assert.equal(headers['Content-Type'],'application/octet-stream',type);
   assert.match(headers['Content-Disposition'],/^attachment;/,type);
- }
-});
-
-// #2481: a Conversation's file route plays a reply's video or sound, and no other route does: a video or sound is served
-// inline, with its own type, only when the caller asks for media.
-test('a video or sound is served inline only to a route that asks for media, and its page may load itself', () => {
- for(const type of ['video/mp4','video/webm','video/quicktime','audio/mpeg','audio/mp4','audio/wav','audio/ogg']) {
-  assert.equal(isPlayable(type),true,type);
-  const headers=attachmentHeaders({name:'a.mp4',content_type:type},{media:true});
-  assert.equal(headers['Content-Type'],type);
-  assert.match(headers['Content-Disposition'],/^inline;/);
-  assert.match(headers['Content-Security-Policy'],/sandbox/);
-  assert.match(headers['Content-Security-Policy'],/media-src 'self'/);
-  assert.equal(headers['X-Content-Type-Options'],'nosniff');
-  const other=attachmentHeaders({name:'a.mp4',content_type:type});
-  assert.equal(other['Content-Type'],'application/octet-stream',`${type}: no other route plays it`);
-  assert.match(other['Content-Disposition'],/^attachment;/);
- }
- for(const type of ['text/html','image/svg+xml','application/octet-stream','video/x-flv']) {
-  assert.equal(isPlayable(type),false,type);
-  assert.match(attachmentHeaders({name:'a.bin',content_type:type},{media:true})['Content-Disposition'],/^attachment;/,type);
  }
 });
 

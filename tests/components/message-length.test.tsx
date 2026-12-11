@@ -12,9 +12,8 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { messageChars } from '@/lib/message-length.mjs';
-import { messages as appMessages } from '@/lib/i18n.mjs';
-const en = appMessages.en;
-const ar = appMessages.ar;
+import en from '@/lib/messages/en.json';
+import ar from '@/lib/messages/ar.json';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 

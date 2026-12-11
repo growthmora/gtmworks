@@ -1,8 +1,1 @@
-file: `motion-table.mjs`
-promise: data: every part of the product that moves, by its selector and file, each with the markup the component test draws it in and, for a pressable part, its scale while held (#127, #128)
-promise; no longer compared with the design reference (#271)
-runtime: —
-also guarded by: —
-decision: data
-decision, new
-decision; reference selectors removed (#271)
+| `motion-table.mjs` | data: every part of the product that moves, by its selector and file, each with the markup the component test draws it in and, for a pressable part, its scale while held (#127, #128); no longer compared with the design reference (#271) | — | — | data, new; reference selectors removed (#271) |

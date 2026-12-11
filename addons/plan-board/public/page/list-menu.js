@@ -12,7 +12,7 @@ import { closed, readArchived } from './board-menu.js';
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
 // The list's own sort rule being asked for (#1392): every day or every Monday, and the field and direction picked.
-Object.assign(held, { panel: 'menu', ruleSort: null, colourOpen: false, listAutoOpen: true });
+Object.assign(held, { panel: 'menu', ruleSort: null, colourOpen: false, autoOpen: true });
 const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */
@@ -37,7 +37,7 @@ export function drawMenu(list) {
     // A section of the menu that unfolds (#2352): Trello draws "Change list color" and "Automation" that way.
     const section = (text, open, extra, onclick) => el('button', { type: 'button', class: `section-head ${extra}`, 'aria-expanded': String(open), onclick },
       el('span', { text }), el('span', { class: 'chev', 'aria-hidden': 'true', text: '▴' }));
-    const rule = held.listAutoOpen ? [
+    const rule = held.autoOpen ? [
       item(t('ruleWhenAddedHere'), () => listRule(list)),
       item(t('ruleSortDaily'), () => { held.ruleSort = { every: 'day', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
       item(t('ruleSortMonday'), () => { held.ruleSort = { every: 'week', by: 'due', order: 'asc' }; openPanel(list, 'ruleSort'); }),
@@ -65,7 +65,7 @@ export function drawMenu(list) {
         // opens the editor empty.
         ofList && isAdmin && !closed && [
           el('hr', { role: 'separator', class: 'sep' }),
-          section(t('listAutomation'), held.listAutoOpen, 'auto-head', () => { held.listAutoOpen = !held.listAutoOpen; draw('.list-menu .auto-head'); }),
+          section(t('listAutomation'), held.autoOpen, 'auto-head', () => { held.autoOpen = !held.autoOpen; draw('.list-menu .auto-head'); }),
           ...rule],
         ofList && el('hr', { role: 'separator', class: 'sep' }),
         ofList && item(t('archiveList'), () => archiveList(list, true)),

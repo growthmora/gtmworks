@@ -44,65 +44,39 @@ function setGround(method, body, headers) {
     return made;
   });
 }
-/** Which part of the Background panel is shown: its tiles, the colours, or the photos. */
-let part = 'menu';
 /** The board menu's Background panel, drawn again when what it shows changes. @param {HTMLElement} body */
 function drawBackgroundPanel(body) {
   body.classList.add('board-background');
-  if (part === 'colours') drawColours(body);
-  else if (part === 'photos') drawPhotos(body);
-  else drawBackgroundHome(body);
-}
-/** The panel's own part: the reference's Photos and Colours tiles, then a custom image. */
-function drawBackgroundHome(body) {
-  const ground = held.board.background;
-  const current = ground && 'photo' in ground ? photoCredit(ground.photo, { id: 'current-credit' }) : null;
-  body.append(...[
-    current,
-    el('div', { class: 'bg-tiles' },
-      photosOffered ? el('button', { type: 'button', class: 'bg-tile', id: 'background-photos', onclick: () => { part = 'photos'; photos.open(); drawBoardMenu(); document.getElementById('photo-search')?.focus(); } },
-        el('span', { class: 'pic photo', 'aria-hidden': 'true' }), el('span', { text: t('photos') })) : null,
-      el('button', { type: 'button', class: 'bg-tile', id: 'background-colours', onclick: () => { part = 'colours'; drawBoardMenu(); document.getElementById('ground-green')?.focus(); } },
-        el('span', { class: 'pic colours', 'aria-hidden': 'true' }, el('span'), el('span')), el('span', { text: t('backgroundColours') }))),
-    el('div', { class: 'menu-sep', role: 'separator' }),
-    el('p', { class: 'field-name', text: t('backgroundUpload') }),
-    canChange ? el('span', { class: 'picker' }, backgroundFile(), el('button', { type: 'button', class: 'wide', id: 'upload-background', text: t('uploadBackground'),
-      onclick: () => document.getElementById('background-file')?.click() })) : null,
-    canChange && ground ? el('button', { type: 'button', class: 'wide', id: 'remove-background', text: t('removeBackground'),
-      onclick: () => { setGround('DELETE').then(made => { if (made) say(t('backgroundRemoved')); }); } }) : null,
-  ].filter(Boolean));
-}
-/** The image chosen for the board's background, sent as the file itself. */
-function backgroundFile() {
-  const input = el('input', { type: 'file', class: 'visually-hidden', id: 'background-file', tabindex: '-1', 'aria-hidden': 'true', accept: imageTypes.join(',') });
-  input.addEventListener('change', () => {
-    const [file] = input.files;
-    input.value = '';
-    if (!file) return;
-    if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
-    say(t('backgroundUploading'));
-    setGround('POST', file, { 'X-Plan-Board-Upload': encodeURIComponent(file.name) }).then(made => { if (made) say(t('backgroundUploaded')); });
-  });
-  return input;
-}
-/** The reference's Colours panel: its colours and its gradients, one swatch each. */
-function drawColours(body) {
   const ground = held.board.background;
   const chosen = name => Boolean(ground && 'colour' in ground && ground.colour === name);
   const swatch = name => el('button', { type: 'button', role: 'radio', class: 'swatch ground', id: `ground-${name}`, 'data-ground': name, 'aria-checked': String(chosen(name)),
     'aria-label': groundWords(name), title: groundWords(name), disabled: !canChange, onclick: () => { setGround('PUT', { colour: name }); document.getElementById(`ground-${name}`)?.focus(); } });
-  body.append(el('p', { class: 'field-name', text: t('backgroundColours') }),
+  const current = ground && 'photo' in ground ? photoCredit(ground.photo, { id: 'current-credit' }) : null;
+  body.append(...[
+    current,
+    canChange && ground ? el('button', { type: 'button', class: 'wide', id: 'remove-background', text: t('removeBackground'),
+      onclick: () => { setGround('DELETE').then(made => { if (made) say(t('backgroundRemoved')); }); } }) : null,
+    el('p', { class: 'field-name', text: t('backgroundColours') }),
     el('div', { class: 'colours grounds', role: 'radiogroup', 'aria-label': t('backgroundColours') }, backgroundColours.map(swatch)),
     el('p', { class: 'field-name', text: t('backgroundGradients') }),
-    el('div', { class: 'colours grounds', role: 'radiogroup', 'aria-label': t('backgroundGradients') }, backgroundGradients.map(swatch)));
-}
-/** The reference's Photos panel: the library's search and the photos it finds, each with its attribution. */
-function drawPhotos(body) {
-  if (!photosOffered) { body.append(el('p', { class: 'empty', text: t('photosFailed') })); return; }
+    el('div', { class: 'colours grounds', role: 'radiogroup', 'aria-label': t('backgroundGradients') }, backgroundGradients.map(swatch))].filter(Boolean));
+  if (!canChange) return;
+  const input = el('input', { type: 'file', class: 'visually-hidden', id: 'background-file', tabindex: '-1', 'aria-hidden': 'true', accept: imageTypes.join(','),
+    onchange: () => {
+      const [file] = input.files; input.value = '';
+      if (!file) return;
+      if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
+      say(t('backgroundUploading'));
+      setGround('POST', file, { 'X-Plan-Board-Upload': encodeURIComponent(file.name) }).then(made => { if (made) say(t('backgroundUploaded')); });
+    } });
+  body.append(el('p', { class: 'field-name', text: t('backgroundUpload') }),
+    el('span', { class: 'picker' }, input, el('button', { type: 'button', class: 'wide', id: 'upload-background', text: t('uploadBackground'), onclick: () => input.click() })));
+  // The photo library, once the install owner set its key: a search, the photos it finds, each with its attribution.
+  if (!photosOffered) return;
   body.append(...photos.draw());
 }
-/** The panel opened: its tiles, not a part left behind. */
-function openBackground() { part = 'menu'; }
+/** The panel opened: the library's newest photos are shown before anything is searched. */
+function openBackground() { if (photosOffered) photos.open(); }
 
 /** Drawn again while it is open: it follows the board's background, keeping a photo search being typed. */
 function redrawPanel() { if (held.menuPanel === 'background') drawBoardMenu(); }
@@ -120,8 +94,6 @@ export function start() {
   heads.push(() => { drawBackground(); redrawPanel(); });
   morePanels.push({
     name: 'background', title: 'boardBackground', draw: drawBackgroundPanel, open: openBackground,
-    titleOf: () => part === 'colours' ? 'backgroundColours' : part === 'photos' ? 'photos' : 'boardBackground',
-    back: () => { if (part !== 'menu') { part = 'menu'; drawBoardMenu(); } else showPanel('menu'); },
     item: () => canChange && !closed ? el('button', { type: 'button', id: 'menu-background', text: t('boardBackground'), onclick: () => showPanel('background') }) : null,
   });
 }

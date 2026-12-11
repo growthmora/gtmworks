@@ -1,12 +1,4 @@
-file: `engine-dashboard-sockets.spec.ts`
-promise: The Owner's Hermes dashboard's live parts on the fake Engine's small dashboard (#870, spec #866)
-promise, carried by gtmworks's own web server: through the gate the chat, its terminal and the Kanban board's event stream each deliver to an Owner; within five seconds of that Owner's Role being changed, their membership ending or their signing out (the session ended while the browser keeps its cookie)
-promise, every dashboard socket they hold is closed on both sides and a new one is refused with the missing page, while the same install owner's sockets on another Company's dashboard, where nothing changed, stay open and still get the board's events (the dashboard is the install owner's alone, #915).
-promise: A frame of the Engine's that would carry its key, as written, in base64, over two messages or over one message's fragments, is not sent and the socket closes, and no compression is offered to the Engine (#892).
-runtime: 15 s
-also guarded by: engine-dashboard.spec.ts (who opens a socket at all)
-also guarded by, the install proof's proxy area (a socket closes after a Role change on the pinned Engine, the terminal included)
-decision: new (#870)
+| `engine-dashboard-sockets.spec.ts` | The Owner's Hermes dashboard's live parts on the fake Engine's small dashboard (#870, spec #866), carried by gtmworks's own web server: through the gate the chat, its terminal and the Kanban board's event stream each deliver to an Owner; within five seconds of that Owner's Role being changed, their membership ending or their signing out (the session ended while the browser keeps its cookie), every dashboard socket they hold is closed on both sides and a new one is refused with the missing page, while the same install owner's sockets on another Company's dashboard, where nothing changed, stay open and still get the board's events (the dashboard is the install owner's alone, #915). A frame of the Engine's that would carry its key, as written, in base64, over two messages or over one message's fragments, is not sent and the socket closes, and no compression is offered to the Engine (#892). | 15 s | engine-dashboard.spec.ts (who opens a socket at all), the install proof's proxy area (a socket closes after a Role change on the pinned Engine, the terminal included) | new (#870) |
 
 ## Cases
 | `engine-dashboard-sockets.spec.ts` "through the gate, the dashboard's chat, its terminal and the board's event stream each deliver to an Owner" | stays | The route handlers mint the ticket and the web server carries the socket; only the whole app joins them to the Engine's live parts (#870). |
