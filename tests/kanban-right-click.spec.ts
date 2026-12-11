@@ -212,35 +212,38 @@ test('Delete is an Administrator\'s or a Manager\'s alone, marked dangerous, and
  } finally { await other.close(); }
 });
 
-test('a Viewer gets the browser\'s menu on a Task, and so does a held Shift or an empty spot',async({page})=>{
+// Whether the page took a right-click over: the browser's own menu stays where it did not.
+const listen=(on:Page)=>on.evaluate(()=>{ (window as unknown as {prevented:boolean[]}).prevented=[]; document.addEventListener('contextmenu',event=>(window as unknown as {prevented:boolean[]}).prevented.push(event.defaultPrevented)); });
+const answered=(on:Page)=>()=>on.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
+
+test('a Viewer gets the browser\'s menu on a Task, and a focused Task answers the menu key with nothing',async({page})=>{
  test.setTimeout(120000);
  await open(page,'viewer@example.com');
- await page.evaluate(()=>{ (window as unknown as {prevented:boolean[]}).prevented=[]; document.addEventListener('contextmenu',event=>(window as unknown as {prevented:boolean[]}).prevented.push(event.defaultPrevented)); });
- const answered=()=>page.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
+ await listen(page);
  await rightClick(page,cards.email);
- await expect.poll(answered).toBe(false);
+ await expect.poll(answered(page)).toBe(false);
  await expect(menuOf(page)).toHaveCount(0);
- await page.keyboard.press('Escape');
- // A Viewer's focused Task answers Shift+F10 with nothing either.
  await onBoard(page,cards.email).locator('a.kcard__title').focus();
  await page.keyboard.press('Shift+F10');
  await expect(menuOf(page)).toHaveCount(0);
- // A Member who may write: the browser's menu stays with Shift held and on an empty spot of the board, and a plain right-click is the page's.
- await page.context().clearCookies();
+});
+
+test('for a Member who may write the browser\'s menu stays with Shift held and on an empty spot, and the Task\'s box takes the Task\'s menu',async({page})=>{
+ test.setTimeout(120000);
  await open(page);
- await page.evaluate(()=>{ (window as unknown as {prevented:boolean[]}).prevented=[]; document.addEventListener('contextmenu',event=>(window as unknown as {prevented:boolean[]}).prevented.push(event.defaultPrevented)); });
+ await listen(page);
  await rightClick(page,cards.email,{modifiers:['Shift']});
- await expect.poll(answered).toBe(false);
+ await expect.poll(answered(page)).toBe(false);
  await expect(menuOf(page)).toHaveCount(0);
  // An empty spot of the page: the board's own margin, where no Task is.
  const margin=(await page.locator('#board-cols').boundingBox())!;
  await page.mouse.click(margin.x+2,margin.y+margin.height-6,{button:'right'});
- await expect.poll(answered).toBe(false);
+ await expect.poll(answered(page)).toBe(false);
  await expect(menuOf(page)).toHaveCount(0);
  // The Task's own box is no text field: a right-click on it is the Task's menu.
  await box(page,cards.email).click({button:'right'});
  await expect(menuOf(page)).toBeVisible();
- await expect.poll(answered).toBe(true);
+ await expect.poll(answered(page)).toBe(true);
  await page.keyboard.press('Escape');
 });
 
