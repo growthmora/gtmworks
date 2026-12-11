@@ -6,6 +6,7 @@ promise: The Connect apps sheet over Home shows the same, with the sidebar's cou
 promise: (#201)
 promise: An Engine that does not answer, once a save has dropped what the web process kept of the list, leaves the count out and the sheet says the apps can't be read (#2498).
 promise: The Owner turns Open Design on for Lead and off again (#544).
+promise: In the Connect apps list and Settings, Apps, only an App that works is under Connected; one waiting for its sign-in or needing attention is under Waiting for you (#2513).
 runtime: —
 also guarded by: company-apps.test.mjs
 also guarded by; supabase/tests/company_apps.sql

@@ -207,7 +207,8 @@ test('names one occurrence the app and Chromium both report once, with the app\\
 
 // A page that holds two elements with one id fails its test (#2554), whatever spec it is in: the id, how many elements
 // held it and the page's URL are named, for a page the test left open, a context it closed itself and a frame; a page
-// of unique ids passes, as does a test that failed on its own, whose page is not read. A real Playwright run of the
+// of unique ids passes, as does a test that failed on its own, whose page is not read (a duplicate read before its failure
+// adds no second error, #2576), and a page the test closes itself is read just before its close. A real Playwright run of the
 // fixture, as the errors' proof above.
 test('a page with two elements of one id fails its test naming the id and the page, and a page of unique ids passes', () => {
   test.setTimeout(120000);
@@ -244,6 +245,23 @@ test('a context the test closes itself', async ({ browser }) => {
   const page = await context.newPage();
   await page.goto(\`\${base}/duplicated\`);
   await context.close();
+ });
+});
+
+test('a page the test closes itself', async ({ page }) => {
+ await withServer(async base => {
+  await page.goto(\`\${base}/duplicated\`);
+  await page.close();
+ });
+});
+
+test('a context closed with a duplicate, then a failure of the test', async ({ browser }) => {
+ await withServer(async base => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(\`\${base}/duplicated\`);
+  await context.close();
+  expect(1, 'its own failure after the close').toBe(2);
  });
 });
 
@@ -288,6 +306,14 @@ test('a test that failed on its own names only its own error', async ({ page }) 
     const closed = resultOf('a context the test closes itself');
     expect(closed?.status, output).toBe('failed');
     expect(closed!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    const pageClosed = resultOf('a page the test closes itself');
+    expect(pageClosed?.status, output).toBe('failed');
+    expect(pageClosed!.errors.join('\n')).toMatch(/id "md-jobs" on 2 elements at http:\/\/127\.0\.0\.1:\d+\/duplicated/);
+    const afterClose = resultOf('a context closed with a duplicate, then a failure of the test');
+    expect(afterClose?.status, output).toBe('failed');
+    expect(afterClose!.errors.join('\n')).toMatch(/its own failure after the close/);
+    expect(afterClose!.errors.join('\n'), 'a test that failed by itself keeps only its own error').not.toMatch(/same id/);
+    expect(afterClose!.errors.length, afterClose!.errors.join('\n')).toBe(1);
     const frame = resultOf('a frame of the page');
     expect(frame?.status, output).toBe('failed');
     expect(frame!.errors.join('\n')).toMatch(/id "inner" on 2 elements at about:srcdoc/);

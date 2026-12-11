@@ -5,6 +5,7 @@ promise: The sandbox's root is read-only, its scratch folders are memory of a fi
 promise; the Engine's start makes its Kanban attachments folder, and each Company's work sandbox mounts that one folder of the Engine's data volume read-only at the Engine's own path once its Engine is healthy (#843).
 promise: Every Engine carries gtmworks's dashboard theme, each colour DESIGN.md's light and dark value of one token and gtmworks's name in place of Hermes's wordmark, and a hook that makes it the default only where none is set, shipped with the image and the release (#872).
 promise: The file tools' write root is pinned in the Engine's managed .env too, which a profile's .env cannot move (#893).
+promise: The gateway's web locations include the Conversation's live read, held open for an hour (#2512).
 runtime: 3.1 s
 also guarded by: install job
 decision: keep

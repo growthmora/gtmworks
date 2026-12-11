@@ -13,7 +13,7 @@ import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
-import { appsTally } from '@/lib/app-catalogue.mjs';
+import { appsTally, appsGroups } from '@/lib/app-catalogue.mjs';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
@@ -63,10 +63,12 @@ function State({app,say}:{app:CompanyApp,say:Say}) {
 }
 
 // "N connected" counts only the apps connected (#1362); the apps that wait for a sign-in or need attention are told
-// beside it, each only when there is one.
+// beside it, each only when there is one. While an app's test has not answered the number is not final, so the chip says
+// "Checking…" and no number (#2513).
 function Tally({items,say}:{items:AppItem[],say:Say}) {
  const tally=appsTally(items);
- return <><span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>
+ return <>{tally.checking>0?<span className="badge apps-count" role="status">{say('stateChecking')}</span>
+  :<span className="badge apps-count"><SettingsIcon name="check"/><span className="num">{tally.connected}</span> {say('connected')}</span>}
   {tally.waiting>0&&<span className="badge apps-tally">{say('countWaiting',String(tally.waiting))}</span>}
   {tally.attention>0&&<span className="badge badge--warn apps-tally">{say('countAttention',String(tally.attention))}</span>}</>;
 }
@@ -78,6 +80,9 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
  const search=useRef<HTMLInputElement>(null);
  const needle=searchFold(query);
  const shown=items.filter(item=>(category==='all'||item.category===category)&&searchFold(item.words).includes(needle));
+ // "Connected" holds only the apps that work; an app that waits for its sign-in, needs attention or is being checked sits
+ // under "Waiting for you" (#2513).
+ const groups=appsGroups(shown);
  const card=(item:AppItem)=>{
   // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
   // An app nobody signed in to asks for its sign-in, a server the Owner added included (#1362).
@@ -104,7 +109,7 @@ export function AppsList({place,owner,items:read,text}:{place:AppsPlace,owner:bo
   <div className="apps-body" id="apps-body" aria-live="polite">{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?<>{group(say('groupOn'),shown.filter(item=>item.state!=='off'),'apps-h-on')}{group(say('groupOff'),shown.filter(item=>item.state==='off'),'apps-h-off')}</>
+   :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on')}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
     {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>
  </>;

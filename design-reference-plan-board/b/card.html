@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open card · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<link rel="stylesheet" href="../shared/card.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/card-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+<script src="../shared/card.js"></script>
+<script src="../shared/card-panels.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw the board and the open card.</noscript>
+<script>
+/* B1 · the open card (card back) for «المحاسب الشامل: الفرق في آخر السنة», over the dimmed board.
+   States: #description-edit, #comment, #mention, #details, #checklist-item, #add-item, #hide-checked, #sticky-header,
+   #complete, #comments-hidden, #attachment-preview, #narrow (the full-screen layout under 750 px, framed at 390 px).
+   Another card: card.html?card=<id> (every card on a/board.html links here). */
+(function () {
+  /* page helpers: find a control on the open card by its key, bring it into view, click it */
+  function el(k) { return document.querySelector('#cb-root [data-k="' + k + '"]'); }
+  function show(k) { var e = el(k); if (e) e.scrollIntoView({ block: 'center' }); return e; }
+  function click(k) { var e = show(k); if (e) e.click(); return e; }
+  function inPop(sel) { var p = GW.Pop.cur && GW.Pop.cur.el; var e = p && p.querySelector(sel); if (e) e.click(); return e; }
+  function tick(sel) { var p = GW.Pop.cur && GW.Pop.cur.el; var e = p && p.querySelector(sel); if (e) { e.checked = !e.checked; e.dispatchEvent(new Event('change', { bubbles: true })); } }
+  function hoverItem(id) { var li = document.querySelector('#cb-root [data-ci="' + id + '"]'); if (li) { li.scrollIntoView({ block: 'center' }); li.querySelector('.txt').focus(); } }
+  GW.Card.boot({
+    cardRoutes: {
+      'description-edit': function () { click('desc-view') || click('desc-empty'); },
+      comment: function (GW, CB) { CB.ui.composing = true; CB.ui.commentDraft = '<p>تمام، هبص على أوبشن ٢ النهارده.</p>'; CB.render({ focus: 'ce-comment', caretEnd: true }); },
+      mention: function (GW, CB) { CB.ui.composing = true; CB.render({ focus: 'ce-comment' }); var ce = document.querySelector('[data-ce="comment"]'); CB.startMention(ce); },
+      details: function () { click('details'); },
+      'checklist-item': function () { click('ci-e-i2'); },
+      'add-item': function () { click('ci-add-cl1'); },
+      'hide-checked': function () { click('cl-h-cl1'); },
+      'sticky-header': function () { var m = document.querySelector('#cb-root .cb-main'); m.scrollTop = 520; m.dispatchEvent(new Event('scroll')); },
+      complete: function () { click('done'); },
+      'comments-hidden': function () { click('nav-comments'); },
+      'attachment-preview': function (GW, CB) { CB.openViewer(CB.card(), 'f3'); }
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
 import { useSentIntoNewChat } from '@/lib/arrivals';
@@ -15,6 +15,24 @@ export type Refreshed='read'|'again'|'stop';
 type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
 const engineReads=new Map<string,EnginePage>();
 const noChange=()=>()=>{};
+// A question a stopped Turn's row draws closed (#1330) is read from the whole Turn, the page before included, so a person
+// who scrolls back to the row that asked it (#2373), or whose newest read brings the stop after they did, has the question
+// twice: that row's card and the stopped row's, which carry the one id (lib/conversation-messages.ts). The stopped row
+// keeps it, where the stop closes it; the row that asked it keeps the words the Agent wrote beside it, and goes when it
+// has none.
+type Card=NonNullable<ConversationRecord['messages'][number]['cards']>[number];
+const questionId=(card:Card)=>card.kind==='reply'?card.card.id:null;
+function oneQuestionEach(messages:ConversationRecord['messages']):ConversationRecord['messages'] {
+ const stopped=new Set(messages.flatMap(message=>message.stopped?(message.cards??[]).flatMap(card=>questionId(card)??[]):[]));
+ const closedBelow=(card:Card)=>{ const id=questionId(card); return id!==null&&stopped.has(id); };
+ if(!messages.some(message=>isAsked(message)&&message.cards?.some(closedBelow))) return messages;
+ return messages.flatMap(message=>{
+  if(!isAsked(message)||!message.cards?.some(closedBelow)) return [message];
+  const {cards,...rest}=message;
+  const open=cards.filter(card=>!closedBelow(card));
+  return open.length?[{...rest,cards:open}]:message.body||message.files?.length?[rest]:[];
+ });
+}
 export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
 function rememberedPage(storage:string):EnginePage|null {
  const held=engineReads.get(storage);
@@ -277,7 +295,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { olderRef.current=false; setOlder(false); }
  };
- return {page,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+ // What is drawn is the page with each question once; the page kept and compared is the one the Engine's reads made.
+ const drawn=useMemo(()=>page&&{...page,messages:oneQuestionEach(page.messages)},[page]);
+ return {page:drawn,mode,unreadAgain,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another
