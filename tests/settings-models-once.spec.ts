@@ -5,12 +5,12 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 
-// #2564: every Settings part's section is in the document once at every moment of a load. #2554's check reads the page
+// #2564: every Settings part's section is in the document once at every moment of a load (at every task boundary: a duplicate
+// gone within the task that made it is no moment any locator or person can read). #2554's check reads the page
 // once at a test's end, so a second `section#md-jobs` that comes and goes during a load (#2504's `specs` run) is not
 // seen by it. This watches every change to the document, from its first byte, for an id two elements hold at once, on a
 // load, a reload and a client navigation to the part, the page slowed fourfold on every other round (a loaded lane).
-// Measured on #2564's branch, once #2392 had landed: a production build, 12 rounds, 3844 changes, and a development build
-// (which names a mismatching element), 8 rounds, 2833 changes; no id was held twice. MODELS_ONCE_LOADS sets the rounds.
+// The runs that found none, and on which builds, are written on #2564.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -52,12 +52,15 @@ const watchEveryChange=()=>{
  new MutationObserver(()=>{ window.__changes!++; read(); }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['id']});
  document.addEventListener('readystatechange',read); document.addEventListener('DOMContentLoaded',read); window.addEventListener('load',read);
 };
-const twice=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes}));
+const watched=(page:Page)=>page.evaluate(()=>({twice:window.__twice,changes:window.__changes}));
+// What was watched since the last take, which then starts again: a change is counted once, and a duplicate names its step.
+const take=(page:Page)=>page.evaluate(()=>{ const read={twice:window.__twice,changes:window.__changes}; window.__twice={}; window.__changes=0; return read; });
 // The page has stopped changing: its count of changes is the same on two reads made a poll apart.
-const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await twice(page)).changes??-2; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
+const settled=async(page:Page)=>{ let last=-1; await expect.poll(async()=>{ const now=(await watched(page)).changes??-2; const same=now===last; last=now; return same; },{intervals:[600],timeout:30000}).toBe(true); };
 
-const loads=Number(process.env.MODELS_ONCE_LOADS||'3');
-test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context},testInfo)=>{
+const rounds=3;
+const section=(page:Page)=>page.locator('section[aria-labelledby="md-h-jobs"]');
+test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context})=>{
  test.setTimeout(10*60*1000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -65,30 +68,34 @@ test('Settings → Models holds each id once at every change of its load, a relo
  await context.addInitScript(watchEveryChange);
  const cdp=await context.newCDPSession(page);
  const seen:Record<string,number>={}; let changes=0;
- const note=async(how:string)=>{ const read=await twice(page); changes+=read.changes??0; for(const [id,count] of Object.entries(read.twice??{})) seen[`${how}: ${id}`]=count; };
- for(let n=0;n<loads;n++) {
+ const record=async(how:string)=>{ const read=await take(page); changes+=read.changes??0; for(const [id,count] of Object.entries(read.twice??{})) seen[`${how}: ${id}`]=count; };
+ try {
+ for(let n=0;n<rounds;n++) {
   // A slowed page (four times) is what a loaded lane is; the second round of loads is on the page's own speed.
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?4:1});
   await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'commit'});
-  await expect(page.locator('section[aria-labelledby="md-h-jobs"]')).toBeVisible({timeout:30000});
-  await page.waitForLoadState('networkidle');
+  await expect(section(page)).toBeVisible({timeout:30000});
   await settled(page);
-  await note(`load ${n}`);
+  await record(`load ${n}`);
   await page.reload({waitUntil:'commit'});
-  await expect(page.locator('section[aria-labelledby="md-h-jobs"]')).toBeVisible({timeout:30000});
+  await expect(section(page)).toBeVisible({timeout:30000});
   await settled(page);
-  await note(`reload ${n}`);
+  await record(`reload ${n}`);
   await page.locator('#sov-nav-account').click(); await expect(page).toHaveURL(/section=account/);
   await page.locator('#sov-nav-models').click(); await expect(page).toHaveURL(/section=models/);
-  await expect(page.locator('section[aria-labelledby="md-h-jobs"]')).toBeVisible({timeout:30000});
+  await expect(section(page)).toBeVisible({timeout:30000});
   await settled(page);
-  await note(`navigation ${n}`);
+  await record(`navigation ${n}`);
  }
- // The watcher sees a duplicate that goes away at once: a second element with the page's own id, added and removed.
- await page.evaluate(()=>{ window.__twice={}; const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); setTimeout(()=>copy.remove(),0); });
- await expect.poll(async()=>(await twice(page)).twice?.['md-jobs'],{message:'the watcher names a duplicate that was gone a moment later'}).toBe(2);
- testInfo.annotations.push({type:'changes watched',description:String(changes)});
- console.log(`WATCHED ${changes} document changes over ${loads} rounds; ids held twice: ${JSON.stringify(seen)}`);
+ } finally { await cdp.send('Emulation.setCPUThrottlingRate',{rate:1}); }
+ // The watcher sees a duplicate that goes away a task later: a second element with the page's own id, added and removed.
+ await take(page);
+ await page.evaluate(()=>{ const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); setTimeout(()=>copy.remove(),0); });
+ await expect.poll(async()=>(await watched(page)).twice?.['md-jobs'],{message:'the watcher names a duplicate that was gone a task later'}).toBe(2);
+ // What it cannot see is a duplicate gone within the task that made it, which no person or locator can see either.
+ await take(page);
+ await page.evaluate(()=>{ const copy=document.createElement('div'); copy.id='md-jobs'; document.body.append(copy); copy.remove(); });
+ expect((await take(page)).twice,'a duplicate gone within its own task is not a moment of the page').toEqual({});
  expect(seen,'ids two elements held at one moment').toEqual({});
  expect(changes,'the watcher saw the page change').toBeGreaterThan(100);
 });
