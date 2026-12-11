@@ -31,6 +31,7 @@
   "deleteAccountAsk": "Delete your account?",
   "deleteAccountSure": "You will be signed out everywhere and will not be able to sign in again with this email. This cannot be undone.",
   "deleteAccountLastOwner": "You are the only Administrator of {0}. Make another Member an Administrator there first, then delete your account.",
+  "deleteAccountInstallOwner": "You own this installation, and nothing hands its controls (Update now) to another person yet. Ask for it to be handed over before you delete your account.",
   "deleteAccountFailed": "Your account was not deleted. Try again.",
   "switchSignedIn": "Signed in",
   "switchCompanies": "Switch to a Company",

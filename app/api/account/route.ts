@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { setupAdmin } from '@/lib/first-run';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { forgetOwnerMarks } from '@/lib/owner-marks.mjs';
+import { forgetOwnerMarks, markProfiles } from '@/lib/owner-marks.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
@@ -11,13 +10,14 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 // the Companies they belong to (GET), and the removal of the account (DELETE). The request runs as the signed-in person, so
 // what is read is what their own session may read. Removing is a Member's removal for every Company the person is in
 // (public.delete_my_account, one transaction): the database refuses it while the person is the last Administrator of a
-// Company, and then nothing changes. After it the person's sessions end and their sign-in is closed (a banned identity, as
-// a legacy role agent's is, since other rows still name it), so the same email and password open nothing.
+// Company or the install's owner, and then nothing changes. The same transaction closes their sign-in (a banned identity,
+// as a legacy role agent's is, since other rows still name it) and after it their sessions end, so the same email and
+// password open nothing.
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 /** What the database says when the person is a Company's last Administrator (guard_member). */
 const lastOwnerMessage = 'last owner cannot be removed or demoted';
-/** The sign-in of a deleted account stays closed for good: a hundred years, the longest the auth service takes in hours. */
-const closedFor = '876000h';
+/** What the database says when the person is the install's owner, whom nothing yet hands the install-wide controls on from. */
+const installOwnerMessage = 'install owner cannot be removed';
 
 /** The Companies the person belongs to, by name, as their session reads them. */
 async function companiesOf(db: Awaited<ReturnType<typeof supabase>>, person: string) {
@@ -59,8 +59,13 @@ export async function DELETE(request: NextRequest) {
   if (crossSiteWrite(request.headers)) return reply({ error: 'notAllowed' }, 403);
   const before = await companiesOf(db, user.id);
   if (!before) return reply({ error: 'accountDeleteFailed' }, 500);
+  // The Agent profiles an Administrator's marks sit on are read now, while they can still read them: the removal below
+  // takes the Company's Agents out of their sight.
+  const profiles = new Map<string, string[] | null>();
+  for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) profiles.set(company.id, await markProfiles(db, company.id));
   const { error } = await db.rpc('delete_my_account');
   if (error) {
+   if (error.message?.includes(installOwnerMessage)) return reply({ error: 'installOwner' }, 409);
    if (!error.message?.includes(lastOwnerMessage)) { logActionFailure('deleteAccount', { code: error.code, message: 'delete_my_account refused' }); return reply({ error: 'accountDeleteFailed' }, 500); }
    // The Companies the person alone administers, named in the refusal so they know whom to make an Administrator first.
    const sole: string[] = [];
@@ -74,15 +79,12 @@ export async function DELETE(request: NextRequest) {
   // (app/member-actions.ts): the removal is saved by now, so a cleanup that throws is logged and the removal still stands.
   for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) {
    try {
-    const forgotten = await forgetOwnerMarks(db, { company: company.id, person: user.id });
+    const forgotten = await forgetOwnerMarks(db, { company: company.id, person: user.id, profiles: profiles.get(company.id) ?? null });
     if (forgotten.state !== 'forgotten') logActionFailure('deleteAccount', new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
    } catch (cleanupError) { logActionFailure('deleteAccount', cleanupError); }
   }
-  // Their sign-in is closed first and every session of theirs ends after it (this browser's included). A failed close is
-  // answered while they are still signed in, so a second press finds no Company left to remove, closes it and finishes
-  // the sessions; a failed end of the sessions is logged, since the closed sign-in refuses every refresh.
-  const closed = await setupAdmin().auth.admin.updateUserById(user.id, { ban_duration: closedFor });
-  if (closed.error) { logActionFailure('deleteAccount', closed.error); return reply({ error: 'accountDeleteFailed' }, 500); }
+  // Every session of theirs ends (this browser's included). The sign-in is closed by now, so a failed end is logged and
+  // every refresh of a session is refused anyway.
   const ended = await db.auth.signOut({ scope: 'global' });
   if (ended.error) logActionFailure('deleteAccount', ended.error);
   return reply({ deleted: true });

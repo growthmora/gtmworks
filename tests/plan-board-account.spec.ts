@@ -279,6 +279,10 @@ test('Switch accounts opens the Company picked, Add another account signs this b
  test.setTimeout(180_000);
  const first=await browser.newContext({viewport:{width:1440,height:741}}), second=await browser.newContext();
  const page=await first.newPage(), other=await second.newPage();
+ // Aleem has no Plan board in the seed, so it is turned on for the click to land on one.
+ const aleem='10000000-0000-0000-0000-000000000003';
+ const aleemHad=scalar(`select count(*) from public.company_addons where company_id='${aleem}' and addon='plan-board'`)!=='0';
+ query(`insert into public.company_addons(company_id,addon,turned_on,changed_by) values('${aleem}','plan-board',true,'${omar}') on conflict (company_id,addon) do update set turned_on=true`);
  try {
   await signIn(other,'omar@example.com',frame);
   await signIn(page,'omar@example.com',`${frame}/switch`);
@@ -289,6 +293,8 @@ test('Switch accounts opens the Company picked, Add another account signs this b
   await expect(inner.locator('#switch-companies .sw-company[aria-current]')).toHaveText('RS Learning');
   await inner.getByRole('link',{name:'Aleem'}).click();
   await expect(page).toHaveURL(/\/c\/aleem\/plan/);
+  await expect(inside(page).locator('body')).toBeVisible();
+  await expect(page.getByText(/not found|404/i)).toHaveCount(0);
   // Add another account signs this browser out and opens gtmworks's sign-in; the second browser's session is not touched.
   await page.goto(`${frame}/switch`);
   await inner.getByRole('button',{name:catalogues.en.switchAdd}).click();
@@ -308,6 +314,7 @@ test('Switch accounts opens the Company picked, Add another account signs this b
   expect((await other.request.delete('/api/account')).status()).toBe(401);
   expect((await other.request.post('/api/account/sign-out',{data:{all:true}})).status()).toBe(401);
  } finally {
+  if(!aleemHad) query(`delete from public.company_addons where company_id='${aleem}' and addon='plan-board'`);
   await first.close(); await second.close();
  }
 });
@@ -331,6 +338,21 @@ test('Delete account refuses a Company\'s last Administrator with the reason, an
   await page.goto(frame);
   await expect(page).not.toHaveURL(/\/sign-in/);
  } finally { await owner.close(); }
+
+ // The install's owner is refused too, though they are no Company's last Administrator: nothing yet hands the install's
+ // controls on. Multi stands in for the owner here, and the seeded owner is put back.
+ query(`update public.install_owner set person_id='${multi}'`);
+ const holder=await browser.newContext({viewport:{width:1440,height:741}});
+ try {
+  const page=await holder.newPage();
+  await signIn(page,'multi@example.com',`${frame}/account`);
+  const inner=inside(page);
+  await inner.getByRole('button',{name:words.deleteAccount}).click();
+  await inner.getByRole('dialog').getByRole('button',{name:words.deleteAccount}).click();
+  await expect(inner.getByRole('alert')).toHaveText(words.deleteAccountInstallOwner);
+  expect(scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is null`)).toBe('2');
+  expect(scalar(`select banned_until is null from auth.users where id='${multi}'`)).toBe('t');
+ } finally { query(`update public.install_owner set person_id='${omar}'`); await holder.close(); }
 
  // A Contributor of two Companies deletes their account: every membership is removed, their sign-in is closed, every session
  // of theirs ends (a second browser too), and their username and bio are let go.

@@ -245,7 +245,8 @@ function startAccount() {
       const answer = await fetch(accountRoute, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
       const sent = await answer.json().catch(() => ({}));
       if (answer.ok) { openInWindow('/sign-in'); return; }
-      tell(sent.error === 'lastOwner' && Array.isArray(sent.companies) && sent.companies.length ? t('deleteAccountLastOwner', sent.companies.join(locale.startsWith('ar') ? '، ' : ', ')) : t('deleteAccountFailed'));
+      if (sent.error === 'installOwner') tell(t('deleteAccountInstallOwner'));
+      else tell(sent.error === 'lastOwner' && Array.isArray(sent.companies) && sent.companies.length ? t('deleteAccountLastOwner', sent.companies.join(locale.startsWith('ar') ? '، ' : ', ')) : t('deleteAccountFailed'));
     } catch {
       tell(t('deleteAccountFailed'));
     } finally {
