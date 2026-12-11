@@ -60,15 +60,17 @@ start_wait=${GTMWORKS_START_WAIT_SECONDS:-10}
 plan_board_host=${plan_board_url%:*}
 plan_board_port=${plan_board_url##*:}
 answers() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
-# The PID that listens on a port, as ` (held by PID n)`, when `ss` or `lsof` can name it.
+# The PID that listens on the Add-on's address, as ` (held by PID n)`, when `ss` or `lsof` can name it: the lanes' Add-ons
+# share a port on addresses of their own, so only a listener bound to this address or to every address counts (a PID of
+# another lane's is never named, #2555).
 holder() {
  local pid
- pid=$(ss -ltnpH "sport = :$1" 2>/dev/null | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | head -n 1) || true
- [[ -n $pid ]] || pid=$(lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -n 1) || true
+ pid=$(ss -ltnpH "sport = :$2" 2>/dev/null | awk -v want="$1:$2" -v port=":$2" '$4 == want || $4 == "0.0.0.0" port || $4 == "*" port || $4 == "[::]" port { if (match($0, /pid=[0-9]+/)) { print substr($0, RSTART + 4, RLENGTH - 4); exit } }') || true
+ [[ -n $pid ]] || pid=$(lsof -nP -iTCP:"$2" -sTCP:LISTEN -Fpn 2>/dev/null | awk -v want="$1:$2" -v port=":$2" '/^p/ { owner = substr($0, 2) } /^n/ { at = substr($0, 2); if (at == want || at == "*" port || at == "0.0.0.0" port || at == "[::]" port) { print owner; exit } }') || true
  if [[ -n $pid ]]; then printf ' (held by PID %s)' "$pid"; fi
 }
 worker_failed() { echo 'the worker did not start (worker/index.mjs exited)' >&2; exit 1; }
-plan_board_failed() { echo "the Plan board Add-on did not start on $PLAN_BOARD_ADDRESS$(holder "$plan_board_port")" >&2; exit 1; }
+plan_board_failed() { echo "the Plan board Add-on did not start on $PLAN_BOARD_ADDRESS$(holder "$plan_board_host" "$plan_board_port")" >&2; exit 1; }
 if answers "$plan_board_host" "$plan_board_port"; then plan_board_failed; fi
 PLAN_BOARD_REMIND_SECONDS=2 PLAN_BOARD_MAIL_SECONDS=2 PLAN_BOARD_AUTOMATE_SECONDS=1 PLAN_BOARD_ORIGIN=${PLAN_BOARD_ORIGIN:-$APP_ORIGIN} PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=$plan_board_host PORT=$plan_board_port node addons/plan-board/server.mjs &
 plan_board_pid=$!
