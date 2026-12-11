@@ -476,7 +476,8 @@ jobs:
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: ./ci.sh boot --start
       # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
-      # BuildKit falls back to Docker Hub when the mirror cannot answer.
+      # A base falls back to Docker Hub when the mirror cannot answer; the builder's image, the tag the action pulled by
+      # default, comes from the mirror alone.
       - uses: docker/setup-buildx-action@v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
@@ -604,7 +605,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
-      # BuildKit falls back to Docker Hub when the mirror cannot answer.
+      # A base falls back to Docker Hub when the mirror cannot answer; the builder's image, the tag the action pulled by
+      # default, comes from the mirror alone.
       - uses: docker/setup-buildx-action@v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
