@@ -14,9 +14,13 @@ export const starts = { when: 'after-menu', after: ['templates'] };
 // change, saved under their name and reaching everyone on the board as any change does; dismissing it changes nothing.
 // While one works the page reads the person's acts again every few seconds, until each has its answer.
 
-/** Whether the main Agent acts for this person: a Member who may change cards, never a Guest or a visitor (ADR 0033 item 5). */
+/**
+ * Whether the main Agent acts for this person: a Member who may change cards, never a Guest or a visitor (ADR 0033 item 5),
+ * and not one who turned the card's AI acts off in their AI Settings (#2584), which the board's page says.
+ */
 const role = document.body.dataset.role;
-export const actsOffered = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor;
+export const actsOffered = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor
+  && document.getElementById('board')?.dataset.aiActs !== 'off';
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
 const mine = { acts: [], administrator: false, read: '', timer: 0, reading: false, changed: 0 };
 /** How often the person's acts are read while one is still working. */

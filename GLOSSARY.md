@@ -153,7 +153,7 @@ A company's link to an outside account or tool, such as Facebook, Google Ads, Od
 _Avoid_: integration, account, credential, token
 
 **Outside assistant / مساعد من بره**:
-Claude, Hermes, ChatGPT or any other MCP client that a person signs in to gtmworks so it acts as them. It is the other direction from a Connection. It does what that person's Role does in the browser, in every Company they are a Member of, and nothing more. What it sends carries a small mark with its name, and the Activity log names it on every act. The person sees and revokes their Outside assistants on their account page, and an Administrator sees and revokes those of their Company's Members (ADR 0051). "MCP server" is the docs' word for the door it uses and never appears on a screen.
+Claude, Hermes, ChatGPT or any other MCP client that a person signs in to gtmworks so it acts as them. It is the other direction from a Connection. It does what that person's Role does in the browser, in every Company they are a Member of, and nothing more. What it sends carries a small mark with its name, and the Activity log names it on every act. The person sees and revokes their Outside assistants on their account page, and on the Plan board's Applications page, which also lists the one token each holds under API tokens (#2584); an Administrator sees and revokes those of their Company's Members (ADR 0051). "MCP server" is the docs' word for the door it uses and never appears on a screen.
 _Avoid_: client, عميل, integration, API key, connection
 
 ### What a company sells, and to whom

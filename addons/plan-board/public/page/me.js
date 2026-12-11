@@ -293,7 +293,76 @@ function startSwitch() {
   document.getElementById('switch-logout-all').addEventListener('click', () => signOut(true));
 }
 
+// ---------- their applications (#2584) ----------
+/** gtmworks's own routes for the person's Outside assistants: the list (GET) and one's Revoke (DELETE, by its id). Never the Add-on's API. */
+const assistantsRoute = '/api/account/assistants';
+/** An assistant's date as the person reads it, in their language. */
+const dayOf = value => new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(value));
+/** One row of Applications or of API tokens: an icon, two lines and Revoke, which asks gtmworks's route to end the assistant's grant. */
+function assistantRow(assistant, usesUnread, { icon, title, said, revoke }) {
+  const used = assistant.lastUsedAt ? t('appsLastUsed', dayOf(assistant.lastUsedAt)) : t(usesUnread ? 'appsUsedUnknown' : 'appsNeverUsed');
+  const button = el('button', { type: 'button', class: 'st-btn', 'data-revoke': assistant.id, 'aria-label': t('appsRevokeNamed', assistant.name), text: t('appsRevoke'), onclick: revoke });
+  return el('div', { class: 'help-row', 'data-assistant': assistant.id },
+    el('span', { class: 'ico' }, icon?.cloneNode(true)),
+    el('span', { class: 'help-text' }, el('span', {}, el('bdi', { text: title })), el('span', { class: 'help-said', text: `${said} · ${used}` })),
+    button);
+}
+/**
+ * Applications: the person's Outside assistants, each authorized by gtmworks's own consent, and the one token each holds under
+ * API tokens, read from gtmworks's route. Revoke is the same call on either row: the assistant's very next call is refused, and
+ * both rows leave once the list is read again. A list that cannot be read is said, never drawn as none.
+ */
+function startApps() {
+  const list = document.getElementById('apps-list'), tokens = document.getElementById('tokens-list'), failure = document.getElementById('apps-error');
+  // The icons are the sidebar's own: an assistant's row wears Applications' hexagon, its token the lock.
+  const icons = { hexagon: document.querySelector('#nav-apps svg'), lock: document.querySelector('#nav-privacy svg') };
+  const tell = word => { failure.textContent = word; failure.hidden = !word; };
+  const none = (box, word) => box.replaceChildren(el('p', { class: 'empty', text: word }));
+  async function read() {
+    let sent;
+    try {
+      const answer = await fetch(assistantsRoute, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!answer.ok) throw new Error(String(answer.status));
+      sent = await answer.json();
+    } catch {
+      list.replaceChildren(); tokens.replaceChildren(); tell(t('appsReadFailed')); return;
+    }
+    tell('');
+    const assistants = Array.isArray(sent.assistants) ? sent.assistants : [];
+    const revoke = assistant => async event => {
+      tell('');
+      for (const button of document.querySelectorAll('[data-revoke]')) button.disabled = true;
+      try {
+        const answer = await fetch(`${assistantsRoute}/${encodeURIComponent(assistant.id)}`, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        if (!answer.ok) throw new Error(String(answer.status));
+        say(t('appsRevoked', assistant.name));
+        await read();
+        document.getElementById('apps-portal')?.focus?.();
+      } catch {
+        tell(t('appsRevokeFailed'));
+        for (const button of document.querySelectorAll('[data-revoke]')) button.disabled = false;
+        event.target?.focus?.();
+      }
+    };
+    if (!assistants.length) { none(list, list.dataset.none); none(tokens, tokens.dataset.none); return; }
+    list.replaceChildren(...assistants.map(assistant => assistantRow(assistant, sent.usesUnread, {
+      icon: icons.hexagon, title: assistant.name, said: t('appsGranted', dayOf(assistant.grantedAt)), revoke: revoke(assistant) })));
+    tokens.replaceChildren(...assistants.map(assistant => assistantRow(assistant, sent.usesUnread, {
+      icon: icons.lock, title: t('tokenOf', assistant.name), said: t('tokenKept'), revoke: revoke(assistant) })));
+  }
+  read();
+}
+
+// ---------- their AI Settings (#2584) ----------
+/** Whether the card's AI acts are offered to the person, and the Agent their @ list offers first: each saved for them alone. */
+function startAi() {
+  document.getElementById('ai-acts-setting')?.addEventListener('change', event => { void saveSettings({ aiActs: event.target.checked }); });
+  document.getElementById('ai-agent-setting')?.addEventListener('change', event => { void saveSettings({ aiAgent: event.target.value || null }); });
+}
+
 if (which === 'profile') startProfile();
+else if (which === 'apps') startApps();
+else if (which === 'ai') startAi();
 else if (which === 'account') startAccount();
 else if (which === 'switch') startSwitch();
 else if (which === 'search') await import('./saved-searches.js');

@@ -173,6 +173,17 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .sw-action { display: grid; gap: 4px; justify-items: start; }
 .sw-action .st-btn { height: var(--pb-settings-control-h); }
 
+/* Applications, AI Settings and Labs (#2584), as the reference draws them: the apps and tokens a person holds as rows (the
+   Help rows' look), the Power-Up admin portal, one choice for the Agent their @ list offers first, and Labs' empty state. */
+.apps-list { display: grid; gap: 8px; max-width: 760px; margin-block-end: 24px; }
+.apps-list .empty, .apps-empty strong { color: var(--pb-list-fg-subtle); }
+.apps-list .empty { margin: 0; }
+.apps-empty { display: flex; align-items: center; gap: 24px; padding-block: 16px; }
+.apps-empty .empty-art { flex: none; width: 64px; height: 64px; }
+.apps-empty strong { font-weight: var(--pb-fw-600); }
+.st-select { height: var(--pb-settings-control-h); max-width: 240px; padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg); font: inherit; }
+.st-select:hover { background: var(--pb-input-hover); }
+
 @media (max-width: 1023px) {
   .st-in { padding-inline: 32px 72px; }
 }

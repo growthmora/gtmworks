@@ -1,15 +1,17 @@
 import { accountIcons, escape, page, wordsOf, writes } from './pages.mjs';
 
-// A person's own pages in Trello's settings frame (#1395, #2362, #2582, #2583): Profile and Visibility with its About form,
-// their cards, their activity, their settings, Search, Help, Privacy, Account and Switch accounts, each a page of the
+// A person's own pages in Trello's settings frame (#1395, #2362, #2582, #2583, #2584): Profile and Visibility with its About
+// form, their cards, their activity, their settings, Applications, AI Settings, Labs, Search, Help, Privacy, Account and
+// Switch accounts, each a page of the
 // Personal Settings sidebar. The frame is `page()` of pages.mjs; the words are in messages/home.*.json (the frame, Profile,
-// Settings, Cards, Activity), messages/account.*.json (the About form, Help, Privacy, Account, Switch accounts) and
+// Settings, Cards, Activity), messages/account.*.json (the About form, Help, Privacy, Account, Switch accounts,
+// Applications, AI Settings, Labs) and
 // messages/search.*.json (Search); public/page/me.js moves the focus and the frame, saves the About form, reads their cards
-// and activity, and does Account's and Switch accounts' calls to gtmworks's account routes.
+// and activity, and does Account's, Switch accounts' and Applications' calls to gtmworks's account routes.
 
-/** @typedef {'profile'|'cards'|'activity'|'settings'|'search'|'help'|'privacy'|'account'|'switch'} MePage */
+/** @typedef {'profile'|'cards'|'activity'|'settings'|'apps'|'ai'|'labs'|'search'|'help'|'privacy'|'account'|'switch'} MePage */
 /** The account pages' sidebar (#2362), in Trello's order: each page's address, its icon and its word. */
-const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab'],['search','search','searchTitle'],['help','help','helpTab'],['privacy','lock','privacyTab'],['account','user','accountTab'],['switch','userPlus','switchTab']];
+const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab'],['apps','hexagon','appsTab'],['ai','sparkles','aiTab'],['labs','flask','labsTab'],['search','search','searchTitle'],['help','help','helpTab'],['privacy','lock','privacyTab'],['account','user','accountTab'],['switch','userPlus','switchTab']];
 /** gtmworks's own place to ask for help (#2582): its /support, which sends the person to the project's tracker, so this folder names no repository. */
 const supportHref='/support';
 /** The Company Role each standing is said by (#2362), and the theme and language a person reads on their Settings. */
@@ -61,6 +63,56 @@ function profileBody(at,{name='',username=null,bio=null}) {
   +field('profile-bio',escape(t('profileBio')),`<textarea id="profile-bio" name="bio" dir="auto" rows="4" placeholder="${escape(t('profileBioPlaceholder'))}" aria-describedby="profile-bio-error">${escape(bio??'')}</textarea>`)
   +`<p class="prof-error" id="profile-error" role="alert" hidden></p>`
   +`<div class="prof-actions"><button type="submit" class="st-btn st-btn-primary" id="profile-save">${escape(t('save'))}</button></div></form>`;
+}
+/**
+ * Applications (#2584), as the reference's Applications draws it: what the person authorized, and under API tokens the Power-Up
+ * admin portal. What they authorized are their Outside assistants (ADR 0051), which gtmworks keeps with its own consent and
+ * Revoke: page/me.js reads them from gtmworks's route (/api/account/assistants) and draws a row for each, with Revoke, and a
+ * second row each under API tokens, the one token that assistant holds, ended by the same Revoke. No token or consent is kept
+ * here. The portal row opens the Power-Ups directory of the person's first board (`board`), or says there is none yet.
+ * @param {import('./contract.mjs').GateAt} at @param {{board?:string|null}} more
+ */
+function appsBody(at,{board=null}) {
+ const t=wordsOf(at.language);
+ return `<h1 class="st-title">${escape(t('appsTab'))}</h1><p class="st-lede">${escape(t('appsSaid'))}</p>`
+  +`<div id="apps-list" class="apps-list" data-none="${escape(t('appsNone'))}"><p class="empty" id="apps-loading">…</p></div>`
+  +`<p class="prof-error" id="apps-error" role="alert" hidden></p>`
+  +`<section class="set-sec" aria-labelledby="tokens-title"><h2 id="tokens-title">${escape(t('tokensTitle'))}</h2><p class="acc-said">${escape(t('tokensSaid'))}</p>`
+  +`<div id="tokens-list" class="apps-list" data-none="${escape(t('tokensNone'))}"></div>`
+  +`<div class="set-row"><span class="set-field"><span>${escape(t('devPortal'))}</span><span class="set-helper">${escape(t(board?'devPortalSaid':'devPortalNoBoard'))}</span></span>`
+  +(board?`<a class="st-btn" id="apps-portal" href="b/${escape(board)}?power-ups">${escape(t('devPortal'))}${accountIcons.external}</a>`
+   :`<button type="button" class="st-btn" id="apps-portal" disabled>${escape(t('devPortal'))}${accountIcons.external}</button>`)
+  +`</div></section>`;
+}
+/**
+ * AI Settings (#2584), as the reference's AI Settings draws it: one switch, "Use AI features", and what it does. Beside it the
+ * Agent the person's @ list offers first, chosen from the Agents picked for them (`agents`, the ones the @ list offers).
+ * Both are the person's own, kept on their own settings row (store/boards.mjs changeSettings) and read by the board's page
+ * (the card's AI acts) and the Agents they may mention (store/agent.mjs agentsFor): they change what that person is offered,
+ * and no one else. page/me.js saves each as it changes. @param {import('./contract.mjs').GateAt} at
+ * @param {{aiActs?:boolean,aiAgent?:string|null}} settings @param {Array<{id:string,name:string}>} agents
+ */
+function aiBody(at,{aiActs=true,aiAgent=null},agents) {
+ const t=wordsOf(at.language);
+ const chosen=agents.some(agent=>agent.id===aiAgent)?aiAgent:'';
+ return `<h1 class="st-title">${escape(t('aiTab'))}</h1><p class="st-lede">${escape(t('aiSaid'))}</p>`
+  +`<div class="set-sec"><div class="set-row"><span class="set-field"><label for="ai-acts-setting">${escape(t('aiActs'))}</label><span class="set-helper" id="ai-acts-said">${escape(t('aiActsSaid'))}</span></span>`
+  +`<input type="checkbox" class="st-toggle" id="ai-acts-setting" aria-describedby="ai-acts-said"${aiActs?' checked':''}></div>`
+  +`<div class="set-row"><span class="set-field"><label for="ai-agent-setting">${escape(t('aiAgent'))}</label><span class="set-helper" id="ai-agent-said">${escape(t(agents.length?'aiAgentSaid':'aiAgentNone'))}</span></span>`
+  +(agents.length?`<select id="ai-agent-setting" class="st-select" aria-describedby="ai-agent-said"><option value=""${chosen?'':' selected'}>${escape(t('aiAgentAny'))}</option>`
+   +agents.map(agent=>`<option value="${escape(agent.id)}"${agent.id===chosen?' selected':''}>${escape(agent.name)}</option>`).join('')+'</select>':'')
+  +`</div></div>`;
+}
+/**
+ * Labs (#2584), as the reference's Labs draws it: the early features a person may try. A Plan board feature appears here
+ * only once it is opt-in; none is today (a board's Power-Ups are its Admins' to turn on, and everything else is on for
+ * everyone), so the page draws the reference's empty state. Making an existing feature opt-in is not Labs' call.
+ * @param {import('./contract.mjs').GateAt} at
+ */
+function labsBody(at) {
+ const t=wordsOf(at.language);
+ return `<h1 class="st-title">${escape(t('labsTab'))}</h1><p class="st-lede">${escape(t('labsSaid'))}</p>`
+  +`<div class="apps-empty" id="labs-empty">${accountIcons.emptyArt}<strong>${escape(t('labsNone'))}</strong></div>`;
 }
 /**
  * Privacy (#2582), as Trello draws it: two paragraphs on what the people in a person's Company see of them and what their
@@ -161,9 +213,10 @@ function settingsBody(at,settings) {
  * save the colour-blind friendly mode for them alone. Drawn in the Trello settings frame, in colour-blind mode when the
  * person turned it on.
  * @param {import('./contract.mjs').GateAt} at @param {MePage} which
- * @param {{colourBlind:boolean,shortcuts:boolean}} settings
- * @param {{name?:string,username?:string|null,bio?:string|null,q?:string}} [more] the person's name, username and bio, for
- * Profile, Account and Switch accounts; the words searched, for Search
+ * @param {{colourBlind:boolean,shortcuts:boolean,aiActs?:boolean,aiAgent?:string|null}} settings
+ * @param {{name?:string,username?:string|null,bio?:string|null,q?:string,board?:string|null,agents?:Array<{id:string,name:string}>}} [more]
+ * the person's name, username and bio, for Profile, Account and Switch accounts; the words searched, for Search; the board
+ * Applications' Power-Up admin portal opens; the Agents picked for the person, for AI Settings
  */
 export function mePage(at,which,settings,more={}) {
  const t=wordsOf(at.language);
@@ -172,6 +225,9 @@ export function mePage(at,which,settings,more={}) {
   :which==='settings'?settingsBody(at,settings)
   :which==='search'?searchBody(at,more.q??'')
   :which==='help'?helpBody(at)
+  :which==='apps'?appsBody(at,more)
+  :which==='ai'?aiBody(at,settings,more.agents??[])
+  :which==='labs'?labsBody(at)
   :which==='privacy'?privacyBody(at)
   :which==='account'?accountBody(at,more)
   :which==='switch'?switchBody(at,more)

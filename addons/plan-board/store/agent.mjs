@@ -57,11 +57,14 @@ export const agentStore=({inCompany})=>({
 
   /**
    * The Agents the person may mention in a comment (#1384): those picked for them (ADR 0033 item 5), each with its name
-   * and its face's colour, by name. A Guest, and anyone who is no person of the Company, is offered none.
+   * and its face's colour, by name, the one their AI Settings say their @ list offers first (#2584) ahead of the rest. A
+   * Guest, and anyone who is no person of the Company, is offered none.
    * @param {Asker} by
    */
   agentsFor:by=>by.role===guest||by.role==='visitor'||!by.person?Promise.resolve([]):inCompany(by,db=>db.query(`select a.agent_id as id,a.name,a.colour
-   from plan_board.agent_picks k join plan_board.agents a on a.agent_id=k.agent_id where k.person_id=$1 order by a.name,a.agent_id`,[by.person]),{snapshot:true}),
+   from plan_board.agent_picks k join plan_board.agents a on a.agent_id=k.agent_id
+   left join plan_board.person_settings s on s.company_id=$2 and s.person_id=k.person_id
+   where k.person_id=$1 order by coalesce(a.agent_id=s.ai_agent,false) desc,a.name,a.agent_id`,[by.person,by.company]),{snapshot:true}),
 
   /**
    * The mention's Plan card, as the Member it acts for reads it (the Agent's tool that reads this card): the card as the
