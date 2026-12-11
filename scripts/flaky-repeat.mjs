@@ -10,7 +10,7 @@
 //       repeats each test (ci.sh flaky-repeat, with the lanes up): says how many repeats ran and how many failed; exits 1
 //       when one failed
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -51,8 +51,10 @@ export function closedIssues(body, { repo } = {}) {
 export function testOf(line, { merged = false } = {}) {
   let text = String(line ?? '').trim();
   if (text.startsWith(PREFIX)) text = text.slice(PREFIX.length);
-  const cut = text.endsWith('…');
-  if (cut) text = text.slice(0, -1).trimEnd().replace(/ ›$/, '');
+  // A cut title that moved to a list carries the merge marker after its ellipsis: the cut is read without it.
+  const truncated = merged ? text.replace(/\s+\(#\d+\)$/, '') : text;
+  const cut = truncated.endsWith('…');
+  if (cut) text = truncated.slice(0, -1).trimEnd().replace(/ ›$/, '');
   const [file, ...path] = text.split(SEPARATOR);
   if (!/^[\w./@-]+\.spec\.ts$/.test(file) || path.length === 0 || !path.join('')) return null;
   const names = [path.join(' ')];
@@ -161,7 +163,9 @@ function run(file, env) {
   let unlisted = 0;
   tests.forEach((item, index) => {
     const filters = [item.fileFilter, '--grep', item.grep];
-    const listed = playwright([...filters, '--list', '--reporter=json']);
+    // A title no test has any more lists nothing and exits 1 unless told a list may be empty: that is a warning here, while
+    // a spec that fails to load still fails the listing.
+    const listed = playwright([...filters, '--list', '--pass-with-no-tests', '--reporter=json']);
     const count = listed.status === 0 ? listedCount(JSON.parse(listed.stdout || '{}')) : -1;
     if (count === 0) {
       console.log(`::warning::#${item.issue}: no test is titled "${item.title}" any more, so there is nothing of it to repeat.`);

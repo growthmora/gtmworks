@@ -181,7 +181,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   is a `flaky` issue whose title names no test and whose body lists none. The job runs on every event of the pull request, an
   edit of its body included, and not only when the edit gains a closing line: a later edit cancels an earlier edit's run
   (the edit's concurrency group), so a rule that read the gain would let a line pass whose run was cancelled. A bot that
-  rewrites the summary therefore repeats the tests again, and the newest run decides. It is a job of its own because
+  rewrites the summary therefore repeats the tests again, and the newest run decides. `edit-code-result` does not judge the job:
+  an older run on an older body must not veto an edit whose own run `check` judges. It is a job of its own because
   `specs` already runs into its limit (#2530), and it never runs in the merge queue or on `main`.
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, with the full browser suite: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
