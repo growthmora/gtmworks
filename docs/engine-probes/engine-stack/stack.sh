@@ -21,8 +21,9 @@
 # names run side by side: each takes a /24 no other network of the daemon holds. down <name> likewise refuses a stack
 # another invocation holds (FORCE=1 removes it anyway), and takes the name while it removes. The shell that left a stack
 # up clears it with down; an up or run of that name from that shell is refused until it is down. A wrapper that traps
-# `down` after a refused `up` is safe: that `down` is refused too. The lock is a file in STACK_STATE, so invocations that
-# share a daemon share one STACK_STATE.
+# `down` after a refused `up` is safe when the stack belongs to another shell: that `down` is refused too. In the shell
+# that left the stack up it is not (that is who `down` clears for), so a wrapper arms its `down` only after its own `up`
+# has succeeded. The lock is a file in STACK_STATE, so invocations that share a daemon share one STACK_STATE.
 # With STACK_PUBLISH=1 the host ports are fixed (STACK_RUN_PORT, STACK_MANAGE_PORT, STACK_MODEL_PORT): two such stacks
 # at once need different ports.
 #
@@ -304,5 +305,5 @@ case "$command" in
     exec "$@"
     ;;
   check) exec sh "$HERE/check.sh";;
-  *) sed -n '2,32p' "$0" >&2; exit 2;;
+  *) sed -n '2,33p' "$0" >&2; exit 2;;
 esac
