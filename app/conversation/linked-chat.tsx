@@ -8,7 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { Strip, Tile } from '@/app/composer-attachments';
 import { useSidebarChats } from '@/app/sidebar-live';
 import { maxLinkedChats } from '@/lib/attachments.mjs';
-import { chatDragType, chatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
+import { chatDragType, chatLinkStore, useChatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
 
 export type { LinkedChat };
 
@@ -35,7 +35,7 @@ export function useChatLinks({on,conversation,box,busy,added}:{on:boolean,conver
  // The words are read as a Conversation is linked, so a new render's reader does not register the box again.
  const text=useRef(t);
  useEffect(()=>{ text.current=t; },[t]);
- const {dragged}=chatLinkStore.use();
+ const {dragged}=useChatLinkStore();
  useEffect(()=>{
   if(!on||!conversation) return;
   const add=(chat:LinkedChat)=>{
