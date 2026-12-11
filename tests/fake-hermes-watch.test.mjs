@@ -77,6 +77,8 @@ async function waitRun(run) {
  const ends=Date.now()+5000;
  for(;;) { const read=await readRun(run); if(!['queued','started','running','waiting_for_approval'].includes(read.status)) return read; if(Date.now()>ends) assert.fail(`Run ${run} did not end`); await new Promise(resolve=>setTimeout(resolve,10)); }
 }
+// The names of the events a finished Run's own stream carries (the stream has ended, so the read returns).
+const runEvents=async run=>[...(await (await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${run}/events`,{headers:{authorization:`Bearer ${KEY}`}})).text()).matchAll(/^data: (.*)$/gm)].map(([,data])=>JSON.parse(data).event);
 const stored=()=>fake.settings.sessions.get(chat).messages;
 // The frames in a row of one type, once: `message.delta` as many times as the reply has pieces is one entry.
 const kinds=types=>types.filter((type,at)=>type!==types[at-1]);
@@ -107,6 +109,8 @@ test('a viewer attached to a Bot Chat is sent a turn\'s frames in the order the 
  assert.equal(watching.frames.find(frame=>frame.type==='tool.complete').payload.is_error,false);
  assert.deepEqual(watching.frames.filter(frame=>frame.type==='message.delta').map(frame=>frame.payload.text).join(''),'Let me look.the skills are listed');
  assert.deepEqual(watching.frames.at(-1).payload,{text:'the skills are listed',outcome:'completed'});
+ // The Run's own stream carries its end and no Step or word (bot-mode.md, question 2).
+ assert.deepEqual(await runEvents(run),['run.completed']);
  watching.close();
 });
 
@@ -170,13 +174,13 @@ test('a question and a Permission request wait on the session until a viewer ans
  const late=viewer();
  const snapshot=await late.attach();
  assert.deepEqual(snapshot.prompts.map(prompt=>prompt.prompt_id),[asked.payload.prompt_id]);
- assert.equal((await readRun(run)).status,'running');
+ assert.deepEqual(await readRun(run).then(read=>[read.status,read.pending_controls]),['running',[]],'the question waits on the session, not on the Run');
  const answer=(who,text)=>who.call('clarify.respond',{session_id:chat,execution_generation:asked.execution_generation,prompt_id:asked.payload.prompt_id,answer:text});
  assert.deepEqual((await answer(watching,'Team')).result,{status:'resolved',prompt_id:asked.payload.prompt_id});
  assert.deepEqual((await answer(late,'Starter')).result,{status:'expired'},'the first answer settles it');
  const permission=await until(()=>watching.frames.find(frame=>frame.type==='approval.request'),'the Permission request');
  assert.equal(permission.payload.command,'rm -rf /work/x');
- assert.equal((await readRun(run)).status,'waiting_for_approval');
+ assert.deepEqual(await readRun(run).then(read=>[read.status,read.pending_controls]),['running',[]],'the Permission request waits on the session, not on the Run');
  const choose=(who,choice)=>who.call('approval.respond',{session_id:chat,execution_generation:permission.execution_generation,prompt_id:permission.payload.prompt_id,choice});
  assert.deepEqual((await choose(late,'once')).result,{status:'resolved',prompt_id:permission.payload.prompt_id});
  assert.deepEqual((await choose(watching,'deny')).result,{status:'expired'});
@@ -198,5 +202,51 @@ test('a turn runs with nobody attached and its reply is in the session',async()=
  const snapshot=await watching.attach();
  assert.equal(snapshot.running,false);
  assert.deepEqual(watching.types(),[]);
+ watching.close();
+});
+
+test('a Run\'s own stop ends the Run and the turn finishes with its whole reply; a viewer sees the turn complete',async()=>{
+ fake.settings.liveHold=true;
+ const watching=viewer();
+ await watching.attach();
+ const run=await startRun('Message from Mona: stop the Run only.\nREPLY the whole reply');
+ await until(()=>watching.types().includes('message.start'),'the turn to begin');
+ const before=stored().length;
+ const stopped=await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${run}/stop`,{method:'POST',headers:{authorization:`Bearer ${KEY}`}});
+ assert.equal(stopped.status,200);
+ assert.equal((await readRun(run)).status,'cancelled');
+ fake.settings.release(run);
+ await until(()=>watching.types().includes('message.complete'),'the turn\'s last frame');
+ assert.deepEqual(watching.frames.at(-1).payload,{text:'the whole reply',outcome:'completed'});
+ assert.equal(stored().at(-1).content,'the whole reply','the turn stored its full reply');
+ assert.ok(stored().length>before);
+ assert.equal((await readRun(run)).status,'cancelled','the Run stays cancelled');
+ assert.deepEqual(await runEvents(run),['run.cancelled']);
+ watching.close();
+});
+
+test('a viewer\'s `always` keeps the command in the profile\'s allowlist, so the next turn does not ask; `once` keeps nothing',async()=>{
+ fake.settings.approvals=input=>input.includes('ASK')?[{description:'recursive delete',command:'rm -rf /work/x',keys:['recursive delete']}]:[];
+ const watching=viewer();
+ await watching.attach();
+ const answer=async choice=>{
+  const run=await startRun(`Message from Mona: ASK ${choice}.\nREPLY done`);
+  const asked=await until(()=>watching.frames.filter(frame=>frame.type==='approval.request').at(-1)?.payload.prompt_id!==answered.at(-1)&&watching.frames.filter(frame=>frame.type==='approval.request').at(-1),'the Permission request');
+  answered.push(asked.payload.prompt_id);
+  await watching.call('approval.respond',{session_id:chat,execution_generation:asked.execution_generation,prompt_id:asked.payload.prompt_id,choice});
+  assert.equal((await waitRun(run)).status,'completed');
+ };
+ const answered=[];
+ const standing=()=>fake.settings.profiles.get(PROFILE).config.command_allowlist??[];
+ await answer('once');
+ assert.deepEqual(standing(),[]);
+ await answer('always');
+ assert.deepEqual(standing(),['recursive delete']);
+ // The same command no longer asks.
+ const asks=watching.frames.filter(frame=>frame.type==='approval.request').length;
+ const run=await startRun('Message from Mona: ASK again.\nREPLY done');
+ assert.equal((await waitRun(run)).status,'completed');
+ assert.equal(watching.frames.filter(frame=>frame.type==='approval.request').length,asks);
+ fake.settings.profiles.get(PROFILE).config={};
  watching.close();
 });

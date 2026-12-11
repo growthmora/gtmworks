@@ -19,8 +19,8 @@ import { hex } from './words.mjs';
 // `session.info` (idle) and `message.complete`. A turn that is stopped sends `agent.print` "⚡ Interrupted during API
 // call." and a `message.complete` of outcome `cancelled`, and leaves the Engine's own line as the Agent's message.
 // Not played: a question with no viewer attached is declined at once and a flagged command waits and is refused
-// (bot-mode.md, 7a and 7c): here a prompt waits for the Run API's route as before, whoever is attached. A Run's own stop
-// only ends the Run while the turn finishes (question 2), which the fake plays as the turn's end with the words so far.
+// (bot-mode.md, 7a and 7c): here a prompt waits for a viewer's answer, whoever is attached. A Run's own stop only ends
+// the Run while the turn finishes with its reply (question 2); only `session.interrupt` cuts the turn.
 // Not played either, because the probe did not record them: the frames the Engine adds around a turn (`platforms.changed`, a
 // title's `session.info`, a second `session.usage`).
 
@@ -131,6 +131,7 @@ export function watchOf(ctx) {
     const asking=chat.run?.approvals.find((/** @type {any} */ one)=>one.request_id===params.prompt_id&&one.live);
     if(!asking||asking.settled) return ok({status:'expired'}),true;
     asking.settled='answered'; asking.choice=String(params.choice??'deny');
+    if(asking.choice==='always') settings.keepAlways(chat.run,asking);
     return ok({status:'resolved',prompt_id:params.prompt_id}),true;
    }],
   ]),

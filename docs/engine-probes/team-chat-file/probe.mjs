@@ -88,7 +88,7 @@ await main(async()=>{
   await sleep(500);
   const after=(await messages(ALPHA,chat)).slice(before);
   say(`question 1: the chat gained ${after.length} rows, all from the two accepted Runs: ${JSON.stringify(after.filter(row=>row.role==='user').map(row=>first(text(row))))}`);
-  record('1-run-parts',refusals.every(one=>one.refused)&&!plain.refused&&plain.done.status==='completed'&&!listed.refused&&apartDone.status==='completed'&&after.filter(row=>row.role==='user').length===2,
+  record('1-run-parts',refusals.every(one=>one.refused)&&!plain.refused&&plain.done.status==='completed'&&!listed.refused&&listed.done.status==='completed'&&apartDone.status==='completed'&&after.filter(row=>row.role==='user').length===2,
    'a Run in a Bot Chat takes its message as words and nothing else: any input made of content parts (an image, a file, even text alone) is refused 409 permission_denied before it reaches the chat, while a string, or a list whose content is a string, runs');
  }
 
@@ -130,7 +130,7 @@ await main(async()=>{
   say(`question 3: an image named by an @file: line: the Run ended ${picture.done?.status}; the stored message: ${JSON.stringify(note.slice(note.indexOf('--- Attached Context ---')).slice(0,330))}`);
   record('3-the-reference',got.done?.status==='completed'&&row.startsWith(staged.brief.ref_text)&&row.includes('--- Attached Context ---')&&row.includes('the brief says hello')&&modelSaw>=1&&second===0
     &&picture.done?.status==='completed'&&note.includes('binary file, not inlined as text')&&note.includes(`~/.hermes/attachments/picture.png`),
-   'a Run in a Bot Chat whose words open with the `@file:` line takes the file: the Engine reads it from its own disk, the model\'s call holds a text file\'s words and the stored message keeps the line and the words after it under "--- Attached Context ---", also with the socket that put the file there already closed; an image or another binary file is named with where it is on disk, "binary file, not inlined as text", for the Agent\'s tools to open');
+   'a Run in a Bot Chat whose words open with the `@file:` line takes the file: the Engine reads it from its own disk, the model\'s call holds a text file\'s words and the stored message keeps the line and the words after it under "--- Attached Context ---", also with the socket that put the file there already closed; an image or another binary file is named with where it is on disk, "binary file, not inlined as text", on the Engine\'s disk (an Agent\'s read of it is not measured)');
  }
 
  // 4. An image staged for the next message of a socket session is not taken by a Run.
@@ -147,7 +147,7 @@ await main(async()=>{
  say('');
  say('VERDICT a file in a Bot Chat Run\'s input: no — the door takes words only; a Run whose input is made of content parts is refused 409 permission_denied, an image part included.');
  say('VERDICT a file with the message: yes, by reference — put the file on the Engine with file.attach on a socket that resumed the Bot Chat (it lands in the profile\'s attachments folder, a repeated name numbered), then open the Run\'s words with its `@file:` line; the Engine expands it for the turn and the chat keeps the line.');
- say('VERDICT an image: the same way, as a file — it is named with its place on disk for the Agent\'s tools, and is not shown to the model as a picture; image.attach_bytes is for a socket session\'s next prompt, and a Run does not take it.');
+ say('VERDICT an image: the same way, as a file — it is named with its place on the Engine\'s disk (an Agent\'s read of it is not measured), and is not shown to the model as a picture; image.attach_bytes is for a socket session\'s next prompt, and a Run does not take it.');
  const wrong=Object.entries(answers).filter(([,ok])=>!ok).map(([question])=>question);
  if(wrong.length) { console.error(`PROBE FAILED: the Engine no longer answers as recorded: ${wrong.join(', ')}`); process.exit(1); }
 });

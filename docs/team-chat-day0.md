@@ -10,18 +10,28 @@ side is read from where it already lives, never stored. Counts only, no names, n
 share = team_chat_messages / (team_chat_messages + private_messages)
 ```
 
-The window is the 14 days ending when the reading is made. The day-0 reading is made when #2079 merges.
+The window is the 14 days ending when the reading is made. The day-0 reading is made when #2079 merges. Both counts use the
+one moment, fixed before either runs, as the window's end: `READ_AT=$(date -u +%s)` (seconds), and its ISO form
+`<reading time>` below (`date -u -d @$READ_AT +%Y-%m-%dT%H:%M:%SZ`). The window is `<reading time>` minus 14 days up to
+`<reading time>`, in both.
 
 ## The Team chat side, in the install's database
 
 A Member's message in an Agent's Team chat leaves one row of `team_chat_writers` (who wrote it, by the Engine's delivery id;
-#1027), so this is a count of rows. Run it on the install's database as its owner. `<company>` is RS Academy's id:
+#1027). The row is written after the send's answer and a failed write is dropped (`app/api/team-chat/route.ts`; a row never
+written shows the message as a Member's with no name), so **this is a count of writer rows, a floor of the Team chat
+messages and not their total**: a reading of 0 means no row, and the day-0 reading, taken before the Team chat ships, is 0
+because the page does not exist yet. For the reading after ship, read it beside the Engine's own count: the user rows of
+each Agent's Bot Chat session whose `platform_message_id` begins `bot:` (a Member's message, or another Agent's, which this
+count cannot tell apart), which is the ceiling. A gap between floor and ceiling is reported with the share, not hidden. Run
+the SQL on the install's database as its owner. `<company>` is RS Academy's id:
 `select id from public.companies where name ilike 'RS Academy'`.
 
 ```sql
 select count(*) as team_chat_messages, count(distinct person_id) as members
 from public.team_chat_writers
-where company_id = '<company>' and created_at >= now() - interval '14 days';
+where company_id = '<company>'
+  and created_at >= '<reading time>'::timestamptz - interval '14 days' and created_at <= '<reading time>'::timestamptz;
 ```
 
 ## The private Conversation side: the Engine's own record
@@ -41,17 +51,18 @@ from (select a.profile, jsonb_agg(c.hermes_session_id) as ids
 ```
 
 Then, with that object as `$SESSIONS`, in the Company's Engine (its container, `docker exec -i -e DAY0_SESSIONS="$SESSIONS"
-<engine> /opt/hermes/.venv/bin/python - 14`), the Python below on its standard input. It opens each profile's own
+<engine> /opt/hermes/.venv/bin/python - 14 $READ_AT`), the Python below on its standard input. It opens each profile's own
 `state.db` read-only and counts the person's rows (`role = 'user'` with no `display_kind`, or the person's own `steer` and
 `skill_invocation`; the Engine sets another `display_kind` on the rows it writes itself: a notification, a delegated task's
-result, a note after a restart) written in the last 14 days, in
+result, a note after a restart) written in the window, in
 each Conversation's session and in the sessions the Engine went on in after it compressed one. The 14 is the window's days.
 
 ```python
 import json, os, sqlite3, sys, time
 
 days = float(sys.argv[1])
-since = time.time() - days * 86400
+until = float(sys.argv[2])  # the reading time, the same moment the Team chat count used
+since = until - days * 86400
 total = 0
 unread = 0
 for profile, ids in json.loads(os.environ['DAY0_SESSIONS']).items():
@@ -71,9 +82,9 @@ for profile, ids in json.loads(os.environ['DAY0_SESSIONS']).items():
               join tree t on s.parent_session_id = t.id
               join sessions p on p.id = t.id and p.end_reason = 'compression')
         select count(*) from messages
-        where session_id in (select id from tree) and role = 'user' and timestamp >= ?
+        where session_id in (select id from tree) and role = 'user' and timestamp >= ? and timestamp <= ?
           and (display_kind is null or display_kind in ('steer', 'skill_invocation'))""",
-        [*ids, since]).fetchone()[0]
+        [*ids, since, until]).fetchone()[0]
 print(json.dumps({'private_messages': total, 'profiles_unread': unread}))
 ```
 
