@@ -276,6 +276,17 @@ test('the card names the Apps the new Agent starts with and Undo takes one from 
  await page.reload();
  await expect(page.getByRole('group',{name:'Agent made: Reach'}).locator('.ac-apps__list li').nth(1)).toContainText('Taken away',{timeout:30000});
  await expect(page.getByRole('group',{name:'Agent made: Reach'}).getByRole('button',{name:'Take Canva away from Reach'})).toBeVisible();
+ // Arabic presses Undo too: Canva goes from Reach alone, and both Apps then read taken away.
+ query(`update public.people set language='ar' where id='${omar}'`);
+ try {
+  await page.reload();
+  const arUndo=page.getByRole('group',{name:'وكيل اتعمل: Reach'}).getByRole('button',{name:'شيل Canva من Reach'});
+  await hydrated(arUndo);
+  await arUndo.click();
+  await expect(page.getByRole('group',{name:'وكيل اتعمل: Reach'}).locator('.ac-apps__state')).toHaveText(['اتشال','اتشال']);
+  expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{})).toEqual([]);
+  expect(appLines().slice(-1)).toEqual([`(${omar},app_disconnected,canva)`]);
+ } finally { query(`update public.people set language='en' where id='${omar}'`); }
  // The App's page: Reach is off under Notion's "Who uses it", the Agent's own row there.
  await page.goto('/c/rs-learning/settings?section=apps&app=notion');
  await expect(page.locator(`#app-ag-${idOf(reached)}`),'Reach is no longer one who uses Notion').toHaveAttribute('aria-checked','false',{timeout:30000});
