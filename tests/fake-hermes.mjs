@@ -935,7 +935,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // place of the sentence is answered as it is, for a 400 that carries no sentence.
   skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
-  // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
+  // the shared folder's are always external. The Skills a profile's background review wrote, whose learning graph node says
   // `createdBy:"agent"` (#180).
   skillProvenance:/** @type {Map<string,string>} */(new Map()),learnedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
   // The Skills a profile wrote while it worked, whose node says `createdBy:"learn"` (#2537).
@@ -2729,7 +2729,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  if(url.pathname==='/api/learning/graph'&&request.method==='GET') {
   const named=url.searchParams.get('profile')||'default';
   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  // A skill node says `createdBy:"agent"` only for what the profile learned on its own (#180: settings.learnedSkills).
+  // A skill node says `createdBy:"agent"` for what the profile's background review wrote (#180: settings.learnedSkills),
+  // `"learn"` for what it wrote while it worked (#2537: settings.workedSkills), and `"user"` for the rest.
   const learned=settings.learnedSkills.get(named)||new Set(); const worked=settings.workedSkills.get(named)||new Set();
   const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned,...worked])];
   return send(response,200,{
