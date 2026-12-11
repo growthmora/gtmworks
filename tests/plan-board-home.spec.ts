@@ -261,7 +261,7 @@ for(const language of ['en','ar'] as const) {
    // A person's own pages are drawn in Trello's settings frame (#2362): the Personal Settings sidebar, with the page
    // they are on marked, beside the page.
    const personal=inner.getByRole('navigation',{name:t.personalSettings});
-   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab]);
+   await expect(personal.getByRole('link')).toHaveText([t.profileTab,t.myActivity,t.myCards,t.settingsTab,t.searchTitle,t.helpTab,t.privacyTab,t.accountTab,t.switchTab]);
    await expect(personal.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
    const table=inner.locator('#my-cards');
    await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.columnBoard,t.labels,t.dueDate]);

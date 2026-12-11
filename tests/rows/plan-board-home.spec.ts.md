@@ -6,6 +6,7 @@ runtime: 45 s
 also guarded by: plan-board-addon.test.mjs (the page scripts' words)
 also guarded by, plan-board-board.spec.ts (the Company's boards on Home)
 decision: new (#1395)
+decision, extended (#2583)
 
 ## Cases
 | `plan-board-home.spec.ts` "through the gate, Home's recently viewed boards, a person's cards and their activity show only what they may see (#1395)" | stays | Who reads which board, a card's members and the activity are the Add-on's schema on the real database, read through the gate's person and Role. |
