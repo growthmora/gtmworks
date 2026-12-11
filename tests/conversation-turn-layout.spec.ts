@@ -62,7 +62,6 @@ async function drawn(page:Page,box:{x:number,y:number,width:number,height:number
 
 for(const language of ['en','ar'] as const) for(const width of [1920,390,360]) {
  test(`a turn of 19 tools in ${language} at ${width} px keeps its steps in the column with each status in full, wraps its errors, and the pinned question covers no message`,async({page})=>{
-  test.setTimeout(120000);
   const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
   const sent=Date.parse('2026-12-11T10:12:00Z')/1000;
   const names=['execute_code','read_file','web_search','terminal','search_files','skills_list'];
