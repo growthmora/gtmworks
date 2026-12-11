@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from './supabase-config';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import type { ConversationMessage } from './conversations';
+import type { ConversationMessage, MessageFile } from './conversations';
+import { pastedContent } from './attachments.mjs';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -46,15 +47,20 @@ const routineFailure=/^⚠️ ?Cron '/u;
 const deliveryLike=/^[a-z0-9]{16,80}$/;
 // A message a Member sent with files (#2084): the Run's words open with one `@file:` line for each, then a blank line, then the
 // head (lib/engine/turns/team-files.mjs); the Engine keeps the lines and adds what it read of each file under its own heading
-// after the words (agent/context_references.py). The thread draws the lines as the message's files, over its words, and never
-// the Engine's block, which is the Agent's reading and not what the Member wrote.
+// after the words (agent/context_references.py). The thread draws the lines as the message's files, each named by the name
+// the Engine kept it under and keeping its line (`ref`), as a private Conversation's are (lib/conversation-messages.ts), and
+// never the Engine's block, which is the Agent's reading and not what the Member wrote.
 const fileLines=/^((?:@file:(?:`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)\n)+)\n/;
 const engineBlocks=/\n\n--- (?:Attached Context|Context Warnings) ---\n[\s\S]*$/;
 /** A stored user message's files and the rest of its words, the Engine's block after them left out. */
-const withFiles=(raw:string)=>{
+const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
  const lines=fileLines.exec(raw);
- if(!lines) return {files:'',rest:raw};
- return {files:lines[1].trimEnd(),rest:raw.slice(lines[0].length).replace(engineBlocks,'')};
+ if(!lines) return {files:[],rest:raw};
+ const files=lines[1].trimEnd().split('\n').map((ref,id)=>{
+  const value=ref.slice('@file:'.length).replace(/^([`"'])(.*)\1$/,'$2');
+  return {id,name:value.slice(value.lastIndexOf('/')+1),ref,...(pastedContent.test(value)?{pasted:true as const}:{})};
+ });
+ return {files,rest:raw.slice(lines[0].length).replace(engineBlocks,'')};
 };
 // The Engine's own marker on a stored user message, from the Run that submitted it (api_server.py): the message a person
 // sent names its delivery there as `bot:<delivery_id>`.
@@ -173,7 +179,7 @@ function drawn({messages,context,names,agentName,agents}:{messages:SessionMessag
     // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
     const {assistant}=teamChatHeadOf(head[1]);
     const words=clean(rest.slice(head[0].length));
-    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:files?clean(`${files}\n\n${words}`):words,created_at:atOf(message),...(assistant?{via:assistant}:{})}];
+    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{})}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];

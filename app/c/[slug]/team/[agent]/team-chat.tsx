@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
@@ -73,7 +73,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const readOnce=useRef(false);
 
  // A message the person sent leaves the page's own list once the session holds it: the same words by the same Member, at
- // or after the moment they were sent.
+ // or after the moment they were sent, with the same files (#2084), each matched by the name the Engine kept it under.
+ const sentAs=(message:ConversationMessage)=>message.files?.length?`${message.files.map(file=>file.ref??'').join('\n')}\n\n${message.body}`:message.body;
  const covered=(stored:ConversationMessage[])=>{
   setSent(list=>{
    const free=[...stored];
@@ -81,7 +82,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
     // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
     const known=pendingKnown.current.get(mine.id);
-    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(one.body,mine.body)&&(!known||!known.has(one.id))&&(!one.author_name||one.author_name===mine.author_name));
+    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&(!known||!known.has(one.id))&&(!one.author_name||one.author_name===mine.author_name));
     if(at<0) return true;
     free.splice(at,1); pendingKnown.current.delete(mine.id); return false;
    });
@@ -212,19 +213,19 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    return {ok:response.ok,body:await response.json() as Record<string,unknown>};
   } catch { return {ok:false,body:{}}; }
  };
- const asking=live.asking;
- const card=asking?<>
-  <AskingCard key={asking.card.id} company={company} conversation={agent.id} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
+ // Each card the Turn asked, in order, each settled one saying who answered it.
+ const card=live.asking.length?<>{live.asking.map(asking=><Fragment key={asking.card.id}>
+  <AskingCard company={company} conversation={agent.id} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
   {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
- </>:undefined;
+ </Fragment>)}</>:undefined;
  const send=async(message:string,sendKey:string,files:File[]=[]):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
  // team chat turn has no live steps (#1027).
   const id=nextId.current; nextId.current=id-1;
-  // A message with files names them first, as the Engine keeps it (#2084): each by the name the page has, matched to the one
-  // the Engine kept it under once the session holds the message (sameSentWords).
-  const named=files.map(file=>referenceText('file',file.name)).join('\n');
-  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(named?`${named}\n\n${message}`:message),created_at:new Date().toISOString(),kind:'queued'};
+  // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
+  // matched to the one the Engine kept it under once the session holds the message (sentAs).
+  const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name)}));
+  const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(named.length?{files:named}:{})};
   pendingKnown.current.set(mine.id,new Set(record.messages.map(message=>message.id)));
   setSent(list=>[...list,mine]); setOpen(true);
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.

@@ -21,7 +21,8 @@ import type { LiveBeat } from '@/lib/live-beat.mjs';
 // tell, as the Turn ends, whether the session holds a reply it did not hold then (a Turn queued behind another keeps the
 // chat open, so "a Turn is open" never says that this Turn's reply has not landed).
 // What the Turn waits on a Member for (#2083, ADR 0041 item 6) is on the same read, as a private Conversation's is: `asking` is
-// the card while it is open and once it settled, answered here or by another Member, until the Turn's end; a settled card
+// each card the Turn asked, in order, while it is open and once it settled, answered here or by another Member, until the
+// Turn's end (a question answered stays above the Permission request the Turn asks next); a settled card
 // names who answered (`by`) once the read says it. A question is always drawn as a card of parts, so it takes a Member's own
 // words beside its choices: the composer is the chat's, never the answer's.
 type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveBeat|LiveAskingLine|{[other:string]:unknown};
@@ -29,13 +30,13 @@ const retryAfter=(failures:number)=>Math.min(1000*2**failures,15000);
 
 /** A settled card, laid over the one held: a settlement a Member's own answer told first is completed by the read's, which names
  * who answered. */
-export function settledOver(now:Asking|null,settled:LiveSettled):Asking|null {
- if(now?.card.id!==settled.id) return now;
+function settledOver(now:Asking,settled:LiveSettled):Asking {
+ if(now.card.id!==settled.id) return now;
  if(!now.settled) return {...now,settled,at:new Date().toISOString()};
  return settled.by&&!now.settled.by?{...now,settled:{...now.settled,by:settled.by}}:now;
 }
 
-export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive&{asking:Asking|null,settle:(settled:LiveSettled)=>void} {
+export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive&{asking:readonly Asking[],settle:(settled:LiveSettled)=>void} {
  const [view,setView]=useState<LiveRun|null>(null);
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
@@ -43,14 +44,14 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [thinking,setThinking]=useState(false);
  const [wait,setWait]=useState('');
  const [working,setWorking]=useState(false);
- const [asking,setAsking]=useState<Asking|null>(null);
- const settle=useCallback((settled:LiveSettled)=>setAsking(now=>settledOver(now,settled)),[]);
+ const [asking,setAsking]=useState<readonly Asking[]>([]);
+ const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now.map(each=>settledOver(each,settled))),[]);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
  const beganRef=useRef(began); useEffect(()=>{ beganRef.current=began; });
 
  useEffect(()=>{
   const stopped=new AbortController();
-  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setWorking(false); setAsking(null); };
+  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setWorking(false); setAsking([]); };
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    for(let failures=0;!stopped.signal.aborted;) {
@@ -87,9 +88,9 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('asking' in line&&line.asking&&typeof line.asking==='object') {
         const told=line.asking as LiveAsking;
         const card:LiveAsking=told.kind==='question'&&!told.parts?{...told,parts:[{text:told.text,choices:told.choices,multiple:told.multiple}]}:told;
-        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null}); setWorking(true);
+        setAsking(now=>now.some(each=>each.card.id===card.id)?now.map(each=>each.card.id!==card.id||each.settled?each:{...each,card}):[...now,{card,settled:null,at:null}]); setWorking(true);
        }
-       else if('settled' in line&&line.settled&&typeof line.settled==='object') { const settled=line.settled as LiveSettled; setAsking(now=>settledOver(now,settled)); }
+       else if('settled' in line&&line.settled&&typeof line.settled==='object') { const settled=line.settled as LiveSettled; setAsking(now=>now.map(each=>settledOver(each,settled))); }
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
        else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; setThought({text:thoughtSaid,...('ms' in line&&typeof line.ms==='number'?{ms:line.ms}:{})}); setThinking(true); setWait(''); setWorking(true); }
