@@ -1,0 +1,6 @@
+{
+ "issue": 2516,
+ "date": "2026-12-11",
+ "en": { "title": "An app waiting for its sign-in opens to who uses it", "body": "In Connect apps and Settings › Apps, an app that waits for its sign-in now reads Manage and opens its page, where you see which agents have it and can take it away, without starting a sign-in." },
+ "ar": { "title": "التطبيق اللي مستني الدخول بيتفتح على اللي بيستخدمه", "body": "في وصّل تطبيقات وإعدادات › التطبيقات، التطبيق اللي مستني الدخول بقى مكتوب عليه إدارة وبيفتح صفحته، فتشوف أنهي وكلاء عندهم التطبيق وتشيله منهم من غير ما تبدأ دخول." }
+}

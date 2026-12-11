@@ -84,7 +84,7 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
 /** Who stopped the Turns whose closing lines are on this page (#2082), read through the rows gtmworks keeps for each stop and
  * joined to the Engine's own line by the moment (lib/team-chat-stops.mjs). A line with no name is left as the Engine wrote it,
  * and an empty one the Engine hides is not drawn. @param {Database} db */
-async function stoppedNames(db:Database,{company,agent,messages}:{company:string,agent:string,messages:ConversationMessage[]}):Promise<ConversationMessage[]> {
+async function stoppedNames(db:Database,{company,agent,messages,older,newer}:{company:string,agent:string,messages:ConversationMessage[],older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
  const lines=messages.flatMap(message=>message.stoppedBy===''?[{id:message.id,at:message.created_at}]:[]);
  if(!lines.length) return messages;
  const since=new Date(Math.min(...lines.map(line=>Date.parse(line.at)).filter(Number.isFinite))-stopWindow);
@@ -93,7 +93,10 @@ async function stoppedNames(db:Database,{company,agent,messages}:{company:string
   const {data,error}=await db.rpc('team_chat_stops_since',{c:company,agent,since:since.toISOString()});
   if(!error&&Array.isArray(data)) stops=(data as {stopped_at:unknown,name:unknown}[]).flatMap(row=>typeof row?.stopped_at==='string'&&typeof row?.name==='string'?[{at:row.stopped_at,name:row.name}]:[]);
  }
- const named=namedStops(lines,stops);
+ // A page that has earlier or later messages unread may be missing the line a stop near its edge belongs to: that stop names
+ // none here, rather than the nearer of the lines in view (#2725).
+ const times=messages.map(message=>Date.parse(message.created_at)).filter(Number.isFinite);
+ const named=namedStops(lines,stops,{from:older&&times.length?Math.min(...times)+stopWindow:undefined,to:newer&&times.length?Math.max(...times)-stopWindow:undefined});
  return messages.flatMap(message=>{
   if(message.stoppedBy!=='') return [message];
   const {stoppedBy:_unknown,...rest}=message;
@@ -215,7 +218,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // name only when the reader may see it, and as a plain line naming its profile otherwise.
  const shown=await seenAgents(db,company)??[];
  const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
- const messages=await stoppedNames(db,{company,agent,messages:drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents})});
+ const messages=await stoppedNames(db,{company,agent,messages:drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents}),older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
  // says whether it is still open and whether it ended without a reply; without one (another Member's page), a turn whose
  // last stored message is not the Agent's and is under ten minutes old is taken as open.

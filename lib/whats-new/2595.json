@@ -1,0 +1,6 @@
+{
+ "issue": 2595,
+ "date": "2026-12-11",
+ "en": { "title": "Plan board Automation: suggestions, feedback, a rule's log and copy", "body": "The Automation panel suggests three automations drawn from a board's lists, each added with one press. A rule has a Copy and a Log that shows its last runs under its button. App automations links to Connect apps. A board's Admin can send feedback, which the Company's Administrators keep in gtmworks, and an empty Rules page plays an overview video in a new tab." },
+ "ar": { "title": "أتمتة بورد الخطة: اقتراحات ورأي وسجل القاعدة ونسخها", "body": "لوحة الأتمتة بتقترح تلات أتمتات من لستات البورد، وكل واحدة بتضيفها بضغطة. القاعدة بقى ليها «انسخ» و«السجل» اللي بيورّي آخر مرات اشتغلت تحت زرارها. «أتمتة التطبيقات» بتوديك لـ«ربط التطبيقات». وأدمن البورد يقدر يبعت رأيه ومديرو الشركة بيحتفظوا بيه في gtmworks، وصفحة القواعد الفاضية فيها فيديو شرح بيشتغل في تاب جديد." }
+}

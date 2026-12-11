@@ -32,6 +32,10 @@ const iconPaths = Object.freeze({
   star: '<path d="m8 2.5 1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11.1l-3.4 1.8.7-3.8L2.5 6.5l3.8-.5z"/>',
   pin: '<path d="M9.5 2.5 13.5 6.5 11 7.5 8.5 10l.5 3-6-6 3 .5L8.5 5z"/><path d="M5.5 10.5 2.5 13.5"/>',
   copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 5V3.5A1 1 0 0 0 10 2.5H3.5a1 1 0 0 0-1 1V10a1 1 0 0 0 1 1H5"/>',
+  bulb: '<path d="M6.5 12.5h3M7 14h2"/><path d="M8 2a4 4 0 0 0-2 7.4V11h4V9.4A4 4 0 0 0 8 2z"/>',
+  feedback: '<path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z"/><path d="M5.5 6h5M5.5 8.25h3"/>',
+  history: '<path d="M2.5 8a5.5 5.5 0 1 0 1.7-4"/><path d="M2.5 2.5v3h3"/><path d="M8 5.25V8l2 1.25"/>',
+  video: '<rect x="2" y="4" width="8.5" height="8" rx="1.5"/><path d="m10.5 7.25 3.25-1.75v5L10.5 8.75z"/>',
   external: '<path d="M9.5 2.5h4v4M13.5 2.5 8 8"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>',
 });
 

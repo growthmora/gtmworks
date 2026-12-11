@@ -1,0 +1,6 @@
+{
+ "issue": 2546,
+ "date": "2026-12-11",
+ "en": { "title": "A card title you type is kept when the board refreshes", "body": "When someone else's change made the Plan board read itself again while you were typing a card's title, the title was saved but the open card and the board kept showing the old one; now they show what you typed." },
+ "ar": { "title": "عنوان الكارت اللي بتكتبه بيفضل زي ما هو لما اللوحة تتحدّث", "body": "لما تغيير من حد تاني كان بيخلي لوحة الخطة تتحمّل من جديد وانت بتكتب عنوان كارت، العنوان كان بيتحفظ بس الكارت المفتوح واللوحة يفضلوا يعرضوا القديم؛ دلوقتي بيعرضوا اللي كتبته." }
+}

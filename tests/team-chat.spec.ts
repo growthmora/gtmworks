@@ -226,6 +226,8 @@ test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({p
  const kept=(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).length;
  const refused=await viewer.request.post('/api/team-chat-stop',{data:{company,agent:lead}});
  expect(refused.status()).toBe(403);
+ // A body that is no object is a request refused as one, never a fault of the route (#2725).
+ expect((await viewer.request.post('/api/team-chat-stop',{headers:{'content-type':'application/json'},data:'null'})).status()).toBe(400);
  expect(fake.settings.teamCalls.length).toBe(before);
  expect(await laneRowsAsync(`select 1 from public.team_chat_stops where agent_id='${lead}'`)).toHaveLength(kept);
  await viewer.close();

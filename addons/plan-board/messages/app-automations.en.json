@@ -1,0 +1,6 @@
+{
+  "appsTitle": "App automations",
+  "appsSaid": "Apps can add their own triggers and actions to Automation. You connect them in Connect apps, not on the board.",
+  "appsNone": "No connected apps add automations to this board.",
+  "appsConnect": "Connect apps"
+}

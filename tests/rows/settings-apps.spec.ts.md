@@ -4,13 +4,17 @@ promise, searches and filters them; the Owner connects one through the vendor's 
 promise: (#30)
 promise: The Connect apps sheet over Home shows the same, with the sidebar's count, and walks to one app and back with no change of address; the Owner connects and disconnects from it into the same log; a Viewer reads it with no button; an Engine that does not answer leaves the count out; a page is drawn with no Engine read, the count arriving after it from `GET /api/company-apps`.
 promise: (#201)
+promise: An Engine that does not answer, once a save has dropped what the web process kept of the list, leaves the count out and the sheet says the apps can't be read (#2498).
 promise: The Owner turns Open Design on for Lead and off again (#544).
 promise: In the Connect apps list and Settings, Apps, only an App that works is under Connected; one waiting for its sign-in or needing attention is under Waiting for you (#2513).
+promise: An App waiting for its sign-in reads Manage on its card, which still says it waits and offers no Sign in, and opens its page with Who uses it and its own Sign in; in English and Arabic at 390 and 1440 (#2516).
 runtime: —
 also guarded by: company-apps.test.mjs
 also guarded by; supabase/tests/company_apps.sql
 decision: keep (#218, case by case above)
+decision, extended (#2498)
 decision, extended (#2513)
+decision, extended (#2516)
 
 ## Cases
 
@@ -24,3 +28,7 @@ decision, extended (#2513)
 | `settings-apps.spec.ts` "a Manager reads the states with no button, and the server refuses their connect and their way back" | stays | Permissions: a Manager reads the states with no button, and the server refuses their connect and their way back. |
 | `settings-apps.spec.ts` "a page is drawn with no read of the Engine, and the sidebar's count comes after it from the apps route" | stays | The page's critical path through the server (#201): with the browser's read of the apps held back, Home is drawn whole, its HTML carries no count and the engine gets no catalogue read; once released, `GET /api/company-apps` answers with `no-store`, reads the engine and the count lands. It fails if the Shell reads the engine again. |
 | `settings-apps.spec.ts` "every app in Connect apps shows its company's logo from the install, in both themes" | stays | A real page in both colour schemes (#577): in the Connect apps sheet's All tab every app's tile shows its company's logo, each file of the install loads, none is fetched from outside, and in the dark theme the tile behind a logo stays white; both screenshots are attached to the run. `components/settings-apps.test.tsx` checks the list's tiles alone and `app-logos.test.mjs` the map and files. |
+| `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, in en at 390" | stays | A real page at a phone's and a desktop's width, in both languages (#2516): Notion is on and nobody signed in to it, so its card says it waits, reads Manage with no Sign in, and opens its page with Who uses it, each Agent waiting, and the page's own Sign in; no vendor window opens. `components/settings-apps.test.tsx` holds the card's action alone, a server the Owner added included. |
+| `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, in en at 1440" | stays | A real page at a phone's and a desktop's width, in both languages (#2516): Notion is on and nobody signed in to it, so its card says it waits, reads Manage with no Sign in, and opens its page with Who uses it, each Agent waiting, and the page's own Sign in; no vendor window opens. `components/settings-apps.test.tsx` holds the card's action alone, a server the Owner added included. |
+| `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, in ar at 390" | stays | A real page at a phone's and a desktop's width, in both languages (#2516): Notion is on and nobody signed in to it, so its card says it waits, reads Manage with no Sign in, and opens its page with Who uses it, each Agent waiting, and the page's own Sign in; no vendor window opens. `components/settings-apps.test.tsx` holds the card's action alone, a server the Owner added included. |
+| `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, in ar at 1440" | stays | A real page at a phone's and a desktop's width, in both languages (#2516): Notion is on and nobody signed in to it, so its card says it waits, reads Manage with no Sign in, and opens its page with Who uses it, each Agent waiting, and the page's own Sign in; no vendor window opens. `components/settings-apps.test.tsx` holds the card's action alone, a server the Owner added included. |

@@ -125,15 +125,18 @@ export const automationStore=({inCompany})=>({
   /**
    * A rule made by one of the board's Admins (#1392), who becomes its maker: its name, its trigger and its actions,
    * checked against the board. An activity entry of the board. @param {Asker} by @param {string} boardId
-   * @param {{name?:unknown,trigger?:unknown,actions?:unknown}} body
+   * It is made on unless `enabled` is false (a copy of a rule that is off, made off in the same write, #2595).
+   * @param {{name?:unknown,trigger?:unknown,actions?:unknown,enabled?:unknown}} body
    */
   makeRule:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await boardFor(db,by,boardId,'admin');
    const name=ruleName(body.name);
    const {trigger,actions}=await checked(db,by,board.id,body.trigger,body.actions);
-   const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at)
-    values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9) returning id`,
-   [by.company,board.id,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board.id),nextOf(trigger)]);
+   if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
+   const enabled=body.enabled!==false;
+   const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at,enabled)
+    values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10) returning id`,
+   [by.company,board.id,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board.id),enabled?nextOf(trigger):null,enabled]);
    await recordActivity(db,by,{board:board.id,list:listOfTrigger(trigger),kind:'rule.made',after:{rule:made.id,name}});
    return ruleRead(db,made.id);
   }),

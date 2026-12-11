@@ -142,6 +142,37 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-main .search-section h2, .st-main .saved-searches h2 { margin: 0 0 8px; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); }
 .st-main .search-help { border-color: var(--pb-divider); border-radius: var(--pb-r-8); }
 
+/* Account (#2583), as the reference's Manage account draws it: the email, Change password and a danger button for Delete account,
+   which asks first in a dialog. */
+.acc-email { margin: 0 0 8px; text-align: start; }
+.acc-said { margin: 0 0 12px; max-width: 75ch; color: var(--pb-list-fg-subtle); }
+.st-btn-danger { background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
+.st-btn-danger:hover { background: var(--pb-danger-hover); }
+.st-main a.st-btn { text-decoration: none; }
+.acc-dialog { width: min(var(--pb-settings-form-w), calc(100vw - 32px)); padding: 24px; border: 0; border-radius: var(--pb-r-8); background: var(--pb-surface-overlay); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
+.acc-dialog::backdrop { background: var(--pb-blanket); }
+.acc-dialog h2 { margin: 0 0 12px; font-size: var(--pb-fs-20); line-height: var(--pb-lh-24); font-weight: var(--pb-fw-600); }
+.acc-dialog p { margin: 0 0 16px; }
+.acc-dialog .prof-error { margin-block-end: 16px; }
+.acc-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Switch accounts (#2583), as the reference's dialog draws it: who is signed in with their email, the Companies to switch to
+   (the one they are on ticked), then Add another account and Log out of all accounts, each with what it does. */
+.sw-me, .sw-company { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--pb-r-8); }
+.sw-me .face { width: 32px; height: 32px; font-size: var(--pb-fs-12); }
+.sw-me .who { flex: 1; min-width: 0; display: grid; }
+.sw-me .sub { color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); text-align: start; }
+.sw-check { display: inline-flex; color: var(--pb-selected-fg); }
+.sw-companies { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-width: var(--pb-settings-form-w); }
+.sw-company { color: var(--pb-list-fg); text-decoration: none; }
+.sw-company:hover { background: var(--pb-hover); }
+.sw-company[aria-current] { background: var(--pb-selected-bg); }
+.sw-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: var(--pb-fw-600); }
+.sw-none { color: var(--pb-list-fg-subtle); padding: 8px 12px; }
+.sw-actions { display: grid; gap: 16px; margin-block-start: 8px; }
+.sw-action { display: grid; gap: 4px; justify-items: start; }
+.sw-action .st-btn { height: var(--pb-settings-control-h); }
+
 @media (max-width: 1023px) {
   .st-in { padding-inline: 32px 72px; }
 }

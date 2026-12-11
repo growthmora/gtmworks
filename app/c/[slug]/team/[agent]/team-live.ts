@@ -15,11 +15,13 @@ import type { LiveBeat } from '@/lib/live-beat.mjs';
 // open while the page does, Turn after Turn, so a Turn another Member started is drawn too. Once a Turn's end is read, `ended`
 // reads the session, which then holds the reply and its Steps, and only after that read are the live parts let go, so
 // nothing is drawn twice or goes missing. A read that is cut or refused is asked again, more slowly each time, and the
-// Turn is drawn from the session until one comes back.
+// Turn is drawn from the session until one comes back. `began` is told when a Turn's first line is read, so the page can
+// tell, as the Turn ends, whether the session holds a reply it did not hold then (a Turn queued behind another keeps the
+// chat open, so "a Turn is open" never says that this Turn's reply has not landed).
 type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveBeat|{[other:string]:unknown};
 const retryAfter=(failures:number)=>Math.min(1000*2**failures,15000);
 
-export function useTeamLive({company,agent,ended}:{company:string,agent:string,ended:()=>Promise<unknown>}):EngineLive {
+export function useTeamLive({company,agent,began,ended}:{company:string,agent:string,began?:()=>void,ended:()=>Promise<unknown>}):EngineLive {
  const [view,setView]=useState<LiveRun|null>(null);
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
@@ -28,6 +30,7 @@ export function useTeamLive({company,agent,ended}:{company:string,agent:string,e
  const [wait,setWait]=useState('');
  const [working,setWorking]=useState(false);
  const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
+ const beganRef=useRef(began); useEffect(()=>{ beganRef.current=began; });
 
  useEffect(()=>{
   const stopped=new AbortController();
@@ -35,7 +38,7 @@ export function useTeamLive({company,agent,ended}:{company:string,agent:string,e
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thoughtSaid=''; let got=false; let unreachable=false;
+    let said=''; let thoughtSaid=''; let got=false; let unreachable=false; let open=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer.
@@ -51,7 +54,9 @@ export function useTeamLive({company,agent,ended}:{company:string,agent:string,e
        const line=JSON.parse(buffer.slice(0,at)) as Line; buffer=buffer.slice(at+1);
        got=true;
        if('beat' in line) continue;
+       if(!open) { open=true; beganRef.current?.(); }
        if('end' in line) {
+        open=false;
         // The Turn's time stops at its end, while its reply is read from the session.
         if(line.end==='ended') {
          const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now);

@@ -23,6 +23,7 @@ import { icon } from '../card-icons.js';
 import { placePopover, popoverTrigger, sideOf } from './popover-place.js';
 import { popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+import { drawMirror } from './card-mirror.js';
 import { drawCardMenu } from './card-menu.js';
 import { drawCell, endCell } from './table-cells.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
@@ -53,7 +54,7 @@ export const faceColour = person => `var(--pb-acc-${faceColours[[...String(perso
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
-Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null });
+Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null, titleTyping: null });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -146,6 +147,9 @@ function showFeatures() {
  * answer the card all the same); `headers`: go with a file sent as it is (#1375)
  */
 export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, refused, path: at, headers } = {}) {
+  // A control drawn before the board was read again holds the card the board then had; the answer is put on the card the
+  // board has now, or nothing on the page would show what was saved (#2546).
+  card = foundOf(card.id)?.card ?? card;
   if (now) { if (front) draw(); else drawCard(); }
   changing.set(card, (changing.get(card) ?? 0) + 1);
   const where = () => { if (at) return at(); const asked = typeof path === 'function' ? path() : path; return asked === '' || asked.startsWith('/') ? `cards/${card.id}${asked}` : asked; };
@@ -186,6 +190,7 @@ export function redrawFront(card) {
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
+  if (held.fingerHeld) { held.drawWaits = []; return; }
   // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
   // each list's count and the banner follow (#1876). draw() keeps the focused card.
   if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
@@ -215,6 +220,8 @@ export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpo
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
 export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
 export function drawCard() {
+  // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
+  if (held.fingerHeld) { held.drawWaits = []; return; }
   if (!held.opened || !held.board) { cardWindow.hidden = true; cardWindow.replaceChildren(); boardInert(false); return; }
   const found = foundOf(held.opened);
   if (!found) { cardWindow.hidden = true; boardInert(false); return; }
@@ -223,6 +230,10 @@ export function drawCard() {
   const hadFocus = cardWindow.contains(document.activeElement);
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
   const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
+  // A title being typed goes on in the title drawn in its place, when it is the same card's: it is the person's, and a title
+  // drawn from the card would be saved over it at the next key that leaves the box (#2546).
+  const titleBox = hadFocus && held.drawnCard === card.id && document.activeElement.id === 'card-title' && document.activeElement.dataset.drawn !== undefined ? document.activeElement : null;
+  held.titleTyping = titleBox && titleBox.value !== titleBox.dataset.drawn ? titleBox.value : null;
   // The photo search keeps its caret only when it had the focus: a redraw must not take it from the chosen control.
   const kept = cardWindow.querySelector('.popover input[type="search"]');
   const keptAt = kept === document.activeElement ? [kept.selectionStart, kept.selectionEnd] : null;
@@ -234,6 +245,9 @@ export function drawCard() {
   const drawn = held.drawnCard === card.id ? cardWindow : null;
   const mainScroll = drawn?.querySelector('.card-main')?.scrollTop ?? 0;
   const sideScroll = drawn?.querySelector('.card-side')?.scrollTop ?? 0;
+  // On a phone the card's columns do not scroll, the card does: it keeps its place too, or it jumps to its top under a finger
+  // on it each time it is drawn again (#2546).
+  const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     cardWindow.replaceChildren(box);
@@ -258,6 +272,8 @@ export function drawCard() {
     const searchInput = box.querySelector('.popover input[type="search"]');
     if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
     if (writing && held.describing?.area.isConnected) { held.describing.area.focus(); held.describing.area.setSelectionRange(writing[0], writing[1]); held.describing.area.scrollTop = writing[2]; }
+    // Focusing a control scrolls the card to it or to its top: it is put back where it was after the focus.
+    box.scrollTop = windowScroll;
   };
   // The quick editor (#1378) is drawn in the card's place, over its front.
   if (held.quick) return put(drawQuick(card, list));
@@ -416,35 +432,6 @@ export function drawCard() {
   held.drawnCard = card.id;
   put(box, typingIn, typedAt);
   watchSticky(box);
-}
-
-/**
- * A mirror card open (#1379): the card it shows, as the person may see it, a link to it, and the mirror's own acts,
- * Move, Share and Archive (or Send to board and Delete once archived).
- */
-function drawMirror(card, list, archived) {
-  const mirror = card.mirror ?? { hidden: true };
-  const live = canChange && !archived;
-  const action = (focus, name, text) => el('button', { type: 'button', 'data-focus': focus, 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name), text, onclick: () => openPopover(name) });
-  return el('section', { class: 'card-window mirror-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
-    onkeydown: event => cardKeys(event, card, list, archived) },
-  el('header', { class: 'card-head' }, el('p', { class: 'card-list' }, t('inList'), el('bdi', { text: list.name })),
-    el('button', { type: 'button', class: 'card-close', 'data-focus': 'close', 'aria-label': t('closeCard'), text: '×', onclick: () => closeCard() })),
-  archived && el('div', { class: 'archived-note', role: 'note' }, el('p', { text: t('cardArchived') }),
-    canChange && el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'restore', text: t('sendToBoard'), onclick: () => restoreCard(card) }),
-      el('button', { type: 'button', class: 'danger', 'data-focus': 'delete-action', 'aria-haspopup': 'dialog', text: t('delete'), onclick: () => openPopover('delete') }))),
-  el('p', { class: 'mirror-note' }, el('span', { class: 'badge mirror', text: t('mirrorBadge') }), ' ', mirror.hidden ? t('mirrorHiddenSaid') : t('mirrorFrom', mirror.boardName)),
-  el('h2', { id: 'card-title', class: 'card-title', dir: 'auto', text: mirror.hidden ? t('mirrorHidden') : mirror.name }),
-  !mirror.hidden && el('div', { class: 'card-fields' },
-    mirror.labels.length > 0 && el('ul', { class: 'chips', 'aria-label': t('labels') }, mirror.labels.map(label => el('li', {}, chip(label)))),
-    mirror.due && el('p', {}, el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(mirror.due), mirror.complete ? el('span', { class: 'badge done', text: t('complete') }) : null)),
-  !mirror.hidden && el('p', {}, el('a', { href: `c/${mirror.id}`, 'data-focus': 'source', text: t('openMirrored') })),
-  el('div', { class: 'card-menu', role: 'group', 'aria-label': t('actions') },
-    live && action('move-action', 'move', t('moveAction')),
-    !visitor && action('share-action', 'share', t('shareAction')),
-    live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) })),
-  held.popover && drawPopover(card, list));
 }
 
 /** A card put among a list's cards where its saved position places it. */

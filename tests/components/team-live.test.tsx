@@ -32,3 +32,20 @@ test('a read that carried a Turn is asked again at once when it ends, so the nex
  await vi.waitFor(() => expect(asked.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3000 });
  await screen.unmount();
 });
+
+// A Turn queued behind another keeps the chat open, so the page cannot tell from "a Turn is open" that the Turn that ended
+// has its reply: it is told when each Turn's first line is read, and holds the replies it had then.
+test('the page is told when each Turn begins, once, and again for the Turn that follows an end on the same read', async () => {
+ // Both Turns come down one read, as the live route sends them: the second begins with no new connection.
+ const read = '{"delta":"One"}\n{"delta":" two"}\n{"end":"ended","run":"a"}\n{"delta":"Three"}\n{"end":"ended","run":"b"}\n';
+ let asked = 0;
+ vi.stubGlobal('fetch', vi.fn(async (_url: string) => new Response(asked++ === 0 ? read : '{"beat":true}\n', { headers: { 'Content-Type': 'application/x-ndjson' } })));
+ const events: string[] = [];
+ function Told() {
+  useTeamLive({ company, agent, began: () => events.push('began'), ended: async () => { events.push('ended'); return 'read'; } });
+  return null;
+ }
+ const screen = await render(<Told/>);
+ await vi.waitFor(() => expect(events).toEqual(['began', 'ended', 'began', 'ended']), { timeout: 4000 });
+ await screen.unmount();
+});

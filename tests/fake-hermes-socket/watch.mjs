@@ -95,7 +95,8 @@ export function watchOf(ctx) {
     delta:(/** @type {string} */ text)=>publish(chat,'message.delta',{text}),
     done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; },
     // The turn's model call failed: its end names no reply.
-    failed:()=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed'}); chat.running=false; chat.run=null; },
+    // `more` is what a test says the end carries besides (the stream's `error_surface`, the turn's `persisted_turn`).
+    failed:(/** @type {any} */ more)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed',...(more??{})}); chat.running=false; chat.run=null; },
     // The turn was interrupted by a viewer.
     cut:()=>{
      publish(chat,'agent.print',{text:'⚡ Interrupted during API call.'});
@@ -129,6 +130,8 @@ export function watchOf(ctx) {
    }],
    [['session.interrupt'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);
+    // The Engine's own answer to the last generation once its turn ended is the session idle, nothing stopped (#2725).
+    if(!chat.running&&params.execution_generation===chat.generation&&chat.generation>0) return ok({execution_state:'idle'}),true;
     if(!chat.running||params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
     const run=chat.run;
     run.interrupted=true; run.stopped=true;

@@ -14,9 +14,11 @@ export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return refuse('teamChatNotFound',401);
-  let body; try { body=await request.json() as Record<string,unknown>; } catch { return refuse('teamChatStopFailed',400); }
-  if(!isUuid(body.company)||!isUuid(body.agent)) return refuse('teamChatStopFailed',400);
-  const company=body.company, agent=body.agent;
+  let body: unknown; try { body=await request.json(); } catch { return refuse('teamChatStopFailed',400); }
+  if(!body||typeof body!=='object'||Array.isArray(body)) return refuse('teamChatStopFailed',400);
+  const {company: asked,agent: of}=body as Record<string,unknown>;
+  if(!isUuid(asked)||!isUuid(of)) return refuse('teamChatStopFailed',400);
+  const company=asked, agent=of;
   if(!await routeAllowed(db,'app/api/team-chat-stop/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
   const stopped=await stopTeamChat(db,{company,agent,person:user.id});
   if(stopped.state==='notFound') return refuse('teamChatNotFound',404);

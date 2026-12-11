@@ -185,8 +185,8 @@ export async function changeOne(db,by,cardId,body) {
   // To another board of the Company (#1379): with its dates, reminders, votes and checklists; its members who read that board stay
   // on it, and each of its labels becomes the one of the same name and colour there. Its number is the next of that
   // board's. Both boards' activity tells of the move.
-  const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.labels l where l.id=x.label_id and x.card_id=$1
-   returning x.card_id as card,l.name,l.colour,l.created_at`,[card.id]);
+  const labelled=await db.query(`delete from plan_board.card_labels x where x.card_id=$1
+   returning x.card_id as card,x.label_id as label`,[card.id]);
   const gone=await db.query(`delete from plan_board.card_members m where m.card_id=$1 and not exists(select 1 from plan_board.people p
    where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard}) returning m.person_id as person`,[card.id,board,by.company]);
   // Its checklists come with it (#1374); an item's member who does not read that board is taken off the item.

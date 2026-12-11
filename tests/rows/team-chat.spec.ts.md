@@ -12,6 +12,7 @@ decision: new (#1027)
 decision, extended (#2080)
 decision, extended (#2081)
 decision, extended (#2082)
+decision, extended (#2725)
 
 ## Cases
 
@@ -21,7 +22,7 @@ decision, extended (#2082)
 | `team-chat.spec.ts` "while a Run is open the screen says the Agent is writing and draws its Steps live, a Member has Stop, and the reply shows when it ends" | stays | New (#1027), rewritten by #2081: a team chat turn had no live Steps and the case asserted only the writing line; now the Turn is held after its Steps and the page draws them with the Conversation's own parts, with the note that a question or a permission request cannot be answered here yet, and the reply after the release. Changed (#2082): the case asserted no stop square; a Member who may write now has Stop while the Turn runs. |
 | `team-chat.spec.ts` "two Members on one team chat see the same Steps live, a Member who comes mid-Turn sees the earlier ones too, and a Viewer sees them with no control" | stays | New (#2081): two Members and a Viewer on one Turn held after its Steps, each told both Steps, the Viewer with no composer and no stop square, one watch held by the Engine, and a page closed mid-Turn finds the reply on return. |
 | `team-chat.spec.ts` "a Member stops a Turn whose model is slow: the reply never arrives and both Members see who stopped it" | stays | New (#2082): two Members on one Turn held by a slow model, the second Member's Stop goes to the plugin's route as one `interrupt` with the Turn's generation and no Run stop, the Engine's own line for the stopped Turn stays the Agent's message with "Stopped by Nour" beside it on both pages and after a reload, no reply arrives, and the one row names the Member and the generation. |
-| `team-chat.spec.ts` "a Viewer has no Stop, and the route refuses a Stop from a Viewer" | stays | New (#2082): a Viewer on a running Turn reads it with no composer and no stop square, the route answers a Viewer's POST 403, and the Engine is asked nothing and no row is kept. |
+| `team-chat.spec.ts` "a Viewer has no Stop, and the route refuses a Stop from a Viewer" | stays | New (#2082): a Viewer on a running Turn reads it with no composer and no stop square, the route answers a Viewer's POST 403 (and a body that is no object 400, #2725), and the Engine is asked nothing and no row is kept. |
 | `team-chat.spec.ts` "a turn the Agent could not answer stops saying it is writing, and says it was not answered" | stays | New (#1027): a failed Run's state, named by the sender's page, ends the writing line and shows one line that it was not answered. |
 | `team-chat.spec.ts` "the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other" | stays | New (#2081): an Agent that is no Agent of the Company answers 404, a Company the reader is not in is refused, a malformed id is 400, and the Engine holds no watch for any of them. |
 | `team-chat.spec.ts` "a Viewer reads the team chat and cannot write in it" | stays | New (#1027), changed by #1477: the View-only line, no composer, and the route refused with no Run started; the Viewer copies the Agent's reply by keyboard and a Member's message, each as written. |

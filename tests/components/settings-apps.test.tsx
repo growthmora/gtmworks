@@ -35,7 +35,8 @@ let reads = 0;
 function answers(...bodies: [number, object][]) {
   const sent: Record<string, string>[] = [];
   reads = 0;
-  vi.stubGlobal('fetch', (_: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!init?.body && url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
     if (!init?.body) { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); }
     sent.push(JSON.parse(String(init.body))); const [status, body] = bodies.shift() ?? [200, { status: 'waiting' }]; return Promise.resolve(new Response(JSON.stringify(body), { status }));
   });
@@ -184,7 +185,8 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   expect(opened.opener).toBeNull();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
   await expect.poll(() => refresh.mock.calls.length, { timeout: 8000 }).toBe(1);
-  expect(reads, 'the sidebar\'s count is read again too').toBe(1);
+  // The read follows the web process's kept list, which is asked for first (#2498).
+  await expect.poll(() => reads, { message: 'the sidebar\'s count is read again too' }).toBe(1);
   expect(sent.map(body => body.action)).toEqual(['connect', 'poll', 'poll']);
   expect(sent.every(body => body.company === 'c-1' && body.app === 'canva' && body.agent === lead)).toBe(true);
   expect(toast.mock.calls).toEqual([['Canva connected · Lead']]);
@@ -268,7 +270,7 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
 // #1362: an App on its Agents that nobody signed in to yet waits for its sign-in: it is not counted connected, and it is
 // never said to have stopped working.
 const waitingMeta = (): AppItem => { const meta = item('meta-ads'); const agents = meta.agents.map(each => ({ ...each, state: each.own ? 'waiting' as const : each.state })); return { ...meta, agents, state: mergedState(agents) }; };
-test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and is not counted connected', async () => {
+test('an App nobody signed in to yet reads Waits for a sign-in with Manage, no Sign in, and is not counted connected', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'klaviyo' || entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
   const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
   await expect.element(screen.getByText('0 connected')).toBeVisible();
@@ -278,13 +280,16 @@ test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and
   const waits = screen.getByRole('region', { name: /^Waiting for you/ });
   expect(waits.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads']);
   expect(waits.element().querySelector('.app__state')?.textContent).toBe('Waits for a sign-in');
-  await expect.element(screen.getByRole('link', { name: 'Sign in to Meta Ads' })).toHaveTextContent('Sign in');
-  expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect/);
+  // #2516: its card says it waits and opens its page; the card itself offers no Sign in.
+  await expect.element(screen.getByRole('link', { name: 'Manage Meta Ads' })).toHaveTextContent('Manage');
+  expect(screen.getByRole('link', { name: /^Sign in/ }).elements()).toHaveLength(0);
+  expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect|Sign in/);
 });
-test('a server the Owner added that nobody signed in to asks for its sign-in, not Manage', async () => {
+test('a server the Owner added that nobody signed in to reads Manage too, never Sign in', async () => {
   const custom: AppItem = { ...waitingMeta(), key: 'my-crm', name: 'My CRM', source: 'custom', use: '', can: '', words: 'My CRM' };
   const screen = await render(<AppsList company={company} place={settings} owner items={[custom]} text={text}/>);
-  await expect.element(screen.getByRole('link', { name: 'Sign in to My CRM' })).toHaveTextContent('Sign in');
+  await expect.element(screen.getByRole('link', { name: 'Manage My CRM' })).toHaveTextContent('Manage');
+  expect(screen.getByRole('link', { name: /^Sign in/ }).elements()).toHaveLength(0);
 });
 test('with one App connected and one waiting, the count says 1 connected', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);

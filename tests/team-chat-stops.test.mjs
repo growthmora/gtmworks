@@ -32,3 +32,12 @@ test('the window is a minute and a half either side, a time or a name that is no
  assert.deepEqual([...namedStops([{id:1,at:at(0)}],[{at:'not a time',name:'Omar'},{at:at(0),name:''}])],[]);
  assert.deepEqual([...namedStops([],[{at:at(0),name:'Omar'}])],[]);
 });
+
+// #2725: a page with earlier lines unread cannot tell that the nearer line of a stop near its top edge is not on the page.
+test('a stop outside what the page can answer for, its earlier or later lines unread, names no line',()=>{
+ const lines=[{id:1,at:at(100)},{id:2,at:at(400)}];
+ const stops=[{at:at(60),name:'Omar'},{at:at(420),name:'Nour'}];
+ assert.deepEqual([...namedStops(lines,stops)],[[1,'Omar'],[2,'Nour']],'a whole chat in view names both');
+ assert.deepEqual([...namedStops(lines,stops,{from:Date.parse(at(0))+stopWindow})],[[2,'Nour']],'the line before the page may be Omar\'s');
+ assert.deepEqual([...namedStops(lines,stops,{to:Date.parse(at(500))-stopWindow})],[[1,'Omar']],'the line after the page may be Nour\'s');
+});

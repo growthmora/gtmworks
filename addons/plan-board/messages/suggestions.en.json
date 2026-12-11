@@ -1,0 +1,12 @@
+{
+  "suggestionsTitle": "Suggested automations",
+  "suggestionsSaid": "Based on how this board is used.",
+  "suggestionsNoLists": "Suggestions appear once the board has a list.",
+  "suggestionAdd": "Add",
+  "suggestionAdded": "Added",
+  "suggestionMade": "“{0}” was added to your rules and is running.",
+  "suggestionAddLabel": "Add the automation: {0}",
+  "suggestionDueName": "Due in 2 days once moved into {0}",
+  "suggestionFinishedName": "Move finished cards to {0}",
+  "suggestionSortName": "Sort {0} by due date every morning"
+}

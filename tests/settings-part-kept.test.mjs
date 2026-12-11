@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
+import { appsWithin, dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '../lib/diagnostics.mjs';
 
 // The web process's last good read of a Settings part (#2477, ADR 0030 point 4): kept per Company, reader and the Agents
@@ -104,4 +104,45 @@ test('the store is one thing for every bundle of the process, held on globalThis
   keepRead(keptKey(base), { data: 1, readAt: 10, engine, profiles: 1, good: true });
   const again = await import('../lib/settings-part-kept.mjs?another-copy');
   assert.notEqual(again.keptRead(keptKey(base)), null, 'a second copy of the module sees what the first kept');
+});
+
+// The Company's apps list (#2498) is kept as a part of its own: in the reader's language, and in no section a page is drawn with.
+test('the Company\'s apps are kept per language, for the reader and the Agents they see, and are dropped by a write to the Engine', () => {
+  const apps = { ...base, part: 'apps', language: 'en' };
+  const keep = (key, who = 'person-a') => keepRead(key, { data: { apps: [1] }, readAt: 10, engine, profiles: 19, good: true, company, person: who, section: 'companyApps' });
+  assert.equal(keep(keptKey(apps)), true);
+  assert.deepEqual(keptRead(keptKey(apps)).data, { apps: [1] });
+  assert.equal(keptRead(keptKey({ ...apps, language: 'ar' })), null, 'another language is another read');
+  assert.equal(keptRead(keptKey({ ...apps, language: '' })), null, 'a read with no language is none of them');
+  assert.equal(keptRead(keptKey({ ...apps, person: 'person-b' })), null, 'another reader');
+  assert.equal(keptRead(keptKey({ ...apps, role: 'member' })), null, 'another Role: the Owner\'s list carries what a Member\'s does not');
+  assert.equal(keptRead(keptKey({ ...apps, seen: [] })), null, 'a reader who sees fewer Agents is given no list kept for one who sees more');
+  assert.equal(keptRead(keptKey({ ...apps, seen: [{ agent: 'a9', profile: 'ag-9' }] })), null, 'nor another view of them');
+  assert.equal(keptRead(keptKey({ ...base, part: 'models' })), null, 'the apps are no other part');
+  // A part with no language is kept under the key it always was.
+  assert.equal(partOf({ part: 'models' }), 'models|||0');
+  assert.equal(partOf({ part: 'apps', language: 'ar' }), 'apps|||0|ar');
+  // No Settings section draws it: a page asks for its own section's reads and is given none of it.
+  assert.deepEqual(keptOfSection({ company, engine, person: 'person-a', role: 'owner', seen: base.seen, section: 'models' }), {});
+  assert.equal(keptHeld({ company, person: 'person-a', section: 'models' }), false);
+  // A list the Engine did not give is never kept; a write to the Engine drops it.
+  assert.equal(keepRead(keptKey({ ...apps, language: 'ar' }), { data: { apps: null }, readAt: 10, engine, profiles: 1, good: false }), false);
+  engineCalled({ address: engine }, { listener: 'management', method: 'POST', path: '/api/mcp/servers/canva', status: 200 });
+  assert.equal(keptRead(keptKey(apps)), null);
+});
+
+test('the settings_part_read line names the apps read like any part', () => {
+  const line = JSON.parse(settingsPartReadLine({ company, part: 'apps', ms: 17400.4, profiles: 19, source: 'engine' }, { now: new Date('2026-12-11T08:00:00Z') }));
+  assert.deepEqual(line, { event: 'settings_part_read', at: '2026-12-11T08:00:00.000Z', company, part: 'apps', ms: 17400, profiles: 19, source: 'engine' });
+  assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'apps', ms: 4, profiles: 19, source: 'kept' })).source, 'kept');
+});
+
+test('a list of apps is within a view only when every Agent it names is one the view holds (#2498)', () => {
+  const seen = [{ agent: 'a1' }, { agent: 'a2' }];
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }, { id: 'a2' }] }, { agents: [{ id: 'a1' }] }], seen), true);
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }, { id: 'a3' }] }], seen), false, 'an Agent the view does not hold');
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }] }], [{ agent: 'a2' }]), false, 'a narrower view than the list read');
+  assert.equal(appsWithin([], seen), true, 'a list that names no Agent holds none');
+  assert.equal(appsWithin(null, seen), false);
+  assert.equal(appsWithin([{ agents: [{ id: 'a1' }] }], null), false);
 });
