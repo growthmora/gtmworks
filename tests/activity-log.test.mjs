@@ -801,5 +801,11 @@ test('an Agent\'s name a row left out because it matches the secret check reads 
  // A row that does not mark it is named as before.
  const plain = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', field: 'about' } }, names);
  assert.deepEqual(plain.act, ['logActSettingChanged', { key: 'logFieldAbout' }, { text: 'Ads' }]);
+ // The line as a person reads it, in both languages (the page passes the word of the language it draws in).
+ const line = language => {
+  const row = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { field: 'about', withheld_agent_name: true } }, { ...names, withheld: i18n(language).t('logWithheld') });
+  return i18n(language).t(row.act[0], i18n(language).t(row.act[1].key), row.act[2].text);
+ };
+ assert.deepEqual(['en', 'ar'].map(line), ['changed the description in the settings of Withheld', 'غيّر الوصف في إعدادات محجوب']);
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logWithheld')), ['Withheld', 'محجوب']);
 });

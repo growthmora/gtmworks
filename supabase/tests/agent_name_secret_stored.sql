@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(15);
 -- #2297 (#2020): an Agent's name is judged by public.secret_like when it is written new, never when it is stored. A name the
 -- Agent had before the list grew is not copied into a new row of the Activity log: the row leaves it out and says it was
 -- withheld. A name written new is still refused, and the Engine's own list does not store a name that matches.
@@ -55,12 +55,16 @@ select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000
 select throws_ok($$select public.rename_agent('10000000-0000-0000-0000-000000000001','b2297000-0000-0000-0000-000000000001','Desk password: hunter2hunter2','20000000-0000-0000-0000-000000000002')$$,
  '22023','agentNameInvalid','and so is putting the stored name back');
 
--- The Engine's own list: a profile whose name matches is not stored as it is; one that does not is.
+-- The Engine's own list: a profile whose name matches is stored under a neutral name, and the speciality it lacks is not
+-- given the matching name either; one that does not match is stored as it is.
 select is(public.adopt_engine_agents('10000000-0000-0000-0000-000000000001',
- '[{"profile":"ag-b2297000000000000000000000000003","name":"Bot token: abcdef123456","speciality":"Does things."},{"profile":"ag-b2297000000000000000000000000004","name":"Fine Desk","speciality":"Does things."}]'::jsonb,
- '20000000-0000-0000-0000-000000000001'),array['b2297000-0000-0000-0000-000000000004']::uuid[],
- 'the Engine''s profile whose name matches is not added, and the one beside it is');
+ '[{"profile":"ag-b2297000000000000000000000000003","name":"Bot token: abcdef123456"},{"profile":"ag-b2297000000000000000000000000004","name":"Fine Desk","speciality":"Does things."}]'::jsonb,
+ '20000000-0000-0000-0000-000000000001'),array['b2297000-0000-0000-0000-000000000003','b2297000-0000-0000-0000-000000000004']::uuid[],
+ 'the Engine''s profile whose name matches is added, and the one beside it is');
 reset role;
-select is((select count(*)::int from public.hermes_agents where id='b2297000-0000-0000-0000-000000000003'),0,'nothing of it is stored');
+select is((select row(name,speciality)::text from public.hermes_agents where id='b2297000-0000-0000-0000-000000000003'),
+ row('Agent b2297000','Agent b2297000')::text,'under a neutral name, which is its job too: nothing of the name is stored');
+select is((select row(name,speciality)::text from public.hermes_agents where id='b2297000-0000-0000-0000-000000000004'),row('Fine Desk','Does things.')::text,
+ 'and a name that does not match is stored as it is');
 select * from finish();
 rollback;
