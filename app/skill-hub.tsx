@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { send } from './settings-saved';
 import { toast } from './toast';
+import { counted } from '@/lib/i18n.mjs';
 
 // The Skills screen's hub (#1259), for an Administrator alone: search the agent engine's skills hub, read one Skill (what
 // it says it is, its whole SKILL.md, the files it brings and the engine's own install check of it) before anything is
@@ -105,7 +106,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
     <pre dir="ltr" lang="en" tabIndex={0} id="skill-hub-text" style={{whiteSpace:'pre-wrap',maxHeight:'24rem',overflow:'auto'}}>{open.text}</pre>
     <h4>{s('hubCheckTitle')}</h4>
     <p>{s('hubChecked')}</p>
-    {open.scan?<div id="skill-hub-scan"><p>{s(`hubVerdict${open.scan.verdict}`)} {s(`hubPolicy${open.scan.policy}`)}</p>
+    {open.scan?<div id="skill-hub-scan"><p>{open.scan.verdict==='safe'&&open.scan.findings.length>0?s(...counted('hubVerdictsafe',open.scan.findings.length)):s(`hubVerdict${open.scan.verdict}`)} {s(`hubPolicy${open.scan.policy}`)}</p>
      {open.scan.findings.length>0&&<ul dir="ltr" lang="en">{open.scan.findings.map((found,at)=><li key={at}>{s('hubFinding',found.severity,`${found.file}${found.line?`:${found.line}`:''}`,found.description)}</li>)}</ul>}</div>
      :<p id="skill-hub-scan">{s('hubNoScan')}</p>}
     {open.scan?.policy!=='block'&&<form className="agent-create-form" onSubmit={event=>{ event.preventDefault(); change('install',{action:'install',agent:place,identifier:open.identifier},(name,kept)=>s(kept?'hubInstalledOpenKept':'hubInstalled',name||open.name)); }}>

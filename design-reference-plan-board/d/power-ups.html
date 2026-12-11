@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-palette="trello" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power-Ups · gtmworks Plan board</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/views.css">
+<link rel="stylesheet" href="../shared/d.css">
+<script src="../shared/icons.js"></script>
+<script src="../shared/i18n.js"></script>
+<script src="../shared/views-i18n.js"></script>
+<script src="../shared/shell.js"></script>
+<script src="../shared/board-data.js"></script>
+<script src="../shared/board.js"></script>
+<script src="../shared/views.js"></script>
+<script src="../shared/d.js"></script>
+<script src="../shared/d-auto.js"></script>
+</head>
+<body>
+<noscript>This prototype needs JavaScript to draw this page.</noscript>
+<script>
+/* D4 · Power-Ups (board-powerups.png): the board's Power-Ups popover (304 wide) from the plug button, and the directory
+   ("Add Power-Ups"): Featured, Made by gtmworks, Enabled, Custom, categories, search, detail, Add / Remove, settings.
+   States: #popover (default), #directory, #made, #category, #search, #detail, #enabled (three enabled, popover lists them),
+   #settings (Card Aging settings from the popover), #enabled-directory. */
+(function () {
+  const D = GW.D, P = () => D.pu;
+  const plug = () => document.querySelector('#boardbar a[href$="power-ups.html"]');
+  const dir = fn => () => { if (fn) fn(P()); D.openPUDir(plug()); };
+  const enable = () => { P().enabled = ['cal', 'aging', 'cf']; };
+  D.bootPowerUps({
+    directory: dir(),
+    made: dir(p => { p.view = 'made'; }),
+    category: dir(p => { p.view = 'puCatMkt'; }),
+    search: dir(p => { p.q = 'drive'; }),
+    detail: dir(p => { p.detail = 'aging'; }),
+    'enabled-directory': dir(p => { enable(); p.view = 'enabled'; }),
+    enabled: () => { enable(); GW.Pop.open(plug(), GW.panels.puBoard(), { stick: true }); },
+    settings: () => { enable(); GW.Pop.open(plug(), GW.panels.puBoard(), { stick: true }); const g = document.querySelector('.pop [data-pset="aging"]'); if (g) g.click(); }
+  });
+})();
+</script>
+</body>
+</html>

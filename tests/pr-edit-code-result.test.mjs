@@ -122,6 +122,11 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(16, 'integration (7)', 'in_progress', null)]).state, 'open');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'success')]).state, 'green');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'failure')]).state, 'red');
+  // The flaky repeat (#2545) is judged too: a body edited alone must not turn a failed repeat green, and a skipped one counts as nothing.
+  assert.equal(decide([...green, job(18, 'flaky-repeat', 'completed', 'success')]).state, 'green');
+  assert.equal(decide([...green, job(18, 'flaky-repeat', 'completed', 'failure')]).state, 'red');
+  assert.equal(decide([...green, job(18, 'flaky-repeat', 'completed', 'failure'), job(19, 'flaky-repeat', 'completed', 'skipped')]).state, 'red');
+  assert.equal(decide([...green, job(18, 'flaky-repeat', 'in_progress', null)]).state, 'open');
 });
 
 test('the command exits 0 on a green commit and 1 on a red or running one, naming it', () => {
