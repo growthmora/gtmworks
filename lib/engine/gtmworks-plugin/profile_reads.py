@@ -7,8 +7,13 @@ list of the Engine's read routes it needs; each is answered inside the Engine, b
 network between (the dashboard's application called in process), so every answer is the one the same request over HTTP
 would have been, status and body. A part reads the Engine's answers exactly as it read the single ones.
 
-Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there: nothing
-that writes, nothing that reveals a secret (the routes' own answers hold only previews), no route of the plugin's own.
+Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there (but for
+the one reveal below, a POST of the Engine's own route): nothing that writes, no route of the plugin's own, and the routes' own answers hold only previews of a secret. The one reveal a
+batch carries is a profile's key and address for a provider that lists its own models (REVEALED, #2499): the Models page
+reads the list a key is served from the provider (lib/served-models.mjs), and asking the Engine for each profile's key
+and address one call at a time grew with the number of profiles. Each is the Engine's own reveal route (POST
+/api/env/reveal) asked in process, named as `/api/env/reveal?profile=<name>&key=<variable>`, and the answer leaves this
+process as the route's own answer does.
 The requests run at most LIMIT at a time across every batch asked of this process, so no number of batches holds every
 worker of the dashboard, as the web process's own gate held eight calls to the dashboard at once.
 
@@ -34,6 +39,9 @@ LIMIT = 8
 SECONDS = 8.0
 
 _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
+# The variables a batch may reveal: the key and the address of each provider that lists its own models
+# (lib/served-models.mjs; tests/plugin-profile-reads.test.mjs holds the two lists equal).
+REVEALED = ("OPENCODE_GO_API_KEY", "OPENCODE_GO_BASE_URL")
 # The read routes gtmworks's Settings parts use (lib/engine/read-paths.mjs), each with its own query forms.
 ALLOWED = re.compile(
     r"^/api/(?:"
@@ -49,6 +57,7 @@ ALLOWED = re.compile(
     rf"|learning/graph(?:\?{_PROFILE})?"
     rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
+    rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
     r")$"
 )
 
@@ -73,7 +82,7 @@ def check(paths) -> list[str]:
         raise ValueError(f"name 1 to {MAX} paths")
     seen: dict[str, None] = {}
     for path in paths:
-        if not isinstance(path, str) or len(path) > 200 or not ALLOWED.match(path):
+        if not isinstance(path, str) or len(path) > 200 or not ALLOWED.fullmatch(path):
             raise ValueError("not a path this route answers")
         seen.setdefault(path)
     return list(seen)

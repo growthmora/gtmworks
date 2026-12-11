@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
+import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
@@ -41,7 +42,7 @@ const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 const pluginRouteSeconds=Number(/^SECONDS\s*=\s*([0-9.]+)/m.exec(readFileSync('lib/engine/gtmworks-plugin/profile_reads.py','utf8'))?.[1]);
 if(!(pluginRouteSeconds>0)) throw new Error('profile_reads.py: SECONDS is no longer a number the fake Engine can read');
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles)$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
@@ -2075,8 +2076,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.batches.push(paths);
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>{
      try {
-      // Each route has the plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
-      const answered=await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:AbortSignal.timeout(pluginRouteSeconds*1000)});
+      // A reveal is asked as the Engine's own route takes it, a POST of the profile and the variable (#2499). Each route has the
+      // plugin's own time (profile_reads.py SECONDS), after which its answer is a 504 and the rest are kept.
+      const reveal=/^\/api\/env\/reveal\?profile=([^&]+)&key=([^&]+)$/.exec(path);
+      const give=AbortSignal.timeout(pluginRouteSeconds*1000);
+      const answered=reveal
+       ?await fetch(`http://${request.headers.host}/api/env/reveal`,{method:'POST',headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1','Content-Type':'application/json'},body:JSON.stringify({profile:decodeURIComponent(reveal[1]),key:decodeURIComponent(reveal[2])}),signal:give})
+       :await fetch(`http://${request.headers.host}${path}`,{headers:{Authorization:`Bearer ${settings.key}`,'x-fake-batched':'1'},signal:give});
       const text=await answered.text(); let parsed=null; try { parsed=JSON.parse(text); } catch { parsed=null; }
       return {path,status:answered.status,body:parsed};
      } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
