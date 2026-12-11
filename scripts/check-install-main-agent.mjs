@@ -141,6 +141,17 @@ const offered=async()=>{
   assert.equal(one.status,alone.status,`${one.path}: the same status as alone`);
   if(alone.ok) assert.deepEqual(one.body,await alone.json(),`${one.path}: the same body as alone`);
  }
+ // The key and address a provider that lists its own models is read with (#2499, profile_reads.py REVEALED) come in the
+ // same call, each the answer of the Engine's own reveal route: a profile holding none is its 404 and detail, with no value.
+ const revealed=['OPENCODE_GO_API_KEY','OPENCODE_GO_BASE_URL'].map(key=>({key,path:`/api/env/reveal?profile=${profile}&key=${key}`}));
+ const revealing=await batch(revealed.map(one=>one.path));
+ assert.equal(revealing.status,200,'the batch route answers a reveal of the two variables');
+ for(const [at,one] of (await revealing.json()).answers.entries()) {
+  const alone=await manage('/api/env/reveal',{method:'POST',body:JSON.stringify({key:revealed[at].key,profile})});
+  assert.equal(one.status,alone.status,`${revealed[at].key}: the same status as the Engine's own reveal`);
+  assert.deepEqual(one.body,await alone.json(),`${revealed[at].key}: the same body`);
+ }
+ assert.equal((await batch([`/api/env/reveal?profile=${profile}&key=API_SERVER_KEY`])).status,422,'no other variable is revealed');
  assert.ok(answers.filter(one=>one.path.startsWith('/api/config?profile=')&&!one.path.includes('include_defaults')).every(one=>one.status===200),'the Engine answered the settings of every profile');
  assert.equal((await batch(['/api/env?profile=default','/api/plugins/gtmworks/owner-sessions'])).status,422,'a path outside the list is refused for the whole call');
  assert.equal((await batch(['/api/env?profile=default;x'])).status,422,'a path with another query is refused');

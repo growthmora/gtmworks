@@ -4,6 +4,7 @@ promise: Over the plugin's own Python (with a stand-in for the dashboard's appli
 promise, each path once and in order, at most eight at a time across every batch asked together, and a route that raises, runs out of time or is refused is its own 502, 504 or status while the others are answered.
 promise: Over the Hermes wire fake through the driver: answers are kept for the read they were asked for, each read gets its own copy, a write drops them, outside a read nothing is asked, and an Engine without the route, a wrong key, one nothing answers, or a profile whose route fails leaves the read as it was.
 promise: An answer asked before a write, in this read or another, is not used by a read after it; a call a write overlapped keeps nothing; showing a key's value is no write.
+promise: #2499: the one reveal a batch carries is the key and the address of a provider that lists its own models (the list gtmworks reads them by, held equal), nothing else is revealed; the driver keeps a revealed answer for the read, a variable a profile lacks is the Engine's own 404, and a reveal the Engine fails is asked again alone.
 runtime: 1 s
 also guarded by: scripts/check-install-main-agent.mjs (each answer equals the route's own, on the pinned Engine)
 decision: new

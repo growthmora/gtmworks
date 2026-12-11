@@ -106,3 +106,50 @@ test(`the parts of Models read together ask the Engine for each route once, and 
   assert.equal(asked.length,new Set(asked).size,'no route asked twice');
  } finally { await fake.close(); }
 });
+
+// #2499: the Models page checks each profile's model list against the models its provider serves the profile's key
+// (lib/served-models.mjs), which asked the Engine for the profile's key and address, two calls each, however many profiles
+// shared the key. In a read scope they are asked of the plugin with the model lists, so the Engine is asked a number of
+// times that does not grow with the profiles, and the provider's own list is read once for a key they share.
+async function fakeOpenCode(served) {
+ const { createServer }=await import('node:http');
+ /** @type {string[]} */
+ const asked=[];
+ const server=createServer((request,response)=>{
+  asked.push(request.headers.authorization??'');
+  response.writeHead(200,{'Content-Type':'application/json'});
+  response.end(JSON.stringify({object:'list',data:served.map(id=>({id,object:'model'}))}));
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ return {base:`http://127.0.0.1:${server.address().port}/zen/go/v1`,asked,close:()=>new Promise(done=>server.close(done))};
+}
+test(`the Models page of a Company of ${AGENTS} Agents sharing an OpenCode Go key asks the Engine for the key once for all, the provider once, and offers the same models`,async()=>{
+ const fake=await engineServing(company); const go=await fakeOpenCode(['glm-5.3','gemini-4-argon']);
+ try {
+  seed(fake);
+  fake.settings.envRows.push({env:'OPENCODE_GO_API_KEY',provider:'opencode-go',label:'OpenCode Go',primary:true,password:true,category:'provider'});
+  fake.settings.providerModels['opencode-go']=['mimo-v2-omni','glm-5.3','kimi-k2.5','gemini-4-argon'];
+  const holdKey=key=>{ for(const name of [space,main,...people.map(row=>row.profile)]) Object.assign(fake.settings.profiles.get(name).env,{OPENCODE_GO_API_KEY:key,OPENCODE_GO_BASE_URL:go.base}); };
+  const db=database();
+  // The provider's list is kept per key, so each read has a key of its own to be a cold read.
+  holdKey('sk-go-test-call-by-call-0123456789');
+  fake.settings.reveals.length=0; fake.settings.managed.length=0;
+  const alone=await readCompanyModels(db,{company,owner:true});
+  const aloneReveals=fake.settings.managed.filter(call=>call.path==='/api/env/reveal').length;
+  assert.equal(aloneReveals,2*(AGENTS+1),'call by call, the Engine is asked for the key and the address of each profile and of the shared space');
+  assert.equal(go.asked.length,1,'a key the profiles share is one read of the provider');
+  assert.ok(alone.models.agents.every(agent=>agent.options.some(option=>option.served)),'the models are marked as the provider serves them');
+  holdKey('sk-go-test-in-one-call-0123456789');
+  go.asked.length=0; fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.reveals.length=0;
+  const together=await inReadScope(()=>readCompanyModels(db,{company,owner:true}));
+  assert.deepEqual(together,alone,'the same models');
+  assert.deepEqual(fake.settings.managed.filter(call=>call.path?.startsWith('/api/env/reveal')),[],'no call to the Engine for a key or an address');
+  assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
+  assert.equal(fake.settings.batches.length,1);
+  assert.equal(fake.settings.batches[0].filter(path=>path.startsWith('/api/env/reveal')).length,2*(AGENTS+1),'the keys and addresses of every profile asked in that one call');
+  assert.equal(go.asked.length,1,'the provider is read once for the key all of them share');
+  assert.deepEqual(go.asked,['Bearer sk-go-test-in-one-call-0123456789'],'with the key the Engine holds');
+  const lists=together.models.agents.map(agent=>agent.options.filter(option=>option.provider==='opencode-go').map(option=>option.model));
+  assert.deepEqual(lists[0],['glm-5.3','gemini-4-argon'],'what the provider does not serve is not offered');
+ } finally { await go.close(); await fake.close(); }
+});
