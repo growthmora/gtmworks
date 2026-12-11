@@ -57,4 +57,6 @@ test('the Arabic page counts the findings in its own forms and a Skill with none
  document.body.innerHTML = '';
  const none = await open('ar', []);
  expect(none.textContent).toBe('الفحص ملقاش حاجة. فحص التثبيت بيسمح بيها.');
+ expect(document.body.textContent).toContain('ومهارة المجتمع بس لو ملقاش حاجة خطيرة');
+ expect(document.body.textContent).not.toContain('ومهارة المجتمع بس لو ملقاش حاجة.');
 });
