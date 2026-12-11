@@ -176,8 +176,6 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
-  # TEMPORARY (#2295)
-  files=(tests/conversation-seven-tasks.spec.ts); set -- --repeat-each=20 --retries=0 --trace off
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
   ;;
  specs)
