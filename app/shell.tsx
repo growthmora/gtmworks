@@ -142,5 +142,9 @@ export default async function Shell({company,companies,personId,personName,role,
  const callable=agents.map(({id,connection_id,name})=>({id,connection_id,name,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
  const place=company?.id?{company:company.id,owner,person:personId}:null;
- return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
+ // The workspace the Settings overlay holds out of reach (data-workspace) is drawn here, around the Shell's own tree, and
+ // not by the layout around <Shell/>: Shell is async, so Next sends its tree as a row of its own, and a host element whose
+ // direct child is that row is thrown away by React when the row has not reached the browser as the page hydrates (a
+ // load that is slow): React draws the element again, finds the page's own HTML inside it and fails with #418 (#2392).
+ return <div className="contents" data-workspace><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></div>;
 }

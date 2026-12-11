@@ -8,7 +8,7 @@ import { held } from './state.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 
 // The Dashboard view (#1388, spec #1365 story 72; Trello's look from spec #2350): the board's tiles, each counting its
-// cards per list, per due date, per member (with Unassigned) or per each of the board's labels, as a bar or a pie chart. A
+// cards per list, per due date, per member (with Unassigned) or per each of the board's labels, as a bar graph, a pie chart or a line graph (#2452). A
 // board starts with one tile of each; its Members and Admins change a tile's data or chart, remove it and add tiles
 // (store/dashboard.mjs). The tiles are read as the view opens; their counts are worked out from the board as the page
 // holds it (../tiles.mjs), so they follow every change of the board as it happens. The screen is Trello's: its sunken
@@ -78,38 +78,64 @@ const niceStep = max => { if (max <= 4) return 1; const raw = max / 4, p = Math.
 const barColour = (tile, part) => tile.data === 'due' || tile.data === 'label' ? part.colour : part.key === null ? 'var(--pb-colour-slate)' : 'var(--pb-list-fg)';
 
 /**
- * A bar chart, as Trello draws it: a grid with its numbers, a bar per part and the part's name under it. The same counts
- * are said to a screen reader as a table under the chart.
+ * The grid a bar graph and a line graph share, as Trello draws them: its numbers, a slot per part with the part's name
+ * under it, and the box that holds the chart and the counts said to a screen reader as a table. `marks` draws what the
+ * parts add over the grid (the bars, or the line and its points) from `place`: where a count and a part's slot stand.
  */
-function barChart(tile, parts) {
+function gridChart(tile, parts, marks) {
   const width = 600, height = 340, left = 36, right = 8, top = 12, bottom = 84;
   const plot = width - left - right, plotHeight = height - top - bottom;
   const most = Math.max(1, ...parts.map(part => part.count));
   const step = niceStep(most), ceiling = Math.max(step * 4, Math.ceil(most / step) * step);
   const x = at => rtl ? width - at : at;
-  const marks = [];
+  const slot = plot / Math.max(parts.length, 1);
+  const place = { x, y: count => top + plotHeight * (1 - count / ceiling), base: top + plotHeight, slot, left, middle: at => x(left + at * slot + slot / 2) };
+  const grid = [];
   for (let value = 0; value <= ceiling + 1e-9; value += step) {
-    const y = top + plotHeight * (1 - value / ceiling);
+    const y = place.y(value);
     const ticks = svg('text', { x: String(rtl ? width - left + 14 : left - 14), y: String(y + 4), 'text-anchor': rtl ? 'start' : 'end' });
     ticks.textContent = String(+value.toFixed(1));
-    marks.push(svg('line', { class: 'grid-line', x1: String(x(left)), x2: String(x(width - right)), y1: String(y), y2: String(y) }), ticks);
+    grid.push(svg('line', { class: 'grid-line', x1: String(x(left)), x2: String(x(width - right)), y1: String(y), y2: String(y) }), ticks);
   }
-  const slot = plot / Math.max(parts.length, 1), barWidth = Math.min(34, slot * 0.7);
   for (const [at, part] of parts.entries()) {
-    const barLeft = left + at * slot + (slot - barWidth) / 2, barHeight = plotHeight * part.count / ceiling, y = top + plotHeight - barHeight;
-    const middle = x(barLeft + barWidth / 2);
-    const bar = svg('rect', { class: 'bar', x: String(x(barLeft + barWidth)), y: String(y), width: String(barWidth), height: String(Math.max(barHeight, 0)), rx: '2', fill: barColour(tile, part),
-      role: 'img', 'aria-label': t('tilePart', part.name, cardsText(part.count)) });
-    const title = svg('title', {}); title.textContent = t('tilePart', part.name, cardsText(part.count)); bar.append(title);
-    const label = svg('text', { x: String(middle), y: String(top + plotHeight + 14), 'text-anchor': rtl ? 'start' : 'end', transform: `rotate(${rtl ? 40 : -40} ${middle} ${top + plotHeight + 14})` });
+    const middle = place.middle(at);
+    const label = svg('text', { x: String(middle), y: String(place.base + 14), 'text-anchor': rtl ? 'start' : 'end', transform: `rotate(${rtl ? 40 : -40} ${middle} ${place.base + 14})` });
     label.textContent = part.name.length > 16 ? `${part.name.slice(0, 15)}…` : part.name;
-    marks.push(bar, label);
+    grid.push(label);
   }
-  marks.push(svg('line', { class: 'axis', x1: String(x(left)), x2: String(x(width - right)), y1: String(top + plotHeight), y2: String(top + plotHeight) }));
+  grid.push(svg('line', { class: 'axis', x1: String(x(left)), x2: String(x(width - right)), y1: String(place.base), y2: String(place.base) }));
   const chart = svg('svg', { class: 'chart', viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
-  chart.append(...marks);
+  chart.append(...grid, ...marks(place));
   return el('div', { class: 'tile-chart-box' }, chart, countsTable(tile, parts));
 }
+/** A graph's mark of one part: a shape that says the part's name and count to a screen reader and on hover. */
+function partMark(tag, attributes, part) {
+  const said = t('tilePart', part.name, cardsText(part.count));
+  const mark = svg(tag, { ...attributes, role: 'img', 'aria-label': said });
+  const title = svg('title', {});
+  title.textContent = said;
+  mark.append(title);
+  return mark;
+}
+/** A bar graph, as Trello draws it: a bar per part, with the part's name under it. */
+function barChart(tile, parts) {
+  return gridChart(tile, parts, ({ x, y, base, slot, left }) => parts.map((part, at) => {
+    const barWidth = Math.min(34, slot * 0.7), barLeft = left + at * slot + (slot - barWidth) / 2;
+    return partMark('rect', { class: 'bar', x: String(x(barLeft + barWidth)), y: String(y(part.count)), width: String(barWidth), height: String(Math.max(base - y(part.count), 0)), rx: '2', fill: barColour(tile, part) }, part);
+  }));
+}
+/**
+ * A line graph, as Trello draws it (#2452): the same grid, a point per part at its count in the part's slot, and one line
+ * through the points in the parts' order, which the reading starts from at either side. A point has the colour the part's
+ * bar has.
+ */
+function lineChart(tile, parts) {
+  return gridChart(tile, parts, ({ y, middle }) => [
+    svg('polyline', { class: 'line', fill: 'none', points: parts.map((part, at) => `${middle(at)},${y(part.count)}`).join(' ') }),
+    ...parts.map((part, at) => partMark('circle', { class: 'point', cx: String(middle(at)), cy: String(y(part.count)), r: '5', fill: barColour(tile, part) }, part))]);
+}
+/** The drawer of each chart a tile may keep (tileCharts, ../tiles.mjs). */
+const drawers = { bar: barChart, pie: pieChart, line: lineChart };
 /** The counts a chart draws, as a table for a screen reader. */
 function countsTable(tile, parts) {
   return el('table', { class: 'visually-hidden tile-bars' }, el('caption', { text: t(`tileTitle_${tile.data}`) }),
@@ -141,7 +167,7 @@ function pieChart(tile, parts) {
 }
 
 /**
- * The wizard a tile is added or edited by, as Trello's dialog: its Type (a bar graph or a pie chart), Next, then what it
+ * The wizard a tile is added or edited by, as Trello's dialog: its Type (a bar graph, a pie chart or a line graph), Next, then what it
  * counts, Back, and the submit that says what it makes ("Add bar graph", "Edit pie chart").
  */
 function tileForm(tile) {
@@ -196,7 +222,7 @@ function drawTile(tile) {
     menuOpen ? el('div', { class: 'tile-menu', role: 'menu' },
       el('button', { type: 'button', role: 'menuitem', 'data-key': `tile-edit-${tile.id}`, text: t('tileEdit'), onclick: () => { dashboard.menu = null; dashboard.chosen = null; dashboard.editing = tile.id; focusNext(`tile-chart-${tile.chart}`); draw(); } }),
       el('button', { type: 'button', role: 'menuitem', class: 'danger', text: t('tileDelete'), onclick: () => removeTile(tile) })) : null,
-    emptyOf(tile, parts) ? el('p', { class: 'empty tile-empty', text: t(`tileEmpty_${tile.data}`) }) : tile.chart === 'pie' ? pieChart(tile, parts) : barChart(tile, parts),
+    emptyOf(tile, parts) ? el('p', { class: 'empty tile-empty', text: t(`tileEmpty_${tile.data}`) }) : drawers[tile.chart](tile, parts),
     parts.shown ? el('p', { class: 'note tile-note', text: t('tileDisplaying', String(parts.shown), String(parts.of)) }) : null);
 }
 

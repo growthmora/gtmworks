@@ -221,6 +221,10 @@
   --pb-card-cover-narrow-h: 116px;
   --pb-card-top: 48px;
   --pb-card-bottom: 80px;
+  --pb-card-menu-w: 232px;
+  --pb-card-menu-top: 12px;
+  --pb-card-menu-row-h: 32px;
+  --pb-card-menu-sep-h: 17px;
   --pb-card-title-fs: 28px;
   --pb-card-title-lh: 32px;
   --pb-card-title-narrow-fs: 20px;

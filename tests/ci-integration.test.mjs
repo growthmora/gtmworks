@@ -22,7 +22,8 @@ test('the browser suite runs as ten shards, and a red shard leaves the others ru
   const { integration } = workflow().jobs;
   assert.deepEqual(integration.strategy['fail-fast'], false);
   // #2494: no leg is a pull request's own; the queue, main and a manual `full=true` run every shard.
-  assert.deepEqual(integration.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // A manual run with `repeat` (#2566) runs one shard per entry; any other run gets all ten (tests/ci-repeat.test.mjs).
+  assert.equal(integration.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}");
 });
 
 test('each shard runs its tenth of the browser suite from the image the image job built', () => {
@@ -135,7 +136,7 @@ test('the chat-open job runs the chat test with a machine to itself, and no shar
   const chatOpen = jobs['chat-open'];
   assert.ok(chatOpen, 'the workflow has a chat-open job');
   assert.deepEqual(chatOpen.needs, ['changes']);
-  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}");
+  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}");
   assert.equal(chatOpen.steps.find(step => step.name === 'chat open').run, './ci.sh chat-open');
   // The `alone` project is empty where the shards run, as the measured budgets already are.
   const config = readFileSync('playwright.config.ts', 'utf8');

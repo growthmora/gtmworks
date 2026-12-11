@@ -255,6 +255,9 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .chart .axis { stroke: var(--pb-input-border); }
 .chart .bar { cursor: pointer; }
 .chart .bar:hover { opacity: .8; }
+.chart .line { stroke: var(--pb-link); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .point { stroke: var(--pb-view-panel); stroke-width: 2; cursor: pointer; }
+.chart .point:hover { opacity: .8; }
 .tile-pie-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
 .tile-pie { width: 240px; height: 240px; flex: none; }
 .tile-slice { stroke: var(--pb-view-panel); stroke-width: 0.02; }

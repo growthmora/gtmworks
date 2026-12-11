@@ -105,7 +105,7 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
  };
  const group=(title:string,list:AppItem[],id:string,counted=true)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(card)}</div></section>;
  return <>
-  <header className="apps-head">
+  <header className="apps-head" onPointerDown={()=>{ focused.current=null; }}>
    <div className="sheet__top"><h3 {...titled(place)} tabIndex={-1}>{say('title')}</h3>{place.kind!=='sheet'&&<InfoTip about={say('title')} id="apps-sub">{say(owner?'subOwner':'subOther')}</InfoTip>}
     {read!==undefined&&<Tally items={items} say={say}/>}<Close place={place}/></div>
    {/* In Settings the line is the title's optional help (#614); the Connect apps sheet keeps it under its title. */}

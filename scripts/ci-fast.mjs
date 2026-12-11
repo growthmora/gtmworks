@@ -14,6 +14,8 @@ export const steps = [
   { name: 'discovery', command: 'node scripts/check-test-discovery.mjs', gate: true },
   { name: 'docs', command: 'python3 scripts/check-design-adr.py' },
   { name: 'i18n', command: 'node scripts/check-i18n.mjs' },
+  // A line of ci.sh or ci.yml marked TEMPORARY is a proof hack that must not reach main (#2566).
+  { name: 'temporary', command: 'node scripts/check-temporary.mjs' },
   // Every Engine probe parses (#2209): a duplicate `const` in one is a red step here, not a probe that cannot run. pipefail
   // keeps a `find` that cannot read a folder red, not a pass over the files it did list.
   { name: 'probes', command: "set -o pipefail; find docs/engine-probes -name '*.mjs' -print0 | xargs -0 -r -n 1 node --check" },

@@ -34,6 +34,14 @@ on:
         description: Run the Docker install, update and release checks
         type: boolean
         default: false
+      repeat:
+        description: "Repeat chosen browser tests instead (#2566): space-separated <spec file>[:<grep>] entries, at most ten, each on a shard of its own, with no retry. Every other stage is skipped"
+        type: string
+        default: ''
+      repeat_each:
+        description: How many times each `repeat` entry runs
+        type: number
+        default: 20
 
 concurrency:
   # A title or body edited alone (#2407) gets a group of its own: its quick `check` re-run must not cancel a suite run,
@@ -61,6 +69,8 @@ jobs:
       edit-only: ${{ steps.classify.outputs.edit-only }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
       flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
+      repeat: ${{ steps.repeat.outputs.repeat }}
+      repeat-shards: ${{ steps.repeat.outputs.repeat-shards }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,6 +89,14 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/flaky-repeat.mjs plan
+      # #2566: a manual run's `repeat` input names the browser tests to repeat; a list it cannot place fails this job, so
+      # `check` is red and says why. Any other run answers `false` and every shard.
+      - name: the browser tests a manual run repeats
+        id: repeat
+        env:
+          REPEAT: ${{ inputs.repeat }}
+          REPEAT_EACH: ${{ inputs.repeat_each }}
+        run: node scripts/ci-repeat.mjs plan
       - name: decide which suites run (unknown history runs everything)
         id: classify
         env:
@@ -91,6 +109,7 @@ jobs:
           E2E: ${{ inputs.e2e }}
           INSTALL: ${{ inputs.install }}
           FULL: ${{ inputs.full }}
+          REPEAT: ${{ steps.repeat.outputs.repeat }}
         run: |
           # A pull request is the light stage (#2494): the browser suite and the install proof are the queue's, so even an
           # unknown history asks for neither. The queue, main and a manual run's unknown history ask for every suite.
@@ -114,6 +133,11 @@ jobs:
             # is a pull request's own and stays off, and the install job's matrix is every area.
             if [[ $FULL == true ]]; then
               areas=$(printf '%s\n' components=true database=true integration=true specs=false install=true)
+            fi
+            # `repeat` runs the named browser tests alone (#2566): no component, database or install stage, and the browser
+            # suite's shards are the entries'.
+            if [[ $REPEAT == true ]]; then
+              areas=$(printf '%s\n' components=false database=false integration=true specs=false install=false)
             fi
           fi
           # A push to main, and a group of the merge queue over its own change (#1219): every suite unless every file is a
@@ -314,7 +338,7 @@ jobs:
   # The measured navigation budgets (#224) on a machine no other job shares, on a push to main and on a manual run only.
   budgets:
     needs: [changes, supabase-images]
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.changes.outputs.integration != 'false') || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.changes.outputs.integration != 'false') || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -510,7 +534,8 @@ jobs:
       # Every shard runs to the end, so one red shard still shows the others' failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # A manual run with `repeat` (#2566) runs one shard per entry: `changes` answers the shards' numbers.
+        shard: ${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}
     # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
     # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
     # still reached 11.6 min (run 45664486098) and 12.3 min refreshed (run 45673930434): a shard spends about 4 min
@@ -589,6 +614,9 @@ jobs:
       - name: integration
         env:
           CI_IMAGE_PREBUILT: 'true'
+          # A manual run's `repeat` (#2566): this shard runs its entry alone, `repeat_each` times with no retry (ci.sh).
+          CI_REPEAT: ${{ inputs.repeat }}
+          CI_REPEAT_EACH: ${{ inputs.repeat_each }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
@@ -898,7 +926,7 @@ jobs:
   # (#2494).
   chat-open:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -981,7 +1009,7 @@ jobs:
   # kept with the run, passed or failed.
   cloud-verify:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
@@ -1173,7 +1201,7 @@ jobs:
   # `check` does not wait for it.
   install-measure:
     needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && ((github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.image.result == 'success' && ((github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     # The measurement installs the stack and makes twenty more Agent profiles.
     timeout-minutes: 90
@@ -1271,9 +1299,9 @@ jobs:
           SPECS_RESULT: ${{ needs.specs.result }}
           FLAKY_REPEAT_RUN: ${{ needs.changes.outputs.flaky-repeat }}
           FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
-          CHAT_OPEN_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
+          CHAT_OPEN_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
-          CLOUD_VERIFY_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}
+          CLOUD_VERIFY_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

@@ -113,7 +113,8 @@ test('the integration job runs as 10 shards, and check reads the matrix result (
   const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const { integration, check } = jobs;
   // #2494: a pull request runs no shard; every run that asks for the browser suite has every shard.
-  assert.deepEqual(integration.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // A manual run with `repeat` (#2566) runs one shard per entry; any other run gets all ten (tests/ci-repeat.test.mjs).
+  assert.equal(integration.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}");
   const steps = integration.steps;
   const suite = steps.findIndex(step => step.name === 'integration');
   assert.equal(steps[suite].run, './ci.sh integration --shard=${{ matrix.shard }}/10');
@@ -243,10 +244,10 @@ test('the chat-open job runs the one command and check reads its result (#421)',
   const chatOpen = jobs['chat-open'];
   assert.ok(chatOpen, 'the workflow has a chat-open job');
   assert.deepEqual(chatOpen.needs, ['changes']);
-  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}");
+  assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}");
   assert.equal(chatOpen.steps.find(step => step.name === 'chat open').run, './ci.sh chat-open');
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.CHAT_OPEN_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}");
+  assert.equal(env.CHAT_OPEN_RUN, "${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}");
   assert.equal(env.CHAT_OPEN_RESULT, '${{ needs.chat-open.result }}');
 });
 
@@ -272,14 +273,14 @@ test('the cloud-verify job walks with the browser suite\'s answer, keeps its scr
   assert.ok(walk, 'the workflow has a cloud-verify job');
   assert.deepEqual(walk.needs, ['changes']);
   assert.equal(walk.if, jobs['chat-open'].if, 'switched as the full browser suite\'s own jobs are');
-  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}");
+  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}");
   assert.equal(walk.steps.find(step => step.name === 'walk the cloud journey').run, './ci.sh cloud-verify');
   const shots = walk.steps.find(step => step.name === 'upload the walk\'s screenshots');
   assert.ok(shots, 'the walk\'s screenshots are uploaded');
   assert.equal(shots.if, 'always()', 'kept whether the walk passed or failed');
   assert.equal(shots.with.path, 'test-results/cloud-verify/');
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.CLOUD_VERIFY_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.result != 'success' }}");
+  assert.equal(env.CLOUD_VERIFY_RUN, "${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}");
   assert.equal(env.CLOUD_VERIFY_RESULT, '${{ needs.cloud-verify.result }}');
   // The arm brings the stack up and walks it, writing the screenshots where the job uploads them.
   const ci = readFileSync('ci.sh', 'utf8');

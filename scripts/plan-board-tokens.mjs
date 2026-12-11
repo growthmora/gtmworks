@@ -113,6 +113,7 @@ export function planBoardTokens() {
   ['card-dialog-w',space('pb-card-dialog-w')],['card-main-w',space('pb-card-main-w')],
   ['card-cover-h',space('pb-card-cover-h')],['card-cover-narrow-h',space('pb-card-cover-narrow-h')],
   ['card-top',space('pb-card-top')],['card-bottom',space('pb-card-bottom')],
+  ['card-menu-w',space('pb-card-menu-w')],['card-menu-top',space('pb-card-menu-top')],['card-menu-row-h',space('pb-card-menu-row-h')],['card-menu-sep-h',space('pb-card-menu-sep-h')],
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
   ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['settings-form-w',space('pb-settings-form-w')],['settings-control-h',space('pb-settings-control-h')],['settings-bio-h',space('pb-settings-bio-h')],['settings-keyword-w',space('pb-settings-keyword-w')],['shortcuts-w',space('pb-shortcuts-w')],
