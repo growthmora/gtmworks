@@ -25,7 +25,11 @@ const rewrittenWrongly = (read, list = sources) => {
   const at = `${file}:${index + 1}`;
   if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
   if (/\bvoid\s+[\w$.?!]+\.(?:offset|client|scroll)(?:Width|Height|Top|Left)\b/.test(line)) found.push(`${at}: a layout read the compiler drops (call reflow)`);
-  if (/\.\w+(?:\+\+|--)(?![\w-])(?![;\s]*$|\s*[;}])/.test(line)) found.push(`${at}: a postfix update of a member used as a value`);
+  // A member updated as a statement of its own follows the start of a line, a `;`, a `{`, a `}`, an `)` of an `if` or an `else`; any
+  // other place it stands (after `return`, `=`, `(`, `,`, an operator) uses the value the update gives.
+  for (const update of line.matchAll(/[\w$\]\[?!]*\.\w+(?:\+\+|--)(?![\w-])/g)) {
+   if (!/(?:^|[;{}]|\)|\belse)\s*$/.test(line.slice(0, update.index))) { found.push(`${at}: a postfix update of a member used as a value`); break; }
+  }
  }
  return found;
 };
@@ -36,12 +40,15 @@ test('a dropped layout read and a postfix update used as a value are named, and 
    'region.classList.remove(\'on\'); void region.offsetWidth; region.classList.add(\'on\');',
    'const added=freshRow(nextRow.current++);',
    'retry=setTimeout(go,5000*2**failures.current++);',
+   'return ref.current++;',
+   'const id=count.current--;',
   ].join('\n'),
   'app/b.tsx': [
    'reflow(region);',
    'const id=nextRow.current; nextRow.current=id+1;',
    'count.current++;',
    'if(go) tries.current--; else rest();',
+   'if(a) { b.current++; } else b.current--;',
    'const turn=++latest.current;',
   ].join('\n'),
  };
@@ -49,6 +56,8 @@ test('a dropped layout read and a postfix update used as a value are named, and 
   'app/a.tsx:1: a layout read the compiler drops (call reflow)',
   'app/a.tsx:2: a postfix update of a member used as a value',
   'app/a.tsx:3: a postfix update of a member used as a value',
+  'app/a.tsx:4: a postfix update of a member used as a value',
+  'app/a.tsx:5: a postfix update of a member used as a value',
  ]);
 });
 

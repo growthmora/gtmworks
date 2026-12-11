@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
 import next from 'eslint-config-next/core-web-vitals';
@@ -32,7 +33,8 @@ const disabled = text => {
    for (const name of names) if (name.startsWith('react-hooks/')) add(name);
   }
   for (const set of line.matchAll(/\/\*\s*eslint\s+([^*]*)\*\//g)) {
-   for (const [, name] of set[1].matchAll(/(react-hooks\/[\w-]+)\s*:\s*(?:0|["']?off["']?)/g)) add(name);
+   // Any rule of the plugin a config comment names changes it (off, a warning or another severity), quoted or not.
+   for (const [, name] of set[1].matchAll(/["']?(react-hooks\/[\w-]+)["']?\s*:/g)) add(name);
   }
  }
  return found;
@@ -60,9 +62,10 @@ test('a disable comment of a react-hooks rule, a blanket disable and an eslint c
   `// ${'eslint-disable'}-next-line @next/next/no-img-element, react-hooks/refs, react-hooks/purity`,
   `/* ${'eslint-disable'} */`,
   `/* ${'eslint'} react-hooks/set-state-in-effect: "off" */`,
+  `/* ${'eslint'} "react-hooks/refs": "off" */`,
   `// ${'eslint-disable'}-next-line @next/next/no-img-element -- the picture`,
  ].join('\n');
- assert.deepEqual(disabled(sample), { 'react-hooks/exhaustive-deps': 1, 'react-hooks/refs': 1, 'react-hooks/purity': 1, '*': 1, 'react-hooks/set-state-in-effect': 1 });
+ assert.deepEqual(disabled(sample), { 'react-hooks/exhaustive-deps': 1, 'react-hooks/refs': 2, 'react-hooks/purity': 1, '*': 1, 'react-hooks/set-state-in-effect': 1 });
 });
 
 test('a comment the baseline lacks and a baseline entry the code lost are both named', () => {
@@ -81,6 +84,29 @@ test('no react-hooks rule is switched off beyond the baseline, and the baseline 
  const { grown, stale } = drift(found, baseline);
  assert.deepEqual(grown, [], 'fix the violation, or (when the fix is not mechanical) add the comment to lib/react-hooks-baseline.json with the reason beside it in the code');
  assert.deepEqual(stale, [], 'lower or remove these lines in lib/react-hooks-baseline.json');
+});
+
+// The baseline a change leaves may only be smaller than the one `main` holds: raising a count in the file along with the
+// comment it counts would pass the check above. Where the checkout holds `origin/main` (a clone too shallow to hold it, or
+// a file `main` does not have yet, skips this), the file's counts are held to that one's.
+const acceptedBaseline = () => {
+ try { return JSON.parse(execFileSync('git', ['show', 'origin/main:lib/react-hooks-baseline.json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return null; }
+};
+
+test('a baseline count above the one main holds is named, and a lower one passes', () => {
+ const accepted = { 'app/a.tsx': { 'react-hooks/exhaustive-deps': 2 } };
+ assert.deepEqual(drift({ 'app/a.tsx': { 'react-hooks/exhaustive-deps': 3 }, 'app/b.tsx': { 'react-hooks/refs': 1 } }, accepted).grown, [
+  'app/a.tsx: 1 more disable of react-hooks/exhaustive-deps than the baseline holds',
+  'app/b.tsx: 1 more disable of react-hooks/refs than the baseline holds',
+ ]);
+ assert.deepEqual(drift({ 'app/a.tsx': { 'react-hooks/exhaustive-deps': 1 } }, accepted).grown, []);
+});
+
+test('the baseline holds no more than the one on main', t => {
+ const accepted = acceptedBaseline();
+ if (!accepted) return t.skip('origin/main is not in this checkout, or has no baseline yet');
+ const baseline = JSON.parse(readFileSync('lib/react-hooks-baseline.json', 'utf8'));
+ assert.deepEqual(drift(baseline, accepted).grown, [], 'the baseline only shrinks: these counts are above main\'s');
 });
 
 // The rules the lint leaves out: the compiler reporting a piece of syntax it does not handle yet is no fault of the code.
