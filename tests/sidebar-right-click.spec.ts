@@ -273,14 +273,19 @@ test.describe('on a phone',()=>{
   await openNavigation(page);
   const {x,y}=await centre(row);
   const hand=await finger(page);
+  // The page's timers are the test's to run, so a half second passes at once and by no machine's speed.
+  await page.clock.install();
   // A finger that moves is a scroll: past the half second nothing has opened.
   await hand.down(x,y);
   await hand.move(x,y+40);
-  await page.waitForTimeout(900);
+  await page.clock.runFor(900);
   await hand.up();
   await expect(page.getByRole('menu')).toHaveCount(0);
   // A finger that rests opens the row's menu.
   await hand.down(x,y);
+  await page.clock.runFor(400);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.clock.runFor(200);
   const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
   await hand.up();
   expect(await itemsOf(menu)).toEqual(expected);
