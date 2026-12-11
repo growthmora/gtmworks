@@ -225,9 +225,9 @@ export function drawCard() {
   const hadFocus = cardWindow.contains(document.activeElement);
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
   const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
-  // A title being typed goes on in the title drawn in its place: it is the person's, and a title drawn from the card would
-  // be saved over it at the next key that leaves the box (#2546).
-  const titleBox = hadFocus && document.activeElement.id === 'card-title' && document.activeElement.dataset.drawn !== undefined ? document.activeElement : null;
+  // A title being typed goes on in the title drawn in its place, when it is the same card's: it is the person's, and a title
+  // drawn from the card would be saved over it at the next key that leaves the box (#2546).
+  const titleBox = hadFocus && held.drawnCard === card.id && document.activeElement.id === 'card-title' && document.activeElement.dataset.drawn !== undefined ? document.activeElement : null;
   held.titleTyping = titleBox && titleBox.value !== titleBox.dataset.drawn ? titleBox.value : null;
   // The photo search keeps its caret only when it had the focus: a redraw must not take it from the chosen control.
   const kept = cardWindow.querySelector('.popover input[type="search"]');

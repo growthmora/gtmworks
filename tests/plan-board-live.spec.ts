@@ -528,8 +528,12 @@ test('a card title being typed when the page reads the board again is saved on t
   // The person goes on: the title drawn anew has what they typed, so Enter leaves it as it is, and the board read that
   // was held shows the store's title once it comes.
   await theirs.getByRole('dialog',{name:'Renamed meanwhile'}).getByRole('textbox',{name:en.cardTitle}).press('Enter');
+  const answered=other.page.waitForResponse(response=>response.request().method()==='GET'&&response.url().endsWith(`${addon}/api/boards/${board}`));
   release();
   await expect.poll(()=>reads).toBeGreaterThan(1);
+  await answered;
+  // The page has drawn the answer once two frames have passed.
+  await other.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   await expect(theirs.locator(`#canvas [data-card="${card}"] .card-name`)).toHaveText('Renamed meanwhile');
   expect((await held(one.page.request,board))[0][1]).toContain('Renamed meanwhile');
  } finally { release(); await Promise.all([one.context.close(),other.context.close()]); }

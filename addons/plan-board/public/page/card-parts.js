@@ -69,7 +69,8 @@ export function drawTitle(card) {
   const finish = keep => {
     const now = current();
     const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (keep && name && name !== now.name) {
+    // Only a title the person changed is saved: one left as drawn is not put over a name another person gave the card meanwhile.
+    if (keep && name && text.value !== text.dataset.drawn && name !== now.name) {
       now.name = name;
       // Its front drawn again: a new name may make it a separator or a link card (#1378).
       redrawFront(now);
