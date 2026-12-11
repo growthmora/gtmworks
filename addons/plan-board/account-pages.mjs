@@ -9,8 +9,8 @@ import { accountIcons, escape, page, wordsOf, writes } from './pages.mjs';
 /** @typedef {'profile'|'cards'|'activity'|'settings'|'search'|'help'|'privacy'} MePage */
 /** The account pages' sidebar (#2362), in Trello's order: each page's address, its icon and its word. */
 const accountPages=[['profile','user','profileTab'],['activity','history','myActivity'],['cards','card','myCards'],['settings','gear','settingsTab'],['search','search','searchTitle'],['help','help','helpTab'],['privacy','lock','privacyTab']];
-/** gtmworks's own place to ask for help (#2582): a new issue on the project's tracker, which Help's Contact support opens. */
-const supportHref='https://github.com/growthmora/gtmworks/issues/new';
+/** gtmworks's own place to ask for help (#2582): its /support, which sends the person to the project's tracker, so this folder names no repository. */
+const supportHref='/support';
 /** The Company Role each standing is said by (#2362), and the theme and language a person reads on their Settings. */
 const companyRoleWords={owner:'companyRoleOwner',manager:'companyRoleManager',contributor:'companyRoleContributor',viewer:'companyRoleViewer',guest:'companyRoleGuest'};
 const themeWords={light:'themeLight',dark:'themeDark',device:'themeSystem'};

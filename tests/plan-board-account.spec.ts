@@ -166,7 +166,10 @@ for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] 
    await expect(inner.locator('.help-steps li')).toHaveCount(4);
    await expect(inner.getByText(t.helpStep1)).toBeVisible();
    const support=inner.getByRole('link',{name:t.helpSupport});
-   await expect(support).toHaveAttribute('href','https://github.com/growthmora/gtmworks/issues/new');
+   await expect(support).toHaveAttribute('href','/support');
+   const sent=await page.request.get('/support',{maxRedirects:0});
+   expect(sent.status()).toBe(307);
+   expect(sent.headers().location).toMatch(/\/issues\/new$/);
    await expect(support).toHaveAttribute('target','_blank');
    await expect(support).toHaveAttribute('rel',/noopener/);
    await page.screenshot({path:test.info().outputPath(`account-help-${language}-${theme}.png`)});
