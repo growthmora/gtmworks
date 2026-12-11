@@ -41,6 +41,9 @@ behind about 27 of the 76 flaky issues the spec counted (#2211, #2208, #1228, #1
      lands, and the cut owes the next newest read, which is the whole of what is drawn.
    - The title is the newest answer that holds one. An answer that does not hold the session yet, as the sidebar's list
      does not for a chat just started, never replaces a title the store already holds (#1228).
+   - A read the page does not start itself, the sidebar's list that carries the title, takes its number as its answer arrives,
+     since the poll that asked for it is not the Conversation's: it is the newest by arrival, and the rule above for a list
+     that does not hold the session still keeps the title.
    - A failed read says nothing of the session: it never replaces rows and is never the read a live view waits for.
 3. **Live frames apply on top of the newest page and a page read never removes them.** A Turn's live view is not a row
    of the session. It is let go only once the read the Turn's end asked for, which takes its number from the store,
@@ -48,7 +51,9 @@ behind about 27 of the 76 flaky issues the spec counted (#2211, #2208, #1228, #1
 4. **A Turn is named before its send leaves the page (#2755).** The page already makes a key for each send. The server keeps it
    beside the Turn it starts on the socket (`chat.keys`, `lib/engine/turns/send.mjs`), puts it on every event of that Turn
    and so on every line the live read relays for it (`lib/conversation-live.mjs`), and lets it go with the Turn's end. It is
-   never shown and never sent to the Engine, whose socket carries no key. The store files a Turn's frames by that key
+   never shown and never sent to the Engine, whose socket carries no key. The key map is let go with the Turn's end; the key
+   stays on the Turn's events for as long as the holder keeps them for readers who come back (the last two Turns), and nowhere
+   else. A Regenerate or edit and a command's Turn carry it as a message's does. The store files a Turn's frames by that key
    (`lib/turn-filing.ts`): the Steps, the end and the Engine's row join the send in whatever order they and the send's
    answer arrive, so an end that comes before its send's answer waits for the send instead of being dropped (the shape of
    #1759 and #1795). A frame that names no key is filed under its Turn's name and joins the send once the answer names the

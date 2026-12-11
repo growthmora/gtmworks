@@ -33,7 +33,7 @@ const listeners=new Set<()=>void>();
 // that asks for it while it is on its way (`going`), and a list or an app's test answers only when no read asked after it
 // has already answered. Kept by the reader's key, and by the key and app for a test.
 const going=new Map<string,Promise<void>>();
-const listOrders=new Map<string,ReadOrder>(); const testOrders=new Map<string,ReadOrder>();
+const listOrders=new Map<string,ReadOrder>(); const testOrders=new Map<string,ReadOrder>(); const latestTests=new Map<string,number>();
 const orderOf=(orders:Map<string,ReadOrder>,key:string)=>{ let order=orders.get(key); if(!order) { order=readOrder(); orders.set(key,order); } return order; };
 // One person's reads of one Company share a prefix: a change to an app makes every language's read of it stale.
 const companyOf=({company,person}:Pick<Reader,'company'|'person'>)=>`${person}:${company}:`;
@@ -46,7 +46,7 @@ export function useSignedIn(person:string) {
  useLayoutEffect(()=>{
   if(readingFor===person) return;
   readingFor=person; signIns++;
-  going.clear(); listOrders.clear(); testOrders.clear();
+  going.clear(); listOrders.clear(); testOrders.clear(); latestTests.clear();
   if(held.size) { held.clear(); listeners.forEach(listener=>listener()); }
  },[person]);
 }
@@ -138,7 +138,7 @@ type Tested={state:AppState,agents:TestedAgent[]};
 // that never answers leaves the app as its list read it, checking, not a kept state no test confirmed.
 const testAgain=[3000,10000,30000];
 async function testApp(reader:Reader,key:string,app:string,asked:number,list:number,tries=0) {
- const order=orderOf(testOrders,`${key}:${app}`); const mine=order.next();
+ const id=`${key}:${app}`; const order=orderOf(testOrders,id); const mine=order.next(); latestTests.set(id,mine);
  const answer=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
   .then(response=>response.ok?response.json() as Promise<Tested>:null)).catch(()=>null);
  if(!current(reader)||(reader.person&&asked!==signIns)) return;
@@ -152,7 +152,8 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  if(tested&&!order.draw(mine)) return;
  const listed=entry.testing.get(app);
  if(!tested&&!listed) return;
- const testing=new Map(entry.testing); testing.delete(app);
+ // An older test's answer shows its state, and the app stays awaited (in `testing`) for the newer test still on its way.
+ const testing=new Map(entry.testing); if(latestTests.get(id)===mine) testing.delete(app);
  // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
  const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:listed!;
  held.set(key,{...entry,testing,apps:entry.apps.map(item=>item.key!==app?item:answered(item))});

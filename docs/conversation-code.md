@@ -59,7 +59,9 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
 | The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0055, #2754) | `conversation-store.ts` | |
-| A send's Turn filed by the send's key, so its Steps, end and row join its message in any order (`lib/turn-filing.ts`; the server puts the key on every line of a Turn, `lib/conversation-live.mjs`, #2755) | `conversation-store.ts` | |
+| A send's Turn filed by the send's key, so its Steps, end and row join its message in any order (the server puts the key on every line of a Turn, `lib/conversation-live.mjs`, #2755) | `lib/turn-filing.ts` | |
+| The send's key on the Engine side: kept beside the Turn it starts, put on each of its events, let go with its end, never sent to the Engine (#2755) | `send.mjs`, `events.mjs` | |
+| The order of reads (`next`, `draw`), shared by the store and Settings › Apps (`app/company-apps-read.ts`, #2634) | `lib/read-order.ts` | |
 | The rows rules the store applies: how the newest page and an older page join the rows drawn, and a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `store-rows.ts` | |
 | The Engine's messages as the page asks for them and this browser keeps them: the hook over the store (`useEnginePage`) | `engine-page.ts` | |
 | The open Turn as it happens on the page | `engine-run.ts` | |

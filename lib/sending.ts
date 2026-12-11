@@ -109,7 +109,7 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
    change(current=>{ const gone=current.filter(sending=>ids.includes(sending.id)); for(const sending of gone) { accepted.delete(sending.key); filing.release(sending.key); } return current.filter(sending=>!ids.includes(sending.id)); });
   };
   const unbegun=(run:string)=>{
-   change(current=>{ const gone=current.filter(sending=>sending.run===run); for(const sending of gone) accepted.delete(sending.key); return gone.length?current.filter(sending=>sending.run!==run):current; });
+   change(current=>{ const gone=current.filter(sending=>sending.run===run); for(const sending of gone) { accepted.delete(sending.key); filing.release(sending.key); } return gone.length?current.filter(sending=>sending.run!==run):current; });
   };
   const end=(run:string|null,lost=false,key?:string)=>{
    if(!run) return;
