@@ -54,6 +54,14 @@ const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const send=async(page:Page,words:string)=>{ await box(page).fill(words); await page.getByRole('button',{name:'Send',exact:true}).click(); };
 const row=(page:Page,conversation:string)=>page.locator(`#sb-recent a.thread-item[href$="/conversations/${conversation}"]`);
 const lastReply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
+// The list names a Conversation by its Engine session's own words, read behind the page (ADR 0030), so a row drawn before
+// that read lands is titled by its Agent's name ("Juno") and the sidebar's next poll renames it (#2410, #2466). The title
+// is read once the row carries its first words, so the tile, the menu and the chip name the same title; 40 s covers the
+// list's 15 s freshness and the sidebar's 5 s poll on a loaded shard.
+const titleOnceNamed=async(page:Page,conversation:string,words:RegExp)=>{
+ await expect(row(page,conversation)).toHaveAttribute('title',words,{timeout:40000});
+ return (await row(page,conversation).getAttribute('title'))??'';
+};
 let launch='';
 
 test('a Conversation dragged from the list onto the box is linked, and the Agent\'s reply uses what was said there',async({page})=>{
@@ -70,11 +78,7 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toHaveAttribute('draggable','true');
- // The list names a Conversation by its Engine session's own words, read behind the page (ADR 0030), so a row drawn
- // before that read lands is titled by its Agent's name ("Juno") and the sidebar's next poll renames it (#2410). The
- // title is read once the row has its words, so the linked tile, the layer and the chip after the reload name the same.
- await expect(row(page,launch)).toHaveAttribute('title',/^Our launch subject line is Cold & Bold\./,{timeout:40000});
- const title=(await row(page,launch).getAttribute('title'))??'';
+ const title=await titleOnceNamed(page,launch,/^Our launch subject line is Cold & Bold\./);
  // Dragged over the Conversation, the layer names it; the row is faded while it is dragged.
  // The list's head can load after the row and move it down under a pressed pointer, so the gesture is begun again until
  // the drag takes hold.
@@ -117,11 +121,7 @@ test('a row\'s menu links it in the message, and is off on the open Conversation
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,linked)).toBeVisible({timeout:20000});
- // The row is drawn titled by its Agent's name ("Juno") until the list's read of the Engine session's words lands and the
- // sidebar's poll renames it (ADR 0030, #2410): a title read before that names a row, a menu and a linked tile that change
- // under the test (#2466). It is read once the row carries the first message's words.
- await expect(row(page,linked)).toHaveAttribute('title',/^Our spring menu goes out on Monday\./,{timeout:40000});
- const title=(await row(page,linked).getAttribute('title'))??'';
+ const title=await titleOnceNamed(page,linked,/^Our spring menu goes out on Monday\./);
  await row(page,linked).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
  await page.getByRole('menuitem',{name:/Link in the message/}).click();
  await expect(page.locator('.composer .att')).toHaveText([`${title}Conversation · linked`]);

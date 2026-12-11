@@ -39,22 +39,22 @@ const optionsOf = (id: string) => [...document.querySelectorAll<HTMLOptionElemen
 // that rejection as it catches the read's own failure: none is left unhandled, which the app reports as a page error.
 test('leaving Voice while its read\'s answer is still arriving leaves no unhandled rejection', async () => {
  const unhandled: unknown[] = [];
- const note = (event: PromiseRejectionEvent) => { unhandled.push(event.reason); event.preventDefault(); };
- window.addEventListener('unhandledrejection', note);
- let bodyOpen = false;
+ const recordUnhandled = (event: PromiseRejectionEvent) => { unhandled.push(event.reason); event.preventDefault(); };
+ window.addEventListener('unhandledrejection', recordUnhandled);
+ let bodyRead = false;
  // The answer's headers are in, and its body is read until the read is aborted, then fails with the abort's reason, as
  // the browser's own body read does.
  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => Promise.resolve({ ok: true, status: 200, json: () => {
-  bodyOpen = true;
+  bodyRead = true;
   return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }));
  } } as unknown as Response));
  try {
   const screen = await voicePage();
-  await expect.poll(() => bodyOpen).toBe(true);
+  await expect.poll(() => bodyRead).toBe(true);
   await screen.unmount();
   await new Promise(done => setTimeout(done, 50));
   expect(unhandled.map(String)).toEqual([]);
- } finally { window.removeEventListener('unhandledrejection', note); }
+ } finally { window.removeEventListener('unhandledrejection', recordUnhandled); }
 });
 
 test('the Owner sets the language to Automatic once, and the page says it saved for every Agent', async () => {
