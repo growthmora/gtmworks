@@ -8,7 +8,9 @@ promise; every event of a pull request, an edit included, repeats what its body 
 promise; the plan, with a stand-in `gh`: reads each closed issue once, writes `flaky-repeat` and the tests, and fails when an issue cannot be read.
 promise; the run, with a stand-in `npx`: repeats each test 50 times with `--retries=0`, says how many repeats ran and failed, exits 1 on one failed repeat, and only warns for a test that no longer exists.
 promise; a cut title that moved to a list line with its merge marker is still matched by its leading part, and a title no test has lists nothing without failing the listing, so the run only warns (#2600).
+promise; an exact title and a cut title of the same text are both repeated (#2638).
 runtime: 0.7 s
 also guarded by: `ci-verdict.test.mjs` for the job, its condition and `check`'s reading of it
 decision: new (#2545)
 decision, extended (#2600)
+decision, extended (#2638)
