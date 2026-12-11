@@ -368,6 +368,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Story','Two','One','Three']);
    // Added from the Table's own Add row: named, in the list chosen, at its end; the row stays open for the next.
    await inner.getByRole('button',{name:t.viewAdd,exact:true}).click();
+   await inner.getByRole('menuitem',{name:t.columnCard,exact:true}).click();
    const addRowForm=inner.locator('.table-add-row');
    await expect(addRowForm).toBeVisible();
    const addName=addRowForm.getByRole('textbox',{name:t.cardName});
@@ -389,6 +390,180 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally {
    query(`update public.people set language='en' where id in ('${people.reviewer}')`);
    await context.close();
+  }
+ });
+
+ test(`a Member changes a card's list, labels, members and due date from its row, and adds a list from the Add menu, and a Viewer's cells open nothing, in ${language==='ar'?'Arabic':'English'} (#2453)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}','${people.viewer}')`);
+  const member=await signedIn(browser,'reviewer@example.com');
+  const other=await signedIn(browser,'manager@example.com');
+  const viewer=await signedIn(browser,'viewer@example.com');
+  const {page,request}=member;
+  try {
+   const board=(await call(request,'POST','boards',{name:`Cells ${language}`})).body.id as string;
+   // The second person writes to it as a Member of the board (a Company Member not on a board only reads it, #1370).
+   expect((await call(request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+   const reel=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Reel'})).body.id as string;
+   const webinar=(await call(request,'POST',`lists/${doing}/cards`,{name:'Webinar'})).body.id as string;
+   const label=((await call(request,'GET',`boards/${board}`)).body.labels as Array<{id:string,colour:string}>).find(one=>one.colour==='green')!.id;
+   for(const one of [member,viewer]) expect((await call(one.request,'PUT',`boards/${board}/view`,{view:'table'})).status).toBe(200);
+   await page.goto(`${frame}/b/${board}`);
+   await other.page.goto(`${frame}/b/${board}`);
+   await viewer.page.goto(`${frame}/b/${board}`);
+   const inner=page.frameLocator('iframe'), theirs=other.page.frameLocator('iframe'), watching=viewer.page.frameLocator('iframe');
+   const table=inner.getByRole('table',{name:t.tableCaption});
+   const rowOf=(name:string)=>table.locator('tbody tr',{has:inner.locator(`.row-name:text-is("${name}")`)});
+   const cell=(card:string,kind:string)=>inner.locator(`[data-key="cell-${kind}-${card}"]`);
+   await expect(table.locator('tbody .row-name')).toHaveText(['Reel','Webinar']);
+   // Another person's open board shows each change at once, in the Board view.
+   const front=(card:string)=>theirs.locator(`[data-card="${card}"]`);
+   await expect(front(reel)).toBeVisible();
+
+   // ---------- the List cell: the board's lists, the card moved to the end of the one picked ----------
+   await expect(cell(reel,'list')).toHaveAccessibleName(`${fill(t.cellList,'Reel')}: Ideas`);
+   await cell(reel,'list').click();
+   const lists=inner.getByRole('dialog',{name:t.moveCard});
+   await expect(lists).toBeVisible();
+   await expect(lists.getByRole('button',{name:/^Ideas/})).toHaveAttribute('aria-pressed','true');
+   await expect(lists.getByRole('button',{name:/^Doing/})).toHaveAttribute('aria-pressed','false');
+   // Standing under its cell, the popover is the card's own: 304 wide.
+   const cellBox=(await cell(reel,'list').boundingBox())!, popBox=(await lists.boundingBox())!;
+   expect(Math.round(popBox.width)).toBe(304);
+   expect(Math.round(popBox.y-(cellBox.y+cellBox.height))).toBe(8);
+   await lists.getByRole('button',{name:'Doing'}).click();
+   await expect(lists).toHaveCount(0);
+   await expect(table.locator('tbody .row-name')).toHaveText(['Webinar','Reel']);
+   await expect(rowOf('Reel').locator('td').nth(1)).toHaveText('Doing');
+   await expect(inner.locator('#status')).toHaveText(fill(t.rowMoved,'Reel','Doing',2));
+   await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Webinar','Reel']);
+   await expect(theirs.locator(`[data-list="${doing}"] [data-card="${reel}"]`)).toBeVisible();
+   await expect(cell(reel,'list')).toBeFocused();
+   // Picked again where it already is, it moves nowhere; Escape puts the popover away, the keyboard back on its cell.
+   await cell(reel,'list').click();
+   await inner.getByRole('dialog',{name:t.moveCard}).getByRole('button',{name:'Doing'}).click();
+   await expect.poll(()=>namesIn(request,board,doing)).toEqual(['Webinar','Reel']);
+   await cell(reel,'list').click();
+   await expect(inner.getByRole('dialog',{name:t.moveCard})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(inner.getByRole('dialog')).toHaveCount(0);
+   await expect(cell(reel,'list')).toBeFocused();
+   // A press outside puts it away too, and opens nothing else.
+   await cell(reel,'list').click();
+   await inner.locator('.card-backdrop').click({position:{x:5,y:5}});
+   await expect(inner.getByRole('dialog')).toHaveCount(0);
+   await expect(inner.locator('.card-window')).toHaveCount(0);
+   expect(page.frames().some(one=>/\/c\/[0-9a-f-]{36}$/.test(one.url()))).toBe(false);
+
+   // ---------- the Labels cell: the open card's own labels popover ----------
+   await cell(reel,'labels').click();
+   const labels=inner.getByRole('dialog',{name:t.labels});
+   await expect(labels).toBeVisible();
+   await labels.locator(`[data-focus="label-${label}"]`).check();
+   await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(1);
+   await expect(labels).toBeVisible();
+   await expect.poll(()=>query(`select count(*) from plan_board.card_labels where card_id='${reel}' and label_id='${label}'`)).toBe('1');
+   await expect(front(reel).locator('.label-bar')).toHaveCount(1);
+   await page.screenshot({path:test.info().outputPath(`table-labels-${language}.png`)});
+   await labels.locator(`[data-focus="label-${label}"]`).uncheck();
+   await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(0);
+   await expect.poll(()=>query(`select count(*) from plan_board.card_labels where card_id='${reel}'`)).toBe('0');
+   await labels.locator(`[data-focus="label-${label}"]`).check();
+   await labels.getByRole('button',{name:t.close,exact:true}).click();
+   await expect(inner.getByRole('dialog')).toHaveCount(0);
+   await expect(cell(reel,'labels')).toBeFocused();
+   await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(1);
+
+   // ---------- the Members cell ----------
+   await cell(reel,'members').click();
+   const members=inner.getByRole('dialog',{name:t.members});
+   await expect(members).toBeVisible();
+   await members.locator(`[data-focus="person-${people.reviewer}"]`).click();
+   await expect(rowOf('Reel').locator('.row-faces .face')).toHaveCount(1);
+   await expect(members.locator(`[data-focus="person-${people.reviewer}"]`)).toHaveAttribute('aria-pressed','true');
+   await expect.poll(()=>query(`select count(*) from plan_board.card_members where card_id='${reel}' and person_id='${people.reviewer}'`)).toBe('1');
+   await expect(front(reel).locator('.front-faces .face')).toHaveCount(1);
+   await page.keyboard.press('Escape');
+   await expect(inner.getByRole('dialog')).toHaveCount(0);
+
+   // ---------- the Due date cell: the open card's Dates popover ----------
+   await cell(reel,'due').click();
+   const dates=inner.getByRole('dialog',{name:t.dates});
+   await expect(dates).toBeVisible();
+   await dates.getByRole('checkbox',{name:t.dueDate,exact:true}).check();
+   await dates.getByRole('textbox',{name:t.dueDateDay}).fill(dayIn(5));
+   await dates.getByLabel(t.dueDateTime).fill('14:30');
+   await dates.getByRole('button',{name:t.save,exact:true}).click();
+   await expect(inner.getByRole('dialog')).toHaveCount(0);
+   await expect(rowOf('Reel').locator('.dates-badge')).toBeVisible();
+   await expect.poll(()=>cairo(reel)).toBe(`${dayIn(5)} 14:30`);
+   await expect(front(reel).locator('.dates-badge')).toBeVisible();
+   await expect(cell(reel,'due')).toBeFocused();
+   // Removed from the same popover.
+   await cell(reel,'due').click();
+   await inner.getByRole('dialog',{name:t.dates}).getByRole('button',{name:t.remove,exact:true}).click();
+   await expect(rowOf('Reel').locator('.dates-badge')).toHaveCount(0);
+   await expect.poll(()=>query(`select due_at is null from plan_board.cards where id='${reel}'`)).toBe('t');
+
+   // ---------- the Add menu: a Card, and a List made at the board's end ----------
+   const add=inner.getByRole('button',{name:t.viewAdd,exact:true});
+   await add.click();
+   const menu=inner.getByRole('menu',{name:t.viewAdd});
+   await expect(menu.getByRole('menuitem')).toHaveText([t.columnCard,t.list]);
+   await expect(menu.getByRole('menuitem').first()).toBeFocused();
+   await page.keyboard.press('ArrowDown');
+   await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
+   await page.keyboard.press('Escape');
+   await expect(menu).toHaveCount(0);
+   await expect(add).toBeFocused();
+   await add.click();
+   await menu.getByRole('menuitem',{name:t.columnCard,exact:true}).click();
+   await expect(inner.locator('.table-add-row').getByRole('textbox',{name:t.cardName})).toBeFocused();
+   await inner.locator('.table-add-row').getByRole('textbox',{name:t.cardName}).press('Escape');
+   await add.click();
+   await menu.getByRole('menuitem',{name:t.list,exact:true}).click();
+   const listName=inner.locator('.table-add-row').getByRole('textbox',{name:t.listName});
+   await expect(listName).toBeFocused();
+   await listName.fill('Review');
+   await listName.press('Enter');
+   await expect(inner.locator('#status')).toHaveText(fill(t.listAdded,'Review'));
+   await expect(listName).toHaveValue('');
+   await expect.poll(async()=>(await boardOf(request,board)).lists.map(one=>one.name)).toEqual(['Ideas','Doing','Review']);
+   await expect(theirs.locator('#canvas .list')).toHaveCount(3);
+   await expect(theirs.locator('#canvas .list').last()).toContainText('Review');
+   await listName.press('Escape');
+   await expect(inner.locator('.table-add-row')).toHaveCount(0);
+   // The new list is one to move a card to.
+   await cell(webinar,'list').click();
+   await expect(inner.getByRole('dialog',{name:t.moveCard}).getByRole('button')).toHaveCount(4);
+   await inner.getByRole('dialog',{name:t.moveCard}).getByRole('button',{name:'Review'}).click();
+   await expect(rowOf('Webinar').locator('td').nth(1)).toHaveText('Review');
+   await expect.poll(async()=>(await boardOf(request,board)).lists[2].cards.map(card=>card.name)).toEqual(['Webinar']);
+
+   // ---------- dark: the same popovers ----------
+   query(`update public.people set theme='dark' where id='${people.reviewer}'`);
+   await page.reload();
+   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+   await cell(reel,'labels').click();
+   await expect(inner.getByRole('dialog',{name:t.labels})).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`table-labels-${language}-dark.png`)});
+   await page.keyboard.press('Escape');
+   await cell(reel,'list').click();
+   await expect(inner.getByRole('dialog',{name:t.moveCard})).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`table-list-${language}-dark.png`)});
+   await page.keyboard.press('Escape');
+
+   // ---------- a Viewer's cells open nothing ----------
+   await expect(watching.getByRole('table',{name:t.tableCaption})).toBeVisible();
+   await expect(watching.locator('.board-table tbody .row-name')).toHaveCount(2);
+   await expect(watching.locator('.table-cell-button')).toHaveCount(0);
+   await expect(watching.getByRole('button',{name:t.viewAdd,exact:true})).toHaveCount(0);
+   await watching.locator('.board-table tbody tr').first().locator('td').nth(2).click();
+   await expect(watching.getByRole('dialog')).toHaveCount(0);
+  } finally {
+   query(`update public.people set language='en', theme='light' where id in ('${people.reviewer}','${people.manager}','${people.viewer}')`);
+   for(const one of [member,other,viewer]) await one.context.close();
   }
  });
 }
