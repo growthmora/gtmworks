@@ -144,6 +144,10 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
   assert.equal(decide([...green, job(16, 'integration (7)', 'in_progress', null)]).state, 'open');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'success')]).state, 'green');
   assert.equal(decide([...green, job(17, 'specs', 'completed', 'failure')]).state, 'red');
+  // The fast gate's smoke set and boot proof (#2800) are judged too.
+  assert.equal(decide([...green, job(19, 'smoke', 'completed', 'failure')]).state, 'red');
+  assert.equal(decide([...green, job(19, 'boot', 'completed', 'cancelled')]).state, 'red');
+  assert.equal(decide([...green, job(19, 'boot', 'completed', 'success')]).state, 'green');
   // The flaky repeat (#2545) is not read here: every edit runs the job on the new body, and `check` judges that run, so an
   // older run on an older body cannot veto the edit.
   assert.equal(decide([...green, job(18, 'flaky-repeat', 'completed', 'failure')]).state, 'green');

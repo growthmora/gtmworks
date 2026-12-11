@@ -26,9 +26,12 @@ tests), `database` when the database changed, the repeated `specs` stage when a 
 when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
 browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
-thrown away whenever `main` moves, and its result decides no merge. The merge queue and a push to `main` run the whole
-suite, unchanged: every shard, the chat's open time, the cloud walk and every install area. A fault only the whole suite
-catches is found in the queue, where it removes that entry and rebuilds the ones behind it, the trade-off #2494 accepts. A session that wants the whole suite's verdict before it queues (for a change to the CI
+thrown away whenever `main` moves, and its result decides no merge. Until gtmworks has its first outside user (#2800, decision 0175), the
+merge queue runs a fast gate only: `changes`, `fast`, `database`, `boot` (the app image boots, `scripts/ci-image.sh`) and
+`smoke` (the browser smoke set, `tests/smoke.json`, chosen from the specs that passed every queue run of the measured week,
+with the quarantine applied), so a group finishes in minutes and a flake elsewhere in the suite ejects no good work. A push
+to `main` runs the whole suite: every shard, the chat's open time, the cloud walk and every install area. A fault only the
+whole suite catches is found on `main`, after the merge. A session that wants the whole suite's verdict before it queues (for a change to the CI
 definition, `scripts/`, the `Dockerfile`, the install path, the Engine's driver or a migration) runs it on its branch with
 `gh workflow run ci.yml --ref <branch> -f full=true`. That run's `check` shows on the pull request's head beside the pull
 request's own, and its jobs count in the commit's code result that a title or body edited alone rests on (#2443): a red or
@@ -40,14 +43,16 @@ running full run holds such an edit.
 | `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the node tests, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | | |
-| `image` | the app image builds, once for the run | never | yes | yes | | |
-| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | yes | yes | | |
+| `image` | the app image builds, once for the run | never | never (#2800) | yes | | |
+| `smoke` | the merge queue's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | never | | |
+| `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | never | | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | yes | | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
-| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | yes | yes | | |
-| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | yes | yes | | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | yes | yes | | |
-| `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the browser suite | after the browser suite | | |
+| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | yes | | |
+| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | yes | | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | yes | | |
+| `flaky-record` | a browser test that passed only on its retry has its issue; judged by nothing | never | after the smoke set | after the browser suite | | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | with the browser suite | | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | with the install proof | | |
 | `check` | the one required check: every stage asked for passed (`scripts/ci-verdict.mjs`), and the edit-alone job's answer | yes, once the title follows Conventional Commits, the body's boxes are ticked and no quarantined test's issue is closed with its entry kept or its entry removed without its issue closed (#2747) | yes | yes | | |

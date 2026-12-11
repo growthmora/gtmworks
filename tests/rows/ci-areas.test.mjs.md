@@ -12,3 +12,4 @@ runtime: 3.1 s
 also guarded by: —
 decision: new
 decision, extended (#2317): a pull request over the repeat's budget of spec files asks for the browser suite once and no repeat; the budget changes nothing in the queue, on main or for an unknown list.
+decision, extended (#2800): `--queue` answers the merge queue's fast gate (the smoke set and the boot proof, no shard or install area), and every answer carries `smoke` and `boot` lines.

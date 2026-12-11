@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
 // each must succeed; its component tests may be skipped only when the first job did not ask for them.
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'DATABASE', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=success components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -41,6 +41,17 @@ test('a light pull request passes with every queue stage skipped, and a stage it
   for (const stage of ['IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL']) {
     assert.equal(verdict({ [`${stage}_RUN`]: 'true', [`${stage}_RESULT`]: 'skipped' }), 1, stage);
     assert.equal(verdict({ [`${stage}_RUN`]: 'true', [`${stage}_RESULT`]: 'failure' }), 1, stage);
+  }
+});
+
+// #2800 (decision 0175): the merge queue runs the fast gate. The smoke set and the boot proof are asked for and must be
+// green; the browser shards, the image, the chat's open time, the cloud walk and the install proof are not, and pass
+// skipped, as they run after the merge, on the push to main.
+test('the fast gate passes with the whole suite skipped, and is red when the smoke set or the boot proof is not green', () => {
+  const gate = Object.fromEntries(['IMAGE', 'INTEGRATION', 'SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
+  assert.equal(verdict(gate), 0);
+  for (const stage of ['SMOKE', 'BOOT']) {
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...gate, [`${stage}_RESULT`]: result }), 1, `${stage} ${result}`);
   }
 });
 
@@ -424,7 +435,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   // The fast job's component step reads this output; without it the step would always run and never be skippable.
   assert.equal(jobs.changes.outputs.components, '${{ steps.classify.outputs.components }}');
   // The image build follows the browser suite's own answer (#403), and now the install proof's too (#406).
-  for (const [job, output] of [['database', 'database']]) {
+  for (const [job, output] of [['database', 'database'], ['smoke', 'smoke'], ['boot', 'boot']]) {
     assert.equal(jobs.changes.outputs[output], `\${{ steps.classify.outputs.${output} }}`, output);
     assert.deepEqual(jobs[job].needs, ['changes'], job);
     assert.equal(jobs[job].if, `\${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.${output} != 'false') }}`, job);
@@ -446,7 +457,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'integration', 'chat-open', 'cloud-verify', 'specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
@@ -454,6 +465,11 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   // The install proof is judged by its own answer and its job's result, red when any area was (#406).
   assert.equal(step.env.INSTALL_RUN, '${{ needs.changes.outputs.install }}');
   assert.equal(step.env.INSTALL_RESULT, '${{ needs.install.result }}');
+  // The fast gate's smoke set and boot proof are judged by their own answers and results (#2800).
+  for (const stage of ['smoke', 'boot']) {
+    assert.equal(step.env[`${stage.toUpperCase()}_RUN`], `\${{ needs.changes.outputs.${stage} }}`, stage);
+    assert.equal(step.env[`${stage.toUpperCase()}_RESULT`], `\${{ needs.${stage}.result }}`, stage);
+  }
   for (const key of Object.keys(green)) assert.ok(step.env[key], key);
   assert.deepEqual(Object.keys(step.env).filter(key => /BUDGETS|VISUAL|LANE/.test(key)), []);
   // The fast job runs on every change, and a title or body edited alone skips it (#2407).
