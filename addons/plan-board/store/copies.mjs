@@ -106,8 +106,9 @@ export async function copyStickers(db,company,from,to) {
 /**
  * Labels of another board put on Plan cards that came to the board `to` (#1372, #1379): each card takes the label of the
  * same name and colour there, made when there is none, in the order the labels have on the board they came from (#2247).
- * A board reads its labels by created_at,id and the ones made here share the transaction's now(), so each is a
- * microsecond after the one made before it (as a new board's six are), after every label the board already had.
+ * A board reads its labels by created_at,id and a transaction's now() is one time, so each label made here is a
+ * microsecond after the board's newest (as a new board's six are): after every label it already had, those an earlier
+ * call of the same bulk move made included.
  * @param {Connection} db @param {Asker} by @param {string} to
  * @param {Array<{card:string,label:string,name:string,colour:string}>} labelled each card's label: its id on the board it came from
  */
@@ -116,14 +117,14 @@ export async function labelsThere(db,by,to,labelled) {
  const order=new Map((await db.query('select id from plan_board.labels where id=any($1::uuid[]) order by created_at,id',[[...new Set(labelled.map(one=>one.label))]])).map((row,at)=>[row.id,at]));
  /** @type {Map<string,string>} */
  const there=new Map();
- let made=0;
  for(const {card,label,name,colour} of [...labelled].sort((one,other)=>order.get(one.label)-order.get(other.label))) {
   const key=`${colour}\n${name}`;
   if(!there.has(key)) {
    const [found]=await db.query('select id from plan_board.labels where board_id=$1 and colour=$2 and name=$3 order by created_at,id limit 1',[to,colour,name]);
    if(found) there.set(key,found.id);
    else {
-    const [row]=await db.query("insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at) values ($1,$2,$3,$4,$5,now()+$6::int*interval '1 microsecond') returning id",[by.company,to,name,colour,by.person,made++]);
+    const [row]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at) values ($1,$2,$3,$4,$5,
+     greatest(now(),(select max(created_at)+interval '1 microsecond' from plan_board.labels where board_id=$2))) returning id`,[by.company,to,name,colour,by.person]);
     await recordActivity(db,by,{board:to,kind:'label.created',after:{label:row.id,name,colour}});
     there.set(key,row.id);
    }

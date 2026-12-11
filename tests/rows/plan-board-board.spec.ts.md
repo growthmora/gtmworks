@@ -18,6 +18,7 @@ promise: A body past 64 KiB is answered 413.
 promise: A Viewer sees a board with nothing that changes it and no form to make one.
 promise: The open card (#1372, stories 37 to 41): at the Add-on's interface, a board starts with six unnamed labels; a card's title, members (added, removed, once each)
 promise, labels (put on and taken off, made with an empty name, changed, deleted from every card) and dates (start, due with its time, a repeat, a reminder; set, changed and taken off) are each an activity entry with its before and after; a repeating card marked done moves its dates on by its rule on the zone's clock, a card that does not repeat stays done, and a mark of done that names a due date the card no longer has changes nothing; a reminder whose time comes is recorded once for its due date with the card's members; refused: a repeat or a reminder without a due date, a start after the due, a repeat without its zone, a date without its offset, a mark of done naming no due date, a reminder or a colour not offered, a label of another board, a person not of the Company, two changes at once; a Viewer changes nothing of a card and sets their own colour-blind mode and keyboard shortcuts, a setting that is not one of them refused; a card opens at its own address.
+promise: The labels a list's move, or cards moved together, make on the board they go to keep the order they had on the board they came from, and the labels that board had stay before them (#2247).
 promise: In the browser, in English and in Arabic right to left: a card front opens the card at /c/<slug>/plan/c/<card>, its title is edited in place, the arrow keys go to the next and previous card of its list in place of its address (the browser's back closes the card, forward opens it again)
 promise, the board behind is inert and Tab goes round the card's own controls, Space joins it, the Members popover searches and adds a member whose face removes them, the Labels popover picks one of six, makes and edits a label in one of thirty colours, searches, and turns colour-blind mode on (each label patterned, kept after a reload)
 promise, the Dates popover sets a start, a due date and time, a weekly repeat and a reminder, marking it done moves it on a week, pressing its list's name moves it to another list, Escape closes it back to the board's address with the card front focused, back opens it again, the shared link opens it for the Company's Viewer with nothing to change, and a title changed and left by pressing Close is saved as the card closes.
@@ -31,7 +32,8 @@ also guarded by: plan-board-addon.test.mjs (the Add-on with no database)
 also guarded by, plan-board.spec.ts (the frame and the gate)
 also guarded by, the install proof's proxy area (scripts/check-install-plan-board.mjs)
 decision: new (#1368)
-decision, extended (#1373, #1381, #1719, #2247)
+decision, extended (#1373, #1381, #1719)
+decision, extended (#2247)
 
 ## Cases
 | `plan-board-board.spec.ts` "through the gate, every write of a board, a list and a Plan card is made and is an activity entry with its author, time and before and after" | stays | The gate passes who the person is from the real sign-in, and the Add-on writes in its own schema of the real database with its own role: only the running stack shows both. |

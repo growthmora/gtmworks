@@ -1695,7 +1695,7 @@ test('through the gate, the labels a list\'s move makes on a board keep the orde
   const from=(await call(request,'POST','boards',{name:'Order from'})).body.id as string;
   const to=(await call(request,'POST','boards',{name:'Order to'})).body.id as string;
   const list=(await call(request,'POST',`boards/${from}/lists`,{name:'Ordered'})).body.id as string;
-  await call(request,'POST',`boards/${to}/lists`,{name:'There'});
+  const there=(await call(request,'POST',`boards/${to}/lists`,{name:'There'})).body.id as string;
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
   const labelsOf=async(board:string)=>(await call(request,'GET',`boards/${board}`)).body.labels as {id:string,name:string,colour:string}[];
   // Seven labels made in one statement, so they share a creation time and the board orders them by their random ids; a card
@@ -1712,14 +1712,25 @@ test('through the gate, the labels a list\'s move makes on a board keep the orde
   const before=(await labelsOf(to)).map(label=>label.id);
 
   expect((await call(request,'PATCH',`lists/${list}`,{board:to,position:2**47})).status).toBe(200);
-  const there=await labelsOf(to);
+  const placed=await labelsOf(to);
   // The six it started with and the one it had stay in their order, and the six made come after them in the source's order.
-  expect(there.slice(0,before.length).map(label=>label.id)).toEqual(before);
-  expect(there.slice(before.length).map(label=>label.name)).toEqual(source.map(label=>label.name).filter(name=>name!==had));
-  expect(there.filter(label=>label.name===had).map(label=>label.id)).toEqual([old]);
+  expect(placed.slice(0,before.length).map(label=>label.id)).toEqual(before);
+  expect(placed.slice(before.length).map(label=>label.name)).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+  expect(placed.filter(label=>label.name===had).map(label=>label.id)).toEqual([old]);
   const read=(await call(request,'GET',`boards/${to}`)).body.lists.find((one:{id:string})=>one.id===list).cards[0];
-  expect(new Set(read.labels)).toEqual(new Set(there.filter(label=>names.includes(label.name)).map(label=>label.id)));
+  expect(new Set(read.labels)).toEqual(new Set(placed.filter(label=>names.includes(label.name)).map(label=>label.id)));
   expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>(entry.after as {name:string}).name).filter(name=>name!==had).reverse()).toEqual(source.map(label=>label.name).filter(name=>name!==had));
+  // Cards moved together make their labels in one transaction, a call each: the second card's come after the first's.
+  const second=(await call(request,'POST',`boards/${from}/lists`,{name:'Together'})).body.id as string;
+  const pair=[(await call(request,'POST',`lists/${second}/cards`,{name:'One'})).body.id as string,(await call(request,'POST',`lists/${second}/cards`,{name:'Two'})).body.id as string];
+  const groups=[['Lima','Kilo','Mike'],['Juliet','India','Hotel']];
+  for(const group of groups) query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
+   select '${company}','${from}',n,'pink_bold','${reviewer}',now() from unnest(array[${group.map(one=>`'${one}'`).join(',')}]) as n`);
+  const made=(await labelsOf(from)).filter(label=>label.colour==='pink_bold');
+  for(const [at,group] of groups.entries()) for(const label of made.filter(one=>group.includes(one.name))) expect((await call(request,'POST',`cards/${pair[at]}/labels`,{label:label.id})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${from}/cards/bulk`,{cards:pair,act:'move',board:to,list:there,positions:[2**47,2**47+16384]})).status).toBe(200);
+  expect((await labelsOf(to)).filter(label=>label.colour==='pink_bold').map(label=>label.name))
+   .toEqual([...groups.map(group=>made.filter(one=>group.includes(one.name)).map(one=>one.name))].flat());
  } finally { await context.close(); }
 });
 
