@@ -92,7 +92,8 @@ export function useMoreMenu({area,across=false}:{area?:string,across?:boolean}={
    show(boxOf(element),event.target);
   };
   const press=(event:PointerEvent)=>{
-   held=false; stop();
+   // A pointer's press is no key's: the right-click that follows it is the person's own, however soon after a key it comes.
+   held=false; keyed=-Infinity; stop();
    if(event.pointerType==='mouse'||inPop(event.target)) return;
    if(inField(event.target)) return;
    from={x:event.clientX,y:event.clientY}; touched=performance.now();
