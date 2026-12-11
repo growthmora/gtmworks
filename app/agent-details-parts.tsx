@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { useReadOpen } from '@/app/settled';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { StandingPermissions } from '@/app/standing-permissions';
@@ -23,18 +24,23 @@ type Read<T>={state:'loading'}|{state:'failed'}|{state:'found',value:T};
 const againAfter=[3000,10000,30000];
 function usePart<T>(url:string,parse:(body:unknown)=>T|null):[Read<T>,()=>void] {
  const [read,setRead]=useState<Read<T>>({state:'loading'}); const [asked,setAsked]=useState(0);
+ // A request is out: the part's region is busy through it, and settled in the pause before a failed one is asked again (#2752).
+ const [out,setOut]=useState(false);
  useEffect(()=>{
   const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const ask=()=>{ void settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal).then(async response=>{
+  const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal).then(async response=>{
    const body=response.ok?await response.json() as unknown:null; if(!response.ok) await response.arrayBuffer().catch(()=>{});
+   if(stopped.signal.aborted) return;
    const value=body===null?null:parse(body);
+   if(!stopped.signal.aborted) setOut(false);
    if(value!==null) { setRead({state:'found',value}); return; }
    failed();
-  }).catch(()=>{ if(!stopped.signal.aborted) failed(); }); };
+  }).catch(()=>{ if(!stopped.signal.aborted) { setOut(false); failed(); } }); };
   const failed=()=>{ setRead(was=>was.state==='found'?was:{state:'failed'}); timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };
   ask();
   return ()=>{ stopped.abort(); clearTimeout(timer); };
  },[url,asked]); // eslint-disable-line react-hooks/exhaustive-deps
+ useReadOpen(out||read.state==='loading');
  return [read,useCallback(()=>setAsked(value=>value+1),[])];
 }
 

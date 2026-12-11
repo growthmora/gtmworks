@@ -9,6 +9,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
 import { skillsReaching, type ReachAgent } from '@/lib/skills-reaching.mjs';
 import { partUrl, useSettingsPart, foundRead, firstReading } from './settings-part-read';
+import { ReadRegion } from './settled';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
@@ -77,7 +78,8 @@ function Tally({items,say}:{items:AppItem[],say:Say}) {
 }
 
 // `items` are the apps the Engine offers: null when it cannot be read, undefined while the sheet is still reading them.
-export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[]|null|undefined,text:Text}) {
+// `busy`: the apps are still being read, or an app's test still waited for (#2752): the list's `aria-busy`, settled once the last answer is drawn.
+export function AppsList({place,company,owner,items:read,busy=false,text}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[]|null|undefined,busy?:boolean,text:Text}) {
  const say=sayer(text); const items=read??[];
  const [query,setQuery]=useState(''); const [category,setCategory]=useState<AppCategory|'all'>('all');
  const search=useRef<HTMLInputElement>(null);
@@ -115,7 +117,7 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
   </header>
-  <div className="apps-body" id="apps-body" aria-live="polite" onPointerDown={()=>{ focused.current=null; }}
+  <ReadRegion className="apps-body" id="apps-body" aria-live="polite" busy={busy} onPointerDown={()=>{ focused.current=null; }}
    onFocus={event=>{ focused.current=event.target instanceof HTMLElement&&event.target.id.startsWith('app-btn-')?event.target.id:null; }}
    onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
@@ -123,7 +125,7 @@ export function AppsList({place,company,owner,items:read,text}:{place:AppsPlace,
    :shown.length?<>{group(say('groupOn'),groups.connected,'apps-h-on',appsTally(items).checking===0)}{group(say('groupWait'),groups.waiting,'apps-h-wait')}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b><span>{say('emptyHint')}</span>
     {needle&&!items.some(item=>searchFold(item.words).includes(needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
-    {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</div>
+    {needle&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{setQuery('');search.current?.focus();}}>{say('clear')}</button></div>}</div>}</ReadRegion>
  </>;
 }
 

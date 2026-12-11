@@ -10,6 +10,7 @@ import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
+import { settled } from '../settled';
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
 import { apps } from '@/lib/app-catalogue.mjs';
@@ -483,15 +484,15 @@ test('a test that never answers leaves its app checking, not the state the last 
  seen.test = () => Promise.resolve(new Response('{}', { status: 503 }));
  void fetch('/api/company-apps?company=c-earlier&test=klaviyo'); void fetch('/api/company-apps?company=c-earlier&test=notion');
  // Each app's test is asked five times more, 3 s, 10 s and then 30 s apart, before it is given up: the browser's clock is
- // moved on for them.
+ // moved on to each of them, and the list says when the last is given up (#2752, #2736).
  vi.useFakeTimers({ toFake: ['setTimeout'] });
  try {
   await screen.getByRole('button', { name: /^Connect apps/ }).click();
   // Known end: the two apps that are on are each asked once at the first read, once as the sheet opens and five times more.
-  for (let step = 0; step < 200 && askedHere().length < 4; step++) await vi.advanceTimersByTimeAsync(0);
+  await expect.poll(() => askedHere().length).toBe(4);
   expect(askedHere().slice(2).sort(), 'the sheet opening tests each app that is on').toEqual(['klaviyo', 'notion']);
   expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
-  for (let step = 0; step < 200 && askedHere().length < 14; step++) await vi.advanceTimersByTimeAsync(1000);
+  await settled(dialog().querySelector('#apps-body')!, 'the Connect apps list', { advance: () => vi.advanceTimersToNextTimerAsync() });
   // Longer than the whole pause of the five asks again: nothing more is asked once each app is given up.
   await vi.advanceTimersByTimeAsync(300000);
  } finally { vi.useRealTimers(); }
@@ -500,6 +501,22 @@ test('a test that never answers leaves its app checking, not the state the last 
  expect(askedHere()).toHaveLength(14);
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent, busyBrowser).toBe(text.stateChecking);
  expect(appsButton().textContent).toBe('Connect apps');
+});
+
+// #2752: the list holds aria-busy="true" while the apps are read and while an app's test is still waited for, and "false" once
+// the last answer is drawn.
+test('the list is busy while the apps and their tests are read, and settles when the last answer is drawn', async () => {
+ const seen = testedEngine(answer);
+ const held: (() => void)[] = [];
+ seen.test = app => new Promise(resolve => held.push(() => void answer(app).then(resolve)));
+ const screen = await render(shell(true, 'c-busy'));
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => held.length).toBe(4);
+ const body = dialog().querySelector('#apps-body')!;
+ expect(body.getAttribute('aria-busy'), 'tests still out').toBe('true');
+ held.splice(0).forEach(go => go());
+ await settled(body, 'the Connect apps list');
+ expect(dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe('Connected');
 });
 
 // #458: a card that needs a token or a declared field opens the sheet at that app's page.

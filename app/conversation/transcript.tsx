@@ -570,7 +570,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false}:{init
   if(!added) preserve.current=null;
   return added;
  };
- return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} onScroll={event=>{
+ return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder} follow={atEnd=>{ stick.current=atEnd; }}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={event=>{
   const view=event.currentTarget; const wanted=asked.current; asked.current=null;
   const was=known.current; const now=noted(view);
   // A scroll this page made to the end is not the person leaving it, though content may have shrunk or a frame changed

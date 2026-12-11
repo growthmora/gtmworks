@@ -77,6 +77,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return held;
  });
  const view=useSyncExternalStore(store.subscribe,store.view,store.view);
+ // The newest reads still out, counted for the transcript's `aria-busy` (#2752): the page is settled once none is out, no older
+ // page is being read and the first read has been asked. `newestReads` below counts the same for the cut's waiters, in a ref.
+ const [asking,setAsking]=useState(0); const [began,setBegan]=useState(false);
  const [usage,setUsage]=useState<ConversationRecord['usage']>(null);
  const lastAsk=useRef(0);
  // A discarded answer can still be newer than the page drawn (the Engine may answer the two in either order), so one that
@@ -120,9 +123,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return landed.outcome;
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
-  newestReads.current+=1;
+  newestReads.current+=1; setBegan(true); setAsking(count=>count+1);
   let outcome:Refreshed|'stale';
-  try { outcome=await readNewest(cutNow); } finally { newestReads.current-=1; }
+  try { outcome=await readNewest(cutNow); } finally { newestReads.current-=1; setAsking(count=>count-1); }
   if(outcome==='stale') return 'again';
   // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
   // waiting for that one; the last one out answers it either way.
@@ -182,7 +185,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { store.olderEnd(); }
  };
- return {page:view.page,mode:view.mode,unreadAgain:view.unreadAgain,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:view.hasMore};
+ return {page:view.page,busy:!began||asking>0||view.older,mode:view.mode,unreadAgain:view.unreadAgain,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:view.hasMore};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another

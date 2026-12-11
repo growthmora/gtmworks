@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -26,11 +26,13 @@ type Live=SidebarNow;
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
 // copy (#172, #789). A store reaches only the parts that read it, once they are on the page.
-type LiveStore={get:()=>Live,subscribe:(listener:()=>void)=>()=>void,set:(live:Live)=>void};
+// `busy` is whether a poll is out (#2752): the sidebar's regions hold `aria-busy` until its answer is drawn, so it is set by the
+// same layout effect that sets the answer, and they settle in one draw with it.
+type LiveStore={get:()=>Live,subscribe:(listener:()=>void)=>()=>void,set:(live:Live,busy:boolean)=>void,busy:()=>boolean};
 function liveStore(first:Live):LiveStore {
- let current=first; const listeners=new Set<()=>void>();
- return {get:()=>current,subscribe:listener=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },
-  set:live=>{ if(live===current) return; current=live; listeners.forEach(listener=>listener()); }};
+ let current=first; let busy=false; const listeners=new Set<()=>void>();
+ return {get:()=>current,busy:()=>busy,subscribe:listener=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },
+  set:(live,asking)=>{ if(live===current&&asking===busy) return; current=live; busy=asking; listeners.forEach(listener=>listener()); }};
 }
 const Now=createContext<{store:LiveStore,refresh:()=>void}|null>(null);
 const unsubscribed=()=>()=>{};
@@ -53,6 +55,8 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // for every 5 seconds.
 export function SidebarLive({company,person,agents,states,children}:{company:string,person:string,agents:string[],states:Record<string,AgentFaceState>,children:ReactNode}) {
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
+ // The polls out, counted for the regions' `aria-busy` (#2752).
+ const [asking,setAsking]=useState(0);
  const basis=useMemo(()=>({agents:states}),[states]);
  const now=polled?.basis===basis?polled.now:basis;
  const ask=useRef<()=>void>(()=>{});
@@ -80,11 +84,12 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
    const mine=++asked;
    clearTimeout(timer);
    if(document.visibilityState==='visible') {
+    setAsking(count=>count+1);
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
      if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) { setPolled(was=>kept(was,basis,answer)); redraw(answer); } }
-    } catch {}
+    } catch {} finally { setAsking(count=>count-1); }
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,pollEvery); }
   };
@@ -97,7 +102,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  },[company,person,basis,drawn]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
- useLayoutEffect(()=>{ store.set(now); },[store,now]);
+ useLayoutEffect(()=>{ store.set(now,asking>0); },[store,now,asking]);
  const value=useMemo(()=>({store,refresh}),[store,refresh]);
  return <Now value={value}>{children}</Now>;
 }
@@ -125,6 +130,15 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
 // The reader's recent chats and the count of what waits on them as the sidebar's poll last read them; undefined until
 // it has answered, when the Shell's own read stands.
 export const useSidebarChats=()=>useLive(live=>live.chats,undefined);
+// Whether the sidebar's poll is out (#2752): false once its answer is drawn, and where there is no sidebar to read.
+function useSidebarBusy():boolean {
+ const store=useContext(Now)?.store;
+ return useSyncExternalStore(store?store.subscribe:unsubscribed,()=>store?.busy()??false,()=>false);
+}
+// A part of the sidebar that reads through the poll: busy while the poll is out, settled once its answer is drawn.
+export function SidebarRegion(props:ComponentPropsWithoutRef<'section'>) {
+ return <section {...props} aria-busy={useSidebarBusy()}/>;
+}
 export const useSidebarApprovals=()=>useLive(live=>live.approvals,undefined);
 // The reader's team chats with something new as the poll last read them (#1028); undefined until it has answered.
 export const useSidebarTeam=()=>useLive(live=>live.team??undefined,undefined);

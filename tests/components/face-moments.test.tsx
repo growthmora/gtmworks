@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
@@ -35,8 +35,8 @@ const plays = (face: HTMLElement | null, moment: string) => face?.dataset.moment
 const moves = (face: HTMLElement) => face.querySelector('.f-act')!.getAnimations().length > 0;
 // The page's timers stand still (./fake-clock), so a moment is still playing when it is looked at in a busy browser.
 beforeEach(() => { fakeClock(); });
-const tick = () => new Promise(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
-const settled = async () => { for (let at = 0; at < 10; at++) await tick(); };
+// What React has to do for what was drawn is done: its renders, its effects, and the promises they were waiting on.
+const settled = () => act(async () => {});
 
 // --- Greeting: the chat's head and its empty chat greet the first time a day that chat is opened on this device.
 let opened = 0;

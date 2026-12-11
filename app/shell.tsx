@@ -20,7 +20,7 @@ import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
 import SidebarProjects from './sidebar-projects';
 import { ProjectsProvider } from './projects';
-import { SidebarLive } from './sidebar-live';
+import { SidebarLive, SidebarRegion } from './sidebar-live';
 import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import SidebarChats from './sidebar-chats';
 import { chooseWorkMode } from './work-mode-actions';
@@ -111,11 +111,11 @@ export default async function Shell({company,companies,personId,personName,role,
    {/* Projects (#1497): the Engine's own projects of the Agents this person writes to, between the Agents and their
        own Conversations; drawn only where the Company's Conversations run on the Engine's socket. */}
    {writer&&<SidebarProjects slug={slug} chats={chats}/>}
-  <section className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
+  <SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
     {/* design-reference-card: the sidebar's "All conversations" row, over the recent chats (#673). */}
     <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
-   </section>
+   </SidebarRegion>
   </>}</nav>
   {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
   {/* Update now (#443, #917): the update the install owner asked for, and how it ended, read by the browser so the page waits for nothing. */}

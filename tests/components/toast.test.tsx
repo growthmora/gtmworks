@@ -5,6 +5,8 @@ import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { ToastHost, toast } from '@/app/toast';
 import { OverlayFrame } from '@/app/settings-overlay-frame';
 import { ShellIcon } from '@/components/shell-icon';
+import { untilDrawn } from './fake-clock';
+import { twoFrames } from './two-frames';
 import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/settings.css';
 
@@ -27,10 +29,11 @@ const leaving = () => document.querySelectorAll('.toast.is-leaving');
 const onTop = () => { const box = document.querySelector('.toast')!.getBoundingClientRect(); return !!document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('.toast'); };
 const reducedMotion = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }));
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-// The page's own frames are not faked: a toast's clock starts on the frame it is drawn in, so a test waits until the
-// toast is on the page and two more frames have run before it moves the clock.
-const frame = () => new Promise<void>(done => requestAnimationFrame(() => done()));
-const drawn = async () => { for (let n = 0; n < 10 && !toasts().length; n++) await frame(); await frame(); await frame(); };
+// A toast's clock starts on the frame after it is on the page (app/toast.tsx, afterDrawn), and its timer is a fake one: the
+// page's own frames are not faked, so a test waits until the toast is on the page, and, where it needs the clock, until
+// that timer is set, which is the clock having started. A toast raised as its page opens another has no timer yet, by design.
+const onPage = () => untilDrawn(() => toasts().length > 0, 'the toast');
+const drawn = async () => { await onPage(); await untilDrawn(() => vi.getTimerCount() > 0, 'the toast\'s clock'); };
 
 test('the area is announced politely; one toast shows at the top centre with a check, and a second replaces it with its own icon', async () => {
  const screen = await show(<i data-icons><ShellIcon name="check"/><ShellIcon name="hand"/></i>);
@@ -101,14 +104,16 @@ test('a toast raised as its page opens another starts its 2.8 seconds once that 
  const page = (language: 'en' | 'ar' = 'en') => <LanguageProvider language={language}><ToastHost/></LanguageProvider>;
  const screen = await render(page());
  toast('It needs your OK first. Decide here and the card moves on its own', { icon: 'hand', opensPage: true });
- await drawn();
+ await onPage();
+ // The toast's clock starts on the frame after it is drawn: the Card's page is waited on once it has.
+ await twoFrames();
  // The Card's page takes five seconds to arrive: the toast waits on the board meanwhile.
  await vi.advanceTimersByTimeAsync(5000);
  expect([...toasts()].map(each => each.textContent)).toEqual(['It needs your OK first. Decide here and the card moves on its own']);
  expect(leaving()).toHaveLength(0);
  at.path = '/c/rs-learning/work/kanban/5';
  await screen.rerender(page());
- await frame(); await frame();
+ await untilDrawn(() => vi.getTimerCount() > 0, 'the toast\'s clock');
  await vi.advanceTimersByTimeAsync(2799);
  expect(toasts()).toHaveLength(1);
  expect(leaving()).toHaveLength(0);

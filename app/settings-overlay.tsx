@@ -53,6 +53,7 @@ import { readStoredLearning } from '@/lib/company-learning.mjs';
 import { counted } from '@/lib/i18n.mjs';
 import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants } from '@/lib/outside-assistant.mjs';
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
+import { ReadRegion } from './settled';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
@@ -263,7 +264,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
    <div className="dp-id__role"><span><AgentAboutPrefix agent={agent.id}/></span>{t(faceStateWords[status])}</div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
   <AgentMissingNote company={company} agent={agent.id} asked={readAt}/>
   <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name} owner={owner}/>
-  <div id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>
+  <ReadRegion id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>
    {tab==='advanced'
     // Advanced settings (#1211): every setting the Engine publishes for the Agent, read by the browser after the page is
     // drawn (ADR 0030), an Administrator's alone: agentTab opens it for no other Role, and its route refuses them.
@@ -317,7 +318,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     <Group id={agentToolsAnchor} title={t('settingsGroupTools')}>
      {/* Everything the Agent can use, in one place (#2514): its Apps, then the Engine's own tools it runs with, then below
          its standing permissions and its Skills. A view only: nothing here switches an App or a tool (ADR 0020). */}
-     <AgentAppsPart company={company} agent={agent.id} name={agent.name} slug={slug} canOpen={canWrite}/>
+     <AgentAppsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} canOpen={canWrite}/>
      <AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/>
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
@@ -340,7 +341,7 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     </details>
    </div>
    </>)}
-  </div>
+  </ReadRegion>
   {/* design-reference: sovAgentHTML's bar, after the tab panel: hidden until the draft differs from what was saved. Only
       the Owner and the Managers have a field it saves. */}
   {canManage&&<AgentSaveBar company={company} agent={agent.id} name={agent.name}/>}

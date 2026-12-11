@@ -5,7 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { leave } from '@/lib/motion';
 import { AppsList, AppDetail, type AppsPlace } from './settings-apps-client';
 import { appsTally } from '@/lib/app-catalogue.mjs';
-import { readApps, useCompanyApps, useHeldApps, useSignedIn } from './company-apps-read';
+import { readApps, useAppsBusy, useCompanyApps, useHeldApps, useSignedIn } from './company-apps-read';
 import en from '@/lib/messages/apps.en.json';
 import ar from '@/lib/messages/apps.ar.json';
 import './sheet.css';
@@ -31,7 +31,7 @@ const leaveMs=190;
 export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{company:string,slug?:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
  const {language}=useI18n(); const text:Record<string,string>=language==='ar'?ar:en;
  useSignedIn(person);
- const items=useCompanyApps({company,person,language});
+ const reader={company,person,language}; const items=useCompanyApps(reader); const busy=useAppsBusy(reader);
  const [sheet,setSheet]=useState<Sheet>({phase:'closed'});
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
@@ -70,7 +70,7 @@ export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{comp
    onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
    <div className="apps-inner">{item
     ?<AppDetail key={item.key} place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={false} agent={sheet.agent}/>
-    :<AppsList place={place} company={company} owner={owner} items={items} text={text}/>}</div>
+    :<AppsList place={place} company={company} owner={owner} items={items} busy={busy} text={text}/>}</div>
   </dialog></div>}
  </AppsContext.Provider>;
 }

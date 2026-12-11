@@ -47,7 +47,7 @@ export function useSignedIn(person:string) {
   if(readingFor===person) return;
   readingFor=person; signIns++;
   going.clear(); listOrders.clear(); testOrders.clear(); latestTests.clear();
-  if(held.size) { held.clear(); listeners.forEach(listener=>listener()); }
+  held.clear(); listeners.forEach(listener=>listener());
  },[person]);
 }
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
@@ -84,8 +84,10 @@ export function readApps(reader:Reader):Promise<void> {
  if(!current(reader)) return Promise.resolve();
  const key=keyOf(reader);
  const on=going.get(key); if(on) return on;
- const run=readList(reader).finally(()=>{ if(going.get(key)===run) going.delete(key); });
- going.set(key,run);
+ // The read on its way is what the region that draws the apps waits for (#2752): it says it is busy while `going` holds one, so a
+ // read a sign-in or a change retired (`going` no longer holds it) never keeps the list busy.
+ const run=readList(reader).finally(()=>{ if(going.get(key)===run) { going.delete(key); listeners.forEach(listener=>listener()); } });
+ going.set(key,run); listeners.forEach(listener=>listener());
  return run;
 }
 async function readList(reader:Reader) {
@@ -187,6 +189,9 @@ export function appsChanged(reader:Reader) {
 
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 // The apps as last read, without asking for a read: for a part of the page whose sheet or menu reads them itself.
+// Whether the apps are still being read for this reader: not read yet, a read on its way, or an app's test still waited for. A
+// test asked again after a pause (a failed one, up to five times) is still waited for until it is given up (#2752).
+export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe,()=>{ const key=keyOf(reader); const entry=held.get(key); return !entry||going.has(key)||entry.testing.size>0; },()=>true);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
 export function useCompanyApps(reader:Reader):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its three values, not a new object on every draw.

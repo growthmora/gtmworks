@@ -41,7 +41,8 @@ test('a Member holds the microphone and the Engine\'s words land in the composer
  await expect(page.locator('.composer.is-rec')).toBeVisible();
  await expect(page.locator('.wave__bar')).toHaveCount(28);
  await expect(page.locator('.composer__rec')).toContainText('0:0');
- await page.waitForTimeout(600);
+ // The recorder's own clock reaches a second: it has recorded what the release will send, and the press is a hold (400 ms).
+ await expect(page.locator('.composer__rec')).toContainText('0:01');
  await expect(page.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('aria-pressed', 'true');
  await page.mouse.up();
  await expect(box).toHaveValue('Plan: Draft the launch note');
