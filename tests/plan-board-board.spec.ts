@@ -394,6 +394,7 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
     const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
     near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
+    expect(await page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize),`${focus}'s words are 14 px, the size the 140 and 89 were measured at`).toBe('14px');
    }
    await archiving;
    // The banner's Delete asks under its own button, and Escape gives the focus back to it.
@@ -403,6 +404,13 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    await page.keyboard.press('Escape');
    await expect(page.locator('.card-back .popover')).toHaveCount(0);
    await expect(page.locator('.archived-note [data-focus="delete-banner"]')).toBeFocused();
+   // Asked from the menu, it stands under the ⋯, and Escape gives the focus back to that.
+   await page.locator('.card-tools [data-focus="actions"]').click();
+   await page.locator('.card-menu-popover [data-focus="delete-action"]').click();
+   near((await box('.card-back .popover')).y,button.y+button.height+8,`Delete asked from the menu stands under the ⋯ in ${language}`);
+   await page.keyboard.press('Escape');
+   await expect(page.locator('.card-back .popover')).toHaveCount(0);
+   await expect(page.locator('.card-tools [data-focus="actions"]')).toBeFocused();
    const restoring=saved();
    await page.locator('.archived-note [data-focus="restore"]').click();
    await expect(page.locator('.archived-note')).toHaveCount(0);
