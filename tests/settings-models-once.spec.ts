@@ -74,7 +74,7 @@ test('Settings → Models holds each id once at every change of its load, a relo
  try {
  for(let n=0;n<rounds;n++) {
   // A slowed page (four times) is what a loaded lane is; the second round of loads is on the page's own speed.
-  await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?4:1});
+  await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?6:1});
   await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'commit'});
   await expect(section(page)).toBeVisible({timeout:30000});
   await settled(page);
