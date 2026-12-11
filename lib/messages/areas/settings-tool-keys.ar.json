@@ -11,5 +11,12 @@
   "toolKeysOwnerOnly": "الأدمن بس هو اللي بيغيّر مفاتيح الأدوات.",
   "toolKeysNoEngine": "محرّك الشركة لسه مش جاهز.",
   "toolKeysXSearch": "البحث في X بيستخدم مفتاح xAI، وده بتحطه في المزوّدين.",
-  "toolKeysUnconfirmed": "المحرك مأكدش التغيير. القايمة بتوري اللي عنده دلوقتي؛ جرّب تاني لو مش اللي كنت عايزه."
+  "toolKeysUnconfirmed": "المحرك مأكدش التغيير. القايمة بتوري اللي عنده دلوقتي؛ جرّب تاني لو مش اللي كنت عايزه.",
+  "toolKeysGroupWeb": "البحث في النت",
+  "toolKeysGroupBrowser": "المتصفح",
+  "toolKeysGroupMedia": "الصور والفيديو",
+  "toolKeysGroupVoice": "الصوت",
+  "toolKeysGroupMemory": "الذاكرة",
+  "toolKeysGroupOther": "حاجات تانية",
+  "toolKeysGroupSet": "{0} من {1} متحطوط"
 }
