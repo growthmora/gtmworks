@@ -11,11 +11,13 @@ promise: In the browser, in English and in Arabic right to left: from an open ca
 promise, shares it (its link, a QR code of it, its number, its JSON download and its print, which shows the card alone)
 promise, merges another card into it, moves another to the other board at a chosen place, archives it, sends it back from the archived note, archives it again and deletes it after confirming, and opens an archived card from Archived items; an archived card offers nothing that changes it but Send to board and Delete, and a card just added from the composer opens with its actions.
 promise: A visitor to a public board opens a Plan card and is offered no Share.
+promise: A Company Member who reads the board but is not on it is refused a vote (voteRefused) while the board lets only its members vote (#2449).
 runtime: 120 s
 also guarded by: plan-board-addon.test.mjs (the QR code, the email address and the socket's mirror message, with no database)
 also guarded by, plan-board-board.spec.ts (the open card's fields)
 decision: new (#1379)
 decision, extended (#1688)
+decision, extended (#2449)
 
 
 ## Cases

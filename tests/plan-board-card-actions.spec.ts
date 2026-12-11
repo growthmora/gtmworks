@@ -380,7 +380,8 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   await call(request,'PATCH',`cards/${twin.id}`,{dates:{start:'2027-02-01T00:00:00.000Z',due:'2027-02-03T10:00:00.000Z',repeat:null,reminder:null}});
   // Voting: on for every board until the board features panel switches it (#1386); one vote each, given and taken back.
   expect((await contents(request,board)).features.voting).toBe(true);
-  expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`))).toEqual({status:403,body:{error:'readOnly'}});
+  // A Company Member who reads the board but is not on it votes only once the board lets the Company vote (#2449).
+  expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`))).toEqual({status:403,body:{error:'voteRefused'}});
   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
   expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager]);
   expect((await call(request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager,reviewer]);
