@@ -354,7 +354,8 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  release();
  expect((await answer).headers()['cache-control']).toBe('no-store');
  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(/^\d+ connected$/);
- expect(catalogueReads()).toBeGreaterThan(before);
+ // The count may come from what the web process kept (#2498), so the Engine's own read follows it.
+ await expect.poll(catalogueReads).toBeGreaterThan(before);
 });
 
 // #577: in the Connect apps sheet's All tab every app shows its company's logo, a file of this install that loads, and
