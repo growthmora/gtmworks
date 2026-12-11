@@ -105,22 +105,33 @@ export async function copyStickers(db,company,from,to) {
 
 /**
  * Labels of another board put on Plan cards that came to the board `to` (#1372, #1379): each card takes the label of the
- * same name and colour there, made when there is none, in the order the labels were made.
+ * same name and colour there, made when there is none, in the order the labels have on the board they came from (#2247).
+ * A board reads its labels by created_at,id and a transaction's now() is one time, so each label made here is a
+ * microsecond after the board's newest (as a new board's six are): after every label it already had, those an earlier
+ * call of the same bulk move made included.
  * @param {Connection} db @param {Asker} by @param {string} to
- * @param {Array<{card:string,name:string,colour:string,created_at:Date}>} labelled
+ * @param {Array<{card:string,label:string}>} labelled each card's label: its id on the board it came from
  */
 export async function labelsThere(db,by,to,labelled) {
+ // Each label's name, colour and place in the order are read once, held for share, so a label deleted on the board it came
+ // from meanwhile is not copied with no place: its card goes without it. The database holds a creation time to the
+ // microsecond, and a Date does not.
+ const source=await db.query('select id,name,colour from plan_board.labels where id=any($1::uuid[]) order by created_at,id for share',[[...new Set(labelled.map(one=>one.label))]]);
+ const order=new Map(source.map((row,at)=>[row.id,at]));
+ const carried=new Map(source.map(row=>[row.id,row]));
  /** @type {Map<string,string>} */
  const there=new Map();
- for(const {card,name,colour} of [...labelled].sort((one,other)=>one.created_at.getTime()-other.created_at.getTime())) {
+ for(const {card,label} of labelled.filter(one=>carried.has(one.label)).sort((one,other)=>order.get(one.label)-order.get(other.label))) {
+  const {name,colour}=carried.get(label);
   const key=`${colour}\n${name}`;
   if(!there.has(key)) {
    const [found]=await db.query('select id from plan_board.labels where board_id=$1 and colour=$2 and name=$3 order by created_at,id limit 1',[to,colour,name]);
    if(found) there.set(key,found.id);
    else {
-    const [made]=await db.query('insert into plan_board.labels(company_id,board_id,name,colour,created_by) values ($1,$2,$3,$4,$5) returning id',[by.company,to,name,colour,by.person]);
-    await recordActivity(db,by,{board:to,kind:'label.created',after:{label:made.id,name,colour}});
-    there.set(key,made.id);
+    const [row]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at) values ($1,$2,$3,$4,$5,
+     greatest(now(),(select max(created_at)+interval '1 microsecond' from plan_board.labels where board_id=$2))) returning id`,[by.company,to,name,colour,by.person]);
+    await recordActivity(db,by,{board:to,kind:'label.created',after:{label:row.id,name,colour}});
+    there.set(key,row.id);
    }
   }
   await db.query('insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4) on conflict do nothing',[by.company,to,card,there.get(key)]);
